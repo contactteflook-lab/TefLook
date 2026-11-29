@@ -109,6 +109,7 @@ const PERMISSION_MODULES: ModuleConfig[] = [
     description: "Liste des abonnés newsletter",
     actions: [
       { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
       { key: "delete", label: "Supprimer" },
     ],
   },

@@ -23,7 +23,7 @@ export interface AdminPermissions {
   products: { view: boolean; edit: boolean; delete: boolean };
   categories: { view: boolean; edit: boolean; delete: boolean };
   reviews: { view: boolean; edit: boolean; delete: boolean };
-  newsletter: { view: boolean; delete: boolean };
+  newsletter: { view: boolean; edit: boolean; delete: boolean };
   contact_messages: { view: boolean; edit: boolean; delete: boolean };
   whatsapp_support: { view: boolean; edit: boolean };
   team_management: { view: boolean; edit: boolean };
@@ -39,7 +39,7 @@ export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
   products: { view: true, edit: true, delete: true },
   categories: { view: true, edit: true, delete: true },
   reviews: { view: true, edit: true, delete: true },
-  newsletter: { view: true, delete: true },
+  newsletter: { view: true, edit: true, delete: true },
   contact_messages: { view: true, edit: true, delete: true },
   whatsapp_support: { view: true, edit: true },
   team_management: { view: true, edit: true },
@@ -53,7 +53,7 @@ export const DEFAULT_MANAGER_PERMISSIONS: AdminPermissions = {
   products: { view: true, edit: true, delete: false },
   categories: { view: true, edit: true, delete: false },
   reviews: { view: true, edit: true, delete: false },
-  newsletter: { view: true, delete: false },
+  newsletter: { view: true, edit: true, delete: false },
   contact_messages: { view: true, edit: true, delete: false },
   whatsapp_support: { view: true, edit: false },
   team_management: { view: false, edit: false },
@@ -67,7 +67,7 @@ export const DEFAULT_VIEWER_PERMISSIONS: AdminPermissions = {
   products: { view: true, edit: false, delete: false },
   categories: { view: true, edit: false, delete: false },
   reviews: { view: true, edit: false, delete: false },
-  newsletter: { view: true, delete: false },
+  newsletter: { view: true, edit: false, delete: false },
   contact_messages: { view: true, edit: false, delete: false },
   whatsapp_support: { view: true, edit: false },
   team_management: { view: false, edit: false },
@@ -149,6 +149,7 @@ export function normalizePermissions(
     },
     newsletter: {
       view: pickBool("newsletter", "view", base.newsletter.view, "messages"),
+      edit: pickBool("newsletter", "edit", base.newsletter.edit, "messages"),
       delete: pickBool("newsletter", "delete", base.newsletter.delete, "messages"),
     },
     contact_messages: {

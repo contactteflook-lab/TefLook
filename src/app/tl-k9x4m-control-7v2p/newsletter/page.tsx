@@ -26,6 +26,7 @@ import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminNewsletterPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditNewsletter = isSuperAdmin || permissions.newsletter.edit;
   const canDeleteMessages = isSuperAdmin || permissions.newsletter.delete;
 
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
@@ -101,6 +102,7 @@ export default function AdminNewsletterPage() {
   }, [loadSubscribers]);
 
   async function handleToggleStatus(sub: NewsletterSubscriber) {
+    if (!canEditNewsletter) return;
     const nextStatus: NewsletterStatus =
       sub.status === "active" ? "unsubscribed" : "active";
 
@@ -129,6 +131,7 @@ export default function AdminNewsletterPage() {
   }
 
   async function handleDelete(sub: NewsletterSubscriber) {
+    if (!canDeleteMessages) return;
     if (!window.confirm(`Supprimer l'abonné ${sub.email} ?`)) return;
 
     const res = await fetch(`/api/newsletter?id=${encodeURIComponent(sub.id)}`, {
@@ -272,7 +275,7 @@ export default function AdminNewsletterPage() {
         </div>
       </div>
 
-      {!canDeleteMessages && <AdminReadOnlyBanner />}
+      {!canEditNewsletter && <AdminReadOnlyBanner />}
 
       {/* Migration Banner if needed */}
       {needsMigration && (
@@ -431,13 +434,23 @@ export default function AdminNewsletterPage() {
                     <td className="py-3.5 px-4">
                       <button
                         type="button"
+                        disabled={!canEditNewsletter}
                         onClick={() => void handleToggleStatus(sub)}
-                        title="Cliquer pour changer le statut"
+                        title={
+                          canEditNewsletter
+                            ? "Cliquer pour changer le statut"
+                            : "Mode lecture seule : permission Modifier requise"
+                        }
                         className={cn(
-                          "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border cursor-pointer transition-colors",
+                          "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border transition-colors",
+                          canEditNewsletter
+                            ? "cursor-pointer"
+                            : "cursor-not-allowed pointer-events-none opacity-55",
                           sub.status === "active"
-                            ? "bg-[#4B9393]/12 border-[#4B9393]/30 text-[#4B9393]"
-                            : "bg-slate-100 border-slate-200 text-slate-600"
+                            ? canEditNewsletter
+                              ? "bg-[#4B9393]/12 border-[#4B9393]/30 text-[#4B9393]"
+                              : "bg-slate-100 border-slate-200 text-slate-500"
+                            : "bg-slate-100 border-slate-200 text-slate-500"
                         )}
                       >
                         {sub.status === "active" ? "Actif" : "Désabonné"}
