@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   /* ── Typography ─────────────────────────────────── */
@@ -337,4 +338,81 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* ── Scoped Admin Console Dark Mode (.admin-theme-root.dark) ───────────── */
+.admin-theme-root.dark {
+  color-scheme: dark;
+  --background: #0b1613;
+  --foreground: #e6f0ec;
+  --card: #11211d;
+  --card-foreground: #e6f0ec;
+  --secondary: #162924;
+  --secondary-foreground: #e6f0ec;
+  --muted: #182d27;
+  --muted-foreground: #96b2a9;
+  --border: rgba(75, 147, 147, 0.24);
+  --input: rgba(75, 147, 147, 0.28);
+}
+
+.admin-theme-root.dark .bg-white,
+.admin-theme-root.dark .bg-white\/95 {
+  background-color: #11211d !important;
+}
+
+.admin-theme-root.dark .bg-\[\#F9F8F6\],
+.admin-theme-root.dark .bg-\[\#F3EFE6\],
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/80,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/70,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/60,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/55,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/50,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/45,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/40,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/35,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/30,
+.admin-theme-root.dark .bg-\[\#F3EFE6\]\/25 {
+  background-color: #162924 !important;
+}
+
+.admin-theme-root.dark .text-\[\#1A3C34\],
+.admin-theme-root.dark .text-\[\#1A3C34\]\/85,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/80,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/75 {
+  color: #e6f0ec !important;
+}
+
+.admin-theme-root.dark .text-\[\#1A3C34\]\/70,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/65,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/60,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/55,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/50,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/45,
+.admin-theme-root.dark .text-\[\#1A3C34\]\/40 {
+  color: #96b2a9 !important;
+}
+
+.admin-theme-root.dark input:not([type="checkbox"]):not([type="radio"]),
+.admin-theme-root.dark select,
+.admin-theme-root.dark textarea {
+  background-color: #0e1c18 !important;
+  color: #e6f0ec !important;
+  border-color: rgba(75, 147, 147, 0.3) !important;
+}
+
+.admin-theme-root.dark input::placeholder,
+.admin-theme-root.dark textarea::placeholder {
+  color: #708d84 !important;
+}
+
+.admin-theme-root.dark .border-slate-200,
+.admin-theme-root.dark .border-gray-200 {
+  border-color: rgba(75, 147, 147, 0.25) !important;
+}
+
+.admin-theme-root.dark .bg-slate-100,
+.admin-theme-root.dark .bg-gray-50,
+.admin-theme-root.dark .bg-gray-200 {
+  background-color: #182d27 !important;
+  color: #b7ccc5 !important;
 }

@@ -17,9 +17,11 @@ import {
   Menu,
   MessageCircle,
   MessageSquare,
+  Moon,
   Package,
   ShieldCheck,
   Store,
+  Sun,
   TrendingUp,
   Truck,
   Users,
@@ -343,6 +345,31 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [analyticsNavOpen, setAnalyticsNavOpen] = useState(true);
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("teflook_admin_theme");
+      if (saved === "light" || saved === "dark") {
+        setTheme(saved);
+      } else if (
+        window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: light)").matches
+      ) {
+        setTheme("light");
+      }
+    } catch {}
+  }, []);
+
+  function toggleTheme() {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem("teflook_admin_theme", next);
+      } catch {}
+      return next;
+    });
+  }
 
   const isLoginRoute = pathname === ADMIN_LOGIN_PATH;
 
@@ -438,7 +465,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         permissions: sessionState.permissions,
       }}
     >
-      <div className="min-h-screen bg-[#F3EFE6]/55 text-[#1A3C34] flex">
+      <div
+        className={`min-h-screen flex transition-colors duration-200 admin-theme-root ${
+          theme === "dark"
+            ? "dark bg-[#0B1613] text-[#E6F0EC]"
+            : "bg-[#F3EFE6]/55 text-[#1A3C34]"
+        }`}
+      >
         {/* Desktop Sidebar */}
         <aside className="hidden md:block w-64 shrink-0 border-r border-[#4B9393]/15 h-screen sticky top-0">
           <AdminSidebarContent
@@ -510,6 +543,23 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 <ExternalLink size={13} />
               </Link>
               <AdminNotificationsBell />
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={
+                  theme === "dark"
+                    ? "Passer au mode clair"
+                    : "Passer au mode sombre"
+                }
+                title={
+                  theme === "dark"
+                    ? "Passer au mode clair"
+                    : "Passer au mode sombre"
+                }
+                className="inline-flex size-9 items-center justify-center rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/70 text-[#1A3C34] hover:border-[#4B9393] hover:text-[#4B9393] transition-colors cursor-pointer"
+              >
+                {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
               <div className="flex items-center gap-2 pl-2.5 sm:pl-3 border-l border-[#4B9393]/15">
                 <div className="size-8 rounded-full bg-[#4B9393] text-white font-bold grid place-items-center text-xs shrink-0">
                   {adminInitial}
