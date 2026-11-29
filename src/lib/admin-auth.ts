@@ -12,6 +12,12 @@ export interface AdminSessionStatus {
   error?: string;
 }
 
+export interface SignInAdminResult {
+  success: boolean;
+  email?: string;
+  error?: string;
+}
+
 export async function checkAdminSession(): Promise<AdminSessionStatus> {
   try {
     const res = await fetch("/api/admin/auth/session", {
@@ -37,79 +43,51 @@ export async function checkAdminSession(): Promise<AdminSessionStatus> {
   }
 }
 
-export async function sendAdminOtp(
-  email: string
-): Promise<{ success: boolean; email?: string; error?: string; message?: string }> {
-  try {
-    const res = await fetch("/api/admin/auth/send-otp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ email: email.trim().toLowerCase() }),
-    });
+export async function signInAdmin(
+  email: string,
+  password: string
+): Promise<SignInAdminResult> {
+  const cleanEmail = email.trim().toLowerCase();
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.success) {
-      return {
-        success: false,
-        error:
-          typeof data?.error === "string"
-            ? data.error
-            : "Impossible d'envoyer le code de vérification.",
-      };
-    }
-
-    return {
-      success: true,
-      email: typeof data.email === "string" ? data.email : email.trim().toLowerCase(),
-      message: typeof data.message === "string" ? data.message : undefined,
-    };
-  } catch {
+  if (!cleanEmail || !password) {
     return {
       success: false,
-      error: "Erreur réseau lors de l'envoi du code OTP.",
+      error: "Veuillez saisir votre adresse e-mail et votre mot de passe.",
     };
   }
-}
 
-export async function verifyAdminOtp(
-  email: string,
-  token: string
-): Promise<{ success: boolean; email?: string; error?: string }> {
   try {
-    const res = await fetch("/api/admin/auth/verify-otp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({
-        email: email.trim().toLowerCase(),
-        token: token.trim().replace(/\s+/g, ""),
-      }),
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
     });
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.success) {
+    if (error || !data?.user?.email) {
       return {
         success: false,
-        error:
-          typeof data?.error === "string"
-            ? data.error
-            : "Code de vérification invalide ou expiré.",
+        error: "Identifiants incorrects. Vérifiez votre e-mail et mot de passe.",
       };
     }
 
+    // Clean up any legacy tokens
     if (typeof window !== "undefined") {
-      localStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
+      try {
+        localStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
+        document.cookie =
+          "teflook_admin_auth=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+        document.cookie =
+          "teflook_admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      } catch {}
     }
 
     return {
       success: true,
-      email: typeof data?.user?.email === "string" ? data.user.email : undefined,
+      email: data.user.email,
     };
   } catch {
     return {
       success: false,
-      error: "Erreur réseau lors de la vérification du code OTP.",
+      error: "Erreur réseau. Veuillez réessayer.",
     };
   }
 }
@@ -120,6 +98,8 @@ export async function logoutAdmin(): Promise<void> {
       localStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
       document.cookie =
         "teflook_admin_auth=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      document.cookie =
+        "teflook_admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     } catch {}
 
     try {

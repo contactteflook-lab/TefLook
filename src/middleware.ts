@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_BASE_PATH, ADMIN_LOGIN_PATH } from "@/lib/admin-config";
 import {
+  clearLegacyAdminCookies,
   copyResponseCookies,
-  createMiddlewareSupabaseClient,
-  isAuthorizedAdminEmail,
+  getConfiguredAdminEmail,
   isPublicApiRequest,
+  verifyAdminRequestSession,
 } from "@/lib/admin-auth-server";
 
 export async function middleware(req: NextRequest) {
@@ -21,66 +22,51 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const res = NextResponse.next({
-    request: {
-      headers: req.headers,
-    },
-  });
-
-  const supabase = createMiddlewareSupabaseClient(req, res);
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  const hasValidUser = Boolean(!error && user?.email);
-  const isAdmin = hasValidUser && isAuthorizedAdminEmail(user?.email);
+  const { isAdmin, hasAnyUser, resWithRefreshedCookies } =
+    await verifyAdminRequestSession(req);
 
   if (isLoginPage) {
     if (isAdmin) {
       const dashboardUrl = new URL(ADMIN_BASE_PATH, req.url);
       const redirectRes = NextResponse.redirect(dashboardUrl);
-      copyResponseCookies(res, redirectRes);
+      copyResponseCookies(resWithRefreshedCookies, redirectRes);
       return redirectRes;
     }
 
-    if (hasValidUser && !isAdmin) {
-      await supabase.auth.signOut();
-      res.cookies.set("teflook_admin_auth", "", { path: "/", maxAge: 0 });
+    if (hasAnyUser && !isAdmin) {
+      clearLegacyAdminCookies(resWithRefreshedCookies);
     }
 
-    return res;
+    return resWithRefreshedCookies;
   }
 
   if (isAdminPage) {
     if (!isAdmin) {
-      if (hasValidUser) {
-        await supabase.auth.signOut();
-      }
       const loginUrl = new URL(ADMIN_LOGIN_PATH, req.url);
       if (pathname !== ADMIN_BASE_PATH) {
         loginUrl.searchParams.set("next", `${pathname}${search}`);
       }
-      if (hasValidUser && !isAdmin) {
-        loginUrl.searchParams.set("reason", "unauthorized_email");
+      if (hasAnyUser && !isAdmin) {
+        loginUrl.searchParams.set(
+          "reason",
+          getConfiguredAdminEmail()
+            ? "unauthorized_email"
+            : "missing_admin_email"
+        );
       }
 
       const redirectRes = NextResponse.redirect(loginUrl);
-      redirectRes.cookies.set("teflook_admin_auth", "", { path: "/", maxAge: 0 });
-      copyResponseCookies(res, redirectRes);
+      clearLegacyAdminCookies(redirectRes);
+      copyResponseCookies(resWithRefreshedCookies, redirectRes);
       return redirectRes;
     }
 
-    return res;
+    return resWithRefreshedCookies;
   }
 
   // Protected API routes
   if (isApiRoute) {
     if (!isAdmin) {
-      if (hasValidUser) {
-        await supabase.auth.signOut();
-      }
-
       const isBrowserNavigation =
         req.method === "GET" &&
         (req.headers.get("sec-fetch-dest") === "document" ||
@@ -88,36 +74,38 @@ export async function middleware(req: NextRequest) {
 
       if (isBrowserNavigation) {
         const loginUrl = new URL(ADMIN_LOGIN_PATH, req.url);
-        if (hasValidUser && !isAdmin) {
-          loginUrl.searchParams.set("reason", "unauthorized_email");
+        if (hasAnyUser && !isAdmin) {
+          loginUrl.searchParams.set(
+            "reason",
+            getConfiguredAdminEmail()
+              ? "unauthorized_email"
+              : "missing_admin_email"
+          );
         }
         const redirectRes = NextResponse.redirect(loginUrl);
-        redirectRes.cookies.set("teflook_admin_auth", "", { path: "/", maxAge: 0 });
-        copyResponseCookies(res, redirectRes);
+        clearLegacyAdminCookies(redirectRes);
+        copyResponseCookies(resWithRefreshedCookies, redirectRes);
         return redirectRes;
       }
 
       const unauthorizedRes = NextResponse.json(
         {
-          error: hasValidUser
+          error: hasAnyUser
             ? "Accès refusé : adresse e-mail non autorisée."
             : "Authentification administrateur requise.",
           redirectTo: ADMIN_LOGIN_PATH,
         },
-        { status: hasValidUser ? 403 : 401 }
+        { status: hasAnyUser ? 403 : 401 }
       );
-      unauthorizedRes.cookies.set("teflook_admin_auth", "", {
-        path: "/",
-        maxAge: 0,
-      });
-      copyResponseCookies(res, unauthorizedRes);
+      clearLegacyAdminCookies(unauthorizedRes);
+      copyResponseCookies(resWithRefreshedCookies, unauthorizedRes);
       return unauthorizedRes;
     }
 
-    return res;
+    return resWithRefreshedCookies;
   }
 
-  return res;
+  return resWithRefreshedCookies;
 }
 
 export const config = {

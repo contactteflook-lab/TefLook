@@ -22,13 +22,17 @@ export function getConfiguredAdminEmail(): string | null {
   return raw && raw.length > 0 ? raw : null;
 }
 
-export function isAuthorizedAdminEmail(email: string | null | undefined): boolean {
+export function isAuthorizedAdminEmail(
+  email: string | null | undefined
+): boolean {
   const adminEmail = getConfiguredAdminEmail();
   if (!adminEmail || !email) return false;
   return email.trim().toLowerCase() === adminEmail;
 }
 
-export function isValidAdminRedirectPath(path: string | null | undefined): string {
+export function isValidAdminRedirectPath(
+  path: string | null | undefined
+): string {
   if (!path || typeof path !== "string") return ADMIN_BASE_PATH;
   const trimmed = path.trim();
   if (
@@ -42,16 +46,10 @@ export function isValidAdminRedirectPath(path: string | null | undefined): strin
 }
 
 /**
- * Returns true ONLY for public storefront endpoints/methods and admin OTP auth routes.
- * Every admin page and admin API route/method returns false and requires verified OTP auth.
+ * Returns true ONLY for public storefront endpoints and the admin login page itself.
  */
 export function isPublicApiRequest(pathname: string, method: string): boolean {
   const upperMethod = method.toUpperCase();
-
-  // Admin OTP login / verification / logout / session check endpoints
-  if (pathname.startsWith("/api/admin/auth/")) {
-    return true;
-  }
 
   // Public storefront catalog read
   if (pathname === "/api/products" && upperMethod === "GET") {
@@ -74,7 +72,10 @@ export function isPublicApiRequest(pathname: string, method: string): boolean {
   }
 
   // Public storefront reviews read & customer submission
-  if (pathname === "/api/reviews" && (upperMethod === "GET" || upperMethod === "POST")) {
+  if (
+    pathname === "/api/reviews" &&
+    (upperMethod === "GET" || upperMethod === "POST")
+  ) {
     return true;
   }
 
@@ -153,19 +154,77 @@ export function copyResponseCookies(from: NextResponse, to: NextResponse) {
   }
 }
 
+export function hasSupabaseAuthCookie(req: NextRequest): boolean {
+  return req.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token"));
+}
+
+export function clearLegacyAdminCookies(response: NextResponse): void {
+  // Clear any leftover custom OTP session cookies from the old system
+  response.cookies.set("teflook_admin_session", "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+  response.cookies.set("teflook_admin_auth", "", { path: "/", maxAge: 0 });
+}
+
+export async function verifyAdminRequestSession(req: NextRequest): Promise<{
+  isAdmin: boolean;
+  hasAnyUser: boolean;
+  email: string | null;
+  resWithRefreshedCookies: NextResponse;
+}> {
+  const res = NextResponse.next({
+    request: {
+      headers: req.headers,
+    },
+  });
+
+  // Clear any old OTP cookies on every admin request
+  clearLegacyAdminCookies(res);
+
+  if (!hasSupabaseAuthCookie(req)) {
+    return {
+      isAdmin: false,
+      hasAnyUser: false,
+      email: null,
+      resWithRefreshedCookies: res,
+    };
+  }
+
+  const supabase = createMiddlewareSupabaseClient(req, res);
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  const hasValidUser = Boolean(!error && user?.email);
+  const isAdmin = hasValidUser && isAuthorizedAdminEmail(user?.email);
+
+  if (hasValidUser && !isAdmin) {
+    // Sign out non-admin Supabase users immediately
+    await supabase.auth.signOut();
+  }
+
+  return {
+    isAdmin,
+    hasAnyUser: hasValidUser,
+    email: user?.email ?? null,
+    resWithRefreshedCookies: res,
+  };
+}
+
 export async function requireAdminApiAuth(
   req: NextRequest
 ): Promise<
   | { authorized: true; email: string }
   | { authorized: false; response: NextResponse }
 > {
-  const { supabase, applyCookies } = createRouteSupabaseClient(req);
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user?.email) {
+  if (!hasSupabaseAuthCookie(req)) {
     const res = NextResponse.json(
       {
         error: "Authentification administrateur requise.",
@@ -173,10 +232,21 @@ export async function requireAdminApiAuth(
       },
       { status: 401 }
     );
-    return { authorized: false, response: applyCookies(res) };
+    clearLegacyAdminCookies(res);
+    return { authorized: false, response: res };
   }
 
-  if (!isAuthorizedAdminEmail(user.email)) {
+  const { supabase, applyCookies } = createRouteSupabaseClient(req);
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (!error && user?.email && isAuthorizedAdminEmail(user.email)) {
+    return { authorized: true, email: user.email };
+  }
+
+  if (user?.email) {
     await supabase.auth.signOut();
     const res = NextResponse.json(
       {
@@ -185,9 +255,17 @@ export async function requireAdminApiAuth(
       },
       { status: 403 }
     );
-    res.cookies.set("teflook_admin_auth", "", { path: "/", maxAge: 0 });
+    clearLegacyAdminCookies(res);
     return { authorized: false, response: applyCookies(res) };
   }
 
-  return { authorized: true, email: user.email };
+  const res = NextResponse.json(
+    {
+      error: "Authentification administrateur requise.",
+      redirectTo: ADMIN_LOGIN_PATH,
+    },
+    { status: 401 }
+  );
+  clearLegacyAdminCookies(res);
+  return { authorized: false, response: res };
 }
