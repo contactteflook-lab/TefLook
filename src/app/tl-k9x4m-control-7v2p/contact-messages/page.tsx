@@ -24,8 +24,12 @@ import {
 } from "@/lib/community-submissions";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 
 export default function AdminContactMessagesPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canDeleteMessages = isSuperAdmin || permissions.messages.delete;
+
   const [messages, setMessages] = useState<ContactMessageItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
@@ -463,14 +467,16 @@ export default function AdminContactMessagesPage() {
                             )}
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(msg)}
-                            aria-label={`Supprimer le message de ${msg.name}`}
-                            className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 transition-colors cursor-pointer"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {canDeleteMessages && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(msg)}
+                              aria-label={`Supprimer le message de ${msg.name}`}
+                              className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 transition-colors cursor-pointer"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

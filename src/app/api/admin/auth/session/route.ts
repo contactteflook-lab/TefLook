@@ -3,7 +3,7 @@ import {
   clearLegacyAdminCookies,
   createRouteSupabaseClient,
   hasSupabaseAuthCookie,
-  isAuthorizedAdminEmail,
+  resolveAdminRoleAndPermissions,
 } from "@/lib/admin-auth-server";
 
 export const dynamic = "force-dynamic";
@@ -32,24 +32,30 @@ export async function GET(req: NextRequest) {
       error,
     } = await supabase.auth.getUser();
 
-    if (!error && user?.email && isAuthorizedAdminEmail(user.email)) {
-      return applyCookies(
-        NextResponse.json(
-          {
-            authenticated: true,
-            email: user.email,
-          },
-          { status: 200, headers: NO_STORE_HEADERS }
-        )
-      );
-    }
+    if (!error && user?.email && user?.id) {
+      const identity = await resolveAdminRoleAndPermissions(user.id, user.email);
+      if (identity?.authorized) {
+        return applyCookies(
+          NextResponse.json(
+            {
+              authenticated: true,
+              email: user.email,
+              userId: user.id,
+              fullName: identity.fullName,
+              role: identity.role,
+              isSuperAdmin: identity.isSuperAdmin,
+              permissions: identity.permissions,
+            },
+            { status: 200, headers: NO_STORE_HEADERS }
+          )
+        );
+      }
 
-    if (user?.email) {
       await supabase.auth.signOut();
       const res = NextResponse.json(
         {
           authenticated: false,
-          error: "Adresse e-mail non autorisée pour la console admin.",
+          error: "Accès refusé : votre compte n'est pas autorisé ou a été suspendu.",
         },
         { status: 403, headers: NO_STORE_HEADERS }
       );

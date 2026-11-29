@@ -2,6 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ADMIN_LOGIN_PATH } from "./admin-config";
+import {
+  type AdminPermissions,
+  type AdminRole,
+  DEFAULT_VIEWER_PERMISSIONS,
+  normalizePermissions,
+} from "./admin-rbac";
 import { supabaseClient } from "./supabaseClient";
 
 const LEGACY_ADMIN_TOKEN_KEY = "teflook_admin_token";
@@ -9,6 +15,11 @@ const LEGACY_ADMIN_TOKEN_KEY = "teflook_admin_token";
 export interface AdminSessionStatus {
   authenticated: boolean;
   email?: string;
+  userId?: string;
+  fullName?: string;
+  role?: AdminRole;
+  isSuperAdmin?: boolean;
+  permissions?: AdminPermissions;
   error?: string;
 }
 
@@ -28,9 +39,18 @@ export async function checkAdminSession(): Promise<AdminSessionStatus> {
 
     const data = await res.json().catch(() => ({}));
     if (res.ok && data?.authenticated) {
+      const role: AdminRole =
+        data.role === "admin" || data.role === "manager" || data.role === "viewer"
+          ? data.role
+          : "viewer";
       return {
         authenticated: true,
         email: typeof data.email === "string" ? data.email : undefined,
+        userId: typeof data.userId === "string" ? data.userId : undefined,
+        fullName: typeof data.fullName === "string" ? data.fullName : undefined,
+        role,
+        isSuperAdmin: Boolean(data.isSuperAdmin),
+        permissions: normalizePermissions(data.permissions, role),
       };
     }
 
@@ -69,7 +89,18 @@ export async function signInAdmin(
       };
     }
 
-    // Clean up any legacy tokens
+    // Verify RBAC authorization immediately via server session endpoint
+    const sessionCheck = await checkAdminSession();
+    if (!sessionCheck.authenticated) {
+      await supabaseClient.auth.signOut().catch(() => {});
+      return {
+        success: false,
+        error:
+          sessionCheck.error ||
+          "Accès refusé : votre compte n'est pas autorisé pour l'administration.",
+      };
+    }
+
     if (typeof window !== "undefined") {
       try {
         localStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
@@ -119,11 +150,19 @@ export async function logoutAdmin(): Promise<void> {
 export function useAdminAuth() {
   const [isAuth, setIsAuth] = useState<boolean | null>(null);
   const [email, setEmail] = useState<string | null>(null);
+  const [role, setRole] = useState<AdminRole>("viewer");
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [permissions, setPermissions] = useState<AdminPermissions>(
+    DEFAULT_VIEWER_PERMISSIONS
+  );
 
   const refreshSession = useCallback(async () => {
     const status = await checkAdminSession();
     setIsAuth(status.authenticated);
     setEmail(status.email ?? null);
+    if (status.role) setRole(status.role);
+    setIsSuperAdmin(Boolean(status.isSuperAdmin));
+    if (status.permissions) setPermissions(status.permissions);
     return status;
   }, []);
 
@@ -133,6 +172,9 @@ export function useAdminAuth() {
       if (cancelled) return;
       setIsAuth(status.authenticated);
       setEmail(status.email ?? null);
+      if (status.role) setRole(status.role);
+      setIsSuperAdmin(Boolean(status.isSuperAdmin));
+      if (status.permissions) setPermissions(status.permissions);
     });
     return () => {
       cancelled = true;
@@ -142,6 +184,9 @@ export function useAdminAuth() {
   return {
     isAuthenticated: isAuth,
     email,
+    role,
+    isSuperAdmin,
+    permissions,
     refreshSession,
     logout: logoutAdmin,
   };

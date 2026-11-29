@@ -219,6 +219,41 @@ export interface Database {
           created_at?: string;
         };
       };
+      admin_staff_roles: {
+        Row: {
+          id: string;
+          user_id: string;
+          email: string;
+          full_name: string;
+          role: "manager" | "viewer";
+          permissions: Json;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          email: string;
+          full_name: string;
+          role: "manager" | "viewer";
+          permissions?: Json;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          email?: string;
+          full_name?: string;
+          role?: "manager" | "viewer";
+          permissions?: Json;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
     };
   };
 }

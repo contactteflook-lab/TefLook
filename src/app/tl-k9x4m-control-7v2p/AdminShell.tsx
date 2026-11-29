@@ -18,9 +18,11 @@ import {
   MessageCircle,
   MessageSquare,
   Package,
+  ShieldCheck,
   Store,
   TrendingUp,
   Truck,
+  Users,
   X,
 } from "lucide-react";
 import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
@@ -37,10 +39,19 @@ import {
   ADMIN_PRODUCTS_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_TEAM_PATH,
 } from "@/lib/admin-config";
+import {
+  type AdminPermissions,
+  type AdminRole,
+  canAccessAdminPath,
+  DEFAULT_VIEWER_PERMISSIONS,
+  getFirstPermittedAdminPath,
+} from "@/lib/admin-rbac";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
+import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
 
 interface AdminNavItem {
   label: string;
@@ -48,6 +59,7 @@ interface AdminNavItem {
   icon: React.ComponentType<{ size?: number; className?: string }>;
   exact?: boolean;
   badge?: string;
+  isVisible: (permissions: AdminPermissions, isSuperAdmin: boolean) => boolean;
 }
 
 const ADMIN_NAV_ITEMS: AdminNavItem[] = [
@@ -56,55 +68,73 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     href: ADMIN_BASE_PATH,
     icon: LayoutDashboard,
     exact: true,
+    isVisible: (p, sa) => sa || p.overview.view,
   },
   {
     label: "Commandes COD",
     href: ADMIN_ORDERS_PATH,
     icon: Truck,
     badge: "COD",
+    isVisible: (p, sa) => sa || p.orders.view,
   },
   {
     label: "Formulaire Checkout",
     href: ADMIN_CHECKOUT_FIELDS_PATH,
     icon: ClipboardList,
     badge: "Builder",
+    isVisible: (p, sa) => sa || p.orders.view,
   },
   {
     label: "Catalogue Produits",
     href: ADMIN_PRODUCTS_PATH,
     icon: Package,
+    isVisible: (p, sa) => sa || p.products.view,
   },
   {
     label: "Catégories d'éveil",
     href: ADMIN_CATEGORIES_PATH,
     icon: FolderTree,
+    isVisible: (p, sa) => sa || p.products.view,
   },
   {
     label: "Avis & Témoignages",
     href: ADMIN_REVIEWS_PATH,
     icon: MessageSquare,
     badge: "Vérifiés",
+    isVisible: (p, sa) => sa || p.reviews.view,
   },
   {
     label: "Newsletter / Inscriptions",
     href: ADMIN_NEWSLETTER_PATH,
     icon: Mail,
+    isVisible: (p, sa) => sa || p.messages.view,
   },
   {
     label: "Messages de Contact",
     href: ADMIN_CONTACT_MESSAGES_PATH,
     icon: Inbox,
+    isVisible: (p, sa) => sa || p.messages.view,
   },
   {
     label: "Support WhatsApp",
     href: ADMIN_SETTINGS_PATH,
     icon: MessageCircle,
     badge: "Direct",
+    isVisible: (p, sa) => sa || p.overview.view || p.team_management.view,
+  },
+  {
+    label: "Équipe & Accès",
+    href: ADMIN_TEAM_PATH,
+    icon: Users,
+    badge: "RBAC",
+    isVisible: (p, sa) => sa || p.team_management.view,
   },
 ];
 
 interface AdminSidebarContentProps {
   pathname: string;
+  permissions: AdminPermissions;
+  isSuperAdmin: boolean;
   analyticsNavOpen: boolean;
   isLoggingOut: boolean;
   onToggleAnalyticsNav: () => void;
@@ -114,14 +144,21 @@ interface AdminSidebarContentProps {
 
 function AdminSidebarContent({
   pathname,
+  permissions,
+  isSuperAdmin,
   analyticsNavOpen,
   isLoggingOut,
   onToggleAnalyticsNav,
   onCloseMobileSidebar,
   onLogout,
 }: AdminSidebarContentProps) {
+  const visibleItems = ADMIN_NAV_ITEMS.filter((item) =>
+    item.isVisible(permissions, isSuperAdmin)
+  );
+  const canViewAnalytics = isSuperAdmin || permissions.funnel_analytics.view;
+
   return (
-    <div className="flex h-full flex-col justify-between p-5 bg-[#1A3C34] text-[#F3EFE6]">
+    <div className="flex h-full flex-col justify-between p-5 bg-[#1A3C34] text-[#F3EFE6] overflow-y-auto">
       <div>
         {/* Brand */}
         <div className="flex items-center justify-between pb-6 border-b border-white/10">
@@ -143,7 +180,7 @@ function AdminSidebarContent({
 
         {/* Navigation */}
         <nav className="mt-6 space-y-1.5" aria-label="Menu administration">
-          {ADMIN_NAV_ITEMS.map((item) => {
+          {visibleItems.map((item) => {
             const isActive = item.exact
               ? pathname === item.href
               : pathname.startsWith(item.href);
@@ -182,76 +219,78 @@ function AdminSidebarContent({
           })}
 
           {/* Expandable Analytics Section */}
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={onToggleAnalyticsNav}
-              aria-expanded={analyticsNavOpen}
-              className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-xs font-bold transition-all duration-200 cursor-pointer ${
-                pathname.startsWith(ADMIN_ANALYTICS_PATH)
-                  ? "bg-white/15 text-white"
-                  : "text-white/80 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <BarChart3
-                  size={18}
-                  className={
-                    pathname.startsWith(ADMIN_ANALYTICS_PATH)
-                      ? "text-[#4B9393]"
-                      : "text-white/70"
-                  }
-                />
-                <span>Analytics</span>
-              </div>
-              <ChevronDown
-                size={15}
-                className={`text-white/70 transition-transform duration-200 ${
-                  analyticsNavOpen ? "rotate-180" : ""
+          {canViewAnalytics && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onToggleAnalyticsNav}
+                aria-expanded={analyticsNavOpen}
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-xs font-bold transition-all duration-200 cursor-pointer ${
+                  pathname.startsWith(ADMIN_ANALYTICS_PATH)
+                    ? "bg-white/15 text-white"
+                    : "text-white/80 hover:bg-white/10 hover:text-white"
                 }`}
-              />
-            </button>
-
-            {analyticsNavOpen && (
-              <div className="mt-1 ms-4 ps-3 border-l border-white/15 space-y-1">
-                <Link
-                  href={ADMIN_FUNNEL_ANALYTICS_PATH}
-                  onClick={onCloseMobileSidebar}
-                  className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-200 ${
-                    pathname === ADMIN_FUNNEL_ANALYTICS_PATH
-                      ? "bg-[#F67D56] text-white shadow-sm shadow-black/10"
-                      : "text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                <div className="flex items-center gap-3">
+                  <BarChart3
+                    size={18}
+                    className={
+                      pathname.startsWith(ADMIN_ANALYTICS_PATH)
+                        ? "text-[#4B9393]"
+                        : "text-white/70"
+                    }
+                  />
+                  <span>Analytics</span>
+                </div>
+                <ChevronDown
+                  size={15}
+                  className={`text-white/70 transition-transform duration-200 ${
+                    analyticsNavOpen ? "rotate-180" : ""
                   }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <TrendingUp
-                      size={15}
-                      className={
-                        pathname === ADMIN_FUNNEL_ANALYTICS_PATH
-                          ? "text-white"
-                          : "text-white/70"
-                      }
-                    />
-                    <span>Funnel Analytics</span>
-                  </div>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                />
+              </button>
+
+              {analyticsNavOpen && (
+                <div className="mt-1 ms-4 ps-3 border-l border-white/15 space-y-1">
+                  <Link
+                    href={ADMIN_FUNNEL_ANALYTICS_PATH}
+                    onClick={onCloseMobileSidebar}
+                    className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-200 ${
                       pathname === ADMIN_FUNNEL_ANALYTICS_PATH
-                        ? "bg-white/20 text-white"
-                        : "bg-[#4B9393]/35 text-white/95"
+                        ? "bg-[#F67D56] text-white shadow-sm shadow-black/10"
+                        : "text-white/80 hover:bg-white/10 hover:text-white"
                     }`}
                   >
-                    19 KPI
-                  </span>
-                </Link>
-              </div>
-            )}
-          </div>
+                    <div className="flex items-center gap-2.5">
+                      <TrendingUp
+                        size={15}
+                        className={
+                          pathname === ADMIN_FUNNEL_ANALYTICS_PATH
+                            ? "text-white"
+                            : "text-white/70"
+                        }
+                      />
+                      <span>Funnel Analytics</span>
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        pathname === ADMIN_FUNNEL_ANALYTICS_PATH
+                          ? "bg-white/20 text-white"
+                          : "bg-[#4B9393]/35 text-white/95"
+                      }`}
+                    >
+                      19 KPI
+                    </span>
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </nav>
       </div>
 
       {/* Bottom utilities */}
-      <div className="pt-6 border-t border-white/10 space-y-2">
+      <div className="pt-6 border-t border-white/10 space-y-2 mt-6">
         <Link
           href="/"
           target="_blank"
@@ -287,8 +326,20 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [sessionState, setSessionState] = useState<{
     checked: boolean;
     authenticated: boolean;
-    email?: string;
-  }>({ checked: false, authenticated: false });
+    email: string;
+    fullName: string;
+    role: AdminRole;
+    isSuperAdmin: boolean;
+    permissions: AdminPermissions;
+  }>({
+    checked: false,
+    authenticated: false,
+    email: "",
+    fullName: "",
+    role: "viewer",
+    isSuperAdmin: false,
+    permissions: DEFAULT_VIEWER_PERMISSIONS,
+  });
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [analyticsNavOpen, setAnalyticsNavOpen] = useState(true);
@@ -304,16 +355,35 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       if (cancelled) return;
 
       if (!status.authenticated) {
-        setSessionState({ checked: true, authenticated: false });
+        setSessionState((prev) => ({
+          ...prev,
+          checked: true,
+          authenticated: false,
+        }));
         router.replace(ADMIN_LOGIN_PATH);
         return;
       }
 
+      const role: AdminRole = status.role ?? "viewer";
+      const isSuperAdmin = Boolean(status.isSuperAdmin);
+      const permissions = status.permissions ?? DEFAULT_VIEWER_PERMISSIONS;
+
       setSessionState({
         checked: true,
         authenticated: true,
-        email: status.email,
+        email: status.email || "",
+        fullName: status.fullName || status.email || "Staff TefLook",
+        role,
+        isSuperAdmin,
+        permissions,
       });
+
+      if (!canAccessAdminPath(pathname, permissions, isSuperAdmin)) {
+        const fallback = getFirstPermittedAdminPath(permissions, isSuperAdmin);
+        if (fallback !== pathname) {
+          router.replace(fallback);
+        }
+      }
     };
 
     void verify();
@@ -346,114 +416,144 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     );
   }
 
-  const adminInitial = (sessionState.email?.[0] || "A").toUpperCase();
+  const adminInitial = (
+    sessionState.fullName?.[0] ||
+    sessionState.email?.[0] ||
+    "A"
+  ).toUpperCase();
+
+  const roleBadgeLabel = sessionState.isSuperAdmin
+    ? "Super Admin"
+    : sessionState.role === "manager"
+      ? "Manager"
+      : "Viewer";
 
   return (
-    <div className="min-h-screen bg-[#F3EFE6]/55 text-[#1A3C34] flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:block w-64 shrink-0 border-r border-[#4B9393]/15 h-screen sticky top-0">
-        <AdminSidebarContent
-          pathname={pathname}
-          analyticsNavOpen={analyticsNavOpen}
-          isLoggingOut={isLoggingOut}
-          onToggleAnalyticsNav={() => setAnalyticsNavOpen((prev) => !prev)}
-          onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
-          onLogout={() => void handleLogout()}
-        />
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileSidebarOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setMobileSidebarOpen(false)}
+    <AdminPermissionsProvider
+      value={{
+        email: sessionState.email,
+        fullName: sessionState.fullName,
+        role: sessionState.role,
+        isSuperAdmin: sessionState.isSuperAdmin,
+        permissions: sessionState.permissions,
+      }}
+    >
+      <div className="min-h-screen bg-[#F3EFE6]/55 text-[#1A3C34] flex">
+        {/* Desktop Sidebar */}
+        <aside className="hidden md:block w-64 shrink-0 border-r border-[#4B9393]/15 h-screen sticky top-0">
+          <AdminSidebarContent
+            pathname={pathname}
+            permissions={sessionState.permissions}
+            isSuperAdmin={sessionState.isSuperAdmin}
+            analyticsNavOpen={analyticsNavOpen}
+            isLoggingOut={isLoggingOut}
+            onToggleAnalyticsNav={() => setAnalyticsNavOpen((prev) => !prev)}
+            onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+            onLogout={() => void handleLogout()}
           />
-          <div className="relative z-10 w-72 h-full shadow-2xl">
-            <AdminSidebarContent
-              pathname={pathname}
-              analyticsNavOpen={analyticsNavOpen}
-              isLoggingOut={isLoggingOut}
-              onToggleAnalyticsNav={() => setAnalyticsNavOpen((prev) => !prev)}
-              onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
-              onLogout={() => void handleLogout()}
+        </aside>
+
+        {/* Mobile Drawer */}
+        {mobileSidebarOpen && (
+          <div className="fixed inset-0 z-50 md:hidden flex">
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+              onClick={() => setMobileSidebarOpen(false)}
             />
-          </div>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar */}
-        <header className="sticky top-0 z-20 h-16 border-b border-[#4B9393]/15 bg-white/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              onClick={() => setMobileSidebarOpen(true)}
-              aria-label="Ouvrir le menu"
-            >
-              <Menu size={20} />
-            </Button>
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="size-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="text-xs font-bold text-[#1A3C34] truncate">
-                Boutique en ligne active 🇲🇦
-              </span>
-              <span className="hidden sm:inline text-xs text-[#1A3C34]/60 shrink-0">
-                · Mode Cash on Delivery
-              </span>
+            <div className="relative z-10 w-72 h-full shadow-2xl">
+              <AdminSidebarContent
+                pathname={pathname}
+                permissions={sessionState.permissions}
+                isSuperAdmin={sessionState.isSuperAdmin}
+                analyticsNavOpen={analyticsNavOpen}
+                isLoggingOut={isLoggingOut}
+                onToggleAnalyticsNav={() => setAnalyticsNavOpen((prev) => !prev)}
+                onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+                onLogout={() => void handleLogout()}
+              />
             </div>
           </div>
+        )}
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <Link
-              href="/"
-              target="_blank"
-              className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-[#4B9393] hover:text-[#F67D56] transition-colors"
-            >
-              <span>Accéder au site client</span>
-              <ExternalLink size={13} />
-            </Link>
-            <AdminNotificationsBell />
-            <div className="flex items-center gap-2 pl-2.5 sm:pl-3 border-l border-[#4B9393]/15">
-              <div className="size-8 rounded-full bg-[#4B9393] text-white font-bold grid place-items-center text-xs shrink-0">
-                {adminInitial}
-              </div>
-              <div className="hidden sm:flex flex-col leading-tight">
-                <span className="text-xs font-bold text-[#1A3C34]">
-                  Admin TefLook
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Topbar */}
+          <header className="sticky top-0 z-20 h-16 border-b border-[#4B9393]/15 bg-white/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                onClick={() => setMobileSidebarOpen(true)}
+                aria-label="Ouvrir le menu"
+              >
+                <Menu size={20} />
+              </Button>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="size-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                <span className="text-xs font-bold text-[#1A3C34] truncate">
+                  Boutique en ligne active 🇲🇦
                 </span>
-                {sessionState.email && (
-                  <span className="text-[10px] text-[#1A3C34]/60 max-w-[160px] truncate">
-                    {sessionState.email}
-                  </span>
-                )}
+                <span className="hidden sm:inline text-xs text-[#1A3C34]/60 shrink-0">
+                  · Mode Cash on Delivery
+                </span>
               </div>
             </div>
-            <button
-              type="button"
-              disabled={isLoggingOut}
-              onClick={() => void handleLogout()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#F67D56]/30 bg-[#F67D56]/10 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#D65A32] hover:bg-[#F67D56] hover:text-white transition-colors cursor-pointer disabled:opacity-60"
-              title="Se déconnecter de la console admin"
-            >
-              {isLoggingOut ? (
-                <LoaderCircle size={14} className="animate-spin" />
-              ) : (
-                <LogOut size={14} />
-              )}
-              <span className="hidden sm:inline">Déconnexion</span>
-            </button>
-          </div>
-        </header>
 
-        {/* Content Body */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {children}
-        </main>
+            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+              <Link
+                href="/"
+                target="_blank"
+                className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-[#4B9393] hover:text-[#F67D56] transition-colors"
+              >
+                <span>Accéder au site client</span>
+                <ExternalLink size={13} />
+              </Link>
+              <AdminNotificationsBell />
+              <div className="flex items-center gap-2 pl-2.5 sm:pl-3 border-l border-[#4B9393]/15">
+                <div className="size-8 rounded-full bg-[#4B9393] text-white font-bold grid place-items-center text-xs shrink-0">
+                  {adminInitial}
+                </div>
+                <div className="hidden sm:flex flex-col leading-tight">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-[#1A3C34]">
+                      {sessionState.fullName}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#4B9393]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#4B9393]">
+                      <ShieldCheck size={10} />
+                      {roleBadgeLabel}
+                    </span>
+                  </div>
+                  {sessionState.email && (
+                    <span className="text-[10px] text-[#1A3C34]/60 max-w-[170px] truncate">
+                      {sessionState.email}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={() => void handleLogout()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#F67D56]/30 bg-[#F67D56]/10 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#D65A32] hover:bg-[#F67D56] hover:text-white transition-colors cursor-pointer disabled:opacity-60"
+                title="Se déconnecter de la console admin"
+              >
+                {isLoggingOut ? (
+                  <LoaderCircle size={14} className="animate-spin" />
+                ) : (
+                  <LogOut size={14} />
+                )}
+                <span className="hidden sm:inline">Déconnexion</span>
+              </button>
+            </div>
+          </header>
+
+          {/* Content Body */}
+          <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </AdminPermissionsProvider>
   );
 }

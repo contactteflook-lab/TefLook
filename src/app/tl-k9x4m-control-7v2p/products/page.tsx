@@ -35,8 +35,13 @@ import {
   saveAdminProduct,
   type AdminProduct,
 } from "@/lib/cod-service";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 
 export default function AdminProductsPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditProducts = isSuperAdmin || permissions.products.edit;
+  const canDeleteProducts = isSuperAdmin || permissions.products.delete;
+
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [categories, setCategories] = useState<{ slug: string; name: string }[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -420,7 +425,7 @@ export default function AdminProductsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Clear Catalog Button */}
-          {products.length > 0 && (
+          {canDeleteProducts && products.length > 0 && (
             <Button
               type="button"
               variant="outline"
@@ -433,25 +438,29 @@ export default function AdminProductsPage() {
           )}
 
           {/* Reset / Restore Demo Products */}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleResetToDefaults}
-            className="gap-2 rounded-xl text-muted-foreground hover:text-foreground text-xs sm:text-sm font-medium cursor-pointer"
-            title="Recharger les produits initiaux"
-          >
-            <RotateCcw size={14} />
-            Restaurer démo
-          </Button>
+          {canEditProducts && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleResetToDefaults}
+              className="gap-2 rounded-xl text-muted-foreground hover:text-foreground text-xs sm:text-sm font-medium cursor-pointer"
+              title="Recharger les produits initiaux"
+            >
+              <RotateCcw size={14} />
+              Restaurer démo
+            </Button>
+          )}
 
           {/* Create Product Button */}
-          <Button
-            onClick={openCreateModal}
-            className="gap-2 rounded-xl bg-brand-orange text-white hover:bg-brand-orange/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-orange/20 cursor-pointer"
-          >
-            <Plus size={16} />
-            Ajouter un nouveau produit
-          </Button>
+          {canEditProducts && (
+            <Button
+              onClick={openCreateModal}
+              className="gap-2 rounded-xl bg-brand-orange text-white hover:bg-brand-orange/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-orange/20 cursor-pointer"
+            >
+              <Plus size={16} />
+              Ajouter un nouveau produit
+            </Button>
+          )}
         </div>
       </div>
 
@@ -604,22 +613,26 @@ export default function AdminProductsPage() {
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(prod)}
-                          className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors cursor-pointer"
-                          title="Modifier"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(prod.id, prod.title)}
-                          className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                          title="Supprimer"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {canEditProducts && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(prod)}
+                            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors cursor-pointer"
+                            title="Modifier"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                        )}
+                        {canDeleteProducts && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(prod.id, prod.title)}
+                            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                            title="Supprimer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_BASE_PATH, ADMIN_LOGIN_PATH } from "@/lib/admin-config";
 import {
+  canAccessAdminPath,
+  getFirstPermittedAdminPath,
+} from "@/lib/admin-rbac";
+import {
   clearLegacyAdminCookies,
   copyResponseCookies,
   getConfiguredAdminEmail,
@@ -22,12 +26,16 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const { isAdmin, hasAnyUser, resWithRefreshedCookies } =
+  const { isAdmin, hasAnyUser, identity, resWithRefreshedCookies } =
     await verifyAdminRequestSession(req);
 
   if (isLoginPage) {
-    if (isAdmin) {
-      const dashboardUrl = new URL(ADMIN_BASE_PATH, req.url);
+    if (isAdmin && identity) {
+      const target = getFirstPermittedAdminPath(
+        identity.permissions,
+        identity.isSuperAdmin
+      );
+      const dashboardUrl = new URL(target, req.url);
       const redirectRes = NextResponse.redirect(dashboardUrl);
       copyResponseCookies(resWithRefreshedCookies, redirectRes);
       return redirectRes;
@@ -41,7 +49,7 @@ export async function middleware(req: NextRequest) {
   }
 
   if (isAdminPage) {
-    if (!isAdmin) {
+    if (!isAdmin || !identity) {
       const loginUrl = new URL(ADMIN_LOGIN_PATH, req.url);
       if (pathname !== ADMIN_BASE_PATH) {
         loginUrl.searchParams.set("next", `${pathname}${search}`);
@@ -59,6 +67,18 @@ export async function middleware(req: NextRequest) {
       clearLegacyAdminCookies(redirectRes);
       copyResponseCookies(resWithRefreshedCookies, redirectRes);
       return redirectRes;
+    }
+
+    if (!canAccessAdminPath(pathname, identity.permissions, identity.isSuperAdmin)) {
+      const fallbackPath = getFirstPermittedAdminPath(
+        identity.permissions,
+        identity.isSuperAdmin
+      );
+      if (fallbackPath !== pathname) {
+        const redirectRes = NextResponse.redirect(new URL(fallbackPath, req.url));
+        copyResponseCookies(resWithRefreshedCookies, redirectRes);
+        return redirectRes;
+      }
     }
 
     return resWithRefreshedCookies;

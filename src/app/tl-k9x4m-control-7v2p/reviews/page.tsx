@@ -19,8 +19,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { getReviewImages, type ProductReview } from "@/lib/reviews-service";
 import type { AdminProduct } from "@/lib/cod-service";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 
 export default function AdminReviewsPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditReviews = isSuperAdmin || permissions.reviews.edit;
+  const canDeleteReviews = isSuperAdmin || permissions.reviews.delete;
+
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -235,13 +240,15 @@ export default function AdminReviewsPage() {
           </p>
         </div>
 
-        <Button
-          onClick={() => setModalOpen(true)}
-          className="bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl shadow-xs self-start sm:self-auto cursor-pointer"
-        >
-          <Plus size={16} className="mr-1.5" />
-          Ajouter un avis
-        </Button>
+        {canEditReviews && (
+          <Button
+            onClick={() => setModalOpen(true)}
+            className="bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl shadow-xs self-start sm:self-auto cursor-pointer"
+          >
+            <Plus size={16} className="mr-1.5" />
+            Ajouter un avis
+          </Button>
+        )}
       </div>
 
       {/* Metrics Banner */}
@@ -354,13 +361,15 @@ export default function AdminReviewsPage() {
               ? "Aucun avis parent enregistré dans la base de données pour l'instant."
               : "Aucun avis ne correspond aux filtres sélectionnés."}
           </p>
-          <Button
-            onClick={() => setModalOpen(true)}
-            size="sm"
-            className="mt-4 bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl text-xs"
-          >
-            <Plus size={13} className="mr-1" /> Ajouter le premier avis
-          </Button>
+          {canEditReviews && (
+            <Button
+              onClick={() => setModalOpen(true)}
+              size="sm"
+              className="mt-4 bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl text-xs"
+            >
+              <Plus size={13} className="mr-1" /> Ajouter le premier avis
+            </Button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -463,8 +472,11 @@ export default function AdminReviewsPage() {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={!canEditReviews}
                     onClick={() => handleToggleVerified(rev.id, rev.is_verified)}
-                    className={`h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    className={`h-7 px-2.5 rounded-lg text-[11px] font-bold ${
+                      canEditReviews ? "cursor-pointer" : "cursor-not-allowed opacity-75"
+                    } ${
                       rev.is_verified
                         ? "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
                         : "text-muted-foreground hover:text-foreground"
@@ -474,14 +486,16 @@ export default function AdminReviewsPage() {
                     {rev.is_verified ? "Acheteur Vérifié ✓" : "Non vérifié"}
                   </Button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(rev.id, rev.author_name)}
-                    className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                    title="Supprimer cet avis"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {canDeleteReviews && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(rev.id, rev.author_name)}
+                      className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      title="Supprimer cet avis"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             );

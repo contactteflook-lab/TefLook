@@ -21,8 +21,12 @@ import {
 } from "@/lib/community-submissions";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 
 export default function AdminNewsletterPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canDeleteMessages = isSuperAdmin || permissions.messages.delete;
+
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
@@ -446,14 +450,16 @@ export default function AdminNewsletterPage() {
                       })}
                     </td>
                     <td className="py-3.5 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(sub)}
-                        aria-label={`Supprimer ${sub.email}`}
-                        className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 transition-colors cursor-pointer"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {canDeleteMessages && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(sub)}
+                          aria-label={`Supprimer ${sub.email}`}
+                          className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 transition-colors cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

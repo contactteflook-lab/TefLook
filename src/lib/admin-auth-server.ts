@@ -1,6 +1,13 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_BASE_PATH, ADMIN_LOGIN_PATH } from "@/lib/admin-config";
+import {
+  type AdminPermissions,
+  type AdminRole,
+  FULL_ADMIN_PERMISSIONS,
+  normalizePermissions,
+} from "@/lib/admin-rbac";
 import type { Database } from "@/types/database.types";
 
 export const SUPABASE_URL =
@@ -11,23 +18,92 @@ export const SUPABASE_ANON_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   "sb_publishable_IkjoHS4mwYG9qEXkBWy8Xg_jw3TI_AF";
 
+const PRIMARY_SUPER_ADMIN_EMAIL = "akmahdi085@gmail.com";
+
 interface PendingCookie {
   name: string;
   value: string;
   options: CookieOptions;
 }
 
-export function getConfiguredAdminEmail(): string | null {
-  const raw = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  return raw && raw.length > 0 ? raw : null;
+export interface ResolvedAdminIdentity {
+  authorized: boolean;
+  isSuperAdmin: boolean;
+  role: AdminRole;
+  fullName: string;
+  permissions: AdminPermissions;
 }
 
+export function getConfiguredAdminEmail(): string | null {
+  const raw = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  return raw && raw.length > 0 ? raw : PRIMARY_SUPER_ADMIN_EMAIL;
+}
+
+export function isSuperAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  const configured = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  return (
+    normalized === PRIMARY_SUPER_ADMIN_EMAIL ||
+    (Boolean(configured) && normalized === configured)
+  );
+}
+
+// Kept for backward-compatible imports
 export function isAuthorizedAdminEmail(
   email: string | null | undefined
 ): boolean {
-  const adminEmail = getConfiguredAdminEmail();
-  if (!adminEmail || !email) return false;
-  return email.trim().toLowerCase() === adminEmail;
+  return isSuperAdminEmail(email);
+}
+
+export function createServiceRoleSupabaseClient() {
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+  return createClient(SUPABASE_URL, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+export async function resolveAdminRoleAndPermissions(
+  userId: string,
+  email: string
+): Promise<ResolvedAdminIdentity | null> {
+  if (isSuperAdminEmail(email)) {
+    return {
+      authorized: true,
+      isSuperAdmin: true,
+      role: "admin",
+      fullName: "Admin TefLook",
+      permissions: FULL_ADMIN_PERMISSIONS,
+    };
+  }
+
+  try {
+    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const { data: staffRow, error } = await supabaseAdmin
+      .from("admin_staff_roles")
+      .select("id, user_id, email, full_name, role, permissions, is_active")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error || !staffRow || !staffRow.is_active) {
+      return null;
+    }
+
+    const staffRole: AdminRole =
+      staffRow.role === "manager" ? "manager" : "viewer";
+
+    return {
+      authorized: true,
+      isSuperAdmin: false,
+      role: staffRole,
+      fullName: staffRow.full_name || email,
+      permissions: normalizePermissions(staffRow.permissions, staffRole),
+    };
+  } catch (err) {
+    console.error("resolveAdminRoleAndPermissions error:", err);
+    return null;
+  }
 }
 
 export function isValidAdminRedirectPath(
@@ -46,7 +122,7 @@ export function isValidAdminRedirectPath(
 }
 
 /**
- * Returns true ONLY for public storefront endpoints and the admin login page itself.
+ * Returns true ONLY for public storefront endpoints.
  */
 export function isPublicApiRequest(pathname: string, method: string): boolean {
   const upperMethod = method.toUpperCase();
@@ -161,7 +237,6 @@ export function hasSupabaseAuthCookie(req: NextRequest): boolean {
 }
 
 export function clearLegacyAdminCookies(response: NextResponse): void {
-  // Clear any leftover custom OTP session cookies from the old system
   response.cookies.set("teflook_admin_session", "", {
     httpOnly: true,
     sameSite: "lax",
@@ -176,6 +251,7 @@ export async function verifyAdminRequestSession(req: NextRequest): Promise<{
   isAdmin: boolean;
   hasAnyUser: boolean;
   email: string | null;
+  identity: ResolvedAdminIdentity | null;
   resWithRefreshedCookies: NextResponse;
 }> {
   const res = NextResponse.next({
@@ -184,7 +260,6 @@ export async function verifyAdminRequestSession(req: NextRequest): Promise<{
     },
   });
 
-  // Clear any old OTP cookies on every admin request
   clearLegacyAdminCookies(res);
 
   if (!hasSupabaseAuthCookie(req)) {
@@ -192,6 +267,7 @@ export async function verifyAdminRequestSession(req: NextRequest): Promise<{
       isAdmin: false,
       hasAnyUser: false,
       email: null,
+      identity: null,
       resWithRefreshedCookies: res,
     };
   }
@@ -202,18 +278,29 @@ export async function verifyAdminRequestSession(req: NextRequest): Promise<{
     error,
   } = await supabase.auth.getUser();
 
-  const hasValidUser = Boolean(!error && user?.email);
-  const isAdmin = hasValidUser && isAuthorizedAdminEmail(user?.email);
+  const hasValidUser = Boolean(!error && user?.email && user?.id);
+  if (!hasValidUser || !user?.email || !user?.id) {
+    return {
+      isAdmin: false,
+      hasAnyUser: false,
+      email: null,
+      identity: null,
+      resWithRefreshedCookies: res,
+    };
+  }
 
-  if (hasValidUser && !isAdmin) {
-    // Sign out non-admin Supabase users immediately
+  const identity = await resolveAdminRoleAndPermissions(user.id, user.email);
+  const isAdmin = Boolean(identity?.authorized);
+
+  if (!isAdmin) {
     await supabase.auth.signOut();
   }
 
   return {
     isAdmin,
-    hasAnyUser: hasValidUser,
-    email: user?.email ?? null,
+    hasAnyUser: true,
+    email: user.email,
+    identity,
     resWithRefreshedCookies: res,
   };
 }
@@ -221,7 +308,15 @@ export async function verifyAdminRequestSession(req: NextRequest): Promise<{
 export async function requireAdminApiAuth(
   req: NextRequest
 ): Promise<
-  | { authorized: true; email: string }
+  | {
+      authorized: true;
+      email: string;
+      userId: string;
+      isSuperAdmin: boolean;
+      role: AdminRole;
+      fullName: string;
+      permissions: AdminPermissions;
+    }
   | { authorized: false; response: NextResponse }
 > {
   if (!hasSupabaseAuthCookie(req)) {
@@ -242,15 +337,24 @@ export async function requireAdminApiAuth(
     error,
   } = await supabase.auth.getUser();
 
-  if (!error && user?.email && isAuthorizedAdminEmail(user.email)) {
-    return { authorized: true, email: user.email };
-  }
+  if (!error && user?.email && user?.id) {
+    const identity = await resolveAdminRoleAndPermissions(user.id, user.email);
+    if (identity?.authorized) {
+      return {
+        authorized: true,
+        email: user.email,
+        userId: user.id,
+        isSuperAdmin: identity.isSuperAdmin,
+        role: identity.role,
+        fullName: identity.fullName,
+        permissions: identity.permissions,
+      };
+    }
 
-  if (user?.email) {
     await supabase.auth.signOut();
     const res = NextResponse.json(
       {
-        error: "Accès refusé : adresse e-mail non autorisée.",
+        error: "Accès refusé : compte non autorisé ou suspendu.",
         redirectTo: ADMIN_LOGIN_PATH,
       },
       { status: 403 }

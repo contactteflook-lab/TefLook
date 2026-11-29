@@ -29,6 +29,7 @@ import {
   type OrderStatus,
 } from "@/lib/cod-service";
 import { supabase } from "@/lib/supabase";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 
 const STATUS_OPTIONS: { value: OrderStatus; label: string; color: string }[] = [
   { value: "pending", label: "En attente d'appel", color: "bg-amber-100 text-amber-800 border-amber-300" },
@@ -39,6 +40,10 @@ const STATUS_OPTIONS: { value: OrderStatus; label: string; color: string }[] = [
 ];
 
 export default function AdminOrdersPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditOrders = isSuperAdmin || permissions.orders.edit;
+  const canDeleteOrders = isSuperAdmin || permissions.orders.delete;
+
   const [orders, setOrders] = useState<CODOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<string>("all");
@@ -327,10 +332,13 @@ export default function AdminOrdersPage() {
                       <td className="py-4 px-4 whitespace-nowrap">
                         <select
                           value={order.status}
+                          disabled={!canEditOrders}
                           onChange={(e) =>
                             handleStatusChange(order.id, e.target.value as OrderStatus)
                           }
-                          className={`rounded-xl border px-3 py-1.5 text-xs font-bold outline-none cursor-pointer transition-all ${statusOpt.color}`}
+                          className={`rounded-xl border px-3 py-1.5 text-xs font-bold outline-none transition-all ${
+                            canEditOrders ? "cursor-pointer" : "cursor-not-allowed opacity-75"
+                          } ${statusOpt.color}`}
                         >
                           {STATUS_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -364,14 +372,16 @@ export default function AdminOrdersPage() {
                           </Button>
 
                           {/* Delete */}
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(order.id)}
-                            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                            title="Supprimer la commande"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {canDeleteOrders && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(order.id)}
+                              className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                              title="Supprimer la commande"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -514,10 +524,11 @@ export default function AdminOrdersPage() {
                 <span className="font-bold text-foreground text-xs">Modifier le statut :</span>
                 <select
                   value={selectedOrder.status}
+                  disabled={!canEditOrders}
                   onChange={(e) =>
                     handleStatusChange(selectedOrder.id, e.target.value as OrderStatus)
                   }
-                  className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:border-brand-teal"
+                  className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:border-brand-teal disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
