@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { ADMIN_CONTACT_MESSAGES_PATH } from "@/lib/admin-config";
 import {
@@ -32,7 +33,10 @@ function normalizeContactMessage(row: Record<string, any>): ContactMessageItem {
   };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
@@ -163,6 +167,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const body = await req.json();
     const id = typeof body?.id === "string" ? body.id.trim() : "";
@@ -217,6 +224,9 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id")?.trim();

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
+import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { PRODUCTS, type ProductItem } from "@/data/teflookData";
 import { PRODUCT_TRANSLATIONS_AR } from "@/lib/product-localization";
 import {
@@ -227,6 +228,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const body = await req.json();
 
@@ -361,6 +365,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

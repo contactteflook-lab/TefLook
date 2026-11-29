@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getReviewImages } from "@/lib/reviews-service";
 import {
   getSupabaseAdmin,
@@ -199,6 +200,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const supabase = getSupabaseAdmin();
     const { searchParams } = new URL(req.url);
@@ -231,6 +235,9 @@ export async function DELETE(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const supabase = getSupabaseAdmin();
     const body = await req.json();

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
+import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import {
   DEFAULT_INSTAGRAM_URL,
   DEFAULT_SITE_SETTINGS,
@@ -83,6 +84,9 @@ export async function GET() {
 }
 
 async function handleUpsertSettings(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const body = await req.json();
     const phoneRaw =

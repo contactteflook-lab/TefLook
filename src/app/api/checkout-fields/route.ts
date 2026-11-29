@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import {
   DEFAULT_CHECKOUT_FIELDS,
@@ -77,6 +78,9 @@ export async function GET() {
 }
 
 async function handleSaveCheckoutFields(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const body = await req.json();
     const incoming = Array.isArray(body?.fields) ? body.fields : null;
@@ -223,6 +227,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     let fieldId = searchParams.get("id")?.trim() || "";

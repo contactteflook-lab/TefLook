@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import {
   DEFAULT_MARKETING_METRICS,
@@ -168,6 +169,9 @@ interface AnalyticsEventRow {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const { searchParams } = new URL(req.url);
   const range = parseAnalyticsDateRange(searchParams.get("range"));
   const bounds = getDateBounds(

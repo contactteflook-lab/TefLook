@@ -321,6 +321,9 @@ export async function fetchSyncedCODOrders(): Promise<CODOrder[]> {
   if (typeof window !== "undefined") {
     try {
       const res = await fetch("/api/orders", { cache: "no-store" });
+      if (res.status === 401 || res.status === 403) {
+        return [];
+      }
       if (res.ok) {
         const serverOrders = await res.json();
         if (Array.isArray(serverOrders)) {
@@ -355,6 +358,7 @@ export async function updateCODOrderStatus(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: orderId, status: newStatus }),
       });
+      if (res.status === 401 || res.status === 403) return false;
       if (res.ok) return true;
     } catch {}
   }
@@ -373,6 +377,7 @@ export async function deleteCODOrder(orderId: string): Promise<boolean> {
       const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`, {
         method: "DELETE",
       });
+      if (res.status === 401 || res.status === 403) return false;
       if (res.ok) return true;
     } catch {}
   }

@@ -11,6 +11,7 @@ import {
   FolderTree,
   Inbox,
   LayoutDashboard,
+  LoaderCircle,
   LogOut,
   Mail,
   Menu,
@@ -22,7 +23,7 @@ import {
   Truck,
   X,
 } from "lucide-react";
-import { isAuthenticated, logoutAdmin } from "@/lib/admin-auth";
+import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
 import {
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
@@ -41,99 +42,100 @@ import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 
-export default function AdminShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const [mounted, setMounted] = useState(false);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [analyticsNavOpen, setAnalyticsNavOpen] = useState(true);
+interface AdminNavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  exact?: boolean;
+  badge?: string;
+}
 
-  useEffect(() => {
-    setMounted(true);
-    // Don't guard the login page itself
-    if (pathname === ADMIN_LOGIN_PATH) return;
+const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  {
+    label: "Vue d'ensemble",
+    href: ADMIN_BASE_PATH,
+    icon: LayoutDashboard,
+    exact: true,
+  },
+  {
+    label: "Commandes COD",
+    href: ADMIN_ORDERS_PATH,
+    icon: Truck,
+    badge: "COD",
+  },
+  {
+    label: "Formulaire Checkout",
+    href: ADMIN_CHECKOUT_FIELDS_PATH,
+    icon: ClipboardList,
+    badge: "Builder",
+  },
+  {
+    label: "Catalogue Produits",
+    href: ADMIN_PRODUCTS_PATH,
+    icon: Package,
+  },
+  {
+    label: "Catégories d'éveil",
+    href: ADMIN_CATEGORIES_PATH,
+    icon: FolderTree,
+  },
+  {
+    label: "Avis & Témoignages",
+    href: ADMIN_REVIEWS_PATH,
+    icon: MessageSquare,
+    badge: "Vérifiés",
+  },
+  {
+    label: "Newsletter / Inscriptions",
+    href: ADMIN_NEWSLETTER_PATH,
+    icon: Mail,
+  },
+  {
+    label: "Messages de Contact",
+    href: ADMIN_CONTACT_MESSAGES_PATH,
+    icon: Inbox,
+  },
+  {
+    label: "Support WhatsApp",
+    href: ADMIN_SETTINGS_PATH,
+    icon: MessageCircle,
+    badge: "Direct",
+  },
+];
 
-    if (!isAuthenticated()) {
-      router.push(ADMIN_LOGIN_PATH);
-    }
-  }, [pathname, router]);
+interface AdminSidebarContentProps {
+  pathname: string;
+  analyticsNavOpen: boolean;
+  isLoggingOut: boolean;
+  onToggleAnalyticsNav: () => void;
+  onCloseMobileSidebar: () => void;
+  onLogout: () => void;
+}
 
-  // If on login page, render children without sidebar shell
-  if (pathname === ADMIN_LOGIN_PATH) {
-    return <>{children}</>;
-  }
-
-  if (!mounted) {
-    return (
-      <div className="min-h-screen grid place-items-center bg-[#F9F8F6]">
-        <div className="size-8 rounded-full border-2 border-brand-teal border-t-transparent animate-spin" />
-      </div>
-    );
-  }
-
-  const navItems = [
-    {
-      label: "Vue d'ensemble",
-      href: ADMIN_BASE_PATH,
-      icon: LayoutDashboard,
-      exact: true,
-    },
-    {
-      label: "Commandes COD",
-      href: ADMIN_ORDERS_PATH,
-      icon: Truck,
-      badge: "COD",
-    },
-    {
-      label: "Formulaire Checkout",
-      href: ADMIN_CHECKOUT_FIELDS_PATH,
-      icon: ClipboardList,
-      badge: "Builder",
-    },
-    {
-      label: "Catalogue Produits",
-      href: ADMIN_PRODUCTS_PATH,
-      icon: Package,
-    },
-    {
-      label: "Catégories d'éveil",
-      href: ADMIN_CATEGORIES_PATH,
-      icon: FolderTree,
-    },
-    {
-      label: "Avis & Témoignages",
-      href: ADMIN_REVIEWS_PATH,
-      icon: MessageSquare,
-      badge: "Vérifiés",
-    },
-    {
-      label: "Newsletter / Inscriptions",
-      href: ADMIN_NEWSLETTER_PATH,
-      icon: Mail,
-    },
-    {
-      label: "Messages de Contact",
-      href: ADMIN_CONTACT_MESSAGES_PATH,
-      icon: Inbox,
-    },
-    {
-      label: "Support WhatsApp",
-      href: ADMIN_SETTINGS_PATH,
-      icon: MessageCircle,
-      badge: "Direct",
-    },
-  ];
-
-  const SidebarContent = () => (
-    <div className="flex h-full flex-col justify-between p-5 bg-[#2C6466] text-[#FBF9F5]">
+function AdminSidebarContent({
+  pathname,
+  analyticsNavOpen,
+  isLoggingOut,
+  onToggleAnalyticsNav,
+  onCloseMobileSidebar,
+  onLogout,
+}: AdminSidebarContentProps) {
+  return (
+    <div className="flex h-full flex-col justify-between p-5 bg-[#1A3C34] text-[#F3EFE6]">
       <div>
         {/* Brand */}
         <div className="flex items-center justify-between pb-6 border-b border-white/10">
-          <BrandLogo size="md" variant="dark" href={ADMIN_BASE_PATH} subtitle="Admin Console" />
+          <BrandLogo
+            size="md"
+            variant="dark"
+            href={ADMIN_BASE_PATH}
+            subtitle="Admin Console"
+          />
           <button
             type="button"
-            onClick={() => setMobileSidebarOpen(false)}
-            className="md:hidden text-white/70 hover:text-white"
+            onClick={onCloseMobileSidebar}
+            className="md:hidden text-white/70 hover:text-white cursor-pointer"
+            aria-label="Fermer le menu"
           >
             <X size={20} />
           </button>
@@ -141,7 +143,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
         {/* Navigation */}
         <nav className="mt-6 space-y-1.5" aria-label="Menu administration">
-          {navItems.map((item) => {
+          {ADMIN_NAV_ITEMS.map((item) => {
             const isActive = item.exact
               ? pathname === item.href
               : pathname.startsWith(item.href);
@@ -150,21 +152,26 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileSidebarOpen(false)}
+                onClick={onCloseMobileSidebar}
                 className={`flex items-center justify-between rounded-xl px-3.5 py-3 text-xs font-bold transition-all duration-200 ${
                   isActive
-                    ? "bg-[#FE7C58] text-white shadow-sm shadow-black/10"
-                    : "text-white/75 hover:bg-white/10 hover:text-white"
+                    ? "bg-[#F67D56] text-white shadow-sm shadow-black/10"
+                    : "text-white/80 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Icon size={18} className={isActive ? "text-white" : "text-white/70"} />
+                  <Icon
+                    size={18}
+                    className={isActive ? "text-white" : "text-white/70"}
+                  />
                   <span>{item.label}</span>
                 </div>
                 {item.badge && (
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      isActive ? "bg-[#FEC748] text-[#2C6466]" : "bg-white/15 text-white/90"
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : "bg-[#4B9393]/35 text-white/95"
                     }`}
                   >
                     {item.badge}
@@ -178,7 +185,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <div className="pt-1">
             <button
               type="button"
-              onClick={() => setAnalyticsNavOpen((prev) => !prev)}
+              onClick={onToggleAnalyticsNav}
               aria-expanded={analyticsNavOpen}
               className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-xs font-bold transition-all duration-200 cursor-pointer ${
                 pathname.startsWith(ADMIN_ANALYTICS_PATH)
@@ -191,7 +198,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   size={18}
                   className={
                     pathname.startsWith(ADMIN_ANALYTICS_PATH)
-                      ? "text-[#FEC748]"
+                      ? "text-[#4B9393]"
                       : "text-white/70"
                   }
                 />
@@ -209,11 +216,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               <div className="mt-1 ms-4 ps-3 border-l border-white/15 space-y-1">
                 <Link
                   href={ADMIN_FUNNEL_ANALYTICS_PATH}
-                  onClick={() => setMobileSidebarOpen(false)}
+                  onClick={onCloseMobileSidebar}
                   className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-200 ${
                     pathname === ADMIN_FUNNEL_ANALYTICS_PATH
-                      ? "bg-[#FE7C58] text-white shadow-sm shadow-black/10"
-                      : "text-white/75 hover:bg-white/10 hover:text-white"
+                      ? "bg-[#F67D56] text-white shadow-sm shadow-black/10"
+                      : "text-white/80 hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
@@ -230,8 +237,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       pathname === ADMIN_FUNNEL_ANALYTICS_PATH
-                        ? "bg-[#FEC748] text-[#2C6466]"
-                        : "bg-white/15 text-white/90"
+                        ? "bg-white/20 text-white"
+                        : "bg-[#4B9393]/35 text-white/95"
                     }`}
                   >
                     19 KPI
@@ -258,21 +265,101 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </Link>
         <button
           type="button"
-          onClick={logoutAdmin}
-          className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-red-300 hover:bg-red-500/20 hover:text-red-200 transition-colors cursor-pointer"
+          disabled={isLoggingOut}
+          onClick={onLogout}
+          className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#F67D56] hover:bg-[#F67D56]/15 hover:text-white transition-colors cursor-pointer disabled:opacity-60"
         >
-          <LogOut size={16} />
+          {isLoggingOut ? (
+            <LoaderCircle size={16} className="animate-spin" />
+          ) : (
+            <LogOut size={16} />
+          )}
           <span>Déconnexion</span>
         </button>
       </div>
     </div>
   );
+}
+
+export default function AdminShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [sessionState, setSessionState] = useState<{
+    checked: boolean;
+    authenticated: boolean;
+    email?: string;
+  }>({ checked: false, authenticated: false });
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [analyticsNavOpen, setAnalyticsNavOpen] = useState(true);
+
+  const isLoginRoute = pathname === ADMIN_LOGIN_PATH;
+
+  useEffect(() => {
+    if (isLoginRoute) return;
+
+    let cancelled = false;
+    const verify = async () => {
+      const status = await checkAdminSession();
+      if (cancelled) return;
+
+      if (!status.authenticated) {
+        setSessionState({ checked: true, authenticated: false });
+        router.replace(ADMIN_LOGIN_PATH);
+        return;
+      }
+
+      setSessionState({
+        checked: true,
+        authenticated: true,
+        email: status.email,
+      });
+    };
+
+    void verify();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoginRoute, pathname, router]);
+
+  async function handleLogout() {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    await logoutAdmin();
+  }
+
+  // If on login page, render children without sidebar shell
+  if (isLoginRoute) {
+    return <>{children}</>;
+  }
+
+  if (!sessionState.checked || !sessionState.authenticated) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[#F3EFE6]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="size-8 rounded-full border-2 border-[#4B9393] border-t-transparent animate-spin" />
+          <span className="text-xs font-semibold text-[#1A3C34]/70">
+            Vérification de la session admin...
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const adminInitial = (sessionState.email?.[0] || "A").toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#F9F8F6] flex">
+    <div className="min-h-screen bg-[#F3EFE6]/55 text-[#1A3C34] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:block w-64 shrink-0 border-r border-border h-screen sticky top-0">
-        <SidebarContent />
+      <aside className="hidden md:block w-64 shrink-0 border-r border-[#4B9393]/15 h-screen sticky top-0">
+        <AdminSidebarContent
+          pathname={pathname}
+          analyticsNavOpen={analyticsNavOpen}
+          isLoggingOut={isLoggingOut}
+          onToggleAnalyticsNav={() => setAnalyticsNavOpen((prev) => !prev)}
+          onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+          onLogout={() => void handleLogout()}
+        />
       </aside>
 
       {/* Mobile Drawer */}
@@ -283,7 +370,14 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             onClick={() => setMobileSidebarOpen(false)}
           />
           <div className="relative z-10 w-72 h-full shadow-2xl">
-            <SidebarContent />
+            <AdminSidebarContent
+              pathname={pathname}
+              analyticsNavOpen={analyticsNavOpen}
+              isLoggingOut={isLoggingOut}
+              onToggleAnalyticsNav={() => setAnalyticsNavOpen((prev) => !prev)}
+              onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+              onLogout={() => void handleLogout()}
+            />
           </div>
         </div>
       )}
@@ -291,44 +385,74 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 h-16 border-b border-border bg-card/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 h-16 border-b border-[#4B9393]/15 bg-white/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <Button
               variant="ghost"
               size="icon"
               className="md:hidden"
               onClick={() => setMobileSidebarOpen(true)}
+              aria-label="Ouvrir le menu"
             >
               <Menu size={20} />
             </Button>
-            <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-bold text-foreground">Boutique en ligne active 🇲🇦</span>
-              <span className="hidden sm:inline text-xs text-muted-foreground">· Mode Cash on Delivery</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="size-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="text-xs font-bold text-[#1A3C34] truncate">
+                Boutique en ligne active 🇲🇦
+              </span>
+              <span className="hidden sm:inline text-xs text-[#1A3C34]/60 shrink-0">
+                · Mode Cash on Delivery
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <Link
               href="/"
               target="_blank"
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-brand-teal hover:text-brand-orange transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-[#4B9393] hover:text-[#F67D56] transition-colors"
             >
               <span>Accéder au site client</span>
               <ExternalLink size={13} />
             </Link>
             <AdminNotificationsBell />
-            <div className="flex items-center gap-2 pl-3 border-l border-border">
-              <div className="size-8 rounded-full bg-brand-teal text-white font-bold grid place-items-center text-xs">
-                A
+            <div className="flex items-center gap-2 pl-2.5 sm:pl-3 border-l border-[#4B9393]/15">
+              <div className="size-8 rounded-full bg-[#4B9393] text-white font-bold grid place-items-center text-xs shrink-0">
+                {adminInitial}
               </div>
-              <span className="text-xs font-bold hidden sm:inline text-foreground">Admin TefLook</span>
+              <div className="hidden sm:flex flex-col leading-tight">
+                <span className="text-xs font-bold text-[#1A3C34]">
+                  Admin TefLook
+                </span>
+                {sessionState.email && (
+                  <span className="text-[10px] text-[#1A3C34]/60 max-w-[160px] truncate">
+                    {sessionState.email}
+                  </span>
+                )}
+              </div>
             </div>
+            <button
+              type="button"
+              disabled={isLoggingOut}
+              onClick={() => void handleLogout()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#F67D56]/30 bg-[#F67D56]/10 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#D65A32] hover:bg-[#F67D56] hover:text-white transition-colors cursor-pointer disabled:opacity-60"
+              title="Se déconnecter de la console admin"
+            >
+              {isLoggingOut ? (
+                <LoaderCircle size={14} className="animate-spin" />
+              ) : (
+                <LogOut size={14} />
+              )}
+              <span className="hidden sm:inline">Déconnexion</span>
+            </button>
           </div>
         </header>
 
         {/* Content Body */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+          {children}
+        </main>
       </div>
     </div>
   );
