@@ -25,10 +25,12 @@ import {
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminContactMessagesPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
-  const canDeleteMessages = isSuperAdmin || permissions.messages.delete;
+  const canEditMessages = isSuperAdmin || permissions.contact_messages.edit;
+  const canDeleteMessages = isSuperAdmin || permissions.contact_messages.delete;
 
   const [messages, setMessages] = useState<ContactMessageItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -144,7 +146,7 @@ export default function AdminContactMessagesPage() {
 
   async function handleOpenMessage(msg: ContactMessageItem) {
     setSelectedMessage(msg);
-    if (msg.status === "unread") {
+    if (canEditMessages && msg.status === "unread") {
       await handleToggleRead(msg);
     }
   }
@@ -242,6 +244,8 @@ export default function AdminContactMessagesPage() {
           Actualiser
         </Button>
       </div>
+
+      {!canEditMessages && <AdminReadOnlyBanner />}
 
       {/* Migration Banner if needed */}
       {needsMigration && (
@@ -440,32 +444,34 @@ export default function AdminContactMessagesPage() {
 
                       <td className="py-4 px-5 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleRead(msg)}
-                            title={
-                              isUnread
-                                ? "Marquer comme lu"
-                                : "Marquer comme non lu"
-                            }
-                            className="inline-flex items-center gap-1 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/60 px-2.5 h-8 text-[11px] font-bold text-[#1A3C34] hover:bg-[#4B9393] hover:text-white transition-colors cursor-pointer"
-                          >
-                            {isUnread ? (
-                              <>
-                                <MailOpen size={13} />
-                                <span className="hidden md:inline">
-                                  Marquer lu
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <Mail size={13} />
-                                <span className="hidden md:inline">
-                                  Non lu
-                                </span>
-                              </>
-                            )}
-                          </button>
+                          {canEditMessages && (
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleRead(msg)}
+                              title={
+                                isUnread
+                                  ? "Marquer comme lu"
+                                  : "Marquer comme non lu"
+                              }
+                              className="inline-flex items-center gap-1 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/60 px-2.5 h-8 text-[11px] font-bold text-[#1A3C34] hover:bg-[#4B9393] hover:text-white transition-colors cursor-pointer"
+                            >
+                              {isUnread ? (
+                                <>
+                                  <MailOpen size={13} />
+                                  <span className="hidden md:inline">
+                                    Marquer lu
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Mail size={13} />
+                                  <span className="hidden md:inline">
+                                    Non lu
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          )}
 
                           {canDeleteMessages && (
                             <button
@@ -554,16 +560,20 @@ export default function AdminContactMessagesPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#4B9393]/15">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleToggleRead(selectedMessage)}
-                className="rounded-xl text-xs cursor-pointer"
-              >
-                {selectedMessage.status === "read"
-                  ? "Marquer comme non lu"
-                  : "Marquer comme lu"}
-              </Button>
+              {canEditMessages ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleToggleRead(selectedMessage)}
+                  className="rounded-xl text-xs cursor-pointer"
+                >
+                  {selectedMessage.status === "read"
+                    ? "Marquer comme non lu"
+                    : "Marquer comme lu"}
+                </Button>
+              ) : (
+                <span />
+              )}
 
               <div className="flex items-center gap-2">
                 <a

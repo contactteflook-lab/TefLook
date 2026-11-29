@@ -36,6 +36,7 @@ import {
   type AdminProduct,
 } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminProductsPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
@@ -463,6 +464,8 @@ export default function AdminProductsPage() {
           )}
         </div>
       </div>
+
+      {!canEditProducts && <AdminReadOnlyBanner />}
 
       {/* Confirmation Modal to Clear All Products */}
       {confirmClearOpen && (

@@ -30,6 +30,7 @@ import {
 } from "@/lib/cod-service";
 import { supabase } from "@/lib/supabase";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 const STATUS_OPTIONS: { value: OrderStatus; label: string; color: string }[] = [
   { value: "pending", label: "En attente d'appel", color: "bg-amber-100 text-amber-800 border-amber-300" },
@@ -189,6 +190,8 @@ export default function AdminOrdersPage() {
           <span>Actualiser</span>
         </Button>
       </div>
+
+      {!canEditOrders && <AdminReadOnlyBanner />}
 
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

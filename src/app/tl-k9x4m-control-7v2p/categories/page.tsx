@@ -9,8 +9,14 @@ import {
   saveAdminCategory,
   type AdminCategory,
 } from "@/lib/cod-service";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminCategoriesPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditCategories = isSuperAdmin || permissions.categories.edit;
+  const canDeleteCategories = isSuperAdmin || permissions.categories.delete;
+
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<AdminCategory | null>(null);
@@ -93,14 +99,18 @@ export default function AdminCategoriesPage() {
             Configuration des 6 piliers officiels de développement de l'enfant et de leurs visuels.
           </p>
         </div>
-        <Button
-          onClick={openCreateModal}
-          className="gap-2 rounded-xl bg-brand-teal text-white hover:bg-brand-teal/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-teal/20"
-        >
-          <Plus size={16} />
-          Ajouter un pilier / catégorie
-        </Button>
+        {canEditCategories && (
+          <Button
+            onClick={openCreateModal}
+            className="gap-2 rounded-xl bg-brand-teal text-white hover:bg-brand-teal/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-teal/20"
+          >
+            <Plus size={16} />
+            Ajouter un pilier / catégorie
+          </Button>
+        )}
       </div>
+
+      {!canEditCategories && <AdminReadOnlyBanner />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {categories.map((cat) => (
@@ -132,22 +142,26 @@ export default function AdminCategoriesPage() {
                 {cat.itemCount || 4} produits assignés
               </span>
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(cat)}
-                  className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors"
-                  title="Modifier"
-                >
-                  <Edit2 size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(cat.id, cat.name)}
-                  className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                  title="Supprimer"
-                >
-                  <Trash2 size={14} />
-                </button>
+                {canEditCategories && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(cat)}
+                    className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors"
+                    title="Modifier"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+                )}
+                {canDeleteCategories && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(cat.id, cat.name)}
+                    className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                    title="Supprimer"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
               </div>
             </div>
           </div>

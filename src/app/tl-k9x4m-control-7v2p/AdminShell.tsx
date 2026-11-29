@@ -82,7 +82,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     href: ADMIN_CHECKOUT_FIELDS_PATH,
     icon: ClipboardList,
     badge: "Builder",
-    isVisible: (p, sa) => sa || p.orders.view,
+    isVisible: (p, sa) => sa || p.checkout_builder.view,
   },
   {
     label: "Catalogue Produits",
@@ -94,7 +94,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     label: "Catégories d'éveil",
     href: ADMIN_CATEGORIES_PATH,
     icon: FolderTree,
-    isVisible: (p, sa) => sa || p.products.view,
+    isVisible: (p, sa) => sa || p.categories.view,
   },
   {
     label: "Avis & Témoignages",
@@ -107,20 +107,20 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     label: "Newsletter / Inscriptions",
     href: ADMIN_NEWSLETTER_PATH,
     icon: Mail,
-    isVisible: (p, sa) => sa || p.messages.view,
+    isVisible: (p, sa) => sa || p.newsletter.view,
   },
   {
     label: "Messages de Contact",
     href: ADMIN_CONTACT_MESSAGES_PATH,
     icon: Inbox,
-    isVisible: (p, sa) => sa || p.messages.view,
+    isVisible: (p, sa) => sa || p.contact_messages.view,
   },
   {
     label: "Support WhatsApp",
     href: ADMIN_SETTINGS_PATH,
     icon: MessageCircle,
     badge: "Direct",
-    isVisible: (p, sa) => sa || p.overview.view || p.team_management.view,
+    isVisible: (p, sa) => sa || p.whatsapp_support.view,
   },
   {
     label: "Équipe & Accès",

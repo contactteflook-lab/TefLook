@@ -22,10 +22,11 @@ import {
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminNewsletterPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
-  const canDeleteMessages = isSuperAdmin || permissions.messages.delete;
+  const canDeleteMessages = isSuperAdmin || permissions.newsletter.delete;
 
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -270,6 +271,8 @@ export default function AdminNewsletterPage() {
           </Button>
         </div>
       </div>
+
+      {!canDeleteMessages && <AdminReadOnlyBanner />}
 
       {/* Migration Banner if needed */}
       {needsMigration && (

@@ -24,8 +24,13 @@ import {
   DEFAULT_SITE_SETTINGS,
   type SiteSettings,
 } from "@/lib/site-settings";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminSettingsPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditSettings = isSuperAdmin || permissions.whatsapp_support.edit;
+
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -89,12 +94,15 @@ export default function AdminSettingsPage() {
         </p>
       </div>
 
+      {!canEditSettings && <AdminReadOnlyBanner />}
+
       {isLoading ? (
         <div className="py-12 grid place-items-center">
           <LoaderCircle size={28} className="animate-spin text-brand-teal" />
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
+          <fieldset disabled={!canEditSettings} className="space-y-6">
           {/* Main WhatsApp Card */}
           <div className="rounded-2xl sm:rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xs space-y-6">
             <div className="flex items-center justify-between pb-4 border-b border-border">
@@ -310,36 +318,39 @@ export default function AdminSettingsPage() {
             </div>
 
             {/* Actions Bar */}
-            <div className="pt-4 border-t border-border flex items-center justify-between">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setSettings(DEFAULT_SITE_SETTINGS)}
-                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <RotateCcw size={14} className="mr-1.5" />
-                Réinitialiser par défaut
-              </Button>
+            {canEditSettings && (
+              <div className="pt-4 border-t border-border flex items-center justify-between">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSettings(DEFAULT_SITE_SETTINGS)}
+                  className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <RotateCcw size={14} className="mr-1.5" />
+                  Réinitialiser par défaut
+                </Button>
 
-              <Button
-                type="submit"
-                disabled={isSaving}
-                className="bg-brand-orange text-white hover:bg-brand-orange/90 font-bold px-6 cursor-pointer"
-              >
-                {isSaving ? (
-                  <>
-                    <LoaderCircle size={16} className="animate-spin mr-2" />
-                    Enregistrement...
-                  </>
-                ) : (
-                  <>
-                    <Save size={16} className="mr-2" />
-                    Enregistrer les paramètres
-                  </>
-                )}
-              </Button>
-            </div>
+                <Button
+                  type="submit"
+                  disabled={isSaving}
+                  className="bg-brand-orange text-white hover:bg-brand-orange/90 font-bold px-6 cursor-pointer"
+                >
+                  {isSaving ? (
+                    <>
+                      <LoaderCircle size={16} className="animate-spin mr-2" />
+                      Enregistrement...
+                    </>
+                  ) : (
+                    <>
+                      <Save size={16} className="mr-2" />
+                      Enregistrer les paramètres
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
           </div>
+          </fieldset>
         </form>
       )}
     </div>

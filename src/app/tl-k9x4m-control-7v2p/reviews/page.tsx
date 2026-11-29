@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { getReviewImages, type ProductReview } from "@/lib/reviews-service";
 import type { AdminProduct } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminReviewsPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
@@ -250,6 +251,8 @@ export default function AdminReviewsPage() {
           </Button>
         )}
       </div>
+
+      {!canEditReviews && <AdminReadOnlyBanner />}
 
       {/* Metrics Banner */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

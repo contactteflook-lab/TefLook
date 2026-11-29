@@ -43,6 +43,8 @@ import {
   type CheckoutFieldType,
 } from "@/lib/checkout-fields";
 import { cn } from "@/lib/utils";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 const FIELD_TYPE_OPTIONS: { value: CheckoutFieldType; label: string }[] = [
   { value: "text", label: "Texte court (text)" },
@@ -63,6 +65,9 @@ function hasChoiceOptions(type: CheckoutFieldType): boolean {
 }
 
 export default function AdminCheckoutFieldsPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditCheckout = isSuperAdmin || permissions.checkout_builder.edit;
+
   const [fields, setFields] = useState<CheckoutFieldConfig[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -578,39 +583,43 @@ export default function AdminCheckoutFieldsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleResetDefaults}
-            className="rounded-2xl border-[#4B9393]/25 bg-[#F3EFE6]/70 text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer"
-          >
-            <RotateCcw size={14} className="me-1.5" />
-            Réinitialiser
-          </Button>
-          <Button
-            type="button"
-            onClick={() => setIsAddingField((v) => !v)}
-            className="rounded-2xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white text-xs font-bold shadow-sm cursor-pointer"
-          >
-            <Plus size={15} className="me-1.5" />
-            Ajouter un champ
-          </Button>
-          <Button
-            type="button"
-            onClick={() => void handleSaveAll()}
-            disabled={isSaving || isLoading}
-            className="rounded-2xl bg-[#F67D56] hover:bg-[#e06d48] text-white text-xs sm:text-sm font-bold shadow-md cursor-pointer"
-          >
-            {isSaving ? (
-              <LoaderCircle size={15} className="animate-spin me-1.5" />
-            ) : (
-              <Save size={15} className="me-1.5" />
-            )}
-            Enregistrer ({enabledFields.length} actifs)
-          </Button>
-        </div>
+        {canEditCheckout && (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleResetDefaults}
+              className="rounded-2xl border-[#4B9393]/25 bg-[#F3EFE6]/70 text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer"
+            >
+              <RotateCcw size={14} className="me-1.5" />
+              Réinitialiser
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setIsAddingField((v) => !v)}
+              className="rounded-2xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <Plus size={15} className="me-1.5" />
+              Ajouter un champ
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleSaveAll()}
+              disabled={isSaving || isLoading}
+              className="rounded-2xl bg-[#F67D56] hover:bg-[#e06d48] text-white text-xs sm:text-sm font-bold shadow-md cursor-pointer"
+            >
+              {isSaving ? (
+                <LoaderCircle size={15} className="animate-spin me-1.5" />
+              ) : (
+                <Save size={15} className="me-1.5" />
+              )}
+              Enregistrer ({enabledFields.length} actifs)
+            </Button>
+          </div>
+        )}
       </div>
+
+      {!canEditCheckout && <AdminReadOnlyBanner />}
 
       {/* Optional Supabase Migration Notice */}
       {needsMigration && (
@@ -914,29 +923,34 @@ export default function AdminCheckoutFieldsPage() {
 
                       {/* Order, Required, Enable, Save & Delete Actions */}
                       <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => handleMove(idx, -1)}
-                          aria-label="Monter"
-                          title="Monter"
-                          className="grid size-8 place-items-center rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/60 text-[#1A3C34] hover:bg-[#4B9393] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
-                        >
-                          <ArrowUp size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === fields.length - 1}
-                          onClick={() => handleMove(idx, 1)}
-                          aria-label="Descendre"
-                          title="Descendre"
-                          className="grid size-8 place-items-center rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/60 text-[#1A3C34] hover:bg-[#4B9393] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
-                        >
-                          <ArrowDown size={14} />
-                        </button>
+                        {canEditCheckout && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleMove(idx, -1)}
+                              aria-label="Monter"
+                              title="Monter"
+                              className="grid size-8 place-items-center rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/60 text-[#1A3C34] hover:bg-[#4B9393] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+                            >
+                              <ArrowUp size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === fields.length - 1}
+                              onClick={() => handleMove(idx, 1)}
+                              aria-label="Descendre"
+                              title="Descendre"
+                              className="grid size-8 place-items-center rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/60 text-[#1A3C34] hover:bg-[#4B9393] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+                            >
+                              <ArrowDown size={14} />
+                            </button>
+                          </>
+                        )}
 
                         <button
                           type="button"
+                          disabled={!canEditCheckout}
                           onClick={() =>
                             handleFieldImmediateSave(
                               field.id,
@@ -947,7 +961,8 @@ export default function AdminCheckoutFieldsPage() {
                             )
                           }
                           className={cn(
-                            "rounded-full px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer border",
+                            "rounded-full px-3 py-1 text-[11px] font-bold transition-colors border",
+                            canEditCheckout ? "cursor-pointer" : "cursor-not-allowed opacity-75",
                             field.is_required
                               ? "bg-[#F67D56]/12 border-[#F67D56]/30 text-[#F67D56]"
                               : "bg-slate-100 border-slate-200 text-slate-500 hover:border-[#4B9393]/40"
@@ -958,11 +973,15 @@ export default function AdminCheckoutFieldsPage() {
 
                         {/* Toggle Switch */}
                         <label
-                          className="relative inline-flex items-center cursor-pointer"
+                          className={cn(
+                            "relative inline-flex items-center",
+                            canEditCheckout ? "cursor-pointer" : "cursor-not-allowed opacity-70"
+                          )}
                           title={field.is_enabled ? "Activé" : "Désactivé"}
                         >
                           <input
                             type="checkbox"
+                            disabled={!canEditCheckout}
                             checked={field.is_enabled}
                             onChange={(e) =>
                               handleFieldImmediateSave(
@@ -978,43 +997,48 @@ export default function AdminCheckoutFieldsPage() {
                           <div className="w-10 h-5.5 bg-slate-200 rounded-full peer peer-checked:bg-[#4B9393] after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:after:translate-x-4.5" />
                         </label>
 
-                        {/* Per-Card Explicit Save Button */}
-                        <button
-                          type="button"
-                          disabled={isSaving}
-                          onClick={() =>
-                            void persistFields(latestFieldsRef.current, {
-                              force: true,
-                              successMessage: `Champ « ${field.label_fr} » enregistré dans Supabase !`,
-                              fieldIdJustSaved: field.id,
-                            })
-                          }
-                          title="Enregistrer ce champ dans Supabase"
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-xl px-2.5 h-8 text-[11px] font-bold border transition-colors cursor-pointer",
-                            isDirty
-                              ? "bg-[#F67D56] border-[#F67D56] text-white hover:bg-[#e06d48] shadow-xs"
-                              : "bg-[#4B9393]/8 border-[#4B9393]/20 text-[#4B9393] hover:bg-[#4B9393] hover:text-white"
-                          )}
-                        >
-                          <Save size={13} />
-                          <span className="hidden sm:inline">Enregistrer</span>
-                        </button>
+                        {canEditCheckout && (
+                          <>
+                            {/* Per-Card Explicit Save Button */}
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() =>
+                                void persistFields(latestFieldsRef.current, {
+                                  force: true,
+                                  successMessage: `Champ « ${field.label_fr} » enregistré dans Supabase !`,
+                                  fieldIdJustSaved: field.id,
+                                })
+                              }
+                              title="Enregistrer ce champ dans Supabase"
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-xl px-2.5 h-8 text-[11px] font-bold border transition-colors cursor-pointer",
+                                isDirty
+                                  ? "bg-[#F67D56] border-[#F67D56] text-white hover:bg-[#e06d48] shadow-xs"
+                                  : "bg-[#4B9393]/8 border-[#4B9393]/20 text-[#4B9393] hover:bg-[#4B9393] hover:text-white"
+                              )}
+                            >
+                              <Save size={13} />
+                              <span className="hidden sm:inline">Enregistrer</span>
+                            </button>
 
-                        {/* Delete Field Button (all cards) */}
-                        <button
-                          type="button"
-                          onClick={() => setFieldToDelete(field)}
-                          aria-label={`Supprimer ${field.label_fr}`}
-                          title="Supprimer ce champ"
-                          className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 hover:border-red-300 transition-colors cursor-pointer"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                            {/* Delete Field Button (all cards) */}
+                            <button
+                              type="button"
+                              onClick={() => setFieldToDelete(field)}
+                              aria-label={`Supprimer ${field.label_fr}`}
+                              title="Supprimer ce champ"
+                              className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 hover:border-red-300 transition-colors cursor-pointer"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
                     {/* Inline Bilingual & Type Config Inputs */}
+                    <fieldset disabled={!canEditCheckout} className="contents">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
                         <label className="block font-semibold text-[#1A3C34]/70 mb-1">
@@ -1160,13 +1184,14 @@ export default function AdminCheckoutFieldsPage() {
                         </div>
                       )}
                     </div>
+                    </fieldset>
                   </div>
                 );
               })
             )}
 
             {/* Footer Save Bar */}
-            {fields.length > 0 && (
+            {canEditCheckout && fields.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#4B9393]/20 bg-[#F3EFE6]/70 px-5 py-4">
                 <p className="text-xs text-[#1A3C34]/75">
                   Les interrupteurs et changements de type s&apos;enregistrent instantanément ; les libellés et placeholders se synchronisent dès que vous quittez un champ ou cliquez sur Enregistrer.

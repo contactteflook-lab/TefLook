@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import {
   type AdminPermissions,
   getPresetPermissions,
@@ -49,53 +50,85 @@ type ModuleConfig = {
 const PERMISSION_MODULES: ModuleConfig[] = [
   {
     key: "overview",
-    label: "Vue d'ensemble (Overview)",
+    label: "Vue d'ensemble",
     description: "Tableau de bord principal et KPIs",
     actions: [{ key: "view", label: "Voir" }],
   },
   {
     key: "orders",
-    label: "Commandes COD (Orders)",
-    description: "Commandes clients et formulaire checkout",
+    label: "Commandes COD",
+    description: "Gestion des commandes Cash on Delivery",
     actions: [
       { key: "view", label: "Voir" },
-      { key: "edit", label: "Modifier statut" },
+      { key: "edit", label: "Modifier" },
       { key: "delete", label: "Supprimer" },
+    ],
+  },
+  {
+    key: "checkout_builder",
+    label: "Formulaire Checkout",
+    description: "Champs dynamiques du tunnel de commande",
+    actions: [
+      { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
     ],
   },
   {
     key: "products",
-    label: "Produits & Catégories",
-    description: "Catalogue jouets et catégories d'éveil",
+    label: "Catalogue Produits",
+    description: "Création, édition et stock des jouets",
     actions: [
       { key: "view", label: "Voir" },
-      { key: "edit", label: "Créer / Modifier" },
+      { key: "edit", label: "Modifier" },
       { key: "delete", label: "Supprimer" },
     ],
   },
   {
-    key: "funnel_analytics",
-    label: "Funnel Analytics",
-    description: "Taux de conversion et 19 KPIs",
-    actions: [{ key: "view", label: "Voir" }],
+    key: "categories",
+    label: "Catégories d'éveil",
+    description: "Organisation des collections et catégories",
+    actions: [
+      { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
+      { key: "delete", label: "Supprimer" },
+    ],
   },
   {
     key: "reviews",
     label: "Avis & Témoignages",
-    description: "Modération des avis clients",
+    description: "Modération et badges acheteurs vérifiés",
     actions: [
       { key: "view", label: "Voir" },
-      { key: "edit", label: "Approuver" },
+      { key: "edit", label: "Modifier" },
       { key: "delete", label: "Supprimer" },
     ],
   },
   {
-    key: "messages",
-    label: "Messages & Newsletter",
-    description: "Messages de contact et abonnés newsletter",
+    key: "newsletter",
+    label: "Newsletter / Inscriptions",
+    description: "Liste des abonnés newsletter",
     actions: [
       { key: "view", label: "Voir" },
       { key: "delete", label: "Supprimer" },
+    ],
+  },
+  {
+    key: "contact_messages",
+    label: "Messages de Contact",
+    description: "Boîte de réception et statut lu/non lu",
+    actions: [
+      { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
+      { key: "delete", label: "Supprimer" },
+    ],
+  },
+  {
+    key: "whatsapp_support",
+    label: "Support WhatsApp",
+    description: "Numéro WhatsApp, Instagram et liens directs",
+    actions: [
+      { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
     ],
   },
   {
@@ -104,8 +137,14 @@ const PERMISSION_MODULES: ModuleConfig[] = [
     description: "Gestion des comptes staff et permissions",
     actions: [
       { key: "view", label: "Voir" },
-      { key: "edit", label: "Gérer" },
+      { key: "edit", label: "Modifier" },
     ],
+  },
+  {
+    key: "funnel_analytics",
+    label: "Analytics / Funnel Analytics",
+    description: "Taux de conversion et 19 KPIs",
+    actions: [{ key: "view", label: "Voir" }],
   },
 ];
 
@@ -425,6 +464,8 @@ export default function AdminTeamPage() {
           </Button>
         )}
       </div>
+
+      {!canEdit && <AdminReadOnlyBanner />}
 
       {toast && (
         <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800">
@@ -782,9 +823,6 @@ export default function AdminTeamPage() {
                 </div>
                 <div className="rounded-2xl border border-[#4B9393]/20 divide-y divide-[#4B9393]/10 overflow-hidden">
                   {PERMISSION_MODULES.map((mod) => {
-                    if (mod.key === "team_management" && !isSuperAdmin) {
-                      return null;
-                    }
                     const modPerms = formPermissions[mod.key] as Record<
                       string,
                       boolean
