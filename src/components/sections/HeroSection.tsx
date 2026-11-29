@@ -16,6 +16,7 @@ import {
 interface SlideItem {
   id: number;
   image: string;
+  mobileImage?: string;
   tag: string;
   alt: string;
 }
@@ -23,10 +24,10 @@ interface SlideItem {
 const HERO_SLIDES: SlideItem[] = [
   {
     id: 1,
-    image:
-      "https://images.unsplash.com/photo-1609234656388-0ff363383899?q=80&w=2000&auto=format&fit=crop",
+    image: "/images/teflook-desktop-1920x800.webp",
+    mobileImage: "/images/teflook-mobile-1080x1350.webp",
     tag: "Sécurité & Sérénité",
-    alt: "Parents et enfant riant ensemble dans un salon chaleureux",
+    alt: "Mère et enfant partageant un moment de joie et d'épanouissement",
   },
   {
     id: 2,
@@ -173,17 +174,40 @@ export function HeroSection() {
                     index === currentSlide ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
                   }`}
                 >
-                  <Image
-                    src={slide.image}
-                    alt={slide.alt}
-                    fill
-                    priority={index === 0}
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                    className="object-cover object-center transition-transform duration-1000 ease-out group-hover:scale-105"
-                  />
+                  {slide.mobileImage ? (
+                    <>
+                      <Image
+                        src={slide.image}
+                        alt={slide.alt}
+                        fill
+                        priority={index === 0}
+                        quality={100}
+                        sizes="(max-width: 1024px) 100vw, 50vw"
+                        className="hidden md:block object-cover object-center transition-transform duration-1000 ease-out group-hover:scale-105"
+                      />
+                      <Image
+                        src={slide.mobileImage}
+                        alt={slide.alt}
+                        fill
+                        priority={index === 0}
+                        quality={100}
+                        sizes="100vw"
+                        className="block md:hidden object-cover object-[35%_center] transition-transform duration-1000 ease-out group-hover:scale-105"
+                      />
+                    </>
+                  ) : (
+                    <Image
+                      src={slide.image}
+                      alt={slide.alt}
+                      fill
+                      priority={index === 0}
+                      sizes="(max-width: 1024px) 100vw, 50vw"
+                      className="object-cover object-center transition-transform duration-1000 ease-out group-hover:scale-105"
+                    />
+                  )}
 
-                  {/* Gentle Cinematic Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10" />
+                  {/* Gentle Cinematic Gradient Overlay for Text Readability */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#1A3C34]/75 via-[#1A3C34]/20 via-40% to-black/10" />
 
                   {/* Floating Slide Tag */}
                   <div className="absolute top-5 left-5 z-20">

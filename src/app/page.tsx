@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Check,
@@ -59,6 +60,16 @@ const formatPrice = (
     currency: price.currencyCode,
     maximumFractionDigits: 2,
   }).format(Number(price.amount));
+
+const HERO_SLIDES = [
+  {
+    id: "mother-child-connection",
+    desktopImage: "/images/teflook-desktop-1920x800.webp",
+    mobileImage: "/images/teflook-mobile-1080x1350.webp",
+    altFr: "TefLook - Mère et enfant partageant un moment de joie et d'épanouissement",
+    altAr: "تيفلوك - أم وطفلتها في لحظة فرح ونمو معاً",
+  },
+] as const;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -210,24 +221,46 @@ function TefLookStorefront() {
         className="relative w-full overflow-hidden bg-[#F7FAFA]"
         aria-label={locale === "ar" ? "الواجهة الرئيسية" : "Bannière principale"}
       >
-        <div className="relative w-full h-[70dvh] sm:h-[520px] md:h-[620px] lg:h-[680px] overflow-hidden pb-16 sm:pb-20 lg:pb-24">
-          <img
-            src="/Gemini_Generated_Gif_frnpcwfrnpcwfrnp.gif"
-            alt="TefLook - Grandir, jouer et s'épanouir ensemble"
-            className="absolute inset-0 h-full w-full object-cover object-center opacity-100"
-            loading="eager"
-          />
+        <div className="relative w-full h-[70dvh] sm:h-[520px] md:h-[480px] lg:h-[580px] xl:h-[640px] 2xl:h-[720px] overflow-hidden pb-16 sm:pb-20 lg:pb-24">
+          {HERO_SLIDES.map((slide) => {
+            const altText = locale === "ar" ? slide.altAr : slide.altFr;
+            return (
+              <React.Fragment key={slide.id}>
+                {/* Desktop Hero Banner (1920x800 landscape) */}
+                <Image
+                  src={slide.desktopImage}
+                  alt={altText}
+                  fill
+                  priority
+                  quality={100}
+                  sizes="100vw"
+                  className="hidden md:block object-cover object-center opacity-100"
+                />
 
-          {/* Subtle Bottom Scrim for Contrast */}
+                {/* Mobile Hero Banner (1080x1350 portrait) */}
+                <Image
+                  src={slide.mobileImage}
+                  alt={altText}
+                  fill
+                  priority
+                  quality={100}
+                  sizes="100vw"
+                  className="block md:hidden object-cover object-[35%_center] sm:object-[50%_42%] opacity-100"
+                />
+              </React.Fragment>
+            );
+          })}
+
+          {/* Subtle Deep-Forest Bottom Scrim for Scroll-Cue Contrast on Bright Photo */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-black/5 to-transparent"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A3C34]/65 via-[#1A3C34]/15 via-35% to-transparent"
           />
 
           {/* Responsive Architectural Inset Keyline Frame */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-3 sm:inset-5 lg:inset-8 rounded-xl sm:rounded-2xl lg:rounded-3xl border border-white/25 z-10"
+            className="pointer-events-none absolute inset-3 sm:inset-5 lg:inset-8 rounded-xl sm:rounded-2xl lg:rounded-3xl border border-white/30 shadow-[inset_0_0_0_1px_rgba(26,60,52,0.06)] z-10"
           />
 
           {/* Bottom-Center EXPLORER Scroll Cue */}
@@ -246,7 +279,7 @@ function TefLookStorefront() {
           >
             <span
               className={cn(
-                "text-[9px] sm:text-[10px] lg:text-[11px] font-semibold uppercase text-white/80 group-hover:text-white transition-colors",
+                "text-[9px] sm:text-[10px] lg:text-[11px] font-semibold uppercase text-white/95 group-hover:text-white drop-shadow-[0_1px_6px_rgba(26,60,52,0.65)] transition-colors",
                 locale === "ar"
                   ? "font-sans tracking-normal text-[11px] sm:text-xs"
                   : "tracking-[0.25em] sm:tracking-[0.35em]"
@@ -256,7 +289,7 @@ function TefLookStorefront() {
             </span>
             <span
               aria-hidden="true"
-              className="w-[1px] h-5 sm:h-7 lg:h-9 bg-gradient-to-b from-white/80 to-transparent group-hover:h-7 sm:group-hover:h-9 lg:group-hover:h-11 transition-all duration-300"
+              className="w-[1px] h-5 sm:h-7 lg:h-9 bg-gradient-to-b from-white/95 to-transparent group-hover:h-7 sm:group-hover:h-9 lg:group-hover:h-11 transition-all duration-300"
             />
           </a>
         </div>

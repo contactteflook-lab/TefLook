@@ -336,12 +336,18 @@ function TefLookStorefront() {
       </header>
 
       {/* 3. Hero Section - Pure Full-Width Unobstructed Visual Display */}
-      <section className="relative w-full overflow-hidden bg-[#FBF9F5] border-b border-border/50" aria-label="Bannière principale">
-        <div className="relative w-full h-[420px] sm:h-[520px] md:h-[620px] lg:h-[680px] overflow-hidden">
+      <section className="relative w-full overflow-hidden bg-[#F7FAFA] border-b border-border/50" aria-label="Bannière principale">
+        <div className="relative w-full h-[70dvh] sm:h-[520px] md:h-[480px] lg:h-[580px] xl:h-[640px] overflow-hidden">
           <img
-            src="/Gemini_Generated_Gif_frnpcwfrnpcwfrnp.gif"
+            src="/images/teflook-desktop-1920x800.webp"
             alt="TefLook - Grandir, jouer et s'épanouir ensemble"
-            className="h-full w-full object-cover object-center opacity-100"
+            className="hidden md:block h-full w-full object-cover object-center opacity-100"
+            loading="eager"
+          />
+          <img
+            src="/images/teflook-mobile-1080x1350.webp"
+            alt="TefLook - Grandir, jouer et s'épanouir ensemble"
+            className="block md:hidden h-full w-full object-cover object-[35%_center] opacity-100"
             loading="eager"
           />
         </div>
