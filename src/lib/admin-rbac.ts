@@ -27,7 +27,7 @@ export interface AdminPermissions {
   contact_messages: { view: boolean; edit: boolean; delete: boolean };
   whatsapp_support: { view: boolean; edit: boolean };
   team_management: { view: boolean; edit: boolean };
-  funnel_analytics: { view: boolean };
+  funnel_analytics: { view: boolean; edit: boolean };
 }
 
 export type PermissionModuleKey = keyof AdminPermissions;
@@ -43,7 +43,7 @@ export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
   contact_messages: { view: true, edit: true, delete: true },
   whatsapp_support: { view: true, edit: true },
   team_management: { view: true, edit: true },
-  funnel_analytics: { view: true },
+  funnel_analytics: { view: true, edit: true },
 };
 
 export const DEFAULT_MANAGER_PERMISSIONS: AdminPermissions = {
@@ -57,7 +57,7 @@ export const DEFAULT_MANAGER_PERMISSIONS: AdminPermissions = {
   contact_messages: { view: true, edit: true, delete: false },
   whatsapp_support: { view: true, edit: false },
   team_management: { view: false, edit: false },
-  funnel_analytics: { view: true },
+  funnel_analytics: { view: true, edit: true },
 };
 
 export const DEFAULT_VIEWER_PERMISSIONS: AdminPermissions = {
@@ -71,7 +71,7 @@ export const DEFAULT_VIEWER_PERMISSIONS: AdminPermissions = {
   contact_messages: { view: true, edit: false, delete: false },
   whatsapp_support: { view: true, edit: false },
   team_management: { view: false, edit: false },
-  funnel_analytics: { view: true },
+  funnel_analytics: { view: true, edit: false },
 };
 
 export function getPresetPermissions(role: StaffRole): AdminPermissions {
@@ -176,6 +176,7 @@ export function normalizePermissions(
     },
     funnel_analytics: {
       view: pickBool("funnel_analytics", "view", base.funnel_analytics.view),
+      edit: pickBool("funnel_analytics", "edit", base.funnel_analytics.edit),
     },
   };
 }

@@ -30,6 +30,8 @@ import {
   type MarketingMetricsConfig,
 } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 const RANGE_OPTIONS: {
   value: AnalyticsDateRange;
@@ -62,6 +64,9 @@ interface KpiCardDescriptor {
 }
 
 export default function AdminFunnelAnalyticsPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEditFunnel = isSuperAdmin || permissions.funnel_analytics.edit;
+
   const [range, setRange] = useState<AnalyticsDateRange>("30d");
   const [startDate, setStartDate] = useState<string>(() =>
     toDateInputValue(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
@@ -140,6 +145,7 @@ export default function AdminFunnelAnalyticsPage() {
 
   async function handleSaveMetrics(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEditFunnel) return;
     setIsSavingMetrics(true);
     try {
       const res = await fetch("/api/analytics/metrics", {
@@ -576,14 +582,29 @@ export default function AdminFunnelAnalyticsPage() {
 
             <Button
               type="button"
-              onClick={() => setIsEditModalOpen(true)}
-              className="rounded-2xl bg-[#F67D56] hover:bg-[#e56c45] text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+              disabled={!canEditFunnel}
+              onClick={() => {
+                if (canEditFunnel) setIsEditModalOpen(true);
+              }}
+              title={
+                canEditFunnel
+                  ? "Éditer les données Ads & Campagnes"
+                  : "Mode lecture seule : permission Modifier requise"
+              }
+              className={cn(
+                "rounded-2xl text-xs sm:text-sm font-bold",
+                canEditFunnel
+                  ? "bg-[#F67D56] hover:bg-[#e56c45] text-white shadow-sm cursor-pointer"
+                  : "bg-slate-200 text-slate-500 hover:bg-slate-200 opacity-60 cursor-not-allowed shadow-none"
+              )}
             >
               <Sparkles size={14} className="me-1.5" />
               Éditer données Ads / Campagnes
             </Button>
           </div>
         </div>
+
+        {!canEditFunnel && <AdminReadOnlyBanner />}
 
         {/* Expanded Date Range Filter Bar + Custom Date Inputs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

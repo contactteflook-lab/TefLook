@@ -52,6 +52,7 @@ export default function AdminSettingsPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEditSettings) return;
     setIsSaving(true);
 
     const res = await saveSiteSettings(settings);
@@ -147,9 +148,16 @@ export default function AdminSettingsPage() {
                   Affiche ou masque le bouton vert dans le coin inférieur droit de toutes les pages.
                 </span>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer">
+              <label
+                className={`relative inline-flex items-center ${
+                  canEditSettings
+                    ? "cursor-pointer"
+                    : "cursor-not-allowed opacity-50 pointer-events-none"
+                }`}
+              >
                 <input
                   type="checkbox"
+                  disabled={!canEditSettings}
                   checked={settings.whatsapp_enabled}
                   onChange={(e) =>
                     setSettings({ ...settings, whatsapp_enabled: e.target.checked })
@@ -173,12 +181,13 @@ export default function AdminSettingsPage() {
                 <input
                   type="text"
                   required
+                  disabled={!canEditSettings}
                   value={settings.whatsapp_phone}
                   onChange={(e) =>
                     setSettings({ ...settings, whatsapp_phone: e.target.value })
                   }
                   placeholder="+212600000000 ou 0661234567"
-                  className="w-full h-11 pl-16 pr-4 rounded-xl border border-border bg-background text-sm font-semibold outline-none focus:border-[#25D366] transition-colors"
+                  className="w-full h-11 pl-16 pr-4 rounded-xl border border-border bg-background text-sm font-semibold outline-none focus:border-[#25D366] transition-colors disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-muted/40"
                 />
               </div>
               <p className="text-[11px] text-muted-foreground">
@@ -294,12 +303,13 @@ export default function AdminSettingsPage() {
                   </div>
                   <input
                     type="text"
+                    disabled={!canEditSettings}
                     value={settings.instagram_url}
                     onChange={(e) =>
                       setSettings({ ...settings, instagram_url: e.target.value })
                     }
                     placeholder="https://instagram.com/teflook"
-                    className="w-full h-11 pl-12 pr-4 rounded-xl border border-border bg-background text-sm font-medium outline-none focus:border-[#dc2743] transition-colors"
+                    className="w-full h-11 pl-12 pr-4 rounded-xl border border-border bg-background text-sm font-medium outline-none focus:border-[#dc2743] transition-colors disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-muted/40"
                   />
                 </div>
                 <a

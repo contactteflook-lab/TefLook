@@ -144,7 +144,10 @@ const PERMISSION_MODULES: ModuleConfig[] = [
     key: "funnel_analytics",
     label: "Analytics / Funnel Analytics",
     description: "Taux de conversion et 19 KPIs",
-    actions: [{ key: "view", label: "Voir" }],
+    actions: [
+      { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
+    ],
   },
 ];
 
