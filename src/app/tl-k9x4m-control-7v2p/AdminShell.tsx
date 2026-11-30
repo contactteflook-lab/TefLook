@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  Camera,
   ChevronDown,
   ClipboardList,
   ExternalLink,
@@ -35,6 +36,7 @@ import {
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
+  ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_LOGIN_PATH,
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
@@ -123,6 +125,13 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: MessageCircle,
     badge: "Direct",
     isVisible: (p, sa) => sa || p.whatsapp_support.view,
+  },
+  {
+    label: "Studio Instagram",
+    href: ADMIN_INSTAGRAM_PREVIEW_PATH,
+    icon: Camera,
+    badge: "IG",
+    isVisible: (p, sa) => sa || p.instagram_preview.view,
   },
   {
     label: "Équipe & Accès",

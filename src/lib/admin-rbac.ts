@@ -5,6 +5,7 @@ import {
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
+  ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
   ADMIN_PRODUCTS_PATH,
@@ -26,6 +27,7 @@ export interface AdminPermissions {
   newsletter: { view: boolean; edit: boolean; delete: boolean };
   contact_messages: { view: boolean; edit: boolean; delete: boolean };
   whatsapp_support: { view: boolean; edit: boolean };
+  instagram_preview: { view: boolean; edit: boolean; delete: boolean };
   team_management: { view: boolean; edit: boolean };
   funnel_analytics: { view: boolean; edit: boolean };
 }
@@ -42,6 +44,7 @@ export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
   newsletter: { view: true, edit: true, delete: true },
   contact_messages: { view: true, edit: true, delete: true },
   whatsapp_support: { view: true, edit: true },
+  instagram_preview: { view: true, edit: true, delete: true },
   team_management: { view: true, edit: true },
   funnel_analytics: { view: true, edit: true },
 };
@@ -56,6 +59,7 @@ export const DEFAULT_MANAGER_PERMISSIONS: AdminPermissions = {
   newsletter: { view: true, edit: true, delete: false },
   contact_messages: { view: true, edit: true, delete: false },
   whatsapp_support: { view: true, edit: false },
+  instagram_preview: { view: true, edit: true, delete: false },
   team_management: { view: false, edit: false },
   funnel_analytics: { view: true, edit: true },
 };
@@ -70,6 +74,7 @@ export const DEFAULT_VIEWER_PERMISSIONS: AdminPermissions = {
   newsletter: { view: true, edit: false, delete: false },
   contact_messages: { view: true, edit: false, delete: false },
   whatsapp_support: { view: true, edit: false },
+  instagram_preview: { view: true, edit: false, delete: false },
   team_management: { view: false, edit: false },
   funnel_analytics: { view: true, edit: false },
 };
@@ -171,6 +176,11 @@ export function normalizePermissions(
       view: pickBool("whatsapp_support", "view", base.whatsapp_support.view),
       edit: pickBool("whatsapp_support", "edit", base.whatsapp_support.edit),
     },
+    instagram_preview: {
+      view: pickBool("instagram_preview", "view", base.instagram_preview.view),
+      edit: pickBool("instagram_preview", "edit", base.instagram_preview.edit),
+      delete: pickBool("instagram_preview", "delete", base.instagram_preview.delete),
+    },
     team_management: {
       view: pickBool("team_management", "view", base.team_management.view),
       edit: pickBool("team_management", "edit", base.team_management.edit),
@@ -216,6 +226,9 @@ export function canAccessAdminPath(
   if (pathname.startsWith(ADMIN_SETTINGS_PATH)) {
     return permissions.whatsapp_support.view;
   }
+  if (pathname.startsWith(ADMIN_INSTAGRAM_PREVIEW_PATH)) {
+    return permissions.instagram_preview.view;
+  }
   if (pathname.startsWith(ADMIN_TEAM_PATH)) {
     return permissions.team_management.view;
   }
@@ -242,6 +255,7 @@ export function getFirstPermittedAdminPath(
   if (permissions.newsletter.view) return ADMIN_NEWSLETTER_PATH;
   if (permissions.contact_messages.view) return ADMIN_CONTACT_MESSAGES_PATH;
   if (permissions.whatsapp_support.view) return ADMIN_SETTINGS_PATH;
+  if (permissions.instagram_preview.view) return ADMIN_INSTAGRAM_PREVIEW_PATH;
   if (permissions.team_management.view) return ADMIN_TEAM_PATH;
   if (permissions.funnel_analytics.view) return ADMIN_FUNNEL_ANALYTICS_PATH;
   return ADMIN_BASE_PATH;

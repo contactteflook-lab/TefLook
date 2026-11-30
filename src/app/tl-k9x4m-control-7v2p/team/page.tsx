@@ -133,6 +133,16 @@ const PERMISSION_MODULES: ModuleConfig[] = [
     ],
   },
   {
+    key: "instagram_preview",
+    label: "Studio Instagram",
+    description: "Simulateur mobile @teflook et visuels temporaires",
+    actions: [
+      { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
+      { key: "delete", label: "Supprimer" },
+    ],
+  },
+  {
     key: "team_management",
     label: "Équipe & Accès",
     description: "Gestion des comptes staff et permissions",
