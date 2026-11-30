@@ -1,8 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import AdminShell from "./AdminShell";
 
 export const metadata: Metadata = {
   title: "Console de Gestion — TefLook",
+  manifest: "/admin-manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "TefLook Admin",
+  },
   robots: {
     index: false,
     follow: false,
@@ -13,6 +19,10 @@ export const metadata: Metadata = {
       noimageindex: true,
     },
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#2B7A6E",
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

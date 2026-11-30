@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import {
   isMissingOrderColumnError,
@@ -96,11 +97,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const mappedOrder = mapRowToCODOrder(data);
+    void sendAdminPushNotification({
+      eventType: "orders",
+      title: "Nouvelle commande COD 🔔",
+      body: `${mappedOrder.customerName} · ${mappedOrder.totalMad} MAD (${mappedOrder.customerCity})`,
+      url: "/tl-k9x4m-control-7v2p/orders",
+    }).catch(() => {});
+
     return NextResponse.json(
       {
         success: true,
         savedToSupabase: true,
-        order: mapRowToCODOrder(data),
+        order: mappedOrder,
       },
       { headers: NO_STORE_HEADERS }
     );

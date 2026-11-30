@@ -56,6 +56,7 @@ import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
+import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
 
 interface AdminNavItem {
   label: string;
@@ -606,6 +607,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               </button>
             </div>
           </header>
+
+          {/* PWA Install Banner */}
+          <AdminPwaInstallBanner />
 
           {/* Content Body */}
           <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">

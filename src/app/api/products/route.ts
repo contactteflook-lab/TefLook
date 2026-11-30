@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { PRODUCTS, type ProductItem } from "@/data/teflookData";
 import { PRODUCT_TRANSLATIONS_AR } from "@/lib/product-localization";
 import {
@@ -349,6 +350,15 @@ export async function POST(req: NextRequest) {
       }
     } catch (e) {
       console.warn("revalidatePath warning:", e);
+    }
+
+    if (savedProduct.inStock === false) {
+      void sendAdminPushNotification({
+        eventType: "stock",
+        title: "Alerte stock produit 📦",
+        body: `${savedProduct.title} est marqué en rupture de stock.`,
+        url: "/tl-k9x4m-control-7v2p/products",
+      }).catch(() => {});
     }
 
     return NextResponse.json({

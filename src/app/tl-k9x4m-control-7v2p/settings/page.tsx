@@ -26,6 +26,7 @@ import {
 } from "@/lib/site-settings";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { AdminPushNotificationSettings } from "@/components/admin/AdminPushNotificationSettings";
 
 export default function AdminSettingsPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
@@ -363,6 +364,9 @@ export default function AdminSettingsPage() {
           </fieldset>
         </form>
       )}
+
+      {/* Personal Device Web Push Notification Preferences */}
+      <AdminPushNotificationSettings />
     </div>
   );
 }

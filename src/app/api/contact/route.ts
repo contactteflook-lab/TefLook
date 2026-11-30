@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { ADMIN_CONTACT_MESSAGES_PATH } from "@/lib/admin-config";
 import {
@@ -150,10 +151,18 @@ export async function POST(req: NextRequest) {
       revalidatePath(ADMIN_CONTACT_MESSAGES_PATH);
     } catch {}
 
+    const normalized = normalizeContactMessage(data);
+    void sendAdminPushNotification({
+      eventType: "messages",
+      title: "Nouveau message client 💬",
+      body: `${normalized.name}: ${normalized.message.slice(0, 80)}`,
+      url: "/tl-k9x4m-control-7v2p/contact-messages",
+    }).catch(() => {});
+
     return NextResponse.json(
       {
         success: true,
-        contactMessage: normalizeContactMessage(data),
+        contactMessage: normalized,
       },
       { status: 201, headers: NO_STORE_HEADERS }
     );

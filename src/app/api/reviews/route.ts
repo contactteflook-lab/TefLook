@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getReviewImages } from "@/lib/reviews-service";
 import {
   getSupabaseAdmin,
@@ -180,6 +181,13 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       console.warn("revalidatePath warning:", e);
     }
+
+    void sendAdminPushNotification({
+      eventType: "reviews",
+      title: "Nouvel avis produit ⭐",
+      body: `${data.author_name || "Client"} (${data.rating}/5)`,
+      url: "/tl-k9x4m-control-7v2p/reviews",
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,
