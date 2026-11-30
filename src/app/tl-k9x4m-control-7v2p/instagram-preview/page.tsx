@@ -59,6 +59,9 @@ interface InstagramProfileConfig {
   bio: string;
   bio_link: string;
   avatar_url: string | null;
+  posts_count: string;
+  followers_count: string;
+  following_count: string;
 }
 
 const DEFAULT_PROFILE: InstagramProfileConfig = {
@@ -67,6 +70,9 @@ const DEFAULT_PROFILE: InstagramProfileConfig = {
   bio: "Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚",
   bio_link: "teflook.com",
   avatar_url: null,
+  posts_count: "12",
+  followers_count: "14,2 K",
+  following_count: "48",
 };
 
 interface DevicePreset {
@@ -144,8 +150,15 @@ CREATE TABLE IF NOT EXISTS public.instagram_preview_profile (
   bio_link TEXT NOT NULL DEFAULT 'teflook.com',
   avatar_url TEXT,
   avatar_storage_path TEXT,
+  posts_count TEXT NOT NULL DEFAULT '12',
+  followers_count TEXT NOT NULL DEFAULT '14,2 K',
+  following_count TEXT NOT NULL DEFAULT '48',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE public.instagram_preview_profile
+  ADD COLUMN IF NOT EXISTS posts_count TEXT NOT NULL DEFAULT '12',
+  ADD COLUMN IF NOT EXISTS followers_count TEXT NOT NULL DEFAULT '14,2 K',
+  ADD COLUMN IF NOT EXISTS following_count TEXT NOT NULL DEFAULT '48';
 ALTER TABLE public.instagram_preview_profile ENABLE ROW LEVEL SECURITY;`;
 
 function formatBytes(bytes: number): string {
@@ -293,6 +306,9 @@ export default function AdminInstagramPreviewPage() {
           bio: json.profile.bio ?? DEFAULT_PROFILE.bio,
           bio_link: json.profile.bio_link ?? DEFAULT_PROFILE.bio_link,
           avatar_url: json.profile.avatar_url || null,
+          posts_count: json.profile.posts_count ?? DEFAULT_PROFILE.posts_count,
+          followers_count: json.profile.followers_count ?? DEFAULT_PROFILE.followers_count,
+          following_count: json.profile.following_count ?? DEFAULT_PROFILE.following_count,
         });
       }
       setNeedsMigration(Boolean(json.needsMigration));
@@ -322,6 +338,9 @@ export default function AdminInstagramPreviewPage() {
     fd.append("display_name", profile.display_name);
     fd.append("bio", profile.bio);
     fd.append("bio_link", profile.bio_link);
+    fd.append("posts_count", profile.posts_count);
+    fd.append("followers_count", profile.followers_count);
+    fd.append("following_count", profile.following_count);
     if (options?.removeAvatar) {
       fd.append("remove_avatar", "true");
     } else if (options?.avatarFile) {
@@ -353,6 +372,9 @@ export default function AdminInstagramPreviewPage() {
         bio: json.profile.bio ?? DEFAULT_PROFILE.bio,
         bio_link: json.profile.bio_link ?? DEFAULT_PROFILE.bio_link,
         avatar_url: json.profile.avatar_url || null,
+        posts_count: json.profile.posts_count ?? DEFAULT_PROFILE.posts_count,
+        followers_count: json.profile.followers_count ?? DEFAULT_PROFILE.followers_count,
+        following_count: json.profile.following_count ?? DEFAULT_PROFILE.following_count,
       });
     }
     return true;
@@ -800,6 +822,60 @@ export default function AdminInstagramPreviewPage() {
                 className="w-full p-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 resize-y"
               />
             </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Posts
+                </label>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={profile.posts_count}
+                  onChange={(e) =>
+                    setProfile((prev) => ({ ...prev, posts_count: e.target.value }))
+                  }
+                  placeholder="26"
+                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs font-bold text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Abonnés
+                </label>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={profile.followers_count}
+                  onChange={(e) =>
+                    setProfile((prev) => ({
+                      ...prev,
+                      followers_count: e.target.value,
+                    }))
+                  }
+                  placeholder="14,2 K"
+                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs font-bold text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Suivis
+                </label>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={profile.following_count}
+                  onChange={(e) =>
+                    setProfile((prev) => ({
+                      ...prev,
+                      following_count: e.target.value,
+                    }))
+                  }
+                  placeholder="48"
+                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs font-bold text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+              </div>
+            </div>
           </form>
 
           {/* Upload Card */}
@@ -1185,15 +1261,21 @@ export default function AdminInstagramPreviewPage() {
                   </div>
                   <div className="flex-1 grid grid-cols-3 text-center">
                     <div>
-                      <div className="text-sm font-bold">{feedAssets.length + 12}</div>
+                      <div className="text-sm font-bold">
+                        {profile.posts_count || "0"}
+                      </div>
                       <div className="text-[10px] opacity-70">Posts</div>
                     </div>
                     <div>
-                      <div className="text-sm font-bold">14,2 K</div>
+                      <div className="text-sm font-bold">
+                        {profile.followers_count || "0"}
+                      </div>
                       <div className="text-[10px] opacity-70">Abonnés</div>
                     </div>
                     <div>
-                      <div className="text-sm font-bold">48</div>
+                      <div className="text-sm font-bold">
+                        {profile.following_count || "0"}
+                      </div>
                       <div className="text-[10px] opacity-70">Suivis</div>
                     </div>
                   </div>

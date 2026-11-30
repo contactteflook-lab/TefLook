@@ -25,6 +25,9 @@ export interface InstagramProfileConfig {
   bio: string;
   bio_link: string;
   avatar_url: string | null;
+  posts_count: string;
+  followers_count: string;
+  following_count: string;
 }
 
 const DEFAULT_PROFILE: InstagramProfileConfig = {
@@ -33,6 +36,9 @@ const DEFAULT_PROFILE: InstagramProfileConfig = {
   bio: "Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚",
   bio_link: "teflook.com",
   avatar_url: null,
+  posts_count: "12",
+  followers_count: "14,2 K",
+  following_count: "48",
 };
 
 function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
@@ -244,7 +250,9 @@ export async function GET(req: NextRequest) {
     let profile: InstagramProfileConfig = DEFAULT_PROFILE;
     const { data: profileRow, error: profileErr } = await supabaseAdmin
       .from("instagram_preview_profile")
-      .select("handle, display_name, bio, bio_link, avatar_url")
+      .select(
+        "handle, display_name, bio, bio_link, avatar_url, posts_count, followers_count, following_count"
+      )
       .eq("id", "default")
       .maybeSingle();
 
@@ -255,7 +263,28 @@ export async function GET(req: NextRequest) {
         bio: profileRow.bio ?? DEFAULT_PROFILE.bio,
         bio_link: profileRow.bio_link ?? DEFAULT_PROFILE.bio_link,
         avatar_url: profileRow.avatar_url || null,
+        posts_count: profileRow.posts_count ?? DEFAULT_PROFILE.posts_count,
+        followers_count:
+          profileRow.followers_count ?? DEFAULT_PROFILE.followers_count,
+        following_count:
+          profileRow.following_count ?? DEFAULT_PROFILE.following_count,
       };
+    } else if (profileErr && isMissingColumnError(profileErr, "posts_count")) {
+      const { data: fallbackProfile } = await supabaseAdmin
+        .from("instagram_preview_profile")
+        .select("handle, display_name, bio, bio_link, avatar_url")
+        .eq("id", "default")
+        .maybeSingle();
+      if (fallbackProfile) {
+        profile = {
+          ...DEFAULT_PROFILE,
+          handle: fallbackProfile.handle || DEFAULT_PROFILE.handle,
+          display_name: fallbackProfile.display_name ?? DEFAULT_PROFILE.display_name,
+          bio: fallbackProfile.bio ?? DEFAULT_PROFILE.bio,
+          bio_link: fallbackProfile.bio_link ?? DEFAULT_PROFILE.bio_link,
+          avatar_url: fallbackProfile.avatar_url || null,
+        };
+      }
     }
 
     return NextResponse.json(
@@ -542,6 +571,9 @@ export async function PUT(req: NextRequest) {
     const displayName = String(formData.get("display_name") ?? "").trim().slice(0, 80);
     const bio = String(formData.get("bio") ?? "").slice(0, 300);
     const bioLink = String(formData.get("bio_link") ?? "").trim().slice(0, 120);
+    const postsCount = String(formData.get("posts_count") ?? "12").trim().slice(0, 24);
+    const followersCount = String(formData.get("followers_count") ?? "14,2 K").trim().slice(0, 24);
+    const followingCount = String(formData.get("following_count") ?? "48").trim().slice(0, 24);
     const removeAvatar = String(formData.get("remove_avatar") || "") === "true";
     const avatarFile = formData.get("avatar") as File | null;
 
@@ -597,11 +629,16 @@ export async function PUT(req: NextRequest) {
           bio_link: bioLink,
           avatar_url: nextAvatarUrl,
           avatar_storage_path: nextAvatarStoragePath,
+          posts_count: postsCount || "0",
+          followers_count: followersCount || "0",
+          following_count: followingCount || "0",
           updated_at: new Date().toISOString(),
         },
         { onConflict: "id" }
       )
-      .select("handle, display_name, bio, bio_link, avatar_url")
+      .select(
+        "handle, display_name, bio, bio_link, avatar_url, posts_count, followers_count, following_count"
+      )
       .single();
 
     if (upsertErr || !savedProfile) {

@@ -34,7 +34,15 @@ CREATE TABLE IF NOT EXISTS public.instagram_preview_profile (
   bio_link TEXT NOT NULL DEFAULT 'teflook.com',
   avatar_url TEXT,
   avatar_storage_path TEXT,
+  posts_count TEXT NOT NULL DEFAULT '12',
+  followers_count TEXT NOT NULL DEFAULT '14,2 K',
+  following_count TEXT NOT NULL DEFAULT '48',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.instagram_preview_profile
+  ADD COLUMN IF NOT EXISTS posts_count TEXT NOT NULL DEFAULT '12',
+  ADD COLUMN IF NOT EXISTS followers_count TEXT NOT NULL DEFAULT '14,2 K',
+  ADD COLUMN IF NOT EXISTS following_count TEXT NOT NULL DEFAULT '48';
 
 ALTER TABLE public.instagram_preview_profile ENABLE ROW LEVEL SECURITY;
