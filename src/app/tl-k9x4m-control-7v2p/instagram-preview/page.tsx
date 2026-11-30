@@ -48,6 +48,7 @@ interface InstagramPreviewAsset {
   original_size: number;
   compressed_size: number;
   sort_order?: number;
+  show_in_main_grid?: boolean;
   created_by: string | null;
   expires_at: string;
   created_at: string;
@@ -135,11 +136,13 @@ const IG_SQL_MIGRATION = `CREATE TABLE IF NOT EXISTS public.instagram_preview_as
   original_size INTEGER NOT NULL DEFAULT 0,
   compressed_size INTEGER NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL DEFAULT 0,
+  show_in_main_grid BOOLEAN NOT NULL DEFAULT true,
   created_by TEXT,
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE public.instagram_preview_assets ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.instagram_preview_assets ADD COLUMN IF NOT EXISTS show_in_main_grid BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE public.instagram_preview_assets ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS public.instagram_preview_profile (
@@ -262,6 +265,7 @@ export default function AdminInstagramPreviewPage() {
   const [assetType, setAssetType] = useState<AssetType>("post");
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
+  const [showInMainGrid, setShowInMainGrid] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [lastCompressionStat, setLastCompressionStat] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -271,6 +275,7 @@ export default function AdminInstagramPreviewPage() {
   const [editType, setEditType] = useState<AssetType>("post");
   const [editTitle, setEditTitle] = useState("");
   const [editCaption, setEditCaption] = useState("");
+  const [editShowInMainGrid, setEditShowInMainGrid] = useState(true);
   const [editSwapFile, setEditSwapFile] = useState<File | null>(null);
   const [editSwapPreviewUrl, setEditSwapPreviewUrl] = useState<string | null>(null);
   const [isSavingAsset, setIsSavingAsset] = useState(false);
@@ -453,6 +458,7 @@ export default function AdminInstagramPreviewPage() {
       fd.append("asset_type", assetType);
       fd.append("title", title.trim());
       fd.append("caption", caption.trim());
+      fd.append("show_in_main_grid", String(assetType === "reel" ? showInMainGrid : true));
       fd.append("original_size", String(originalSize));
       fd.append("compressed_size", String(compressedSize));
 
@@ -491,8 +497,40 @@ export default function AdminInstagramPreviewPage() {
     setEditType(asset.asset_type);
     setEditTitle(asset.title);
     setEditCaption(asset.caption);
+    setEditShowInMainGrid(asset.show_in_main_grid !== false);
     setEditSwapFile(null);
     setEditSwapPreviewUrl(null);
+  }
+
+  async function handleToggleShowInGrid(asset: InstagramPreviewAsset) {
+    if (!canEdit || asset.asset_type !== "reel") return;
+    const nextVal = asset.show_in_main_grid === false;
+
+    setAssets((prev) =>
+      prev.map((a) => (a.id === asset.id ? { ...a, show_in_main_grid: nextVal } : a))
+    );
+
+    const res = await fetch("/api/admin/instagram-preview", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ id: asset.id, show_in_main_grid: nextVal }),
+    });
+
+    if (!res.ok) {
+      setAssets((prev) =>
+        prev.map((a) =>
+          a.id === asset.id ? { ...a, show_in_main_grid: !nextVal } : a
+        )
+      );
+      showToast("Impossible de modifier l'affichage dans la grille.", "error");
+    } else {
+      showToast(
+        nextVal
+          ? "Reel affiché dans la grille principale."
+          : "Reel masqué de la grille principale (visible dans l'onglet Reels)."
+      );
+    }
   }
 
   async function handleSaveAssetEdit(e: React.FormEvent) {
@@ -505,6 +543,10 @@ export default function AdminInstagramPreviewPage() {
       fd.append("asset_type", editType);
       fd.append("title", editTitle.trim());
       fd.append("caption", editCaption.trim());
+      fd.append(
+        "show_in_main_grid",
+        String(editType === "reel" ? editShowInMainGrid : true)
+      );
 
       if (editSwapFile) {
         const maxDim = editType === "highlight" ? 480 : editType === "post" ? 1080 : 1280;
@@ -589,7 +631,9 @@ export default function AdminInstagramPreviewPage() {
 
   const highlights = assets.filter((a) => a.asset_type === "highlight");
   const feedAssets = assets.filter(
-    (a) => a.asset_type === "post" || a.asset_type === "reel"
+    (a) =>
+      a.asset_type === "post" ||
+      (a.asset_type === "reel" && a.show_in_main_grid !== false)
   );
   const reelAssets = assets.filter((a) => a.asset_type === "reel");
   const displayedGrid = igTab === "reels" ? reelAssets : feedAssets;
@@ -963,6 +1007,31 @@ export default function AdminInstagramPreviewPage() {
               </div>
             </div>
 
+            {assetType === "reel" && (
+              <label
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/45 px-3.5 py-2.5 text-xs",
+                  canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                )}
+              >
+                <div>
+                  <span className="font-bold text-[#1A3C34] block">
+                    Afficher aussi dans la grille principale
+                  </span>
+                  <span className="text-[11px] text-[#1A3C34]/65">
+                    Le Reel reste toujours visible dans l&apos;onglet Reels (9:16).
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  checked={showInMainGrid}
+                  onChange={(e) => setShowInMainGrid(e.target.checked)}
+                  className="accent-[#4B9393] size-4 cursor-pointer disabled:cursor-not-allowed"
+                />
+              </label>
+            )}
+
             <input
               ref={fileInputRef}
               type="file"
@@ -1092,6 +1161,33 @@ export default function AdminInstagramPreviewPage() {
                         <p className="text-[10px] text-[#1A3C34]/55 truncate">
                           {formatBytes(asset.compressed_size || asset.original_size)}
                         </p>
+                        {asset.asset_type === "reel" && (
+                          <button
+                            type="button"
+                            disabled={!canEdit}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleShowInGrid(asset);
+                            }}
+                            className={cn(
+                              "mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold transition-colors",
+                              canEdit
+                                ? "cursor-pointer"
+                                : "cursor-not-allowed opacity-60",
+                              asset.show_in_main_grid !== false
+                                ? "border-[#4B9393]/30 bg-[#4B9393]/10 text-[#4B9393]"
+                                : "border-slate-200 bg-slate-100 text-slate-600"
+                            )}
+                            title="Afficher ou masquer ce Reel dans la grille principale"
+                          >
+                            <Grid3X3 size={10} />
+                            <span>
+                              {asset.show_in_main_grid !== false
+                                ? "Grille principale : Oui"
+                                : "Grille principale : Non"}
+                            </span>
+                          </button>
+                        )}
                       </div>
 
                       <div
@@ -1616,6 +1712,31 @@ export default function AdminInstagramPreviewPage() {
                   className="w-full p-3 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393]"
                 />
               </div>
+
+              {editType === "reel" && (
+                <label
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/45 px-3.5 py-2.5 text-xs",
+                    canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                  )}
+                >
+                  <div>
+                    <span className="font-bold text-[#1A3C34] block">
+                      Afficher aussi dans la grille principale
+                    </span>
+                    <span className="text-[11px] text-[#1A3C34]/65">
+                      Toujours visible dans l&apos;onglet Reels (9:16).
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!canEdit}
+                    checked={editShowInMainGrid}
+                    onChange={(e) => setEditShowInMainGrid(e.target.checked)}
+                    className="accent-[#4B9393] size-4 cursor-pointer disabled:cursor-not-allowed"
+                  />
+                </label>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <Button

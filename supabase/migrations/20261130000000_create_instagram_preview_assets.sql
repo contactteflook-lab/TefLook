@@ -9,13 +9,15 @@ CREATE TABLE IF NOT EXISTS public.instagram_preview_assets (
   original_size INTEGER NOT NULL DEFAULT 0,
   compressed_size INTEGER NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL DEFAULT 0,
+  show_in_main_grid BOOLEAN NOT NULL DEFAULT true,
   created_by TEXT,
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.instagram_preview_assets
-  ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS show_in_main_grid BOOLEAN NOT NULL DEFAULT true;
 
 CREATE INDEX IF NOT EXISTS idx_instagram_preview_assets_expires_at
   ON public.instagram_preview_assets(expires_at);

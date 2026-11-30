@@ -208,13 +208,17 @@ export async function GET(req: NextRequest) {
     let assetsRes = await supabaseAdmin
       .from("instagram_preview_assets")
       .select(
-        "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, created_by, expires_at, created_at"
+        "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, show_in_main_grid, created_by, expires_at, created_at"
       )
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
 
-    // Graceful fallback if sort_order column hasn't been added yet
-    if (assetsRes.error && isMissingColumnError(assetsRes.error, "sort_order")) {
+    // Graceful fallback if sort_order or show_in_main_grid column hasn't been added yet
+    if (
+      assetsRes.error &&
+      (isMissingColumnError(assetsRes.error, "sort_order") ||
+        isMissingColumnError(assetsRes.error, "show_in_main_grid"))
+    ) {
       const fallbackRes = await supabaseAdmin
         .from("instagram_preview_assets")
         .select(
@@ -224,7 +228,11 @@ export async function GET(req: NextRequest) {
       assetsRes = {
         ...fallbackRes,
         data: fallbackRes.data
-          ? fallbackRes.data.map((r, idx) => ({ ...r, sort_order: idx }))
+          ? fallbackRes.data.map((r, idx) => ({
+              ...r,
+              sort_order: idx,
+              show_in_main_grid: true,
+            }))
           : null,
       } as typeof assetsRes;
     }
@@ -322,6 +330,8 @@ export async function POST(req: NextRequest) {
     const rawType = String(formData.get("asset_type") || "").trim();
     const title = String(formData.get("title") || "").trim().slice(0, 80);
     const caption = String(formData.get("caption") || "").trim().slice(0, 400);
+    const showInMainGrid =
+      String(formData.get("show_in_main_grid") ?? "true") !== "false";
     const originalSize = Number(formData.get("original_size") || file?.size || 0);
     const compressedSize = Number(formData.get("compressed_size") || file?.size || 0);
 
@@ -368,12 +378,13 @@ export async function POST(req: NextRequest) {
           original_size: Number.isFinite(originalSize) ? Math.round(originalSize) : 0,
           compressed_size: Number.isFinite(compressedSize) ? Math.round(compressedSize) : byteLength,
           sort_order: 0,
+          show_in_main_grid: showInMainGrid,
           created_by: auth.email,
           expires_at: expiresAt,
         },
       ])
       .select(
-        "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, created_by, expires_at, created_at"
+        "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, show_in_main_grid, created_by, expires_at, created_at"
       )
       .single();
 
@@ -428,7 +439,7 @@ export async function PATCH(req: NextRequest) {
     const contentType = req.headers.get("content-type") || "";
     const supabaseAdmin = createServiceRoleSupabaseClient();
 
-    // JSON body -> reorder assets
+    // JSON body -> reorder assets OR quick toggle show_in_main_grid
     if (contentType.includes("application/json")) {
       const body = await req.json().catch(() => null);
       const reorderIds = Array.isArray(body?.reorder)
@@ -445,6 +456,25 @@ export async function PATCH(req: NextRequest) {
           )
         );
         return NextResponse.json({ success: true }, { status: 200, headers: NO_STORE_HEADERS });
+      }
+
+      if (typeof body?.id === "string" && typeof body?.show_in_main_grid === "boolean") {
+        const { data: updated, error: toggleErr } = await supabaseAdmin
+          .from("instagram_preview_assets")
+          .update({ show_in_main_grid: body.show_in_main_grid })
+          .eq("id", body.id.trim())
+          .select(
+            "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, show_in_main_grid, created_by, expires_at, created_at"
+          )
+          .single();
+
+        if (toggleErr || !updated) {
+          return NextResponse.json(
+            { error: toggleErr?.message || "Impossible de mettre à jour le visuel." },
+            { status: 500, headers: NO_STORE_HEADERS }
+          );
+        }
+        return NextResponse.json({ asset: updated }, { status: 200, headers: NO_STORE_HEADERS });
       }
 
       return NextResponse.json(
@@ -486,6 +516,7 @@ export async function PATCH(req: NextRequest) {
 
     const title = String(formData.get("title") ?? "").trim().slice(0, 80);
     const caption = String(formData.get("caption") ?? "").trim().slice(0, 400);
+    const showInMainGridRaw = formData.get("show_in_main_grid");
     const file = formData.get("file") as File | null;
 
     const updates: Record<string, unknown> = {
@@ -493,6 +524,9 @@ export async function PATCH(req: NextRequest) {
       title,
       caption,
     };
+    if (showInMainGridRaw !== null) {
+      updates.show_in_main_grid = String(showInMainGridRaw) !== "false";
+    }
 
     if (file && file.size > 0) {
       const fileError = validateImageFile(file);
@@ -527,7 +561,7 @@ export async function PATCH(req: NextRequest) {
       .update(updates)
       .eq("id", id)
       .select(
-        "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, created_by, expires_at, created_at"
+        "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, show_in_main_grid, created_by, expires_at, created_at"
       )
       .single();
 
