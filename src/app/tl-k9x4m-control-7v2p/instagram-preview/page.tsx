@@ -2,26 +2,33 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Camera,
   CheckCircle2,
   Clock,
   Copy,
   Database,
+  ExternalLink,
   Film,
   Grid3X3,
   Heart,
   ImagePlus,
+  Link as LinkIcon,
   LoaderCircle,
   MessageCircle,
   Moon,
+  Pencil,
   Play,
   RefreshCw,
+  Save,
   Send,
   Smartphone,
   Sparkles,
   Sun,
   Trash2,
   Upload,
+  UserCircle2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,10 +47,27 @@ interface InstagramPreviewAsset {
   storage_path: string | null;
   original_size: number;
   compressed_size: number;
+  sort_order?: number;
   created_by: string | null;
   expires_at: string;
   created_at: string;
 }
+
+interface InstagramProfileConfig {
+  handle: string;
+  display_name: string;
+  bio: string;
+  bio_link: string;
+  avatar_url: string | null;
+}
+
+const DEFAULT_PROFILE: InstagramProfileConfig = {
+  handle: "teflook",
+  display_name: "Maison TefLook 🇲🇦",
+  bio: "Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚",
+  bio_link: "teflook.com",
+  avatar_url: null,
+};
 
 interface DevicePreset {
   id: string;
@@ -104,11 +128,25 @@ const IG_SQL_MIGRATION = `CREATE TABLE IF NOT EXISTS public.instagram_preview_as
   storage_path TEXT,
   original_size INTEGER NOT NULL DEFAULT 0,
   compressed_size INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_by TEXT,
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE public.instagram_preview_assets ENABLE ROW LEVEL SECURITY;`;
+ALTER TABLE public.instagram_preview_assets ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.instagram_preview_assets ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.instagram_preview_profile (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  handle TEXT NOT NULL DEFAULT 'teflook',
+  display_name TEXT NOT NULL DEFAULT 'Maison TefLook 🇲🇦',
+  bio TEXT NOT NULL DEFAULT E'Éveil Montessori & Jouets en Bois Durable\\nLivraison Cash on Delivery partout au Maroc 🚚',
+  bio_link TEXT NOT NULL DEFAULT 'teflook.com',
+  avatar_url TEXT,
+  avatar_storage_path TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE public.instagram_preview_profile ENABLE ROW LEVEL SECURITY;`;
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 Ko";
@@ -124,10 +162,9 @@ function getDaysRemaining(expiresAtIso: string): number {
 
 async function compressImageForInstagram(
   file: File,
-  assetType: AssetType
+  maxDim: number
 ): Promise<{ blob: Blob; originalSize: number; compressedSize: number }> {
   const originalSize = file.size;
-  const maxDim = assetType === "highlight" ? 480 : assetType === "post" ? 1080 : 1280;
 
   return new Promise((resolve) => {
     const img = new Image();
@@ -179,12 +216,20 @@ async function compressImageForInstagram(
   });
 }
 
+function normalizeDisplayHref(rawLink: string): string {
+  const trimmed = rawLink.trim();
+  if (!trimmed) return "https://teflook.com";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
 export default function AdminInstagramPreviewPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEdit = isSuperAdmin || permissions.instagram_preview.edit;
   const canDelete = isSuperAdmin || permissions.instagram_preview.delete;
 
   const [assets, setAssets] = useState<InstagramPreviewAsset[]>([]);
+  const [profile, setProfile] = useState<InstagramProfileConfig>(DEFAULT_PROFILE);
   const [isLoading, setIsLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
@@ -195,15 +240,30 @@ export default function AdminInstagramPreviewPage() {
   const [igTab, setIgTab] = useState<"grid" | "reels">("grid");
   const [selectedAsset, setSelectedAsset] = useState<InstagramPreviewAsset | null>(null);
 
+  // Profile editor state
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
   // Upload form state
   const [assetType, setAssetType] = useState<AssetType>("post");
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [lastCompressionStat, setLastCompressionStat] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Edit asset modal state
+  const [editingAsset, setEditingAsset] = useState<InstagramPreviewAsset | null>(null);
+  const [editType, setEditType] = useState<AssetType>("post");
+  const [editTitle, setEditTitle] = useState("");
+  const [editCaption, setEditCaption] = useState("");
+  const [editSwapFile, setEditSwapFile] = useState<File | null>(null);
+  const [editSwapPreviewUrl, setEditSwapPreviewUrl] = useState<string | null>(null);
+  const [isSavingAsset, setIsSavingAsset] = useState(false);
+  const editFileInputRef = useRef<HTMLInputElement>(null);
+
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -226,6 +286,15 @@ export default function AdminInstagramPreviewPage() {
         return;
       }
       setAssets(Array.isArray(json.assets) ? json.assets : []);
+      if (json.profile && typeof json.profile === "object") {
+        setProfile({
+          handle: json.profile.handle || DEFAULT_PROFILE.handle,
+          display_name: json.profile.display_name ?? DEFAULT_PROFILE.display_name,
+          bio: json.profile.bio ?? DEFAULT_PROFILE.bio,
+          bio_link: json.profile.bio_link ?? DEFAULT_PROFILE.bio_link,
+          avatar_url: json.profile.avatar_url || null,
+        });
+      }
       setNeedsMigration(Boolean(json.needsMigration));
       if (typeof json.deletedExpiredCount === "number" && json.deletedExpiredCount > 0) {
         showToast(
@@ -243,6 +312,97 @@ export default function AdminInstagramPreviewPage() {
     void loadAssets();
   }, [loadAssets]);
 
+  async function saveProfileToServer(options?: {
+    avatarFile?: File;
+    removeAvatar?: boolean;
+  }) {
+    if (!canEdit) return;
+    const fd = new FormData();
+    fd.append("handle", profile.handle);
+    fd.append("display_name", profile.display_name);
+    fd.append("bio", profile.bio);
+    fd.append("bio_link", profile.bio_link);
+    if (options?.removeAvatar) {
+      fd.append("remove_avatar", "true");
+    } else if (options?.avatarFile) {
+      const { blob } = await compressImageForInstagram(options.avatarFile, 400);
+      const compressedAvatar = new File(
+        [blob],
+        options.avatarFile.name.replace(/\.[^.]+$/, "") + ".webp",
+        { type: blob.type || "image/webp" }
+      );
+      fd.append("avatar", compressedAvatar);
+    }
+
+    const res = await fetch("/api/admin/instagram-preview", {
+      method: "PUT",
+      credentials: "same-origin",
+      body: fd,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (json?.needsMigration) setNeedsMigration(true);
+      showToast(json?.error || "Impossible d'enregistrer le profil.", "error");
+      return false;
+    }
+
+    if (json.profile) {
+      setProfile({
+        handle: json.profile.handle || DEFAULT_PROFILE.handle,
+        display_name: json.profile.display_name ?? DEFAULT_PROFILE.display_name,
+        bio: json.profile.bio ?? DEFAULT_PROFILE.bio,
+        bio_link: json.profile.bio_link ?? DEFAULT_PROFILE.bio_link,
+        avatar_url: json.profile.avatar_url || null,
+      });
+    }
+    return true;
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit || isSavingProfile) return;
+    setIsSavingProfile(true);
+    try {
+      const ok = await saveProfileToServer();
+      if (ok) showToast("Profil @teflook enregistré !");
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }
+
+  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !canEdit || isUploadingAvatar) return;
+    setIsUploadingAvatar(true);
+    try {
+      const ok = await saveProfileToServer({ avatarFile: file });
+      if (ok) showToast("Photo de profil mise à jour et compressée !");
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (!canDelete || !profile.avatar_url || isUploadingAvatar) return;
+    if (!window.confirm("Supprimer la photo de profil actuelle ?")) return;
+    setIsUploadingAvatar(true);
+    try {
+      const res = await fetch("/api/admin/instagram-preview?profile_avatar=true", {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (res.ok) {
+        setProfile((prev) => ({ ...prev, avatar_url: null }));
+        showToast("Photo de profil supprimée (avatar par défaut rétabli).");
+      } else {
+        showToast("Impossible de supprimer la photo de profil.", "error");
+      }
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  }
+
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -251,8 +411,9 @@ export default function AdminInstagramPreviewPage() {
     setIsUploading(true);
     setLastCompressionStat(null);
     try {
+      const maxDim = assetType === "highlight" ? 480 : assetType === "post" ? 1080 : 1280;
       const { blob, originalSize, compressedSize } =
-        await compressImageForInstagram(file, assetType);
+        await compressImageForInstagram(file, maxDim);
 
       const savedPct =
         originalSize > 0
@@ -302,9 +463,91 @@ export default function AdminInstagramPreviewPage() {
     }
   }
 
+  function openEditAssetModal(asset: InstagramPreviewAsset) {
+    if (!canEdit) return;
+    setEditingAsset(asset);
+    setEditType(asset.asset_type);
+    setEditTitle(asset.title);
+    setEditCaption(asset.caption);
+    setEditSwapFile(null);
+    setEditSwapPreviewUrl(null);
+  }
+
+  async function handleSaveAssetEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingAsset || !canEdit || isSavingAsset) return;
+    setIsSavingAsset(true);
+    try {
+      const fd = new FormData();
+      fd.append("id", editingAsset.id);
+      fd.append("asset_type", editType);
+      fd.append("title", editTitle.trim());
+      fd.append("caption", editCaption.trim());
+
+      if (editSwapFile) {
+        const maxDim = editType === "highlight" ? 480 : editType === "post" ? 1080 : 1280;
+        const { blob, originalSize, compressedSize } =
+          await compressImageForInstagram(editSwapFile, maxDim);
+        const compressedFile = new File(
+          [blob],
+          editSwapFile.name.replace(/\.[^.]+$/, "") + ".webp",
+          { type: blob.type || "image/webp" }
+        );
+        fd.append("file", compressedFile);
+        fd.append("original_size", String(originalSize));
+        fd.append("compressed_size", String(compressedSize));
+      }
+
+      const res = await fetch("/api/admin/instagram-preview", {
+        method: "PATCH",
+        credentials: "same-origin",
+        body: fd,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json?.error || "Impossible de modifier ce visuel.", "error");
+        return;
+      }
+
+      if (json.asset) {
+        setAssets((prev) =>
+          prev.map((a) => (a.id === json.asset.id ? json.asset : a))
+        );
+        if (selectedAsset?.id === json.asset.id) {
+          setSelectedAsset(json.asset);
+        }
+      }
+      if (editSwapPreviewUrl) URL.revokeObjectURL(editSwapPreviewUrl);
+      setEditingAsset(null);
+      showToast("Visuel mis à jour !");
+    } finally {
+      setIsSavingAsset(false);
+    }
+  }
+
+  async function handleMoveAsset(index: number, direction: -1 | 1) {
+    if (!canEdit) return;
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= assets.length) return;
+
+    const reordered = [...assets];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+    setAssets(reordered);
+
+    await fetch("/api/admin/instagram-preview", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ reorder: reordered.map((a) => a.id) }),
+    }).catch(() => {});
+  }
+
   async function handleDelete(asset: InstagramPreviewAsset) {
     if (!canDelete) return;
-    if (!window.confirm("Supprimer ce visuel de prévisualisation ?")) return;
+    if (!window.confirm("Supprimer définitivement ce visuel de prévisualisation ?")) {
+      return;
+    }
 
     const res = await fetch(
       `/api/admin/instagram-preview?id=${encodeURIComponent(asset.id)}`,
@@ -330,8 +573,6 @@ export default function AdminInstagramPreviewPage() {
   const displayedGrid = igTab === "reels" ? reelAssets : feedAssets;
 
   const isIgDark = igTheme === "dark";
-
-  // Scale phone cleanly so tall devices fit comfortably without clipping
   const phoneScale = device.height > 860 ? 0.84 : device.height > 760 ? 0.9 : 0.95;
 
   return (
@@ -360,7 +601,7 @@ export default function AdminInstagramPreviewPage() {
             Instagram Preview &amp; Assets Studio
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-            Testez vos Highlights, Posts 1:1 et Reels 9:16 sur écrans smartphones réels avant publication (rétention auto 30 jours).
+            Personnalisez le profil @{profile.handle}, testez vos Highlights, Posts 1:1 et Reels 9:16 sur écrans smartphones (rétention auto 30 jours).
           </p>
         </div>
 
@@ -384,7 +625,7 @@ export default function AdminInstagramPreviewPage() {
             <div className="flex items-center gap-2 text-sm font-bold text-[#1A3C34]">
               <Database size={17} className="text-[#4B9393]" />
               <span>
-                Table Supabase <code className="text-[#F67D56]">instagram_preview_assets</code> requise
+                Tables Supabase <code className="text-[#F67D56]">instagram_preview_assets</code> &amp; <code className="text-[#F67D56]">instagram_preview_profile</code> requises
               </span>
             </div>
             <Button
@@ -409,8 +650,158 @@ export default function AdminInstagramPreviewPage() {
 
       {/* Main 2-Column Studio Layout */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left 7 cols: Upload, Categorization, Palette & Asset Library */}
+        {/* Left 7 cols: Profile Customizer, Asset Upload, Palette & Asset Library */}
         <div className="xl:col-span-7 space-y-6">
+          {/* Editable Instagram Profile Header Card */}
+          <form
+            onSubmit={handleSaveProfile}
+            className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-xs space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserCircle2 size={18} className="text-[#4B9393]" />
+                <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
+                  En-tête du profil Instagram (@{profile.handle || "teflook"})
+                </h2>
+              </div>
+              {canEdit && (
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isSavingProfile}
+                  className="rounded-xl bg-[#F67D56] hover:bg-[#e56c45] text-white text-xs font-bold cursor-pointer"
+                >
+                  {isSavingProfile ? (
+                    <LoaderCircle size={13} className="animate-spin me-1.5" />
+                  ) : (
+                    <Save size={13} className="me-1.5" />
+                  )}
+                  Enregistrer le profil
+                </Button>
+              )}
+            </div>
+
+            {/* Avatar Upload / Delete */}
+            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#4B9393]/15 bg-[#F3EFE6]/40 p-3.5">
+              <div className="size-16 rounded-full p-0.5 bg-gradient-to-tr from-[#FCC846] via-[#F67D56] to-[#4B9393] shrink-0">
+                {profile.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt="Avatar TefLook"
+                    className="size-full rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="size-full rounded-full bg-[#1A3C34] text-[#F3EFE6] grid place-items-center font-display font-extrabold text-lg">
+                    {(profile.display_name?.[0] || "T").toUpperCase()}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-[180px] space-y-1.5">
+                <p className="text-xs font-bold text-[#1A3C34]">
+                  Photo de profil (Avatar)
+                </p>
+                <p className="text-[11px] text-[#1A3C34]/65">
+                  Compressée automatiquement (400×400 WebP).
+                </p>
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  onChange={(e) => void handleAvatarSelect(e)}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {canEdit && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isUploadingAvatar}
+                      onClick={() => avatarInputRef.current?.click()}
+                      className="h-8 rounded-xl border-[#4B9393]/30 text-xs font-bold cursor-pointer"
+                    >
+                      {isUploadingAvatar ? (
+                        <LoaderCircle size={13} className="animate-spin me-1.5" />
+                      ) : (
+                        <Upload size={13} className="me-1.5" />
+                      )}
+                      Changer l&apos;avatar
+                    </Button>
+                  )}
+                  {canDelete && profile.avatar_url && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isUploadingAvatar}
+                      onClick={() => void handleRemoveAvatar()}
+                      className="h-8 rounded-xl border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold cursor-pointer"
+                    >
+                      <Trash2 size={13} className="me-1" />
+                      Supprimer l&apos;avatar
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Nom affiché (Display Name)
+                </label>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={profile.display_name}
+                  onChange={(e) =>
+                    setProfile((prev) => ({ ...prev, display_name: e.target.value }))
+                  }
+                  placeholder="Maison TefLook 🇲🇦"
+                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Lien Bio (Bio Link)
+                </label>
+                <div className="relative">
+                  <LinkIcon
+                    size={13}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4B9393] pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    disabled={!canEdit}
+                    value={profile.bio_link}
+                    onChange={(e) =>
+                      setProfile((prev) => ({ ...prev, bio_link: e.target.value }))
+                    }
+                    placeholder="teflook.com"
+                    className="w-full h-10 pl-8 pr-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                Bio Instagram (multi-lignes avec aperçu en direct)
+              </label>
+              <textarea
+                rows={3}
+                disabled={!canEdit}
+                value={profile.bio}
+                onChange={(e) =>
+                  setProfile((prev) => ({ ...prev, bio: e.target.value }))
+                }
+                placeholder={"Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚"}
+                className="w-full p-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 resize-y"
+              />
+            </div>
+          </form>
+
           {/* Upload Card */}
           <div className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-xs space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -584,7 +975,7 @@ export default function AdminInstagramPreviewPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {assets.map((asset) => {
+                {assets.map((asset, index) => {
                   const daysLeft = getDaysRemaining(asset.expires_at);
                   const isSelected = selectedAsset?.id === asset.id;
                   return (
@@ -626,19 +1017,52 @@ export default function AdminInstagramPreviewPage() {
                           {formatBytes(asset.compressed_size || asset.original_size)}
                         </p>
                       </div>
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleDelete(asset);
-                          }}
-                          className="grid size-8 place-items-center rounded-xl text-red-500 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                          title="Supprimer ce visuel"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
+
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {canEdit && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => void handleMoveAsset(index, -1)}
+                              className="grid size-7 place-items-center rounded-lg text-[#1A3C34]/70 hover:bg-[#4B9393]/15 hover:text-[#4B9393] disabled:opacity-30 cursor-pointer"
+                              title="Monter dans la grille"
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === assets.length - 1}
+                              onClick={() => void handleMoveAsset(index, 1)}
+                              className="grid size-7 place-items-center rounded-lg text-[#1A3C34]/70 hover:bg-[#4B9393]/15 hover:text-[#4B9393] disabled:opacity-30 cursor-pointer"
+                              title="Descendre dans la grille"
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditAssetModal(asset)}
+                              className="grid size-7 place-items-center rounded-lg text-[#4B9393] hover:bg-[#4B9393]/15 transition-colors cursor-pointer"
+                              title="Modifier ce visuel"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          </>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(asset)}
+                            className="grid size-7 place-items-center rounded-lg text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
+                            title="Supprimer ce visuel"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -729,7 +1153,9 @@ export default function AdminInstagramPreviewPage() {
                 )}
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-sm tracking-tight">teflook</span>
+                  <span className="font-bold text-sm tracking-tight">
+                    {profile.handle || "teflook"}
+                  </span>
                   <span className="inline-flex size-4 items-center justify-center rounded-full bg-[#0095F6] text-[9px] font-bold text-white">
                     ✓
                   </span>
@@ -742,12 +1168,20 @@ export default function AdminInstagramPreviewPage() {
 
               {/* Scrollable IG Profile Body */}
               <div className="flex-1 overflow-y-auto no-scrollbar">
-                {/* Profile Stats */}
+                {/* Profile Stats & Avatar */}
                 <div className="px-4 pt-3 pb-2 flex items-center gap-4">
                   <div className="size-16 rounded-full p-0.5 bg-gradient-to-tr from-[#FCC846] via-[#F67D56] to-[#4B9393] shrink-0">
-                    <div className="size-full rounded-full bg-[#1A3C34] text-[#F3EFE6] grid place-items-center font-display font-extrabold text-lg">
-                      T
-                    </div>
+                    {profile.avatar_url ? (
+                      <img
+                        src={profile.avatar_url}
+                        alt={profile.display_name || "teflook"}
+                        className="size-full rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="size-full rounded-full bg-[#1A3C34] text-[#F3EFE6] grid place-items-center font-display font-extrabold text-lg">
+                        {(profile.display_name?.[0] || "T").toUpperCase()}
+                      </div>
+                    )}
                   </div>
                   <div className="flex-1 grid grid-cols-3 text-center">
                     <div>
@@ -765,16 +1199,27 @@ export default function AdminInstagramPreviewPage() {
                   </div>
                 </div>
 
-                {/* Bio */}
+                {/* Live Editable Bio */}
                 <div className="px-4 pb-3 space-y-0.5 text-[11px] leading-snug">
-                  <div className="font-bold">Maison TefLook 🇲🇦</div>
-                  <div className="opacity-80">
-                    Éveil Montessori &amp; Jouets en Bois Durable
+                  <div className="font-bold">
+                    {profile.display_name || "Maison TefLook 🇲🇦"}
                   </div>
-                  <div className="opacity-80">
-                    Livraison Cash on Delivery partout au Maroc 🚚
-                  </div>
-                  <div className="text-[#4B9393] font-semibold">teflook.com</div>
+                  {profile.bio && (
+                    <div className="opacity-85 whitespace-pre-line break-words">
+                      {profile.bio}
+                    </div>
+                  )}
+                  {profile.bio_link && (
+                    <a
+                      href={normalizeDisplayHref(profile.bio_link)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[#4B9393] font-semibold hover:underline"
+                    >
+                      <ExternalLink size={10} />
+                      <span>{profile.bio_link}</span>
+                    </a>
+                  )}
                 </div>
 
                 {/* Story Highlights Row */}
@@ -786,34 +1231,41 @@ export default function AdminInstagramPreviewPage() {
                         { id: "fb-2", title: "Avis", image_url: "" },
                         { id: "fb-3", title: "Livraison", image_url: "" },
                       ]
-                  ).map((hl) => (
-                    <div
-                      key={hl.id}
-                      className="flex flex-col items-center gap-1 shrink-0"
-                    >
-                      <div
-                        className={cn(
-                          "size-14 rounded-full p-0.5 border",
-                          isIgDark ? "border-neutral-700" : "border-neutral-300"
-                        )}
+                  ).map((hl) => {
+                    const realAsset = highlights.find((h) => h.id === hl.id) || null;
+                    return (
+                      <button
+                        key={hl.id}
+                        type="button"
+                        onClick={() => {
+                          if (realAsset) setSelectedAsset(realAsset);
+                        }}
+                        className="flex flex-col items-center gap-1 shrink-0 cursor-pointer"
                       >
-                        {hl.image_url ? (
-                          <img
-                            src={hl.image_url}
-                            alt={hl.title || "Highlight"}
-                            className="size-full rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="size-full rounded-full bg-[#4B9393]/20 grid place-items-center text-[10px] font-bold text-[#4B9393]">
-                            {(hl.title || "IG")[0]}
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-[10px] max-w-[56px] truncate opacity-85">
-                        {hl.title || "Story"}
-                      </span>
-                    </div>
-                  ))}
+                        <div
+                          className={cn(
+                            "size-14 rounded-full p-0.5 border",
+                            isIgDark ? "border-neutral-700" : "border-neutral-300"
+                          )}
+                        >
+                          {hl.image_url ? (
+                            <img
+                              src={hl.image_url}
+                              alt={hl.title || "Highlight"}
+                              className="size-full rounded-full object-cover"
+                            />
+                          ) : (
+                            <div className="size-full rounded-full bg-[#4B9393]/20 grid place-items-center text-[10px] font-bold text-[#4B9393]">
+                              {(hl.title || "IG")[0]}
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-[10px] max-w-[56px] truncate opacity-85">
+                          {hl.title || "Story"}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* IG Tabs (Grid / Reels) */}
@@ -856,7 +1308,7 @@ export default function AdminInstagramPreviewPage() {
                 {/* 3-Column Feed Grid */}
                 {displayedGrid.length === 0 ? (
                   <div className="py-12 px-6 text-center text-[11px] opacity-60">
-                    Importez un Post 1:1 ou Reel 9:16 pour prévisualiser la grille 3 colonnes @teflook.
+                    Importez un Post 1:1 ou Reel 9:16 pour prévisualiser la grille 3 colonnes @{profile.handle || "teflook"}.
                   </div>
                 ) : (
                   <div className="grid grid-cols-3 gap-0.5 pt-0.5">
@@ -886,7 +1338,7 @@ export default function AdminInstagramPreviewPage() {
                 )}
               </div>
 
-              {/* Selected Post/Reel Overlay inside Phone */}
+              {/* Selected Post/Reel/Highlight Overlay inside Phone */}
               {selectedAsset && (
                 <div
                   className={cn(
@@ -896,18 +1348,50 @@ export default function AdminInstagramPreviewPage() {
                 >
                   <div className="flex items-center justify-between pt-4 pb-2">
                     <div className="flex items-center gap-2">
-                      <div className="size-7 rounded-full bg-[#1A3C34] text-white grid place-items-center text-xs font-bold">
-                        T
-                      </div>
-                      <span className="text-xs font-bold">teflook</span>
+                      {profile.avatar_url ? (
+                        <img
+                          src={profile.avatar_url}
+                          alt="Avatar"
+                          className="size-7 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="size-7 rounded-full bg-[#1A3C34] text-white grid place-items-center text-xs font-bold">
+                          {(profile.display_name?.[0] || "T").toUpperCase()}
+                        </div>
+                      )}
+                      <span className="text-xs font-bold">
+                        {profile.handle || "teflook"}
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAsset(null)}
-                      className="size-7 rounded-full bg-neutral-500/20 grid place-items-center cursor-pointer"
-                    >
-                      <X size={14} />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => openEditAssetModal(selectedAsset)}
+                          className="size-7 rounded-full bg-neutral-500/20 grid place-items-center cursor-pointer"
+                          title="Modifier ce visuel"
+                        >
+                          <Pencil size={13} />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(selectedAsset)}
+                          className="size-7 rounded-full bg-red-500/20 text-red-500 grid place-items-center cursor-pointer"
+                          title="Supprimer ce visuel"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAsset(null)}
+                        className="size-7 rounded-full bg-neutral-500/20 grid place-items-center cursor-pointer"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex-1 flex items-center justify-center overflow-hidden rounded-2xl bg-black/5">
@@ -932,7 +1416,9 @@ export default function AdminInstagramPreviewPage() {
                       <Send size={18} />
                     </div>
                     <p className="text-[11px] leading-snug">
-                      <span className="font-bold mr-1.5">teflook</span>
+                      <span className="font-bold mr-1.5">
+                        {profile.handle || "teflook"}
+                      </span>
                       {selectedAsset.caption ||
                         selectedAsset.title ||
                         "Aperçu visuel prêt pour publication."}
@@ -944,6 +1430,139 @@ export default function AdminInstagramPreviewPage() {
           </div>
         </div>
       </div>
+
+      {/* Edit Asset Modal */}
+      {editingAsset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-3xl bg-white border border-[#4B9393]/20 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#4B9393]/15">
+              <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
+                Modifier le visuel Instagram
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  if (editSwapPreviewUrl) URL.revokeObjectURL(editSwapPreviewUrl);
+                  setEditingAsset(null);
+                }}
+                className="size-8 rounded-full bg-[#F3EFE6] text-[#1A3C34] grid place-items-center cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAssetEdit} className="space-y-4">
+              <div className="flex items-center gap-4">
+                <img
+                  src={editSwapPreviewUrl || editingAsset.image_url}
+                  alt={editTitle || "Aperçu"}
+                  className={cn(
+                    "size-20 object-cover border border-[#4B9393]/20 shrink-0",
+                    editType === "highlight" ? "rounded-full" : "rounded-2xl"
+                  )}
+                />
+                <div className="space-y-1.5">
+                  <input
+                    ref={editFileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      if (editSwapPreviewUrl) URL.revokeObjectURL(editSwapPreviewUrl);
+                      setEditSwapFile(f);
+                      setEditSwapPreviewUrl(URL.createObjectURL(f));
+                    }}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => editFileInputRef.current?.click()}
+                    className="rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    <Upload size={13} className="me-1.5" />
+                    Remplacer l&apos;image
+                  </Button>
+                  <p className="text-[11px] text-[#1A3C34]/60">
+                    Optionnel : sélectionnez une nouvelle image à compresser.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Type de visuel
+                </label>
+                <select
+                  value={editType}
+                  onChange={(e) => setEditType(e.target.value as AssetType)}
+                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/40 text-xs font-semibold text-[#1A3C34] outline-none focus:border-[#4B9393]"
+                >
+                  {ASSET_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Titre / Label Highlight
+                </label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder="Titre ou label du Highlight"
+                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                  Légende / Note
+                </label>
+                <textarea
+                  rows={2}
+                  value={editCaption}
+                  onChange={(e) => setEditCaption(e.target.value)}
+                  placeholder="Légende du post ou Reel..."
+                  className="w-full p-3 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    if (editSwapPreviewUrl) URL.revokeObjectURL(editSwapPreviewUrl);
+                    setEditingAsset(null);
+                  }}
+                  className="rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isSavingAsset}
+                  className="rounded-xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white text-xs font-bold px-5 cursor-pointer"
+                >
+                  {isSavingAsset ? (
+                    <LoaderCircle className="animate-spin size-4" />
+                  ) : (
+                    "Enregistrer"
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

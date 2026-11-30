@@ -8,10 +8,14 @@ CREATE TABLE IF NOT EXISTS public.instagram_preview_assets (
   storage_path TEXT,
   original_size INTEGER NOT NULL DEFAULT 0,
   compressed_size INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_by TEXT,
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.instagram_preview_assets
+  ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_instagram_preview_assets_expires_at
   ON public.instagram_preview_assets(expires_at);
@@ -20,3 +24,17 @@ CREATE INDEX IF NOT EXISTS idx_instagram_preview_assets_created_at
   ON public.instagram_preview_assets(created_at DESC);
 
 ALTER TABLE public.instagram_preview_assets ENABLE ROW LEVEL SECURITY;
+
+-- Editable simulated @teflook Instagram profile settings
+CREATE TABLE IF NOT EXISTS public.instagram_preview_profile (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  handle TEXT NOT NULL DEFAULT 'teflook',
+  display_name TEXT NOT NULL DEFAULT 'Maison TefLook 🇲🇦',
+  bio TEXT NOT NULL DEFAULT E'Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚',
+  bio_link TEXT NOT NULL DEFAULT 'teflook.com',
+  avatar_url TEXT,
+  avatar_storage_path TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.instagram_preview_profile ENABLE ROW LEVEL SECURITY;
