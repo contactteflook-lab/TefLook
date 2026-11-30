@@ -169,10 +169,10 @@ function AdminSidebarContent({
   const canViewAnalytics = isSuperAdmin || permissions.funnel_analytics.view;
 
   return (
-    <div className="flex h-full flex-col justify-between p-5 bg-[#1A3C34] text-[#F3EFE6] overflow-y-auto">
+    <div className="flex h-full flex-col justify-between p-5 bg-[#2B7A6E] text-white overflow-y-auto">
       <div>
         {/* Brand */}
-        <div className="flex items-center justify-between pb-6 border-b border-white/10">
+        <div className="flex items-center justify-between pb-6 border-b border-white/15">
           <BrandLogo
             size="md"
             variant="dark"
@@ -182,7 +182,7 @@ function AdminSidebarContent({
           <button
             type="button"
             onClick={onCloseMobileSidebar}
-            className="md:hidden text-white/70 hover:text-white cursor-pointer"
+            className="md:hidden text-white/80 hover:text-white cursor-pointer"
             aria-label="Fermer le menu"
           >
             <X size={20} />
@@ -203,14 +203,14 @@ function AdminSidebarContent({
                 onClick={onCloseMobileSidebar}
                 className={`flex items-center justify-between rounded-xl px-3.5 py-3 text-xs font-bold transition-all duration-200 ${
                   isActive
-                    ? "bg-[#F67D56] text-white shadow-sm shadow-black/10"
-                    : "text-white/80 hover:bg-white/10 hover:text-white"
+                    ? "bg-[#F47B56] text-white shadow-sm shadow-black/15"
+                    : "text-white/90 hover:bg-[#3D998A]/65 hover:text-white"
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <Icon
                     size={18}
-                    className={isActive ? "text-white" : "text-white/70"}
+                    className={isActive ? "text-white" : "text-white/80"}
                   />
                   <span>{item.label}</span>
                 </div>
@@ -218,8 +218,8 @@ function AdminSidebarContent({
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       isActive
-                        ? "bg-white/20 text-white"
-                        : "bg-[#4B9393]/35 text-white/95"
+                        ? "bg-white/25 text-white"
+                        : "bg-[#3D998A] text-white border border-white/15"
                     }`}
                   >
                     {item.badge}
@@ -238,8 +238,8 @@ function AdminSidebarContent({
                 aria-expanded={analyticsNavOpen}
                 className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-xs font-bold transition-all duration-200 cursor-pointer ${
                   pathname.startsWith(ADMIN_ANALYTICS_PATH)
-                    ? "bg-white/15 text-white"
-                    : "text-white/80 hover:bg-white/10 hover:text-white"
+                    ? "bg-[#3D998A]/70 text-white"
+                    : "text-white/90 hover:bg-[#3D998A]/55 hover:text-white"
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -247,29 +247,29 @@ function AdminSidebarContent({
                     size={18}
                     className={
                       pathname.startsWith(ADMIN_ANALYTICS_PATH)
-                        ? "text-[#4B9393]"
-                        : "text-white/70"
+                        ? "text-white"
+                        : "text-white/80"
                     }
                   />
                   <span>Analytics</span>
                 </div>
                 <ChevronDown
                   size={15}
-                  className={`text-white/70 transition-transform duration-200 ${
+                  className={`text-white/80 transition-transform duration-200 ${
                     analyticsNavOpen ? "rotate-180" : ""
                   }`}
                 />
               </button>
 
               {analyticsNavOpen && (
-                <div className="mt-1 ms-4 ps-3 border-l border-white/15 space-y-1">
+                <div className="mt-1 ms-4 ps-3 border-l border-white/20 space-y-1">
                   <Link
                     href={ADMIN_FUNNEL_ANALYTICS_PATH}
                     onClick={onCloseMobileSidebar}
                     className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-200 ${
                       pathname === ADMIN_FUNNEL_ANALYTICS_PATH
-                        ? "bg-[#F67D56] text-white shadow-sm shadow-black/10"
-                        : "text-white/80 hover:bg-white/10 hover:text-white"
+                        ? "bg-[#F47B56] text-white shadow-sm shadow-black/15"
+                        : "text-white/90 hover:bg-[#3D998A]/65 hover:text-white"
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -278,7 +278,7 @@ function AdminSidebarContent({
                         className={
                           pathname === ADMIN_FUNNEL_ANALYTICS_PATH
                             ? "text-white"
-                            : "text-white/70"
+                            : "text-white/80"
                         }
                       />
                       <span>Funnel Analytics</span>
@@ -286,8 +286,8 @@ function AdminSidebarContent({
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         pathname === ADMIN_FUNNEL_ANALYTICS_PATH
-                          ? "bg-white/20 text-white"
-                          : "bg-[#4B9393]/35 text-white/95"
+                          ? "bg-white/25 text-white"
+                          : "bg-[#3D998A] text-white border border-white/15"
                       }`}
                     >
                       19 KPI
@@ -301,23 +301,23 @@ function AdminSidebarContent({
       </div>
 
       {/* Bottom utilities */}
-      <div className="pt-6 border-t border-white/10 space-y-2 mt-6">
+      <div className="pt-6 border-t border-white/15 space-y-2 mt-6">
         <Link
           href="/"
           target="_blank"
-          className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+          className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white/90 hover:bg-[#3D998A]/65 hover:text-white transition-colors"
         >
           <div className="flex items-center gap-2.5">
             <Store size={16} />
             <span>Voir la boutique</span>
           </div>
-          <ExternalLink size={13} className="text-white/50" />
+          <ExternalLink size={13} className="text-white/70" />
         </Link>
         <button
           type="button"
           disabled={isLoggingOut}
           onClick={onLogout}
-          className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#F67D56] hover:bg-[#F67D56]/15 hover:text-white transition-colors cursor-pointer disabled:opacity-60"
+          className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-[#F47B56]/20 text-white hover:bg-[#F47B56] transition-colors cursor-pointer disabled:opacity-60"
         >
           {isLoggingOut ? (
             <LoaderCircle size={16} className="animate-spin" />
@@ -546,7 +546,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               <Link
                 href="/"
                 target="_blank"
-                className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-[#4B9393] hover:text-[#F67D56] transition-colors"
+                className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-[#3D998A] hover:text-[#F47B56] transition-colors"
               >
                 <span>Accéder au site client</span>
                 <ExternalLink size={13} />
@@ -565,12 +565,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     ? "Passer au mode clair"
                     : "Passer au mode sombre"
                 }
-                className="inline-flex size-9 items-center justify-center rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/70 text-[#1A3C34] hover:border-[#4B9393] hover:text-[#4B9393] transition-colors cursor-pointer"
+                className="inline-flex size-9 items-center justify-center rounded-xl border border-[#3D998A]/30 bg-[#F3EFE6]/70 text-[#1A3C34] hover:border-[#3D998A] hover:text-[#3D998A] transition-colors cursor-pointer"
               >
                 {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
               </button>
-              <div className="flex items-center gap-2 pl-2.5 sm:pl-3 border-l border-[#4B9393]/15">
-                <div className="size-8 rounded-full bg-[#4B9393] text-white font-bold grid place-items-center text-xs shrink-0">
+              <div className="flex items-center gap-2 pl-2.5 sm:pl-3 border-l border-[#3D998A]/20">
+                <div className="size-8 rounded-full bg-[#3D998A] text-white font-bold grid place-items-center text-xs shrink-0">
                   {adminInitial}
                 </div>
                 <div className="hidden sm:flex flex-col leading-tight">
@@ -578,7 +578,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     <span className="text-xs font-bold text-[#1A3C34]">
                       {sessionState.fullName}
                     </span>
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#4B9393]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#4B9393]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#3D998A]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#2E7D70] dark:text-[#63C7B6]">
                       <ShieldCheck size={10} />
                       {roleBadgeLabel}
                     </span>

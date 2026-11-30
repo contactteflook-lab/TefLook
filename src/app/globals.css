@@ -340,6 +340,16 @@
   display: none;
 }
 
+/* ── Scoped Admin Console Theme (.admin-theme-root) ───────────────────── */
+.admin-theme-root {
+  --primary: #3D998A;
+  --primary-hover: #2E7D70;
+  --ring: #3D998A;
+  --brand-teal: #3D998A;
+  --brand-teal-hover: #2E7D70;
+  --brand-orange: #F47B56;
+}
+
 /* ── Scoped Admin Console Dark Mode (.admin-theme-root.dark) ───────────── */
 .admin-theme-root.dark {
   color-scheme: dark;
@@ -351,8 +361,8 @@
   --secondary-foreground: #e6f0ec;
   --muted: #182d27;
   --muted-foreground: #96b2a9;
-  --border: rgba(75, 147, 147, 0.24);
-  --input: rgba(75, 147, 147, 0.28);
+  --border: rgba(61, 153, 138, 0.26);
+  --input: rgba(61, 153, 138, 0.30);
 }
 
 .admin-theme-root.dark .bg-white,
