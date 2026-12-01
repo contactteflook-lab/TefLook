@@ -148,7 +148,15 @@ export function AdminPushNotificationSettings() {
           scope: "/tl-k9x4m-control-7v2p",
         });
         const existingSub = await reg.pushManager.getSubscription();
-        if (existingSub) {
+        const browserKey = existingSub?.options.applicationServerKey;
+        const expectedKey = json.publicKey ? urlBase64ToUint8Array(json.publicKey) : null;
+        const savedOnServer = existingSub && res.ok && json.subscriptions?.some(
+          (sub: { endpoint: string; is_enabled: boolean }) =>
+            sub.endpoint === existingSub.endpoint && sub.is_enabled
+        );
+        if (existingSub && savedOnServer && browserKey && expectedKey &&
+            browserKey.byteLength === expectedKey.length &&
+            new Uint8Array(browserKey).every((byte, index) => byte === expectedKey[index])) {
           setIsSubscribed(true);
           setCurrentEndpoint(existingSub.endpoint);
         } else {
@@ -185,9 +193,19 @@ export function AdminPushNotificationSettings() {
       });
       await navigator.serviceWorker.ready;
 
-      const subscription = await reg.pushManager.subscribe({
+      const applicationServerKey = urlBase64ToUint8Array(publicKey);
+      let existingSub = await reg.pushManager.getSubscription();
+      const currentKey = existingSub?.options.applicationServerKey;
+      if (existingSub && (!currentKey ||
+          currentKey.byteLength !== applicationServerKey.length ||
+          !new Uint8Array(currentKey).every((byte, index) => byte === applicationServerKey[index]))) {
+        await existingSub.unsubscribe();
+        existingSub = null;
+      }
+
+      const subscription = existingSub ?? await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
+        applicationServerKey,
       });
 
       const res = await fetch("/api/admin/push", {

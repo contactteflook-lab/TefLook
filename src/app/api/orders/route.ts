@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import {
@@ -8,6 +9,7 @@ import {
   type CODOrder,
 } from "@/lib/cod-service";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -98,12 +100,15 @@ export async function POST(req: NextRequest) {
     }
 
     const mappedOrder = mapRowToCODOrder(data);
-    void sendAdminPushNotification({
-      eventType: "orders",
-      title: "Nouvelle commande COD 🔔",
-      body: `${mappedOrder.customerName} · ${mappedOrder.totalMad} MAD (${mappedOrder.customerCity})`,
-      url: "/tl-k9x4m-control-7v2p/orders",
-    }).catch(() => {});
+    after(() =>
+      sendAdminPushNotification({
+        eventType: "orders_cod",
+        title: "Nouvelle commande COD !",
+        body: "Une nouvelle commande est disponible dans le tableau de bord.",
+        url: ADMIN_ORDERS_PATH,
+        tag: `orders-cod-${mappedOrder.id.slice(0, 80)}`,
+      })
+    );
 
     return NextResponse.json(
       {

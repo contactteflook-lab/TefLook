@@ -1,7 +1,12 @@
 import * as webpush from "web-push";
-import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
+import { createServiceRoleSupabaseClient, isSuperAdminEmail } from "@/lib/admin-auth-server";
 
-export type AdminPushEventType = "orders" | "messages" | "reviews" | "stock";
+export type AdminPushEventType =
+  | "orders"
+  | "orders_cod"
+  | "messages"
+  | "reviews"
+  | "stock";
 
 export interface AdminPushPayload {
   eventType: AdminPushEventType;
@@ -35,6 +40,7 @@ export function getVapidConfig(): {
 
 const EVENT_COLUMN_MAP: Record<AdminPushEventType, string> = {
   orders: "notify_orders",
+  orders_cod: "notify_orders",
   messages: "notify_messages",
   reviews: "notify_reviews",
   stock: "notify_stock",
@@ -45,23 +51,56 @@ export async function sendAdminPushNotification(
 ): Promise<{ sent: number; failed: number }> {
   const vapid = getVapidConfig();
   if (!vapid.configured || !vapid.publicKey || !vapid.privateKey) {
+    console.warn("Admin push skipped: VAPID keys are missing", { eventType: payload.eventType });
     return { sent: 0, failed: 0 };
   }
 
   try {
     webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      console.error("Admin push skipped: Supabase service role key is missing", {
+        eventType: payload.eventType,
+      });
+      return { sent: 0, failed: 0 };
+    }
+
     const supabaseAdmin = createServiceRoleSupabaseClient();
     const prefColumn = EVENT_COLUMN_MAP[payload.eventType];
 
     const { data: subs, error } = await supabaseAdmin
       .from("admin_push_subscriptions")
-      .select("id, endpoint, p256dh, auth")
+      .select("id, user_id, user_email, endpoint, p256dh, auth, updated_at")
       .eq("is_enabled", true)
       .eq(prefColumn, true);
 
-    if (error || !subs || subs.length === 0) {
+    if (error) {
+      console.error("Admin push subscription query failed", {
+        eventType: payload.eventType,
+        code: error.code,
+      });
       return { sent: 0, failed: 0 };
     }
+    if (!subs.length) return { sent: 0, failed: 0 };
+
+    const staffIds = [...new Set(subs.filter((sub) => !isSuperAdminEmail(sub.user_email))
+      .map((sub) => sub.user_id))];
+    const activeStaffIds = new Set<string>();
+    for (let offset = 0; offset < staffIds.length; offset += 100) {
+      const { data: staff, error: staffError } = await supabaseAdmin
+        .from("admin_staff_roles")
+        .select("user_id")
+        .eq("is_active", true)
+        .in("user_id", staffIds.slice(offset, offset + 100));
+      if (staffError) {
+        console.error("Admin push staff lookup failed", { code: staffError.code });
+        continue;
+      }
+      for (const member of staff) activeStaffIds.add(member.user_id);
+    }
+
+    const recipients = subs.filter((sub) =>
+      isSuperAdminEmail(sub.user_email) || activeStaffIds.has(sub.user_id)
+    );
 
     const messageJson = JSON.stringify({
       title: payload.title,
@@ -72,10 +111,9 @@ export async function sendAdminPushNotification(
 
     let sent = 0;
     let failed = 0;
-    const staleIds: string[] = [];
 
     await Promise.all(
-      subs.map(async (sub) => {
+      recipients.map(async (sub) => {
         try {
           await webpush.sendNotification(
             {
@@ -86,7 +124,7 @@ export async function sendAdminPushNotification(
               },
             },
             messageJson,
-            { TTL: 60 * 60 }
+            { TTL: 24 * 60 * 60, timeout: 10_000, urgency: "high" }
           );
           sent += 1;
         } catch (err: unknown) {
@@ -96,22 +134,30 @@ export async function sendAdminPushNotification(
               ? Number((err as { statusCode?: number }).statusCode)
               : 0;
           if (statusCode === 404 || statusCode === 410) {
-            staleIds.push(sub.id);
+            const { error: cleanupError } = await supabaseAdmin
+              .from("admin_push_subscriptions")
+              .delete()
+              .eq("id", sub.id)
+              .eq("updated_at", sub.updated_at);
+            if (cleanupError) {
+              console.error("Admin push subscription cleanup failed", { code: cleanupError.code });
+            }
+          } else {
+            console.warn("Admin push delivery failed", {
+              eventType: payload.eventType,
+              statusCode,
+            });
           }
         }
       })
     );
 
-    if (staleIds.length > 0) {
-      await supabaseAdmin
-        .from("admin_push_subscriptions")
-        .delete()
-        .in("id", staleIds);
-    }
-
     return { sent, failed };
   } catch (err) {
-    console.warn("sendAdminPushNotification warning:", err);
+    console.error("Admin push dispatch failed", {
+      eventType: payload.eventType,
+      message: err instanceof Error ? err.message : "Unknown error",
+    });
     return { sent: 0, failed: 0 };
   }
 }

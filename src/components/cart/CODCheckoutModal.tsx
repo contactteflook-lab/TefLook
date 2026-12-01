@@ -24,11 +24,9 @@ import {
   type CheckoutFieldConfig,
 } from "@/lib/checkout-fields";
 import {
-  isMissingOrderColumnError,
   type CODOrderCustomFieldEntry,
   type CODOrderItem,
 } from "@/lib/cod-service";
-import { supabase } from "@/lib/supabase";
 import { useCartStore } from "@/lib/shopify-cart";
 import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
 import { useTefLookLanguage } from "@/lib/teflook-language";
@@ -373,95 +371,27 @@ export function CODCheckoutModal({
       const orderId = `CMD-${Math.floor(10000 + Math.random() * 90000)}`;
       const createdAt = new Date().toISOString();
 
-      const orderPayload = {
-        id: orderId,
-        created_at: createdAt,
-        customer_name: customerName,
-        customer_phone: customerPhone,
-        customer_city: customerCity,
-        customer_address: customerAddress,
-        notes: combinedNotes ?? null,
-        custom_fields: customFields,
-        custom_fields_summary: customFieldsSummary,
-        items: checkoutItems,
-        total_mad: totalWithShipping,
-        status: "pending",
-        payment_method: "COD",
-      };
-
-      let { error: directInsertError } = await supabase
-        .from("orders")
-        .insert([orderPayload]);
-
-      if (directInsertError && isMissingOrderColumnError(directInsertError)) {
-        const extraSummaryText = customFieldsSummary
-          .filter(
-            (entry) =>
-              ![
-                "full_name",
-                "phone",
-                "city",
-                "neighborhood",
-                "address",
-                "notes",
-              ].includes(entry.key)
-          )
-          .map((entry) => `${entry.labelFr || entry.key}: ${entry.value}`)
-          .join(" • ");
-        const fallbackNotes =
-          [combinedNotes, extraSummaryText].filter(Boolean).join(" • ") || null;
-
-        const retryRes = await supabase.from("orders").insert([
-          {
-            id: orderId,
-            created_at: createdAt,
-            customer_name: customerName,
-            customer_phone: customerPhone,
-            customer_city: customerCity,
-            customer_address: customerAddress,
-            notes: fallbackNotes,
-            items: checkoutItems,
-            total_mad: totalWithShipping,
-            status: "pending",
-            payment_method: "COD",
-          },
-        ]);
-        directInsertError = retryRes.error;
-      }
-
-      if (directInsertError) {
-        console.warn(
-          "Direct Supabase orders insert failed, trying /api/orders:",
-          directInsertError.message
-        );
-        const apiRes = await fetch("/api/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: orderId,
-            createdAt,
-            customerName,
-            customerPhone,
-            customerCity,
-            customerAddress,
-            notes: combinedNotes,
-            customFields,
-            customFieldsSummary,
-            items: checkoutItems,
-            totalMad: totalWithShipping,
-            status: "pending",
-            paymentMethod: "COD",
-          }),
-        });
-
-        const apiJson = await apiRes.json().catch(() => null);
-        if (!apiRes.ok || !apiJson?.savedToSupabase) {
-          throw new Error(
-            apiJson?.error ||
-              directInsertError.message ||
-              "Supabase insert error"
-          );
-        }
+      const apiRes = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: orderId,
+          createdAt,
+          customerName,
+          customerPhone,
+          customerCity,
+          customerAddress,
+          notes: combinedNotes,
+          customFields,
+          customFieldsSummary,
+          items: checkoutItems,
+          totalMad: totalWithShipping,
+          status: "pending",
+        }),
+      });
+      const apiJson = await apiRes.json().catch(() => null);
+      if (!apiRes.ok || !apiJson?.savedToSupabase) {
+        throw new Error(apiJson?.error || "Order could not be saved.");
       }
 
       try {
