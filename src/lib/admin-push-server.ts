@@ -14,6 +14,10 @@ export interface AdminPushPayload {
   body: string;
   url?: string;
   tag?: string;
+  icon?: string;
+  badge?: string;
+  vibrate?: number[];
+  actions?: Array<{ action: string; title: string }>;
 }
 
 export function getVapidConfig(): {
@@ -102,11 +106,17 @@ export async function sendAdminPushNotification(
       isSuperAdminEmail(sub.user_email) || activeStaffIds.has(sub.user_id)
     );
 
+    const targetUrl = payload.url || "/tl-k9x4m-control-7v2p";
     const messageJson = JSON.stringify({
       title: payload.title,
       body: payload.body,
-      url: payload.url || "/tl-k9x4m-control-7v2p",
+      icon: payload.icon || "/logo-icon.png",
+      badge: payload.badge || "/logo-icon.png",
+      url: targetUrl,
+      data: { url: targetUrl },
       tag: payload.tag || `teflook-${payload.eventType}`,
+      vibrate: payload.vibrate || [200, 100, 200],
+      actions: payload.actions || [{ action: "view", title: "Voir la commande" }],
     });
 
     let sent = 0;

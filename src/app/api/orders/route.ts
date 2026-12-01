@@ -100,13 +100,24 @@ export async function POST(req: NextRequest) {
     }
 
     const mappedOrder = mapRowToCODOrder(data);
+    const digits = mappedOrder.id.replace(/[^0-9]/g, "");
+    const orderNumber =
+      digits.length >= 4
+        ? digits.slice(-4)
+        : mappedOrder.id.replace(/^ORD-/i, "").slice(-6).toUpperCase();
+    const formattedTotal = Number(mappedOrder.totalMad || 0).toFixed(2);
+
     after(() =>
       sendAdminPushNotification({
         eventType: "orders_cod",
-        title: "Nouvelle commande COD !",
-        body: "Une nouvelle commande est disponible dans le tableau de bord.",
-        url: ADMIN_ORDERS_PATH,
-        tag: `orders-cod-${mappedOrder.id.slice(0, 80)}`,
+        title: `Nouvelle commande #${orderNumber}`,
+        body: `${mappedOrder.customerName} a passé une commande de ${formattedTotal} MAD (Cash on Delivery)`,
+        icon: "/logo-icon.png",
+        badge: "/logo-icon.png",
+        url: "https://teflook.com/tl-k9x4m-control-7v2p/orders",
+        tag: `shopify-order-${mappedOrder.id.slice(0, 64)}`,
+        vibrate: [200, 100, 200],
+        actions: [{ action: "view", title: "Voir la commande" }],
       })
     );
 
