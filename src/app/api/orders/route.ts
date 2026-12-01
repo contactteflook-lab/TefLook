@@ -100,22 +100,29 @@ export async function POST(req: NextRequest) {
     }
 
     const mappedOrder = mapRowToCODOrder(data);
-    const digits = mappedOrder.id.replace(/[^0-9]/g, "");
-    const orderNumber =
-      digits.length >= 4
-        ? digits.slice(-4)
-        : mappedOrder.id.replace(/^ORD-/i, "").slice(-6).toUpperCase();
+    const orderName =
+      mappedOrder.id.replace(/^ORD-/i, "").slice(-8).toUpperCase() || "NEW";
     const formattedTotal = Number(mappedOrder.totalMad || 0).toFixed(2);
+    const itemCount = Array.isArray(mappedOrder.items)
+      ? mappedOrder.items.reduce(
+          (sum, item) => sum + Math.max(1, Number(item.quantity) || 1),
+          0
+        ) || 1
+      : 1;
+    const itemLabel = itemCount === 1 ? "item" : "items";
+    const originSuffix = mappedOrder.customerCity
+      ? ` • ${mappedOrder.customerCity}`
+      : "";
 
     after(() =>
       sendAdminPushNotification({
         eventType: "orders_cod",
-        title: `Nouvelle commande #${orderNumber}`,
-        body: `${mappedOrder.customerName} a passé une commande de ${formattedTotal} MAD (Cash on Delivery)`,
-        icon: "/logo-icon.png",
-        badge: "/logo-icon.png",
-        url: "https://teflook.com/tl-k9x4m-control-7v2p/orders",
-        tag: `shopify-order-${mappedOrder.id.slice(0, 64)}`,
+        title: `Order #${orderName}`,
+        body: `${formattedTotal} MAD, ${itemCount} ${itemLabel} from Online Store${originSuffix}`,
+        icon: "https://teflook.com/logo-icon.png",
+        badge: "https://teflook.com/logo-icon.png",
+        url: `https://teflook.com/tl-k9x4m-control-7v2p/orders?orderId=${encodeURIComponent(mappedOrder.id)}`,
+        tag: `order-${mappedOrder.id.slice(0, 64)}`,
         vibrate: [200, 100, 200],
         actions: [{ action: "view", title: "Voir la commande" }],
       })
