@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Bot,
   LoaderCircle,
+  RotateCcw,
   Send,
   ShieldCheck,
   Sparkles,
@@ -42,10 +43,10 @@ export function AdminAiAssistant() {
 
   const quickPrompts: string[] = [];
   if (isSuperAdmin || permissions.orders.view) {
-    quickPrompts.push("Résumé des commandes COD");
+    quickPrompts.push("Commandes COD aujourd'hui ?");
   }
   if (isSuperAdmin || permissions.products.view) {
-    quickPrompts.push("Produits en rupture de stock ?");
+    quickPrompts.push("Chhal mn produit f stock ?");
   }
   if (isSuperAdmin || permissions.contact_messages.view) {
     quickPrompts.push("Messages non lus ?");
@@ -147,14 +148,34 @@ export function AdminAiAssistant() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="size-7 rounded-lg bg-white/15 hover:bg-white/25 grid place-items-center cursor-pointer"
-              aria-label="Fermer"
-            >
-              <X size={14} />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setMessages([
+                    {
+                      id: "welcome",
+                      role: "assistant",
+                      content:
+                        "Bonjour ! Je suis l'assistant IA TefLook (FR / EN / Darija). Posez-moi une question sur vos modules autorisés.",
+                    },
+                  ])
+                }
+                className="size-7 rounded-lg bg-white/15 hover:bg-white/25 grid place-items-center cursor-pointer"
+                title="Nouvelle conversation"
+                aria-label="Nouvelle conversation"
+              >
+                <RotateCcw size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="size-7 rounded-lg bg-white/15 hover:bg-white/25 grid place-items-center cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
 
           {/* Messages */}
@@ -171,6 +192,7 @@ export function AdminAiAssistant() {
                 )}
               >
                 <div
+                  dir="auto"
                   className={cn(
                     "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap",
                     msg.role === "user"
