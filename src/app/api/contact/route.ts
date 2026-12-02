@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
@@ -152,12 +152,19 @@ export async function POST(req: NextRequest) {
     } catch {}
 
     const normalized = normalizeContactMessage(data);
-    void sendAdminPushNotification({
-      eventType: "messages",
-      title: "Nouveau message client 💬",
-      body: `${normalized.name}: ${normalized.message.slice(0, 80)}`,
-      url: "/tl-k9x4m-control-7v2p/contact-messages",
-    }).catch(() => {});
+    after(() =>
+      sendAdminPushNotification({
+        eventType: "messages",
+        title: "Nouveau message WhatsApp",
+        body: `${normalized.name} • ${normalized.message.slice(0, 100)}`,
+        icon: "https://teflook.com/logo-icon.png",
+        badge: "https://teflook.com/logo-icon.png",
+        url: "https://teflook.com/tl-k9x4m-control-7v2p/contact-messages",
+        tag: `contact-msg-${normalized.id}`,
+        vibrate: [200, 100, 200],
+        actions: [{ action: "view", title: "Voir le message" }],
+      })
+    );
 
     return NextResponse.json(
       {

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
@@ -182,12 +182,20 @@ export async function POST(req: NextRequest) {
       console.warn("revalidatePath warning:", e);
     }
 
-    void sendAdminPushNotification({
-      eventType: "reviews",
-      title: "Nouvel avis produit ⭐",
-      body: `${data.author_name || "Client"} (${data.rating}/5)`,
-      url: "/tl-k9x4m-control-7v2p/reviews",
-    }).catch(() => {});
+    const reviewExcerpt = String(data.comment || "").trim().slice(0, 100);
+    after(() =>
+      sendAdminPushNotification({
+        eventType: "reviews",
+        title: `Nouveau commentaire • ${data.author_name || "Client"}`,
+        body: `${data.rating}/5 ★ — ${reviewExcerpt || "Nouvel avis produit"}`,
+        icon: "https://teflook.com/logo-icon.png",
+        badge: "https://teflook.com/logo-icon.png",
+        url: "https://teflook.com/tl-k9x4m-control-7v2p/reviews",
+        tag: `review-${data.id}`,
+        vibrate: [200, 100, 200],
+        actions: [{ action: "view", title: "Voir l'avis" }],
+      })
+    );
 
     return NextResponse.json({
       success: true,

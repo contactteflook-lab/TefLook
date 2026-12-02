@@ -106,17 +106,17 @@ export async function sendAdminPushNotification(
       isSuperAdminEmail(sub.user_email) || activeStaffIds.has(sub.user_id)
     );
 
-    const targetUrl = payload.url || "/tl-k9x4m-control-7v2p";
+    const targetUrl = payload.url || "https://teflook.com/tl-k9x4m-control-7v2p";
     const messageJson = JSON.stringify({
       title: payload.title,
       body: payload.body,
-      icon: payload.icon || "/logo-icon.png",
-      badge: payload.badge || "/logo-icon.png",
+      icon: payload.icon || "https://teflook.com/logo-icon.png",
+      badge: payload.badge || "https://teflook.com/logo-icon.png",
       url: targetUrl,
       data: { url: targetUrl },
       tag: payload.tag || `teflook-${payload.eventType}`,
       vibrate: payload.vibrate || [200, 100, 200],
-      actions: payload.actions || [{ action: "view", title: "Voir la commande" }],
+      actions: payload.actions || [{ action: "view", title: "Voir les détails" }],
     });
 
     let sent = 0;

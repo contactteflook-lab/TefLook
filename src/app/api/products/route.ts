@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
@@ -352,14 +352,22 @@ export async function POST(req: NextRequest) {
       console.warn("revalidatePath warning:", e);
     }
 
-    if (savedProduct.inStock === false) {
-      void sendAdminPushNotification({
+    after(() =>
+      sendAdminPushNotification({
         eventType: "stock",
-        title: "Alerte stock produit 📦",
-        body: `${savedProduct.title} est marqué en rupture de stock.`,
-        url: "/tl-k9x4m-control-7v2p/products",
-      }).catch(() => {});
-    }
+        title: `Alerte Stock • ${savedProduct.title}`,
+        body:
+          savedProduct.inStock === false
+            ? "Statut : Rupture de stock • Catalogue TefLook"
+            : `Produit mis à jour (${savedProduct.priceMad} MAD) • En stock`,
+        icon: "https://teflook.com/logo-icon.png",
+        badge: "https://teflook.com/logo-icon.png",
+        url: "https://teflook.com/tl-k9x4m-control-7v2p/products",
+        tag: `stock-${savedProduct.id}`,
+        vibrate: [200, 100, 200],
+        actions: [{ action: "view", title: "Voir le produit" }],
+      })
+    );
 
     return NextResponse.json({
       success: true,
