@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { ADMIN_BASE_PATH } from "@/lib/admin-config";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { useCookieConsent } from "@/lib/cookies";
 import { cleanWhatsAppNumber, fetchSiteSettings, type SiteSettings } from "@/lib/site-settings";
@@ -12,10 +14,13 @@ export interface WhatsAppButtonProps {
 }
 
 export function WhatsAppButton({ className, defaultMessage }: WhatsAppButtonProps) {
+  const pathname = usePathname();
   const { locale } = useTefLookLanguage();
   const { hasConsented } = useCookieConsent();
   const [isMounted, setIsMounted] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+
+  const isAdminRoute = Boolean(pathname?.startsWith(ADMIN_BASE_PATH));
 
   useEffect(() => {
     setIsMounted(true);
@@ -46,6 +51,9 @@ export function WhatsAppButton({ className, defaultMessage }: WhatsAppButtonProp
       window.removeEventListener("storage", handleStorageUpdate);
     };
   }, []);
+
+  // Never render WhatsApp widget inside the admin console; replaced by AI Assistant
+  if (isAdminRoute) return null;
 
   // Hydration safety & avoid flashing stale fallback before live settings load
   if (!isMounted || !settings) return null;

@@ -57,6 +57,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
 import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
+import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
 
 interface AdminNavItem {
   label: string;
@@ -616,6 +617,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             {children}
           </main>
         </div>
+        <AdminAiAssistant />
       </div>
     </AdminPermissionsProvider>
   );
