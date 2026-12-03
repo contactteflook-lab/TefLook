@@ -56,6 +56,7 @@ import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
+import { AdminPwaInstallProvider } from "@/components/admin/AdminPwaInstallContext";
 import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
 import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
 
@@ -467,7 +468,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       : "Viewer";
 
   return (
-    <AdminPermissionsProvider
+    <AdminPwaInstallProvider>
+      <AdminPermissionsProvider
       value={{
         email: sessionState.email,
         fullName: sessionState.fullName,
@@ -619,6 +621,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
         <AdminAiAssistant />
       </div>
-    </AdminPermissionsProvider>
+      </AdminPermissionsProvider>
+    </AdminPwaInstallProvider>
   );
 }

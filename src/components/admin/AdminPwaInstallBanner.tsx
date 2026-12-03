@@ -3,66 +3,23 @@
 import React, { useEffect, useState } from "react";
 import { Download, Share, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-}
+import { useAdminPwaInstall } from "@/components/admin/AdminPwaInstallContext";
 
 const DISMISS_KEY = "teflook_admin_pwa_dismissed";
 
 export function AdminPwaInstallBanner() {
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
-  const [isIosSafari, setIsIosSafari] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(true);
+  const { deferredPrompt, isStandalone, isIosSafari, installing, promptInstall } =
+    useAdminPwaInstall();
   const [dismissed, setDismissed] = useState(true);
-  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    // Register admin service worker scoped to /tl-k9x4m-control-7v2p
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/admin-sw.js", { scope: "/tl-k9x4m-control-7v2p" })
-        .catch(() => {});
-    }
-
-    const standalone =
-      window.matchMedia?.("(display-mode: standalone)").matches ||
-      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
-    setIsStandalone(standalone);
-
     try {
       const wasDismissed = window.localStorage.getItem(DISMISS_KEY) === "1";
       setDismissed(wasDismissed);
     } catch {
       setDismissed(false);
     }
-
-    const ua = window.navigator.userAgent;
-    const isIos = /iPhone|iPad|iPod/i.test(ua);
-    const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
-    setIsIosSafari(isIos && isSafari);
-
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setIsStandalone(true);
-      setDeferredPrompt(null);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
-    window.addEventListener("appinstalled", handleAppInstalled);
-
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
-      window.removeEventListener("appinstalled", handleAppInstalled);
-    };
   }, []);
 
   if (isStandalone || dismissed) return null;
@@ -73,21 +30,6 @@ export function AdminPwaInstallBanner() {
     try {
       window.localStorage.setItem(DISMISS_KEY, "1");
     } catch {}
-  }
-
-  async function handleInstallClick() {
-    if (!deferredPrompt || installing) return;
-    setInstalling(true);
-    try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === "accepted") {
-        setIsStandalone(true);
-      }
-      setDeferredPrompt(null);
-    } finally {
-      setInstalling(false);
-    }
   }
 
   return (
@@ -105,7 +47,9 @@ export function AdminPwaInstallBanner() {
               <p className="text-[11px] text-white/90 flex items-center gap-1 flex-wrap mt-0.5">
                 <span>Appuyez sur</span>
                 <Share size={12} className="inline" />
-                <span>puis « Sur l&apos;écran d&apos;accueil » pour l&apos;accès rapide et les notifications.</span>
+                <span>
+                  puis « Sur l&apos;écran d&apos;accueil » pour l&apos;accès rapide et les notifications.
+                </span>
               </p>
             ) : (
               <p className="text-[11px] text-white/85 truncate">
@@ -121,7 +65,7 @@ export function AdminPwaInstallBanner() {
               type="button"
               size="sm"
               disabled={installing}
-              onClick={() => void handleInstallClick()}
+              onClick={() => void promptInstall()}
               className="h-8 rounded-xl bg-[#F47B56] hover:bg-[#e56a44] text-white text-xs font-bold px-3.5 shadow-sm cursor-pointer"
             >
               <Download size={13} className="me-1.5" />
