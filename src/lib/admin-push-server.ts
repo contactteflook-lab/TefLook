@@ -20,6 +20,16 @@ export interface AdminPushPayload {
   actions?: Array<{ action: string; title: string }>;
 }
 
+function cleanVapidEnvValue(raw?: string): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .replace(/\\n|\\r/g, "")
+    .trim();
+  return cleaned || null;
+}
+
 export function getVapidConfig(): {
   publicKey: string | null;
   privateKey: string | null;
@@ -27,12 +37,11 @@ export function getVapidConfig(): {
   configured: boolean;
 } {
   const publicKey =
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() ||
-    process.env.VAPID_PUBLIC_KEY?.trim() ||
-    null;
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || null;
+    cleanVapidEnvValue(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) ||
+    cleanVapidEnvValue(process.env.VAPID_PUBLIC_KEY);
+  const privateKey = cleanVapidEnvValue(process.env.VAPID_PRIVATE_KEY);
   const subject =
-    process.env.VAPID_SUBJECT?.trim() || "mailto:akmahdi085@gmail.com";
+    cleanVapidEnvValue(process.env.VAPID_SUBJECT) || "mailto:akmahdi085@gmail.com";
 
   return {
     publicKey,
