@@ -234,17 +234,31 @@ CREATE POLICY "Allow authenticated manage site_settings"
 CREATE TABLE IF NOT EXISTS public.checkout_fields (
   id TEXT PRIMARY KEY,
   field_key TEXT UNIQUE NOT NULL,
-  label TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  label_fr TEXT NOT NULL DEFAULT '',
+  label_ar TEXT NOT NULL DEFAULT '',
   field_type TEXT NOT NULL DEFAULT 'text',
   placeholder TEXT DEFAULT '',
+  placeholder_fr TEXT NOT NULL DEFAULT '',
+  placeholder_ar TEXT NOT NULL DEFAULT '',
   required BOOLEAN NOT NULL DEFAULT false,
+  is_required BOOLEAN NOT NULL DEFAULT false,
   enabled BOOLEAN NOT NULL DEFAULT true,
+  is_enabled BOOLEAN NOT NULL DEFAULT true,
   display_order INTEGER NOT NULL DEFAULT 0,
   is_system BOOLEAN NOT NULL DEFAULT false,
   options JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.checkout_fields
+  ADD COLUMN IF NOT EXISTS label_fr TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS label_ar TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS placeholder_fr TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS placeholder_ar TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS is_required BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS is_enabled BOOLEAN NOT NULL DEFAULT true;
 
 ALTER TABLE public.checkout_fields ENABLE ROW LEVEL SECURITY;
 
@@ -475,16 +489,17 @@ VALUES (
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.checkout_fields (
-  id, field_key, label, field_type, placeholder, required, enabled, display_order, is_system, options
+  id, field_key, label, label_fr, label_ar, field_type, placeholder, placeholder_fr, placeholder_ar,
+  required, is_required, enabled, is_enabled, display_order, is_system, options
 )
 VALUES
-  ('field-full-name', 'full_name', NULL, 'text', '', false, false, 1, true, '[]'::jsonb),
-  ('field-phone', 'phone', NULL, 'text', '', false, false, 2, true, '[]'::jsonb),
-  ('field-city', 'city', NULL, 'select', '', false, false, 3, true, '["Casablanca","Rabat","Marrakech","Tanger","Fès","Agadir","Meknès","Oujda","Kénitra","Tétouan","Salé","Mohammédia","El Jadida","Nador","Béni Mellal","Autre ville au Maroc"]'::jsonb),
-  ('field-neighborhood', 'neighborhood', NULL, 'text', '', false, false, 4, true, '[]'::jsonb),
-  ('field-address', 'address', NULL, 'textarea', '', false, false, 5, true, '[]'::jsonb),
-  ('field-notes', 'notes', NULL, 'textarea', '', false, false, 6, true, '[]'::jsonb),
-  ('field-gift-wrap', 'gift_wrap', NULL, 'checkbox', '', false, false, 7, false, '[]'::jsonb)
+  ('field-full-name', 'full_name', 'Nom et prénom', 'Nom et prénom', 'الاسم الكامل', 'text', 'Ex: Fatima Zahra Alami', 'Ex: Fatima Zahra Alami', 'مثال: فاطمة الزهراء العلمي', true, true, true, true, 1, true, '[]'::jsonb),
+  ('field-phone', 'phone', 'Numéro de téléphone portable', 'Numéro de téléphone portable', 'رقم الهاتف المحمول', 'text', '06 XX XX XX XX', '06 XX XX XX XX', '06 XX XX XX XX', true, true, true, true, 2, true, '[]'::jsonb),
+  ('field-city', 'city', 'Ville de livraison', 'Ville de livraison', 'مدينة التوصيل', 'select', 'Sélectionnez votre ville', 'Sélectionnez votre ville', 'اختر مدينتك', true, true, true, true, 3, true, '["Casablanca","Rabat","Marrakech","Tanger","Fès","Agadir","Meknès","Oujda","Kénitra","Tétouan","Salé","Mohammédia","El Jadida","Nador","Béni Mellal","Autre ville au Maroc"]'::jsonb),
+  ('field-neighborhood', 'neighborhood', 'Quartier / Secteur', 'Quartier / Secteur', 'الحي أو المنطقة', 'text', 'Ex: Maârif, Agdal...', 'Ex: Maârif, Agdal...', 'مثال: المعاريف، أكدال...', false, false, true, true, 4, true, '[]'::jsonb),
+  ('field-address', 'address', 'Adresse de livraison complète', 'Adresse de livraison complète', 'عنوان التوصيل الكامل', 'textarea', 'Rue, numéro de porte, étage, résidence...', 'Rue, numéro de porte, étage, résidence...', 'الشارع، رقم الباب، الطابق، الإقامة...', true, true, true, true, 5, true, '[]'::jsonb),
+  ('field-notes', 'notes', 'Instructions de livraison', 'Instructions de livraison', 'ملاحظات التوصيل', 'textarea', 'Créneau préféré, point de repère...', 'Créneau préféré, point de repère...', 'الوقت المفضل، معلم قريب...', false, false, false, false, 6, true, '[]'::jsonb),
+  ('field-gift-wrap', 'gift_wrap', 'Emballage cadeau offert', 'Emballage cadeau offert', 'تغليف هدية مجاني', 'checkbox', 'Ajouter un emballage cadeau soigné', 'Ajouter un emballage cadeau soigné', 'إضافة تغليف هدية أنيق', false, false, false, false, 7, false, '[]'::jsonb)
 ON CONFLICT (field_key) DO NOTHING;
 
 INSERT INTO public.marketing_metrics (id, ad_spend_mad, brand_searches, rewards_engagements, account_activations)
