@@ -114,8 +114,13 @@ async function buildRbacScopedStoreContext(
         }
 
         data.orders = {
-          totalRecentOrders: orders.length,
+          totalOrders: orders.length,
           todayOrdersCount: todayOrders.length,
+          confirmedOrdersCount: byStatus.confirmed || 0,
+          pendingOrdersCount: byStatus.pending || 0,
+          shippedOrdersCount: byStatus.shipped || 0,
+          deliveredOrdersCount: byStatus.delivered || 0,
+          cancelledOrdersCount: byStatus.cancelled || 0,
           byStatus,
           ...(canFinancials
             ? {
@@ -232,6 +237,76 @@ async function buildRbacScopedStoreContext(
         data.newsletter = {
           totalSubscribers: subs.length,
           activeSubscribers: subs.filter((n) => n.status === "active").length,
+        };
+      })()
+    );
+  }
+
+  if (canFinancials) {
+    tasks.push(
+      (async () => {
+        const thirtyDaysAgoIso = new Date(
+          Date.now() - 30 * 24 * 60 * 60 * 1000
+        ).toISOString();
+        const sevenDaysAgoIso = new Date(
+          Date.now() - 7 * 24 * 60 * 60 * 1000
+        ).toISOString();
+
+        const [eventsRes, metricsRes] = await Promise.all([
+          supabase
+            .from("analytics_events")
+            .select("created_at, visitor_id, session_id, event_type")
+            .order("created_at", { ascending: false })
+            .limit(15000),
+          supabase
+            .from("marketing_metrics")
+            .select("id, ad_spend_mad, brand_searches, rewards_engagements, account_activations")
+            .in("id", ["30d", "default"]),
+        ]);
+
+        const events = eventsRes.data || [];
+        const eventsToday = events.filter(
+          (e) => String(e.created_at || "") >= todayStartIso
+        );
+        const events7d = events.filter(
+          (e) => String(e.created_at || "") >= sevenDaysAgoIso
+        );
+        const events30d = events.filter(
+          (e) => String(e.created_at || "") >= thirtyDaysAgoIso
+        );
+
+        const countMetrics = (list: typeof events) => {
+          const sessions = new Set(list.map((e) => e.session_id).filter(Boolean)).size;
+          const visitors = new Set(list.map((e) => e.visitor_id).filter(Boolean)).size;
+          const pageViews = list.filter((e) => e.event_type === "page_view").length;
+          const addToCarts = list.filter((e) => e.event_type === "add_to_cart").length;
+          return {
+            impressions: sessions,
+            totalVisits: sessions,
+            uniqueVisitors: visitors,
+            pageViews,
+            addToCarts,
+          };
+        };
+
+        const metricsRow =
+          (metricsRes.data || []).find((m) => m.id === "30d") ||
+          (metricsRes.data || []).find((m) => m.id === "default") ||
+          null;
+
+        data.analytics = {
+          allTime: countMetrics(events),
+          last30Days: countMetrics(events30d),
+          last7Days: countMetrics(events7d),
+          today: countMetrics(eventsToday),
+          marketingMetrics: metricsRow
+            ? {
+                ad_spend_mad: Number(metricsRow.ad_spend_mad || 0),
+                brand_searches: Number(metricsRow.brand_searches || 0),
+                rewards_engagements: Number(metricsRow.rewards_engagements || 0),
+                account_activations: Number(metricsRow.account_activations || 0),
+              }
+            : null,
         };
       })()
     );
