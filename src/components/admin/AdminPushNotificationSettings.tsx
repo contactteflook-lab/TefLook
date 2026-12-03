@@ -53,8 +53,12 @@ const PUSH_SQL_MIGRATION = `CREATE TABLE IF NOT EXISTS public.admin_push_subscri
 ALTER TABLE public.admin_push_subscriptions ENABLE ROW LEVEL SECURITY;`;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const normalized = base64String
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .replace(/\s+/g, "");
+  const padding = "=".repeat((4 - (normalized.length % 4)) % 4);
+  const base64 = (normalized + padding).replace(/-/g, "+").replace(/_/g, "/");
   const rawData = window.atob(base64);
   const buffer = new ArrayBuffer(rawData.length);
   const outputArray = new Uint8Array(buffer);
@@ -62,6 +66,16 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+function tryDecodeVapidPublicKey(key: unknown): Uint8Array<ArrayBuffer> | null {
+  if (typeof key !== "string" || !key.trim()) return null;
+  try {
+    const decoded = urlBase64ToUint8Array(key);
+    return decoded.length === 65 && decoded[0] === 0x04 ? decoded : null;
+  } catch {
+    return null;
+  }
 }
 
 const PREF_ITEMS: {
@@ -149,7 +163,7 @@ export function AdminPushNotificationSettings() {
         });
         const existingSub = await reg.pushManager.getSubscription();
         const browserKey = existingSub?.options.applicationServerKey;
-        const expectedKey = json.publicKey ? urlBase64ToUint8Array(json.publicKey) : null;
+        const expectedKey = tryDecodeVapidPublicKey(json.publicKey);
         const savedOnServer = existingSub && res.ok && json.subscriptions?.some(
           (sub: { endpoint: string; is_enabled: boolean }) =>
             sub.endpoint === existingSub.endpoint && sub.is_enabled
@@ -193,7 +207,14 @@ export function AdminPushNotificationSettings() {
       });
       await navigator.serviceWorker.ready;
 
-      const applicationServerKey = urlBase64ToUint8Array(publicKey);
+      const applicationServerKey = tryDecodeVapidPublicKey(publicKey);
+      if (!applicationServerKey) {
+        showFeedback(
+          "Clé publique VAPID invalide (NEXT_PUBLIC_VAPID_PUBLIC_KEY doit décoder en 65 octets).",
+          "error"
+        );
+        return;
+      }
       let existingSub = await reg.pushManager.getSubscription();
       const currentKey = existingSub?.options.applicationServerKey;
       if (existingSub && (!currentKey ||
