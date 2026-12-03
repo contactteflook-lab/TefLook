@@ -76,16 +76,21 @@ export function AdminAiAssistant() {
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          message: trimmed,
-          history: nextMessages
+          messages: nextMessages
             .filter((m) => m.id !== "welcome")
             .map((m) => ({ role: m.role, content: m.content })),
         }),
       });
       const json = await res.json().catch(() => ({}));
+      const replyRaw =
+        typeof json?.text === "string"
+          ? json.text
+          : typeof json?.reply === "string"
+            ? json.reply
+            : "";
       const replyText =
-        res.ok && typeof json?.reply === "string"
-          ? json.reply
+        res.ok && replyRaw
+          ? replyRaw
           : json?.error || "Impossible de contacter l'assistant IA.";
 
       setMessages((prev) => [
