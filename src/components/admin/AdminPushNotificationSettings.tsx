@@ -113,7 +113,9 @@ const PREF_ITEMS: {
 export function AdminPushNotificationSettings() {
   const [supported, setSupported] = useState(false);
   const [configured, setConfigured] = useState(false);
-  const [publicKey, setPublicKey] = useState<string | null>(null);
+  const [publicKey, setPublicKey] = useState<string | null>(
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null
+  );
   const [needsMigration, setNeedsMigration] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
 
@@ -150,7 +152,11 @@ export function AdminPushNotificationSettings() {
       const json = await res.json().catch(() => ({}));
       if (res.ok) {
         setConfigured(Boolean(json.configured));
-        setPublicKey(typeof json.publicKey === "string" ? json.publicKey : null);
+        setPublicKey(
+          typeof json.publicKey === "string" && json.publicKey.trim()
+            ? json.publicKey
+            : process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null
+        );
         setNeedsMigration(Boolean(json.needsMigration));
         if (json.preferences) {
           setPrefs({ ...DEFAULT_PREFS, ...json.preferences });
@@ -190,7 +196,9 @@ export function AdminPushNotificationSettings() {
   }, [loadPushState]);
 
   async function handleEnablePush() {
-    if (!supported || !publicKey || busy) return;
+    const activePublicKey =
+      publicKey || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null;
+    if (!supported || !activePublicKey || busy) return;
     setBusy(true);
     try {
       const permission = await Notification.requestPermission();
@@ -207,7 +215,7 @@ export function AdminPushNotificationSettings() {
       });
       await navigator.serviceWorker.ready;
 
-      const applicationServerKey = tryDecodeVapidPublicKey(publicKey);
+      const applicationServerKey = tryDecodeVapidPublicKey(activePublicKey);
       if (!applicationServerKey) {
         showFeedback(
           "Clé publique VAPID invalide (NEXT_PUBLIC_VAPID_PUBLIC_KEY doit décoder en 65 octets).",
