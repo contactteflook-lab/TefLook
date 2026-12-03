@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Bot,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -22,6 +24,7 @@ interface ChatMessage {
 export function AdminAiAssistant() {
   const { isSuperAdmin, role, permissions } = useAdminPermissions();
   const [open, setOpen] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -130,12 +133,26 @@ export function AdminAiAssistant() {
         {open ? <X size={22} /> : <Sparkles size={22} />}
       </button>
 
+      {/* Backdrop overlay in full-screen mode */}
+      {open && isFullScreen && (
+        <div
+          onClick={() => setIsFullScreen(false)}
+          aria-hidden="true"
+          className="fixed inset-0 z-40 bg-black/35 backdrop-blur-xs transition-opacity"
+        />
+      )}
+
       {/* Interactive Chat Drawer / Modal */}
       {open && (
         <div
           role="dialog"
           aria-label="Assistant IA TefLook"
-          className="fixed bottom-22 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-96 max-h-[72vh] rounded-3xl border border-[#3D998A]/30 bg-white shadow-2xl flex flex-col overflow-hidden"
+          className={cn(
+            "fixed z-50 rounded-3xl border border-[#3D998A]/30 bg-white shadow-2xl flex flex-col overflow-hidden transition-all duration-200",
+            isFullScreen
+              ? "inset-4 md:inset-8 w-auto h-auto max-w-none"
+              : "bottom-22 right-4 sm:right-6 w-[calc(100vw-2rem)] sm:w-96 max-h-[72vh]"
+          )}
         >
           {/* Header */}
           <div className="bg-gradient-to-r from-[#2B7A6E] to-[#3D998A] text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
@@ -171,6 +188,15 @@ export function AdminAiAssistant() {
                 aria-label="Nouvelle conversation"
               >
                 <RotateCcw size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFullScreen((v) => !v)}
+                className="size-7 rounded-lg bg-white/15 hover:bg-white/25 grid place-items-center cursor-pointer"
+                title={isFullScreen ? "Réduire" : "Agrandir"}
+                aria-label={isFullScreen ? "Réduire" : "Agrandir"}
+              >
+                {isFullScreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
               </button>
               <button
                 type="button"
