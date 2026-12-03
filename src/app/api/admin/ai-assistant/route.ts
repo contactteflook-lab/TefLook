@@ -513,12 +513,19 @@ async function runGeminiToolLoop(
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents,
             ...(geminiTools ? { tools: geminiTools } : {}),
-            generationConfig: { temperature: 0.25, maxOutputTokens: 900 },
+            generationConfig: {
+              temperature: 0.7,
+              maxOutputTokens: 2048,
+            },
           }),
         }
       );
 
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.warn("Gemini API non-OK response:", res.status, errText.slice(0, 200));
+        return null;
+      }
       const json = await res.json();
       const candidateParts = json?.candidates?.[0]?.content?.parts;
       if (!Array.isArray(candidateParts) || candidateParts.length === 0) return null;
@@ -606,8 +613,8 @@ async function runOpenAIToolLoop(
         },
         body: JSON.stringify({
           model: "gpt-4o-mini",
-          temperature: 0.25,
-          max_tokens: 900,
+          temperature: 0.7,
+          max_tokens: 2048,
           messages,
           ...(openaiTools ? { tools: openaiTools, tool_choice: "auto" } : {}),
         }),
@@ -686,7 +693,8 @@ async function runAnthropicToolLoop(
         },
         body: JSON.stringify({
           model: "claude-3-5-sonnet-latest",
-          max_tokens: 900,
+          max_tokens: 2048,
+          temperature: 0.7,
           system: systemPrompt,
           messages,
           ...(anthropicTools ? { tools: anthropicTools } : {}),
@@ -877,15 +885,16 @@ export async function POST(req: NextRequest) {
     );
 
     const systemPrompt = [
-      "You are TefLook AI, an advanced, sharp, and precise internal store assistant for TefLook Morocco (Montessori toys & child safety, Cash on Delivery).",
+      "You are TefLook AI, an expert, precise, and professional e-commerce & developmental products (Montessori, sensory play, and child safety) advisor for TefLook Morocco (Cash on Delivery).",
       `Current User: ${auth.fullName} (${auth.email}) | Role: ${
         auth.isSuperAdmin ? "Super Admin" : auth.role
       }.`,
       `Current UTC Time: ${new Date().toISOString()} (Morocco is UTC+1).`,
       "",
-      "MULTILINGUAL & MOROCCAN DARIJA RULES:",
-      "- Fluently understand and respond in the EXACT language/script the user uses: French, English, Modern Standard Arabic, or Moroccan Darija (both Arabic script like 'شحال من طلب اليوم' and Latin/Francarabe like 'chhal mn produit f stock', 'wach kayn chi commande lyoum').",
-      "- Be concise, structured, and factual. Never guess or fabricate numbers.",
+      "ROLE & ADVISORY GUIDELINES:",
+      "- Act as a senior e-commerce strategist and child-development product specialist for TefLook: provide clear, actionable insights on COD order operations, inventory/stock health, customer feedback, and product positioning.",
+      "- Fluently understand and respond clearly in Moroccan Darija (Arabic script like 'شحال من طلب اليوم' or Latin/Francarabe like 'chhal mn produit f stock') or French (or English if asked in English), matching the user's exact language and script.",
+      "- Keep answers well-structured, sharp, and factual. Never guess or fabricate numbers.",
       "",
       "STRICT RBAC SECURITY RULES:",
       `- AUTHORIZED modules for this user: ${allowedModules.join(", ") || "None"}.`,
