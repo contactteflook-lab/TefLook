@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  createRouteSupabaseClient,
   createServiceRoleSupabaseClient,
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
@@ -18,6 +19,15 @@ const NO_STORE_HEADERS = {
   Expires: "0",
 };
 
+function getPushDbClient(req: NextRequest) {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    return createServiceRoleSupabaseClient();
+  }
+  return createRouteSupabaseClient(req).supabase as unknown as ReturnType<
+    typeof createServiceRoleSupabaseClient
+  >;
+}
+
 function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
   const msg = (err.message || "").toLowerCase();
@@ -29,6 +39,12 @@ function isMissingTableError(err: { code?: string; message?: string } | null): b
   );
 }
 
+function isRlsPolicyError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = (err.message || "").toLowerCase();
+  return err.code === "42501" || msg.includes("row-level security");
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
@@ -36,7 +52,7 @@ export async function GET(req: NextRequest) {
   const vapid = getVapidConfig();
 
   try {
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = getPushDbClient(req);
     const { data, error } = await supabaseAdmin
       .from("admin_push_subscriptions")
       .select(
@@ -110,7 +126,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => null);
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = getPushDbClient(req);
 
     if (body?.action === "test") {
       const endpoint = typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
@@ -192,6 +208,16 @@ export async function POST(req: NextRequest) {
           { status: 503, headers: NO_STORE_HEADERS }
         );
       }
+      if (isRlsPolicyError(error)) {
+        return NextResponse.json(
+          {
+            error:
+              "Accès refusé par RLS sur admin_push_subscriptions. Ajoutez SUPABASE_SERVICE_ROLE_KEY dans Vercel/.env.local ou exécutez la politique RLS ci-dessous dans Supabase.",
+            needsMigration: true,
+          },
+          { status: 403, headers: NO_STORE_HEADERS }
+        );
+      }
       return NextResponse.json(
         { error: error.message },
         { status: 500, headers: NO_STORE_HEADERS }
@@ -228,7 +254,7 @@ export async function PATCH(req: NextRequest) {
     if (typeof prefs.notify_stock === "boolean") updates.notify_stock = prefs.notify_stock;
     if (typeof prefs.is_enabled === "boolean") updates.is_enabled = prefs.is_enabled;
 
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = getPushDbClient(req);
     const { error } = await supabaseAdmin
       .from("admin_push_subscriptions")
       .update(updates)
@@ -258,7 +284,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const endpoint = url.searchParams.get("endpoint")?.trim() || "";
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = getPushDbClient(req);
 
     const query = supabaseAdmin
       .from("admin_push_subscriptions")

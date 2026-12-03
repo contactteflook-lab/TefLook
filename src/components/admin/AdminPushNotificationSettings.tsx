@@ -50,7 +50,14 @@ const PUSH_SQL_MIGRATION = `CREATE TABLE IF NOT EXISTS public.admin_push_subscri
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE public.admin_push_subscriptions ENABLE ROW LEVEL SECURITY;`;
+ALTER TABLE public.admin_push_subscriptions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Staff manage own push subscriptions" ON public.admin_push_subscriptions;
+CREATE POLICY "Staff manage own push subscriptions"
+  ON public.admin_push_subscriptions
+  FOR ALL
+  TO authenticated
+  USING (auth.uid()::text = user_id)
+  WITH CHECK (auth.uid()::text = user_id);`;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const normalized = base64String

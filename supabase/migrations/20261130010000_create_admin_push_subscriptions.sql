@@ -23,3 +23,11 @@ CREATE INDEX IF NOT EXISTS idx_admin_push_subscriptions_enabled
   ON public.admin_push_subscriptions(is_enabled);
 
 ALTER TABLE public.admin_push_subscriptions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Staff manage own push subscriptions" ON public.admin_push_subscriptions;
+CREATE POLICY "Staff manage own push subscriptions"
+  ON public.admin_push_subscriptions
+  FOR ALL
+  TO authenticated
+  USING (auth.uid()::text = user_id)
+  WITH CHECK (auth.uid()::text = user_id);
