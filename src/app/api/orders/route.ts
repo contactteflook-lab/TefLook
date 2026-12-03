@@ -1,4 +1,4 @@
-import { after, NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
@@ -114,19 +114,17 @@ export async function POST(req: NextRequest) {
       ? ` • ${mappedOrder.customerCity}`
       : "";
 
-    after(() =>
-      sendAdminPushNotification({
-        eventType: "orders_cod",
-        title: `Order #${orderName}`,
-        body: `${formattedTotal} MAD, ${itemCount} ${itemLabel} from Online Store${originSuffix}`,
-        icon: "https://teflook.com/logo-icon.png",
-        badge: "https://teflook.com/logo-icon.png",
-        url: `https://teflook.com/tl-k9x4m-control-7v2p/orders?orderId=${encodeURIComponent(mappedOrder.id)}`,
-        tag: `order-${mappedOrder.id.slice(0, 64)}`,
-        vibrate: [200, 100, 200],
-        actions: [{ action: "view", title: "Voir la commande" }],
-      })
-    );
+    await sendAdminPushNotification({
+      eventType: "orders_cod",
+      title: `Order #${orderName}`,
+      body: `${formattedTotal} MAD, ${itemCount} ${itemLabel} from Online Store${originSuffix}`,
+      icon: "https://teflook.com/logo-icon.png",
+      badge: "https://teflook.com/logo-icon.png",
+      url: `https://teflook.com/tl-k9x4m-control-7v2p/orders?orderId=${encodeURIComponent(mappedOrder.id)}`,
+      tag: `order-${mappedOrder.id.slice(0, 64)}`,
+      vibrate: [200, 100, 200],
+      actions: [{ action: "view", title: "Voir la commande" }],
+    }).catch((err) => console.error("Order push notification error:", err));
 
     return NextResponse.json(
       {

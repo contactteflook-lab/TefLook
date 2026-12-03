@@ -71,10 +71,10 @@ export async function sendAdminPushNotification(
   try {
     webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-      console.error("Admin push skipped: Supabase service role key is missing", {
-        eventType: payload.eventType,
-      });
-      return { sent: 0, failed: 0 };
+      console.warn(
+        "Admin push: SUPABASE_SERVICE_ROLE_KEY is missing; falling back to anon client (may be blocked by RLS unless configured).",
+        { eventType: payload.eventType }
+      );
     }
 
     const supabaseAdmin = createServiceRoleSupabaseClient();
