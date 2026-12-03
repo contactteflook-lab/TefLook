@@ -17,10 +17,12 @@ CREATE TABLE IF NOT EXISTS public.categories (
   name TEXT NOT NULL,
   name_ar TEXT,
   description TEXT NOT NULL DEFAULT '',
-  image_url TEXT NOT NULL DEFAULT '',
+  image_url TEXT DEFAULT '',
   item_count INT NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.categories ALTER COLUMN image_url DROP NOT NULL;
 
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 
@@ -421,12 +423,12 @@ CREATE POLICY "Authenticated manage instagram_preview_profile"
 -- ============================================================================
 INSERT INTO public.categories (slug, name, name_ar, description, image_url, item_count)
 VALUES
-  ('discipline-maitrise-de-soi', 'Discipline et maîtrise de soi', 'الانضباط والتحكم في الذات', 'Outils pédagogiques, minuteurs visuels, routines quotidiennes et jeux de patience pour développer la persévérance et le contrôle de soi.', NULL, 0),
-  ('intelligence-emotionnelle', 'Intelligence émotionnelle', 'الذكاء العاطفي والتواصل', 'Jeux des émotions, roues des sentiments, rituels de pleine conscience et cartes de dialogue pour cultiver la sérénité et l''écoute active.', NULL, 0),
-  ('autonomie-competences-de-vie', 'Autonomie et compétences de vie', 'الاستقلالية والمهارات الحياتية', 'Tableaux d''organisation magnétique, kits de cuisine sécurisés et accessoires d''apprentissage pour développer l''indépendance avec fierté.', NULL, 0),
-  ('confiance-en-soi-competences-sociales', 'Confiance en soi et compétences sociales', 'الثقة في النفس والمهارات الاجتماعية', 'Jeux coopératifs sans perdant, cartes d''affirmations positives, défis d''éloquence et théâtre d''improvisation pour s''épanouir en société.', NULL, 0),
-  ('creativite-imagination', 'Créativité et imagination', 'الإبداع والخيال الخصب', 'Boîtes d''expérimentation d''arts plastiques, chevalets d''écriture, kits de modelage écologique et dés à histoires pour libérer le génie créatif.', NULL, 0),
-  ('esprit-critique-resolution-problemes', 'Esprit critique et résolution de problèmes', 'التفكير النقدي وحل المشكلات', 'Casse-têtes en bois certifié, kits d''enquête scientifique, jeux de stratégie et défis algorithmiques sans écran pour aiguiser l''esprit.', NULL, 0)
+  ('discipline-maitrise-de-soi', 'Discipline et maîtrise de soi', 'الانضباط والتحكم في الذات', 'Outils pédagogiques, minuteurs visuels, routines quotidiennes et jeux de patience pour développer la persévérance et le contrôle de soi.', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=600&auto=format&fit=crop', 0),
+  ('intelligence-emotionnelle', 'Intelligence émotionnelle', 'الذكاء العاطفي والتواصل', 'Jeux des émotions, roues des sentiments, rituels de pleine conscience et cartes de dialogue pour cultiver la sérénité et l''écoute active.', 'https://images.unsplash.com/photo-1544717305-2782549b5136?q=80&w=600&auto=format&fit=crop', 0),
+  ('autonomie-competences-de-vie', 'Autonomie et compétences de vie', 'الاستقلالية والمهارات الحياتية', 'Tableaux d''organisation magnétique, kits de cuisine sécurisés et accessoires d''apprentissage pour développer l''indépendance avec fierté.', 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?q=80&w=600&auto=format&fit=crop', 0),
+  ('confiance-en-soi-competences-sociales', 'Confiance en soi et compétences sociales', 'الثقة في النفس والمهارات الاجتماعية', 'Jeux coopératifs sans perdant, cartes d''affirmations positives, défis d''éloquence et théâtre d''improvisation pour s''épanouir en société.', 'https://images.unsplash.com/photo-1511895426328-dc8714191300?q=80&w=600&auto=format&fit=crop', 0),
+  ('creativite-imagination', 'Créativité et imagination', 'الإبداع والخيال الخصب', 'Boîtes d''expérimentation d''arts plastiques, chevalets d''écriture, kits de modelage écologique et dés à histoires pour libérer le génie créatif.', 'https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?q=80&w=600&auto=format&fit=crop', 0),
+  ('esprit-critique-resolution-problemes', 'Esprit critique et résolution de problèmes', 'التفكير النقدي وحل المشكلات', 'Casse-têtes en bois certifié, kits d''enquête scientifique, jeux de stratégie et défis algorithmiques sans écran pour aiguiser l''esprit.', 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?q=80&w=600&auto=format&fit=crop', 0)
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO public.products (
