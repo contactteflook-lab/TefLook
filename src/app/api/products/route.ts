@@ -87,6 +87,7 @@ function mapRowToAdminProduct(row: any): AdminProduct {
     priceMad,
     oldPriceMad,
     inStock: row.in_stock ?? row.inStock ?? true,
+    isActive: row.is_active !== false,
     stockQuantity:
       row.stock_quantity != null
         ? Number(row.stock_quantity)
@@ -125,6 +126,7 @@ export async function GET(req: NextRequest) {
     const handle = searchParams.get("handle");
     const id = searchParams.get("id");
     const category = searchParams.get("category");
+    const includeInactive = searchParams.get("includeInactive") === "true";
 
     // Strictly fetch from Supabase
     let products: AdminProduct[] = [];
@@ -182,6 +184,10 @@ export async function GET(req: NextRequest) {
 
         return prod;
       });
+
+      if (!includeInactive) {
+        products = products.filter((p) => p.isActive !== false);
+      }
     } catch (dbErr) {
       console.warn("Supabase GET caught exception:", dbErr);
       return NextResponse.json([]);
@@ -279,6 +285,7 @@ export async function POST(req: NextRequest) {
         body.stockQuantity !== undefined
           ? Number(body.stockQuantity) > 0
           : (body.inStock ?? true),
+      is_active: body.isActive !== false,
       stock_quantity:
         body.stockQuantity !== undefined
           ? Math.max(0, Math.round(Number(body.stockQuantity)))
@@ -576,6 +583,9 @@ export async function PATCH(req: NextRequest) {
         patch.in_stock = qty > 0;
       } else if (typeof item.inStock === "boolean") {
         patch.in_stock = item.inStock;
+      }
+      if (typeof item.isActive === "boolean") {
+        patch.is_active = item.isActive;
       }
       if (typeof item.sku === "string") {
         patch.sku = item.sku.trim();

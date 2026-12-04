@@ -228,6 +228,7 @@ export interface AdminProduct {
   priceMad: number;
   oldPriceMad?: number;
   inStock: boolean;
+  isActive?: boolean;
   stockQuantity?: number;
   variants?: Array<{
     id?: string;
