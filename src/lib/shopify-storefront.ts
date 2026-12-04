@@ -231,7 +231,7 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
     // 2. Server-Side (Node.js runtime / SSR / SSG): Read directly from Supabase
     try {
       const supabaseUrl =
-        process.env.NEXT_PUBLIC_SUPABASE_URL || "https://zvqcsxwwkgypvqfewbtn.supabase.co";
+        process.env.NEXT_PUBLIC_SUPABASE_URL || "https://ivyavsllykqiimnkteon.supabase.co";
       const supabaseAnonKey =
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_IkjoHS4mwYG9qEXkBWy8Xg_jw3TI_AF";
       const { createClient } = await import("@supabase/supabase-js");
