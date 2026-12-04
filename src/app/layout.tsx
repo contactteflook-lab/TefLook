@@ -11,6 +11,7 @@ import { BackToTopButton } from "@/components/ui/BackToTopButton";
 import { CookieConsentProvider } from "@/lib/cookies";
 import { ConsentScriptLoader } from "@/components/cookies/ConsentScriptLoader";
 import { StorefrontTracker } from "@/components/analytics/StorefrontTracker";
+import { StorageResetter } from "@/components/system/StorageResetter";
 
 const bricolageGrotesque = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -93,6 +94,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-[#F7FAFA] text-[#1A3C34] antialiased selection:bg-[#F67D56] selection:text-white">
         <CookieConsentProvider>
+          <StorageResetter />
           <StorefrontTracker />
           {children}
           {/* Floating WhatsApp Contact Button (Active across all pages) */}
