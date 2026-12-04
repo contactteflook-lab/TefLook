@@ -91,11 +91,15 @@ export async function resolveAdminRoleAndPermissions(
     }
 
     const staffRole: AdminRole =
-      staffRow.role === "manager" ? "manager" : "viewer";
+      staffRow.role === "admin"
+        ? "admin"
+        : staffRow.role === "manager"
+          ? "manager"
+          : "viewer";
 
     return {
       authorized: true,
-      isSuperAdmin: false,
+      isSuperAdmin: staffRole === "admin",
       role: staffRole,
       fullName: staffRow.full_name || email,
       permissions: normalizePermissions(staffRow.permissions, staffRole),
