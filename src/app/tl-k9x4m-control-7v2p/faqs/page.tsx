@@ -1,0 +1,574 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Edit2,
+  Globe,
+  HelpCircle,
+  LoaderCircle,
+  Package,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { getAdminProducts, type AdminProduct } from "@/lib/cod-service";
+import { cn } from "@/lib/utils";
+
+interface FaqRecord {
+  id: string;
+  scope: "home" | "product";
+  product_id: string | null;
+  question_fr: string;
+  question_ar: string;
+  answer_fr: string;
+  answer_ar: string;
+  display_order: number;
+  is_active: boolean;
+  show_whatsapp_cta: boolean;
+}
+
+export default function AdminFaqsPage() {
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const canEdit = isSuperAdmin || permissions.products.edit;
+  const canDelete = isSuperAdmin || permissions.products.delete;
+
+  const [faqs, setFaqs] = useState<FaqRecord[]>([]);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [activeScope, setActiveScope] = useState<"home" | "product">("home");
+  const [selectedProductId, setSelectedProductId] = useState<string>("");
+  const [needsMigration, setNeedsMigration] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingFaq, setEditingFaq] = useState<FaqRecord | null>(null);
+  const [form, setForm] = useState({
+    scope: "home" as "home" | "product",
+    product_id: "",
+    question_fr: "",
+    question_ar: "",
+    answer_fr: "",
+    answer_ar: "",
+    display_order: "0",
+    is_active: true,
+    show_whatsapp_cta: false,
+  });
+
+  const showToast = (message: string, type: "success" | "error" = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const localProducts = getAdminProducts();
+      setProducts(localProducts);
+      if (!selectedProductId && localProducts[0]?.id) {
+        setSelectedProductId(localProducts[0].id);
+      }
+
+      const [faqRes, prodRes] = await Promise.all([
+        fetch("/api/faqs?includeInactive=true", { cache: "no-store" }),
+        fetch("/api/products", { cache: "no-store" }),
+      ]);
+      const faqJson = await faqRes.json().catch(() => ({}));
+      const prodJson = await prodRes.json().catch(() => null);
+
+      if (Array.isArray(prodJson) && prodJson.length > 0) {
+        setProducts(prodJson);
+        setSelectedProductId((prev) => prev || prodJson[0].id);
+      }
+      setFaqs(Array.isArray(faqJson?.faqs) ? faqJson.faqs : []);
+      setNeedsMigration(Boolean(faqJson?.needsMigration));
+    } catch {
+      showToast("Erreur lors du chargement des FAQs.", "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedProductId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const filteredFaqs = useMemo(() => {
+    return faqs.filter((f) => {
+      if (f.scope !== activeScope) return false;
+      if (activeScope === "product" && selectedProductId) {
+        return f.product_id === selectedProductId;
+      }
+      return true;
+    });
+  }, [faqs, activeScope, selectedProductId]);
+
+  const productTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) map.set(p.id, p.title);
+    return map;
+  }, [products]);
+
+  function openCreateModal() {
+    setEditingFaq(null);
+    setForm({
+      scope: activeScope,
+      product_id: activeScope === "product" ? selectedProductId || products[0]?.id || "" : "",
+      question_fr: "",
+      question_ar: "",
+      answer_fr: "",
+      answer_ar: "",
+      display_order: String(filteredFaqs.length + 1),
+      is_active: true,
+      show_whatsapp_cta: false,
+    });
+    setModalOpen(true);
+  }
+
+  function openEditModal(item: FaqRecord) {
+    setEditingFaq(item);
+    setForm({
+      scope: item.scope,
+      product_id: item.product_id || "",
+      question_fr: item.question_fr,
+      question_ar: item.question_ar || "",
+      answer_fr: item.answer_fr,
+      answer_ar: item.answer_ar || "",
+      display_order: String(item.display_order ?? 0),
+      is_active: item.is_active,
+      show_whatsapp_cta: item.show_whatsapp_cta,
+    });
+    setModalOpen(true);
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit || saving) return;
+
+    setSaving(true);
+    try {
+      const payload = {
+        ...(editingFaq ? { id: editingFaq.id } : {}),
+        scope: form.scope,
+        product_id: form.scope === "product" ? form.product_id : null,
+        question_fr: form.question_fr,
+        question_ar: form.question_ar,
+        answer_fr: form.answer_fr,
+        answer_ar: form.answer_ar,
+        display_order: Number(form.display_order || 0),
+        is_active: form.is_active,
+        show_whatsapp_cta: form.show_whatsapp_cta,
+      };
+
+      const res = await fetch("/api/faqs", {
+        method: editingFaq ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json?.error || "Erreur lors de l'enregistrement.", "error");
+        return;
+      }
+      setModalOpen(false);
+      showToast(editingFaq ? "FAQ mise à jour !" : "Nouvelle FAQ ajoutée !");
+      await loadData();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleToggleActive(item: FaqRecord) {
+    if (!canEdit) return;
+    const res = await fetch("/api/faqs", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id, is_active: !item.is_active }),
+    });
+    if (res.ok) {
+      setFaqs((prev) =>
+        prev.map((f) => (f.id === item.id ? { ...f, is_active: !f.is_active } : f))
+      );
+      showToast(!item.is_active ? "FAQ activée" : "FAQ masquée");
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!canDelete) return;
+    const res = await fetch(`/api/faqs?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setFaqs((prev) => prev.filter((f) => f.id !== id));
+      showToast("FAQ supprimée.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {toast && (
+        <div
+          className={cn(
+            "fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold text-white",
+            toast.type === "error" ? "bg-rose-600" : "bg-emerald-700"
+          )}
+        >
+          <CheckCircle2 size={16} />
+          <span>{toast.message}</span>
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
+            <HelpCircle size={26} className="text-[#3D998A]" />
+            <span>Gestion des FAQs Dynamiques</span>
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+            Gérez séparément les questions de la page d&apos;accueil et les FAQs spécifiques à chaque produit.
+          </p>
+        </div>
+
+        {canEdit && (
+          <Button
+            type="button"
+            onClick={openCreateModal}
+            className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl cursor-pointer"
+          >
+            <Plus size={16} className="mr-1.5" />
+            Nouvelle FAQ
+          </Button>
+        )}
+      </div>
+
+      {!canEdit && <AdminReadOnlyBanner />}
+
+      {needsMigration && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300">
+          La table <code className="font-mono font-bold">public.faqs</code> n&apos;est pas encore créée dans Supabase. Exécutez la migration{" "}
+          <code className="font-mono font-bold">20261204010000_cms_inventory_faqs_coupons.sql</code> dans votre SQL Editor.
+        </div>
+      )}
+
+      {/* Scope Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-2xl border border-border bg-card p-1">
+          <button
+            type="button"
+            onClick={() => setActiveScope("home")}
+            className={cn(
+              "inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer",
+              activeScope === "home"
+                ? "bg-[#3D998A] text-white"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Globe size={14} />
+            Page d&apos;accueil ({faqs.filter((f) => f.scope === "home").length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveScope("product")}
+            className={cn(
+              "inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer",
+              activeScope === "product"
+                ? "bg-[#3D998A] text-white"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Package size={14} />
+            Par Produit ({faqs.filter((f) => f.scope === "product").length})
+          </button>
+        </div>
+
+        {activeScope === "product" && (
+          <select
+            value={selectedProductId}
+            onChange={(e) => setSelectedProductId(e.target.value)}
+            className="h-10 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none focus:border-[#3D998A] max-w-xs w-full sm:w-auto"
+          >
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {/* FAQ List */}
+      {loading ? (
+        <div className="py-12 grid place-items-center">
+          <LoaderCircle size={26} className="animate-spin text-[#3D998A]" />
+        </div>
+      ) : filteredFaqs.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border bg-card/60 p-10 text-center space-y-3">
+          <p className="text-sm font-bold text-foreground">
+            Aucune FAQ configurée pour{" "}
+            {activeScope === "home"
+              ? "la page d'accueil"
+              : productTitleById.get(selectedProductId) || "ce produit"}
+            .
+          </p>
+          {canEdit && (
+            <Button
+              type="button"
+              onClick={openCreateModal}
+              variant="outline"
+              className="rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <Plus size={14} className="mr-1.5" />
+              Ajouter une question
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredFaqs.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+            >
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#3D998A]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#2E7D70] dark:text-[#63C7B6]">
+                    Ordre #{item.display_order}
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                      item.is_active
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                    )}
+                  >
+                    {item.is_active ? "Active" : "Masquée"}
+                  </span>
+                  {item.scope === "product" && item.product_id && (
+                    <span className="rounded-full bg-[#F47B56]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#D65A32]">
+                      {productTitleById.get(item.product_id) || item.product_id}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-sm font-bold text-foreground">{item.question_fr}</h3>
+                {item.question_ar && (
+                  <p dir="rtl" className="text-xs font-semibold text-muted-foreground">
+                    {item.question_ar}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground leading-relaxed">{item.answer_fr}</p>
+              </div>
+
+              {canEdit && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleActive(item)}
+                    className="h-8 px-3 rounded-xl border border-border text-xs font-bold hover:border-[#3D998A] cursor-pointer"
+                  >
+                    {item.is_active ? "Masquer" : "Activer"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(item)}
+                    aria-label="Modifier"
+                    className="size-8 rounded-xl border border-border grid place-items-center hover:border-[#3D998A] cursor-pointer"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(item.id)}
+                      aria-label="Supprimer"
+                      className="size-8 rounded-xl border border-rose-500/30 text-rose-600 grid place-items-center hover:bg-rose-500/10 cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <h2 className="font-display text-lg font-bold">
+                {editingFaq ? "Modifier la FAQ" : "Nouvelle FAQ"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="size-8 rounded-xl border border-border grid place-items-center cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSave} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold mb-1">Emplacement</label>
+                  <select
+                    value={form.scope}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        scope: e.target.value === "product" ? "product" : "home",
+                      }))
+                    }
+                    className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
+                  >
+                    <option value="home">Page d&apos;accueil (Globale)</option>
+                    <option value="product">Page Produit spécifique</option>
+                  </select>
+                </div>
+
+                {form.scope === "product" ? (
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Produit lié</label>
+                    <select
+                      value={form.product_id}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, product_id: e.target.value }))
+                      }
+                      className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Ordre d&apos;affichage</label>
+                    <input
+                      type="number"
+                      value={form.display_order}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, display_order: e.target.value }))
+                      }
+                      className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold mb-1">Question (Français) *</label>
+                  <input
+                    required
+                    type="text"
+                    value={form.question_fr}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, question_fr: e.target.value }))
+                    }
+                    className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Question (Arabe)</label>
+                  <input
+                    dir="rtl"
+                    type="text"
+                    value={form.question_ar}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, question_ar: e.target.value }))
+                    }
+                    className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold mb-1">Réponse (Français) *</label>
+                  <textarea
+                    required
+                    rows={4}
+                    value={form.answer_fr}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, answer_fr: e.target.value }))
+                    }
+                    className="w-full rounded-xl border border-border bg-background p-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Réponse (Arabe)</label>
+                  <textarea
+                    dir="rtl"
+                    rows={4}
+                    value={form.answer_ar}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, answer_ar: e.target.value }))
+                    }
+                    className="w-full rounded-xl border border-border bg-background p-3 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, is_active: e.target.checked }))
+                    }
+                  />
+                  FAQ visible sur le site
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.show_whatsapp_cta}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, show_whatsapp_cta: e.target.checked }))
+                    }
+                  />
+                  Afficher le bouton WhatsApp
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-xl text-xs cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl text-xs cursor-pointer"
+                >
+                  {saving ? (
+                    <LoaderCircle size={14} className="animate-spin mr-1.5" />
+                  ) : (
+                    <Save size={14} className="mr-1.5" />
+                  )}
+                  Enregistrer
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

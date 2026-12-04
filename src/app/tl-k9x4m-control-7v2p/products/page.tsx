@@ -15,6 +15,7 @@ import {
   Package,
   Plus,
   RotateCcw,
+  Save,
   Search,
   Star,
   Trash2,
@@ -65,11 +66,27 @@ export default function AdminProductsPage() {
     ageRanges: ["7 - 10 ans"] as string[],
     ageRange: "",
     skills: "",
+    features: "",
     sku: "",
     images: [] as string[],
     description: "",
     inStock: true,
+    stockQuantity: "25",
   });
+
+  // Inline Inventory Batch Edit State
+  const [draftEdits, setDraftEdits] = useState<
+    Record<
+      string,
+      {
+        priceMad?: string;
+        oldPriceMad?: string;
+        stockQuantity?: string;
+        sku?: string;
+      }
+    >
+  >({});
+  const [savingBatch, setSavingBatch] = useState(false);
 
   // Multi-Image Upload / URL Manager state
   const [ageError, setAgeError] = useState<string | null>(null);
@@ -113,10 +130,12 @@ export default function AdminProductsPage() {
       ageRanges: ["7 - 10 ans"],
       ageRange: "",
       skills: "",
+      features: "",
       sku: "",
       images: [],
       description: "",
       inStock: true,
+      stockQuantity: "25",
     });
     setAgeError(null);
     setPendingImageUrl("");
@@ -136,10 +155,14 @@ export default function AdminProductsPage() {
       ageRanges: existingAgeRanges.length > 0 ? existingAgeRanges : ["7 - 10 ans"],
       ageRange: prod.ageRange || existingAgeRanges.join(", "),
       skills: Array.isArray(prod.skills) ? prod.skills.join(", ") : "",
+      features: Array.isArray(prod.features) ? prod.features.join(", ") : "",
       sku: prod.sku || prod.reference || "",
       images: existingImages,
       description: prod.description || "",
       inStock: prod.inStock,
+      stockQuantity: String(
+        prod.stockQuantity != null ? prod.stockQuantity : prod.inStock ? 25 : 0
+      ),
     });
     setAgeError(null);
     setPendingImageUrl("");
@@ -299,6 +322,15 @@ export default function AdminProductsPage() {
           .filter(Boolean)
       : [];
 
+    const featuresArray = formData.features
+      ? formData.features
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
+    const stockQty = Math.max(0, Math.round(Number(formData.stockQuantity || 0)));
+
     const finalImages = normalizeProductImages({
       images: pendingImageUrl.trim()
         ? [...formData.images, pendingImageUrl.trim()]
@@ -313,7 +345,6 @@ export default function AdminProductsPage() {
         ? {
             material: editingProduct.material,
             origin: editingProduct.origin,
-            features: editingProduct.features,
             title_ar: editingProduct.title_ar,
             description_ar: editingProduct.description_ar,
             categoryName_ar: editingProduct.categoryName_ar,
@@ -329,11 +360,13 @@ export default function AdminProductsPage() {
       ageRanges: selectedAgeRanges,
       ageRange: formData.ageRange.trim() || selectedAgeRanges.join(", "),
       skills: skillsArray,
+      features: featuresArray,
       sku: formData.sku.trim() || undefined,
       reference: formData.sku.trim() ? `Référence ${formData.sku.trim()}` : undefined,
       images: finalImages,
       description: formData.description.trim(),
-      inStock: formData.inStock,
+      inStock: formData.inStock && stockQty > 0,
+      stockQuantity: stockQty,
     });
 
     setProducts(getAdminProducts());
@@ -343,6 +376,62 @@ export default function AdminProductsPage() {
         ? `Le produit "${saved.title}" a été modifié avec succès.`
         : `Nouveau produit "${saved.title}" ajouté au catalogue.`
     );
+  }
+
+  async function saveInventoryPatches(targetIds: string[]) {
+    if (!canEditProducts || targetIds.length === 0 || savingBatch) return;
+    setSavingBatch(true);
+    try {
+      const updates = targetIds
+        .map((id) => {
+          const d = draftEdits[id];
+          if (!d) return null;
+          return {
+            id,
+            ...(d.priceMad !== undefined ? { priceMad: Number(d.priceMad) } : {}),
+            ...(d.oldPriceMad !== undefined
+              ? { oldPriceMad: d.oldPriceMad.trim() === "" ? null : Number(d.oldPriceMad) }
+              : {}),
+            ...(d.stockQuantity !== undefined
+              ? { stockQuantity: Math.max(0, Math.round(Number(d.stockQuantity) || 0)) }
+              : {}),
+            ...(d.sku !== undefined ? { sku: d.sku } : {}),
+          };
+        })
+        .filter(Boolean);
+
+      const res = await fetch("/api/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json?.error || "Erreur lors de la mise à jour.", "error");
+        return;
+      }
+
+      const updatedMap = new Map<string, AdminProduct>();
+      for (const p of json?.products || []) {
+        updatedMap.set(p.id, p);
+      }
+
+      setProducts((prev) => {
+        const next = prev.map((p) => updatedMap.get(p.id) || p);
+        try {
+          localStorage.setItem("teflook_admin_products_v2", JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      setDraftEdits((prev) => {
+        const next = { ...prev };
+        for (const id of targetIds) delete next[id];
+        return next;
+      });
+      showToast(`${targetIds.length} produit(s) mis à jour dans Supabase !`);
+    } finally {
+      setSavingBatch(false);
+    }
   }
 
   async function handleDelete(id: string, title: string) {
@@ -425,6 +514,22 @@ export default function AdminProductsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Batch Inventory Save Button */}
+          {canEditProducts && Object.keys(draftEdits).length > 0 && (
+            <Button
+              type="button"
+              disabled={savingBatch}
+              onClick={() => void saveInventoryPatches(Object.keys(draftEdits))}
+              className="gap-2 rounded-xl bg-[#3D998A] hover:bg-[#2E7D70] text-white text-xs sm:text-sm font-bold shadow-md cursor-pointer"
+            >
+              {savingBatch ? (
+                <LoaderCircle size={15} className="animate-spin" />
+              ) : (
+                <Save size={15} />
+              )}
+              Enregistrer le lot ({Object.keys(draftEdits).length})
+            </Button>
+          )}
           {/* Clear Catalog Button */}
           {canDeleteProducts && products.length > 0 && (
             <Button
@@ -542,9 +647,9 @@ export default function AdminProductsPage() {
             <thead>
               <tr className="border-b border-border bg-[#F9F8F6] text-muted-foreground font-bold uppercase tracking-wider text-[11px]">
                 <th className="py-3 px-4">Produit</th>
-                <th className="py-3 px-4">Catégorie</th>
-                <th className="py-3 px-4">Prix de vente</th>
-                <th className="py-3 px-4">Statut Stock</th>
+                <th className="py-3 px-4">SKU / Catégorie</th>
+                <th className="py-3 px-4">Prix &amp; Comparatif (MAD)</th>
+                <th className="py-3 px-4">Stock (Qté)</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -562,8 +667,16 @@ export default function AdminProductsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((prod) => (
-                  <tr key={prod.id} className="hover:bg-muted/30 transition-colors">
+                filtered.map((prod) => {
+                  const draft = draftEdits[prod.id];
+                  const isDirty = Boolean(draft);
+                  const currentStock =
+                    draft?.stockQuantity !== undefined
+                      ? Number(draft.stockQuantity)
+                      : prod.stockQuantity ?? (prod.inStock ? 25 : 0);
+
+                  return (
+                  <tr key={prod.id} className={isDirty ? "bg-[#3D998A]/5 transition-colors" : "hover:bg-muted/30 transition-colors"}>
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="relative shrink-0">
@@ -589,39 +702,128 @@ export default function AdminProductsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-teal/10 text-brand-teal">
-                        <FolderTree size={12} />
+                    <td className="py-3 px-4 whitespace-nowrap space-y-1.5">
+                      {canEditProducts ? (
+                        <input
+                          type="text"
+                          value={draft?.sku ?? (prod.sku || prod.reference || "")}
+                          onChange={(e) =>
+                            setDraftEdits((prev) => ({
+                              ...prev,
+                              [prod.id]: { ...prev[prod.id], sku: e.target.value },
+                            }))
+                          }
+                          placeholder="SKU"
+                          className="block w-32 h-7 px-2 rounded-lg border border-border bg-background text-[11px] font-mono"
+                        />
+                      ) : (
+                        <span className="block text-[11px] font-mono text-muted-foreground">
+                          {prod.sku || prod.reference || "—"}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-teal/10 text-brand-teal">
+                        <FolderTree size={10} />
                         {prod.categoryName}
                       </span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="font-display font-bold text-brand-orange text-sm sm:text-base">
-                        {prod.priceMad} MAD
-                      </span>
-                      {prod.oldPriceMad && (
-                        <span className="ml-2 text-xs text-muted-foreground line-through">
-                          {prod.oldPriceMad} MAD
-                        </span>
+                      {canEditProducts ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0"
+                            value={draft?.priceMad ?? String(prod.priceMad)}
+                            onChange={(e) =>
+                              setDraftEdits((prev) => ({
+                                ...prev,
+                                [prod.id]: { ...prev[prod.id], priceMad: e.target.value },
+                              }))
+                            }
+                            title="Prix de vente (MAD)"
+                            className="w-20 h-8 px-2 rounded-lg border border-border bg-background text-xs font-bold text-brand-orange"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="Barré"
+                            value={
+                              draft?.oldPriceMad ??
+                              (prod.oldPriceMad != null ? String(prod.oldPriceMad) : "")
+                            }
+                            onChange={(e) =>
+                              setDraftEdits((prev) => ({
+                                ...prev,
+                                [prod.id]: { ...prev[prod.id], oldPriceMad: e.target.value },
+                              }))
+                            }
+                            title="Prix comparatif barré (MAD)"
+                            className="w-20 h-8 px-2 rounded-lg border border-border bg-background text-xs text-muted-foreground"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <span className="font-display font-bold text-brand-orange text-sm sm:text-base">
+                            {prod.priceMad} MAD
+                          </span>
+                          {prod.oldPriceMad && (
+                            <span className="ml-2 text-xs text-muted-foreground line-through">
+                              {prod.oldPriceMad} MAD
+                            </span>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      {prod.inStock ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                          <Check size={12} /> En stock
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-bold text-rose-600">Rupture</span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {canEditProducts && (
+                          <input
+                            type="number"
+                            min="0"
+                            value={
+                              draft?.stockQuantity ??
+                              String(prod.stockQuantity ?? (prod.inStock ? 25 : 0))
+                            }
+                            onChange={(e) =>
+                              setDraftEdits((prev) => ({
+                                ...prev,
+                                [prod.id]: {
+                                  ...prev[prod.id],
+                                  stockQuantity: e.target.value,
+                                },
+                              }))
+                            }
+                            className="w-16 h-8 px-2 rounded-lg border border-border bg-background text-xs font-bold text-center"
+                          />
+                        )}
+                        {currentStock > 0 ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                            <Check size={12} /> {currentStock <= 5 ? `Bas (${currentStock})` : "En stock"}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-rose-600">Rupture</span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
+                        {canEditProducts && isDirty && (
+                          <button
+                            type="button"
+                            disabled={savingBatch}
+                            onClick={() => void saveInventoryPatches([prod.id])}
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[#3D998A] text-white text-[11px] font-bold hover:bg-[#2E7D70] cursor-pointer"
+                            title="Enregistrer cette ligne"
+                          >
+                            <Save size={12} />
+                            OK
+                          </button>
+                        )}
                         {canEditProducts && (
                           <button
                             type="button"
                             onClick={() => openEditModal(prod)}
                             className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors cursor-pointer"
-                            title="Modifier"
+                            title="Modifier tous les détails"
                           >
                             <Edit2 size={14} />
                           </button>
@@ -639,7 +841,8 @@ export default function AdminProductsPage() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1017,6 +1220,40 @@ export default function AdminProductsPage() {
                   placeholder={`C'est quoi ?\nUn outil visuel pédagogique pour apaiser les transitions du quotidien...\n\nCe que votre enfant y gagne :\n• Autonomie dans ses routines\n• Meilleure gestion du temps sans stress`}
                   className="w-full p-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-y leading-relaxed font-sans"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-foreground mb-1">
+                    Points forts / Caractéristiques (séparés par virgule)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.features}
+                    onChange={(e) => setFormData({ ...formData, features: e.target.value })}
+                    placeholder="Bois naturel, Sans écran, Certifié CE..."
+                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground mb-1">
+                    Quantité en stock
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.stockQuantity}
+                    onChange={(e) => {
+                      const qty = e.target.value;
+                      setFormData({
+                        ...formData,
+                        stockQuantity: qty,
+                        inStock: Number(qty) > 0,
+                      });
+                    }}
+                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold outline-none focus:border-brand-teal"
+                  />
+                </div>
               </div>
 
               <div className="flex items-center gap-2 pt-1">

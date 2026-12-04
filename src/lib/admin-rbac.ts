@@ -4,6 +4,8 @@ import {
   ADMIN_CATEGORIES_PATH,
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
+  ADMIN_COUPONS_PATH,
+  ADMIN_FAQS_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
@@ -228,6 +230,12 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_INSTAGRAM_PREVIEW_PATH)) {
     return permissions.instagram_preview.view;
+  }
+  if (pathname.startsWith(ADMIN_FAQS_PATH)) {
+    return permissions.products.view || permissions.overview.view;
+  }
+  if (pathname.startsWith(ADMIN_COUPONS_PATH)) {
+    return permissions.orders.view || permissions.overview.view;
   }
   if (pathname.startsWith(ADMIN_TEAM_PATH)) {
     return permissions.team_management.view;

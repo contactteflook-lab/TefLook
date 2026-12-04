@@ -31,6 +31,8 @@ export interface CODOrder {
   customFieldsSummary?: CODOrderCustomFieldEntry[];
   items: CODOrderItem[];
   totalMad: number;
+  couponCode?: string;
+  discountMad?: number;
   status: OrderStatus;
   paymentMethod: "COD";
 }
@@ -226,6 +228,14 @@ export interface AdminProduct {
   priceMad: number;
   oldPriceMad?: number;
   inStock: boolean;
+  stockQuantity?: number;
+  variants?: Array<{
+    id?: string;
+    title: string;
+    sku?: string;
+    priceMad?: number;
+    stockQuantity?: number;
+  }>;
   ageBracket: string;
   ageRanges?: string[];
   age_ranges?: string[];
