@@ -5,7 +5,17 @@ import { useEffect } from "react";
 const STORAGE_VERSION_KEY = "teflook_storage_version";
 const CURRENT_STORAGE_VERSION = "v2_reset_2026";
 
-function clearAllCookies() {
+function isPreservedAuthKey(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  return (
+    lower.startsWith("sb-") ||
+    lower.includes("auth") ||
+    lower.includes("token") ||
+    lower.includes("teflook_admin")
+  );
+}
+
+function clearNonAuthCookies() {
   if (typeof document === "undefined" || !document.cookie) return;
   const cookies = document.cookie.split(";");
   const hostname = window.location.hostname;
@@ -19,7 +29,7 @@ function clearAllCookies() {
   for (const rawCookie of cookies) {
     const eqIndex = rawCookie.indexOf("=");
     const name = (eqIndex > -1 ? rawCookie.slice(0, eqIndex) : rawCookie).trim();
-    if (!name) continue;
+    if (!name || isPreservedAuthKey(name)) continue;
 
     for (const domain of domains) {
       const domainAttr = domain ? `; domain=${domain}` : "";
@@ -28,40 +38,34 @@ function clearAllCookies() {
   }
 }
 
+function clearNonAuthStorage(storage: Storage) {
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key && key !== STORAGE_VERSION_KEY && !isPreservedAuthKey(key)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+  } catch {}
+}
+
 export function StorageResetter() {
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    let cancelled = false;
 
     async function runResetIfNeeded() {
       try {
         const storedVersion = window.localStorage.getItem(STORAGE_VERSION_KEY);
         if (storedVersion === CURRENT_STORAGE_VERSION) return;
 
-        // Detect stale auth tokens before clearing so we know whether to reload
-        let hadStaleAuth = false;
-        if (document.cookie.includes("sb-") || document.cookie.includes("teflook_admin")) {
-          hadStaleAuth = true;
-        }
-        try {
-          for (let i = 0; i < window.localStorage.length; i++) {
-            const k = window.localStorage.key(i) || "";
-            if (k.startsWith("sb-") || k.startsWith("teflook_admin")) {
-              hadStaleAuth = true;
-              break;
-            }
-          }
-        } catch {}
-
-        // 1. Clear cookies, localStorage, and sessionStorage
-        clearAllCookies();
-        try {
-          window.localStorage.clear();
-        } catch {}
-        try {
-          window.sessionStorage.clear();
-        } catch {}
+        // 1. Clear non-auth cookies, localStorage, and sessionStorage (preserve sb-*, auth, token, teflook_admin)
+        clearNonAuthCookies();
+        clearNonAuthStorage(window.localStorage);
+        clearNonAuthStorage(window.sessionStorage);
 
         // 2. Unregister outdated service workers (preserve active admin push SW)
         if ("serviceWorker" in navigator) {
@@ -94,10 +98,6 @@ export function StorageResetter() {
         try {
           window.localStorage.setItem(STORAGE_VERSION_KEY, CURRENT_STORAGE_VERSION);
         } catch {}
-
-        if (!cancelled && hadStaleAuth) {
-          window.location.reload();
-        }
       } catch {
         try {
           window.localStorage.setItem(STORAGE_VERSION_KEY, CURRENT_STORAGE_VERSION);
@@ -106,10 +106,6 @@ export function StorageResetter() {
     }
 
     void runResetIfNeeded();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   return null;

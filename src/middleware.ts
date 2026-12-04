@@ -12,20 +12,6 @@ import {
   verifyAdminRequestSession,
 } from "@/lib/admin-auth-server";
 
-const LEGACY_SUPABASE_COOKIE_PREFIX = "sb-zvqcsxwwkgypvqfewbtn";
-
-function expireLegacySupabaseCookies(req: NextRequest, res: NextResponse) {
-  for (const cookie of req.cookies.getAll()) {
-    if (cookie.name.startsWith(LEGACY_SUPABASE_COOKIE_PREFIX)) {
-      res.cookies.set(cookie.name, "", {
-        path: "/",
-        maxAge: 0,
-      });
-    }
-  }
-  return res;
-}
-
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const isApiRoute = pathname.startsWith("/api/");
@@ -42,7 +28,6 @@ export async function middleware(req: NextRequest) {
 
   const { isAdmin, hasAnyUser, identity, resWithRefreshedCookies } =
     await verifyAdminRequestSession(req);
-  expireLegacySupabaseCookies(req, resWithRefreshedCookies);
 
   if (isLoginPage) {
     if (isAdmin && identity) {
