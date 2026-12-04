@@ -27,6 +27,7 @@ export function FAQAccordion({ product, className }: FAQAccordionProps) {
   const [isMounted, setIsMounted] = useState(false);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [whatsappPhone, setWhatsappPhone] = useState<string>("212600000000");
+  const [dynamicFaqs, setDynamicFaqs] = useState<FAQItem[] | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -34,7 +35,29 @@ export function FAQAccordion({ product, className }: FAQAccordionProps) {
       const cleaned = cleanWhatsAppNumber(s?.whatsapp_phone || "");
       if (cleaned) setWhatsappPhone(cleaned);
     });
-  }, []);
+
+    const faqUrl = product?.id
+      ? `/api/faqs?scope=product&productId=${encodeURIComponent(product.id)}`
+      : `/api/faqs?scope=home`;
+
+    fetch(faqUrl, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((json) => {
+        if (Array.isArray(json?.faqs) && json.faqs.length > 0) {
+          setDynamicFaqs(
+            json.faqs.map((row: Record<string, any>) => ({
+              id: String(row.id),
+              questionFr: String(row.question_fr || ""),
+              questionAr: String(row.question_ar || row.question_fr || ""),
+              answerFr: String(row.answer_fr || ""),
+              answerAr: String(row.answer_ar || row.answer_fr || ""),
+              showWhatsAppCta: Boolean(row.show_whatsapp_cta),
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [product?.id]);
 
   const currentLocale = isMounted ? locale : "fr";
   const currentDirection = isMounted ? direction : "ltr";
@@ -45,7 +68,7 @@ export function FAQAccordion({ product, className }: FAQAccordionProps) {
   const skillsText =
     product?.skills && product.skills.length > 0 ? product.skills.join(", ") : "";
 
-  const faqItems: FAQItem[] = [
+  const defaultFaqItems: FAQItem[] = [
     {
       id: "delivery-cod",
       questionFr: "Comment fonctionne la livraison et le paiement ?",
@@ -100,6 +123,9 @@ export function FAQAccordion({ product, className }: FAQAccordionProps) {
       showWhatsAppCta: true,
     },
   ];
+
+  const faqItems: FAQItem[] =
+    dynamicFaqs && dynamicFaqs.length > 0 ? dynamicFaqs : defaultFaqItems;
 
   const whatsappHelpUrl = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
     isAr

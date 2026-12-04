@@ -6,6 +6,7 @@ import {
   LoaderCircle,
   Package,
   ShoppingBag,
+  Tag,
   Truck,
   X,
 } from "lucide-react";
@@ -107,7 +108,18 @@ export function CODCheckoutModal({
         ? Math.max(0, shippingFee)
         : DEFAULT_SHIPPING_FEE_MAD;
 
-  const totalWithShipping = subtotalMad + effectiveShippingFee;
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountMad: number;
+  } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState("");
+
+  const discountMad = appliedCoupon
+    ? Math.min(subtotalMad, appliedCoupon.discountMad)
+    : 0;
+  const totalWithShipping = Math.max(0, subtotalMad - discountMad) + effectiveShippingFee;
 
   const [fieldsConfig, setFieldsConfig] = useState<CheckoutFieldConfig[]>(
     DEFAULT_CHECKOUT_FIELDS
@@ -386,6 +398,8 @@ export function CODCheckoutModal({
           customFieldsSummary,
           items: checkoutItems,
           totalMad: totalWithShipping,
+          couponCode: appliedCoupon?.code,
+          discountMad,
           status: "pending",
         }),
       });
@@ -464,9 +478,45 @@ export function CODCheckoutModal({
     }
   }
 
+  async function handleApplyCoupon() {
+    const trimmed = couponInput.trim().toUpperCase();
+    if (!trimmed || couponLoading) return;
+    setCouponLoading(true);
+    setCouponError("");
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trimmed, subtotalMad }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.valid) {
+        setCouponError(
+          json?.error ||
+            (isAr ? "كود الخصم غير صالح." : "Code promo invalide.")
+        );
+        setAppliedCoupon(null);
+        return;
+      }
+      setAppliedCoupon({
+        code: String(json.coupon.code),
+        discountMad: Number(json.discountMad || 0),
+      });
+    } catch {
+      setCouponError(
+        isAr ? "تعذر التحقق من الكود." : "Impossible de vérifier le code promo."
+      );
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
   function handleClose() {
     setCreatedOrder(null);
     setErrorMsg("");
+    setCouponInput("");
+    setAppliedCoupon(null);
+    setCouponError("");
     setFieldValues(buildInitialFieldValues(fieldsConfig));
     onOpenChange(false);
   }
@@ -752,6 +802,57 @@ export function CODCheckoutModal({
                       ? `${effectiveShippingFee} درهم`
                       : `${effectiveShippingFee} MAD`}
                 </span>
+              </div>
+
+              {/* Promo Code Input */}
+              <div className="pt-2.5 border-t border-[#4B9393]/15 space-y-2">
+                {appliedCoupon ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-emerald-800">
+                      <Tag size={13} />
+                      {appliedCoupon.code} (-{discountMad} MAD)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponInput("");
+                        setCouponError("");
+                      }}
+                      className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      {isAr ? "إزالة" : "Retirer"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder={isAr ? "كود الخصم (اختياري)" : "Code promo (optionnel)"}
+                      className="flex-1 h-9 px-3 rounded-xl border border-[#4B9393]/25 bg-white text-xs font-mono uppercase outline-none focus:border-[#4B9393]"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={couponLoading || !couponInput.trim()}
+                      onClick={() => void handleApplyCoupon()}
+                      className="h-9 px-3 rounded-xl text-xs font-bold border-[#4B9393]/30 text-[#1A3C34] hover:border-[#4B9393] cursor-pointer"
+                    >
+                      {couponLoading ? (
+                        <LoaderCircle size={13} className="animate-spin" />
+                      ) : isAr ? (
+                        "تطبيق"
+                      ) : (
+                        "Appliquer"
+                      )}
+                    </Button>
+                  </div>
+                )}
+                {couponError && (
+                  <p className="text-[11px] font-semibold text-rose-600">{couponError}</p>
+                )}
               </div>
             </div>
 

@@ -87,6 +87,13 @@ function mapRowToAdminProduct(row: any): AdminProduct {
     priceMad,
     oldPriceMad,
     inStock: row.in_stock ?? row.inStock ?? true,
+    stockQuantity:
+      row.stock_quantity != null
+        ? Number(row.stock_quantity)
+        : row.in_stock === false
+        ? 0
+        : 25,
+    variants: Array.isArray(row.variants) ? row.variants : [],
     ageBracket: primaryAgeBracket,
     ageRanges,
     age_ranges: ageRanges,
@@ -261,13 +268,29 @@ export async function POST(req: NextRequest) {
       price_mad: priceMadNum,
       old_price: oldPriceMadNum,
       old_price_mad: oldPriceMadNum,
+      compare_at_price_mad: oldPriceMadNum,
       category: categorySlug,
       category_slug: categorySlug,
       category_name: body.categoryName || categorySlug.replace(/-/g, " "),
       image: primaryImage,
       images: imagesList,
       description: body.description || "",
-      in_stock: body.inStock ?? true,
+      in_stock:
+        body.stockQuantity !== undefined
+          ? Number(body.stockQuantity) > 0
+          : (body.inStock ?? true),
+      stock_quantity:
+        body.stockQuantity !== undefined
+          ? Math.max(0, Math.round(Number(body.stockQuantity)))
+          : body.inStock === false
+          ? 0
+          : 25,
+      variants: Array.isArray(body.variants) ? body.variants : [],
+      features: Array.isArray(body.features)
+        ? body.features
+        : typeof body.features === "string" && body.features.trim().length > 0
+        ? body.features.split(",").map((s: string) => s.trim()).filter(Boolean)
+        : [],
       age_bracket: primaryAgeBracket,
       age_ranges: ageRangesList,
       age_range: body.ageRange || ageRangesList.join(", "),
@@ -502,5 +525,121 @@ export async function DELETE(req: NextRequest) {
       message: "Produit traité.",
       id: req.nextUrl?.searchParams?.get("id") || null,
     });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
+  try {
+    const body = await req.json();
+    const rawItems: Record<string, any>[] = Array.isArray(body?.updates)
+      ? body.updates
+      : body?.id
+      ? [body]
+      : [];
+
+    if (rawItems.length === 0) {
+      return NextResponse.json(
+        { error: "Aucune mise à jour fournie." },
+        { status: 400 }
+      );
+    }
+
+    const updatedProducts: AdminProduct[] = [];
+    for (const item of rawItems) {
+      const id = typeof item?.id === "string" ? item.id.trim() : "";
+      if (!id) continue;
+
+      const patch: Record<string, unknown> = {};
+      if (item.title !== undefined) {
+        patch.title = String(item.title).trim();
+        patch.name = patch.title;
+      }
+      if (item.priceMad !== undefined) {
+        const p = Number(item.priceMad);
+        if (Number.isFinite(p) && p >= 0) {
+          patch.price = p;
+          patch.price_mad = p;
+        }
+      }
+      if (item.oldPriceMad !== undefined) {
+        const op = item.oldPriceMad === null || item.oldPriceMad === "" ? null : Number(item.oldPriceMad);
+        patch.old_price = op;
+        patch.old_price_mad = op;
+        patch.compare_at_price_mad = op;
+      }
+      if (item.stockQuantity !== undefined) {
+        const qty = Math.max(0, Math.round(Number(item.stockQuantity) || 0));
+        patch.stock_quantity = qty;
+        patch.in_stock = qty > 0;
+      } else if (typeof item.inStock === "boolean") {
+        patch.in_stock = item.inStock;
+      }
+      if (typeof item.sku === "string") {
+        patch.sku = item.sku.trim();
+        patch.reference = item.sku.trim();
+      }
+      if (typeof item.ageRange === "string") {
+        patch.age_range = item.ageRange.trim();
+        const ranges = normalizeProductAgeRanges({ ageRange: item.ageRange });
+        if (ranges.length > 0) {
+          patch.age_ranges = ranges;
+          patch.age_bracket = ranges[0];
+        }
+      }
+      if (item.skills !== undefined) {
+        patch.skills = Array.isArray(item.skills)
+          ? item.skills
+          : typeof item.skills === "string"
+          ? item.skills.split(",").map((s: string) => s.trim()).filter(Boolean)
+          : [];
+      }
+      if (item.features !== undefined) {
+        patch.features = Array.isArray(item.features)
+          ? item.features
+          : typeof item.features === "string"
+          ? item.features.split(",").map((s: string) => s.trim()).filter(Boolean)
+          : [];
+      }
+      if (Array.isArray(item.variants)) {
+        patch.variants = item.variants;
+      }
+
+      if (Object.keys(patch).length === 0) continue;
+
+      const { data, error } = await supabase
+        .from("products")
+        .update(patch)
+        .eq("id", id)
+        .select("*")
+        .single();
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      if (data) {
+        updatedProducts.push(mapRowToAdminProduct(data));
+      }
+    }
+
+    try {
+      revalidatePath("/", "layout");
+      revalidatePath("/product/[handle]", "page");
+      revalidatePath(ADMIN_PRODUCTS_PATH);
+    } catch {}
+
+    return NextResponse.json({
+      success: true,
+      updatedCount: updatedProducts.length,
+      products: updatedProducts,
+    });
+  } catch (error) {
+    console.error("PATCH /api/products error:", error);
+    return NextResponse.json(
+      { error: "Erreur lors de la mise à jour du stock/produit." },
+      { status: 500 }
+    );
   }
 }

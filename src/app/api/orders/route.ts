@@ -71,6 +71,8 @@ export async function POST(req: NextRequest) {
 
     const fullPayload = {
       ...corePayload,
+      coupon_code: body.couponCode ? String(body.couponCode).trim().toUpperCase() : null,
+      discount_mad: Number(body.discountMad || 0),
       custom_fields: body.customFields || {},
       custom_fields_summary: body.customFieldsSummary || [],
     };
@@ -100,6 +102,24 @@ export async function POST(req: NextRequest) {
     }
 
     const mappedOrder = mapRowToCODOrder(data);
+
+    // Increment coupon used_count when a valid coupon code was applied
+    if (body.couponCode) {
+      const normalizedCode = String(body.couponCode).trim().toUpperCase();
+      try {
+        const { data: couponRow } = await supabase
+          .from("coupons")
+          .select("id, used_count")
+          .eq("code", normalizedCode)
+          .maybeSingle();
+        if (couponRow?.id) {
+          await supabase
+            .from("coupons")
+            .update({ used_count: Number(couponRow.used_count || 0) + 1 })
+            .eq("id", couponRow.id);
+        }
+      } catch {}
+    }
     const orderName =
       mappedOrder.id.replace(/^ORD-/i, "").slice(-8).toUpperCase() || "NEW";
     const formattedTotal = Number(mappedOrder.totalMad || 0).toFixed(2);

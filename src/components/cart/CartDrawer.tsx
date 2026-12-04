@@ -20,8 +20,9 @@ export function CartDrawer() {
   } = useCart();
 
   const [promoCode, setPromoCode] = useState("");
-  const [discountPercent, setDiscountPercent] = useState(0);
+  const [discountAmountState, setDiscountAmountState] = useState(0);
   const [promoMessage, setPromoMessage] = useState("");
+  const [promoLoading, setPromoLoading] = useState(false);
 
   if (!isCartOpen) return null;
 
@@ -33,18 +34,45 @@ export function CartDrawer() {
   const remaining = Math.max(0, threshold - currentTotal);
   const progressPercent = Math.min(100, Math.round((currentTotal / threshold) * 100));
 
-  const applyPromo = (e: React.FormEvent) => {
+  const applyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (promoCode.trim().toUpperCase() === "TEFLOOK10") {
-      setDiscountPercent(10);
-      setPromoMessage("Code -10% appliqué avec succès !");
-    } else {
-      setPromoMessage("Code non valide. Utilisez TEFLOOK10");
+    const code = promoCode.trim().toUpperCase();
+    if (!code || promoLoading) return;
+    setPromoLoading(true);
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, subtotalMad: totalMad }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.valid) {
+        setDiscountAmountState(0);
+        setPromoMessage(json?.error || "Code promo non valide.");
+        return;
+      }
+      const madDiscount = Number(json.discountMad || 0);
+      const effectiveDiscount =
+        currency === "MAD"
+          ? madDiscount
+          : totalMad > 0
+            ? (madDiscount / totalMad) * totalEur
+            : 0;
+      setDiscountAmountState(effectiveDiscount);
+      setPromoMessage(
+        json.coupon?.discount_type === "percentage"
+          ? `Code ${json.coupon.code} (-${json.coupon.discount_value}%) appliqué !`
+          : `Code ${json.coupon?.code || code} (-${madDiscount} MAD) appliqué !`
+      );
+    } catch {
+      setPromoMessage("Erreur lors de la vérification du code.");
+    } finally {
+      setPromoLoading(false);
     }
   };
 
-  const discountAmount = (currentTotal * discountPercent) / 100;
-  const finalTotal = currentTotal - discountAmount;
+  const discountAmount = Math.min(currentTotal, discountAmountState);
+  const finalTotal = Math.max(0, currentTotal - discountAmount);
 
   // Generate WhatsApp order text
   const generateWhatsAppOrder = () => {
@@ -235,7 +263,7 @@ export function CartDrawer() {
             {promoMessage && (
               <p
                 className={`text-xs ${
-                  discountPercent > 0 ? "text-emerald-700 font-semibold" : "text-amber-800"
+                  discountAmount > 0 ? "text-emerald-700 font-semibold" : "text-amber-800"
                 }`}
               >
                 {promoMessage}
@@ -250,9 +278,9 @@ export function CartDrawer() {
                   {currentTotal.toFixed(0)} {currency}
                 </span>
               </div>
-              {discountPercent > 0 && (
+              {discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-700 font-semibold">
-                  <span>Remise privilège (-{discountPercent}%)</span>
+                  <span>Remise code promo</span>
                   <span>
                     -{discountAmount.toFixed(0)} {currency}
                   </span>

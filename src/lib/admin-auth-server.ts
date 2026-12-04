@@ -180,6 +180,16 @@ export function isPublicApiRequest(pathname: string, method: string): boolean {
     return true;
   }
 
+  // Public storefront FAQs read
+  if (pathname === "/api/faqs" && upperMethod === "GET") {
+    return true;
+  }
+
+  // Public storefront coupon validation
+  if (pathname === "/api/coupons/validate" && upperMethod === "POST") {
+    return true;
+  }
+
   return false;
 }
 
