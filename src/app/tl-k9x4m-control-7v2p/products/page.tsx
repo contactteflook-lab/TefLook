@@ -64,6 +64,7 @@ export default function AdminProductsPage() {
     title: "",
     priceMad: "",
     oldPriceMad: "",
+    costPrice: "0",
     categorySlug: "discipline-maitrise-de-soi",
     ageRanges: ["7 - 10 ans"] as string[],
     ageRange: "",
@@ -130,6 +131,7 @@ export default function AdminProductsPage() {
       title: "",
       priceMad: "",
       oldPriceMad: "",
+      costPrice: "0",
       categorySlug: categories[0]?.slug || "discipline-maitrise-de-soi",
       ageRanges: ["7 - 10 ans"],
       ageRange: "",
@@ -156,6 +158,7 @@ export default function AdminProductsPage() {
       title: prod.title,
       priceMad: String(prod.priceMad),
       oldPriceMad: prod.oldPriceMad ? String(prod.oldPriceMad) : "",
+      costPrice: prod.costPrice != null ? String(prod.costPrice) : "0",
       categorySlug: prod.categorySlug,
       ageRanges: existingAgeRanges.length > 0 ? existingAgeRanges : ["7 - 10 ans"],
       ageRange: prod.ageRange || existingAgeRanges.join(", "),
@@ -364,6 +367,7 @@ export default function AdminProductsPage() {
       categoryName: catObj?.name || formData.categorySlug,
       priceMad: Number(formData.priceMad),
       oldPriceMad: formData.oldPriceMad ? Number(formData.oldPriceMad) : undefined,
+      costPrice: formData.costPrice ? Number(formData.costPrice) : 0,
       ageBracket: primaryAgeBracket,
       ageRanges: selectedAgeRanges,
       ageRange: formData.ageRange.trim() || selectedAgeRanges.join(", "),
@@ -1359,6 +1363,19 @@ export default function AdminProductsPage() {
                         inStock: Number(qty) > 0,
                       });
                     }}
+                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold outline-none focus:border-brand-teal"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground mb-1">
+                    Coût d&apos;achat unitaire / COGS (MAD)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formData.costPrice}
+                    onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
                     className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold outline-none focus:border-brand-teal"
                   />
                 </div>

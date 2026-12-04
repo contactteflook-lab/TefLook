@@ -28,6 +28,7 @@ import {
   TrendingUp,
   Truck,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
@@ -39,6 +40,7 @@ import {
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
   ADMIN_FAQS_PATH,
+  ADMIN_FINANCE_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_LOGIN_PATH,
@@ -153,6 +155,13 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Tag,
     badge: "Promo",
     isVisible: (p, sa) => sa || p.orders.view,
+  },
+  {
+    label: "Finance & KPIs",
+    href: ADMIN_FINANCE_PATH,
+    icon: Wallet,
+    badge: "COD",
+    isVisible: (p, sa) => sa || p.funnel_analytics.view || p.orders.view,
   },
   {
     label: "Équipe & Accès",

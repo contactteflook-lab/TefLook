@@ -227,6 +227,7 @@ export interface AdminProduct {
   categoryName: string;
   priceMad: number;
   oldPriceMad?: number;
+  costPrice?: number;
   inStock: boolean;
   isActive?: boolean;
   stockQuantity?: number;
