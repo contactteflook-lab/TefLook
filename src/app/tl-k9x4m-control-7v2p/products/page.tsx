@@ -8,6 +8,8 @@ import {
   Check,
   CheckCircle2,
   Edit2,
+  Eye,
+  EyeOff,
   FolderTree,
   Image as ImageIcon,
   Link as LinkIcon,
@@ -71,6 +73,7 @@ export default function AdminProductsPage() {
     images: [] as string[],
     description: "",
     inStock: true,
+    isActive: true,
     stockQuantity: "25",
   });
 
@@ -106,8 +109,8 @@ export default function AdminProductsPage() {
     setProducts(getAdminProducts());
     setCategories(getAdminCategories().map((c) => ({ slug: c.slug, name: c.name })));
 
-    // Synchronize if server has fresher products
-    fetch("/api/products", { cache: "no-store" })
+    // Synchronize if server has fresher products (including hidden ones for admin)
+    fetch("/api/products?includeInactive=true", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -135,6 +138,7 @@ export default function AdminProductsPage() {
       images: [],
       description: "",
       inStock: true,
+      isActive: true,
       stockQuantity: "25",
     });
     setAgeError(null);
@@ -160,6 +164,7 @@ export default function AdminProductsPage() {
       images: existingImages,
       description: prod.description || "",
       inStock: prod.inStock,
+      isActive: prod.isActive !== false,
       stockQuantity: String(
         prod.stockQuantity != null ? prod.stockQuantity : prod.inStock ? 25 : 0
       ),
@@ -366,6 +371,7 @@ export default function AdminProductsPage() {
       images: finalImages,
       description: formData.description.trim(),
       inStock: formData.inStock && stockQty > 0,
+      isActive: formData.isActive,
       stockQuantity: stockQty,
     });
 
@@ -376,6 +382,32 @@ export default function AdminProductsPage() {
         ? `Le produit "${saved.title}" a été modifié avec succès.`
         : `Nouveau produit "${saved.title}" ajouté au catalogue.`
     );
+  }
+
+  async function toggleProductVisibility(prod: AdminProduct) {
+    if (!canEditProducts || savingBatch) return;
+    const nextActive = !(prod.isActive !== false);
+    setProducts((prev) => {
+      const next = prev.map((p) => (p.id === prod.id ? { ...p, isActive: nextActive } : p));
+      try {
+        localStorage.setItem("teflook_admin_products_v2", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    const res = await fetch("/api/products", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: prod.id, isActive: nextActive }),
+    });
+    if (res.ok) {
+      showToast(
+        nextActive
+          ? `"${prod.title}" est maintenant Visible sur la boutique.`
+          : `"${prod.title}" est maintenant Masqué.`
+      );
+    } else {
+      showToast("Erreur lors de la mise à jour de la visibilité.", "error");
+    }
   }
 
   async function saveInventoryPatches(targetIds: string[]) {
@@ -650,13 +682,14 @@ export default function AdminProductsPage() {
                 <th className="py-3 px-4">SKU / Catégorie</th>
                 <th className="py-3 px-4">Prix &amp; Comparatif (MAD)</th>
                 <th className="py-3 px-4">Stock (Qté)</th>
+                <th className="py-3 px-4">Visibilité</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={6} className="py-12 text-center text-muted-foreground">
                     <Package size={36} className="mx-auto mb-2 text-muted-foreground/40" />
                     <p className="font-bold text-foreground">Aucun produit dans le catalogue</p>
                     <p className="text-xs mt-1">
@@ -803,6 +836,33 @@ export default function AdminProductsPage() {
                           <span className="text-[11px] font-bold text-rose-600">Rupture</span>
                         )}
                       </div>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={!canEditProducts}
+                        onClick={() => void toggleProductVisibility(prod)}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 ${
+                          prod.isActive !== false
+                            ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25"
+                            : "bg-slate-200 text-slate-600 hover:bg-slate-300"
+                        }`}
+                        title={
+                          prod.isActive !== false
+                            ? "Cliquer pour masquer ce produit"
+                            : "Cliquer pour rendre ce produit visible"
+                        }
+                      >
+                        {prod.isActive !== false ? (
+                          <>
+                            <Eye size={12} /> Visible
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff size={12} /> Masqué
+                          </>
+                        )}
+                      </button>
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
@@ -1256,16 +1316,27 @@ export default function AdminProductsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="inStockCheck"
-                  checked={formData.inStock}
-                  onChange={(e) => setFormData({ ...formData, inStock: e.target.checked })}
-                  className="rounded text-brand-teal focus:ring-brand-teal size-4 cursor-pointer"
-                />
-                <label htmlFor="inStockCheck" className="font-bold text-foreground cursor-pointer">
+              <div className="flex flex-wrap items-center gap-5 pt-1">
+                <label htmlFor="inStockCheck" className="inline-flex items-center gap-2 font-bold text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="inStockCheck"
+                    checked={formData.inStock}
+                    onChange={(e) => setFormData({ ...formData, inStock: e.target.checked })}
+                    className="rounded text-brand-teal focus:ring-brand-teal size-4 cursor-pointer"
+                  />
                   Produit en stock (prêt à être commandé en COD)
+                </label>
+
+                <label htmlFor="isActiveCheck" className="inline-flex items-center gap-2 font-bold text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="isActiveCheck"
+                    checked={formData.isActive}
+                    onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+                    className="rounded text-brand-teal focus:ring-brand-teal size-4 cursor-pointer"
+                  />
+                  Visible sur la boutique (décocher pour masquer)
                 </label>
               </div>
 

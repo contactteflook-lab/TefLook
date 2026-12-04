@@ -266,7 +266,9 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
           }
         }
 
-        return productsRes.data.map((row: any) => {
+        return productsRes.data
+          .filter((row: any) => row.is_active !== false)
+          .map((row: any) => {
           const rowId = String(row.id);
           const rowHandle = row.handle || rowId;
           const stats =
