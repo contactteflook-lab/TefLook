@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
-import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import {
+  createRouteSupabaseClient,
+  createServiceRoleSupabaseClient,
+  requireAdminApiAuth,
+} from "@/lib/admin-auth-server";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { PRODUCTS, type ProductItem } from "@/data/teflookData";
 import { PRODUCT_TRANSLATIONS_AR } from "@/lib/product-localization";
@@ -23,6 +27,15 @@ const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_IkjoHS4mwYG9qEXkBWy8Xg_jw3TI_AF";
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+function getProductsWriteClient(req: NextRequest) {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    return createServiceRoleSupabaseClient();
+  }
+  return createRouteSupabaseClient(req).supabase as unknown as ReturnType<
+    typeof createServiceRoleSupabaseClient
+  >;
+}
 
 // Seeded products generator - ONLY used when explicitly restoring demo products
 function getDemoProducts(): AdminProduct[] {
@@ -310,7 +323,8 @@ export async function POST(req: NextRequest) {
       reference: body.reference || body.sku || `Référence ${productId.replace(/[^0-9]/g, "").slice(-5) || "67907"}`,
     };
 
-    let upsertResult = await supabase.from("products").upsert(fullPayload);
+    const writeClient = getProductsWriteClient(req);
+    let upsertResult = await writeClient.from("products").upsert(fullPayload);
 
     // If schema lacks some optional columns, retry preserving `images` first, then baseline columns
     if (upsertResult.error) {
@@ -327,7 +341,7 @@ export async function POST(req: NextRequest) {
       if (isUUID) {
         coreWithImagesPayload.id = productId;
       }
-      upsertResult = await supabase.from("products").upsert(coreWithImagesPayload);
+      upsertResult = await writeClient.from("products").upsert(coreWithImagesPayload);
 
       if (upsertResult.error) {
         console.warn("Core+images upsert failed, retrying with baseline columns:", upsertResult.error.message);
@@ -341,8 +355,16 @@ export async function POST(req: NextRequest) {
         if (isUUID) {
           baselinePayload.id = productId;
         }
-        upsertResult = await supabase.from("products").upsert(baselinePayload);
+        upsertResult = await writeClient.from("products").upsert(baselinePayload);
       }
+    }
+
+    if (upsertResult.error) {
+      console.error("POST /api/products Supabase upsert error:", upsertResult.error);
+      return NextResponse.json(
+        { error: upsertResult.error.message || "Erreur Supabase lors de l'enregistrement du produit." },
+        { status: upsertResult.error.code === "42501" ? 403 : 500 }
+      );
     }
 
     const savedProduct: AdminProduct = {
@@ -503,13 +525,14 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Identifiant du produit manquant." }, { status: 400 });
     }
 
-    try {
-      const { error: dbError } = await supabase.from("products").delete().eq("id", id);
-      if (dbError) {
-        console.warn(`Supabase delete note for id ${id}:`, dbError.message);
-      }
-    } catch (dbErr) {
-      console.warn("Supabase delete caught exception:", dbErr);
+    const writeClient = getProductsWriteClient(req);
+    const { error: dbError } = await writeClient.from("products").delete().eq("id", id);
+    if (dbError) {
+      console.error(`DELETE /api/products Supabase error for id ${id}:`, dbError);
+      return NextResponse.json(
+        { error: dbError.message || "Erreur lors de la suppression du produit." },
+        { status: dbError.code === "42501" ? 403 : 500 }
+      );
     }
 
     // Always revalidate paths
@@ -554,6 +577,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    const writeClient = getProductsWriteClient(req);
     const updatedProducts: AdminProduct[] = [];
     for (const item of rawItems) {
       const id = typeof item?.id === "string" ? item.id.trim() : "";
@@ -619,7 +643,7 @@ export async function PATCH(req: NextRequest) {
 
       if (Object.keys(patch).length === 0) continue;
 
-      const { data, error } = await supabase
+      const { data, error } = await writeClient
         .from("products")
         .update(patch)
         .eq("id", id)
