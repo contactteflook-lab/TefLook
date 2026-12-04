@@ -235,7 +235,7 @@ export function AdminNotificationsBell() {
 
   return (
     <>
-      <div ref={dropdownRef} className="relative">
+      <div ref={dropdownRef} className="relative shrink-0">
         <button
           type="button"
           onClick={() => {
@@ -262,7 +262,7 @@ export function AdminNotificationsBell() {
 
         {/* Notifications Dropdown Card */}
         {isOpen && (
-          <div className="absolute right-0 top-full mt-2 bg-white border border-[#4B9393]/20 rounded-2xl shadow-xl w-80 sm:w-96 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="fixed inset-x-4 top-18 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 bg-white border border-[#4B9393]/20 rounded-2xl shadow-xl w-auto sm:w-96 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#4B9393]/15 bg-[#F3EFE6]/65">
               <div className="flex items-center gap-2">
@@ -372,7 +372,7 @@ export function AdminNotificationsBell() {
       {liveToast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 w-[min(calc(100vw-2.5rem),360px)] rounded-2xl border border-[#4B9393]/25 bg-white p-3.5 shadow-2xl flex items-start gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200"
+          className="fixed bottom-4 left-4 right-4 z-50 max-w-none w-auto sm:bottom-6 sm:right-6 sm:left-auto sm:max-w-sm sm:w-full rounded-2xl border border-[#4B9393]/25 bg-white p-4 shadow-2xl flex items-start gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200"
         >
           <div
             className={cn(
@@ -394,7 +394,7 @@ export function AdminNotificationsBell() {
             onClick={() => handleNotificationClick(liveToast)}
             className="min-w-0 flex-1 text-left cursor-pointer"
           >
-            <p className="text-xs font-bold text-[#1A3C34] leading-snug">
+            <p className="text-xs font-bold text-[#1A3C34] leading-snug break-words">
               {liveToast.summary}
             </p>
             <p className="text-[11px] text-[#4B9393] font-medium mt-0.5 truncate">
@@ -406,7 +406,7 @@ export function AdminNotificationsBell() {
             type="button"
             onClick={() => setLiveToast(null)}
             aria-label="Fermer la notification"
-            className="grid size-6 shrink-0 place-items-center rounded-lg text-[#1A3C34]/50 hover:bg-[#F3EFE6] hover:text-[#1A3C34] cursor-pointer"
+            className="grid size-7 shrink-0 place-items-center rounded-lg text-[#1A3C34]/50 hover:bg-[#F3EFE6] hover:text-[#1A3C34] cursor-pointer"
           >
             <X size={14} />
           </button>
