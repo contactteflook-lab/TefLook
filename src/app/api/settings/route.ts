@@ -21,7 +21,7 @@ const NO_STORE_HEADERS = {
 
 function getSupabaseAdmin() {
   const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL || "https://zvqcsxwwkgypvqfewbtn.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_URL || "https://ivyavsllykqiimnkteon.supabase.co";
   // Prefer Service Role Key on the server so RLS never blocks admin writes
   const supabaseKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
