@@ -90,6 +90,7 @@ export default function AdminProductsPage() {
     >
   >({});
   const [savingBatch, setSavingBatch] = useState(false);
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
 
   // Multi-Image Upload / URL Manager state
   const [ageError, setAgeError] = useState<string | null>(null);
@@ -308,9 +309,9 @@ export default function AdminProductsPage() {
     }));
   }
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!formData.title || !formData.priceMad) return;
+    if (!formData.title || !formData.priceMad || isSavingProduct) return;
 
     if (formData.ageRanges.length === 0) {
       setAgeError("Veuillez sélectionner au moins une tranche d'âge.");
@@ -344,8 +345,9 @@ export default function AdminProductsPage() {
 
     const selectedAgeRanges = formData.ageRanges;
     const primaryAgeBracket = selectedAgeRanges[0] || "7 - 10 ans";
+    const productId = editingProduct?.id || `prod-custom-${Date.now()}`;
 
-    const saved = saveAdminProduct({
+    const productPayload = {
       ...(editingProduct
         ? {
             material: editingProduct.material,
@@ -355,7 +357,8 @@ export default function AdminProductsPage() {
             categoryName_ar: editingProduct.categoryName_ar,
           }
         : {}),
-      id: editingProduct?.id,
+      id: productId,
+      handle: editingProduct?.handle || productId,
       title: formData.title.trim(),
       categorySlug: formData.categorySlug,
       categoryName: catObj?.name || formData.categorySlug,
@@ -373,40 +376,78 @@ export default function AdminProductsPage() {
       inStock: formData.inStock && stockQty > 0,
       isActive: formData.isActive,
       stockQuantity: stockQty,
-    });
+    };
 
-    setProducts(getAdminProducts());
-    setModalOpen(false);
-    showToast(
-      editingProduct
-        ? `Le produit "${saved.title}" a été modifié avec succès.`
-        : `Nouveau produit "${saved.title}" ajouté au catalogue.`
-    );
+    setIsSavingProduct(true);
+    try {
+      const res = await fetch("/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(productPayload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.error) {
+        const errMsg =
+          json?.error || `Erreur serveur (${res.status}) lors de l'enregistrement.`;
+        console.error("Failed to save product:", { status: res.status, json });
+        showToast(errMsg, "error");
+        return;
+      }
+
+      const saved = saveAdminProduct(json?.product || productPayload);
+      setProducts(getAdminProducts());
+      setModalOpen(false);
+      showToast(
+        editingProduct
+          ? `Le produit "${saved.title}" a été modifié avec succès.`
+          : `Nouveau produit "${saved.title}" ajouté au catalogue.`
+      );
+    } catch (err) {
+      console.error("Product save exception:", err);
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Erreur réseau lors de l'enregistrement du produit.",
+        "error"
+      );
+    } finally {
+      setIsSavingProduct(false);
+    }
   }
 
   async function toggleProductVisibility(prod: AdminProduct) {
     if (!canEditProducts || savingBatch) return;
-    const nextActive = !(prod.isActive !== false);
-    setProducts((prev) => {
-      const next = prev.map((p) => (p.id === prod.id ? { ...p, isActive: nextActive } : p));
-      try {
-        localStorage.setItem("teflook_admin_products_v2", JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-    const res = await fetch("/api/products", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: prod.id, isActive: nextActive }),
-    });
-    if (res.ok) {
+    const prevActive = prod.isActive !== false;
+    const nextActive = !prevActive;
+    setProducts((prev) =>
+      prev.map((p) => (p.id === prod.id ? { ...p, isActive: nextActive } : p))
+    );
+    try {
+      const res = await fetch("/api/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: prod.id, isActive: nextActive }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.error) {
+        console.error("Failed to toggle product visibility:", { status: res.status, json });
+        setProducts((prev) =>
+          prev.map((p) => (p.id === prod.id ? { ...p, isActive: prevActive } : p))
+        );
+        showToast(json?.error || "Erreur lors de la mise à jour de la visibilité.", "error");
+        return;
+      }
       showToast(
         nextActive
           ? `"${prod.title}" est maintenant Visible sur la boutique.`
           : `"${prod.title}" est maintenant Masqué.`
       );
-    } else {
-      showToast("Erreur lors de la mise à jour de la visibilité.", "error");
+    } catch (err) {
+      console.error("Toggle visibility exception:", err);
+      setProducts((prev) =>
+        prev.map((p) => (p.id === prod.id ? { ...p, isActive: prevActive } : p))
+      );
+      showToast("Erreur réseau lors de la mise à jour de la visibilité.", "error");
     }
   }
 
@@ -468,13 +509,20 @@ export default function AdminProductsPage() {
 
   async function handleDelete(id: string, title: string) {
     if (window.confirm(`Supprimer définitivement "${title}" ?`)) {
-      deleteAdminProduct(id);
-      setProducts((prev) => prev.filter((p) => p.id !== id));
-      showToast(`Produit "${title}" supprimé avec succès.`);
       try {
-        await fetch(`/api/products?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      } catch (e) {
-        console.warn("Delete API error:", e);
+        const res = await fetch(`/api/products?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json?.error) {
+          console.error("Failed to delete product:", { status: res.status, json });
+          showToast(json?.error || "Erreur lors de la suppression du produit.", "error");
+          return;
+        }
+        deleteAdminProduct(id);
+        setProducts((prev) => prev.filter((p) => p.id !== id));
+        showToast(`Produit "${title}" supprimé avec succès.`);
+      } catch (err) {
+        console.error("Delete API error:", err);
+        showToast("Erreur réseau lors de la suppression du produit.", "error");
       }
     }
   }
@@ -1346,10 +1394,14 @@ export default function AdminProductsPage() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isUploading}
+                  disabled={isUploading || isSavingProduct}
                   className="bg-brand-orange text-white hover:bg-brand-orange/90 font-bold cursor-pointer"
                 >
-                  {isUploading ? "Téléversement..." : "Enregistrer le produit"}
+                  {isUploading
+                    ? "Téléversement..."
+                    : isSavingProduct
+                    ? "Enregistrement..."
+                    : "Enregistrer le produit"}
                 </Button>
               </div>
             </form>
