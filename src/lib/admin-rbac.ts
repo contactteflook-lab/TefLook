@@ -6,6 +6,7 @@ import {
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
   ADMIN_FAQS_PATH,
+  ADMIN_FINANCE_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
@@ -236,6 +237,9 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_COUPONS_PATH)) {
     return permissions.orders.view || permissions.overview.view;
+  }
+  if (pathname.startsWith(ADMIN_FINANCE_PATH)) {
+    return permissions.funnel_analytics.view || permissions.orders.view;
   }
   if (pathname.startsWith(ADMIN_TEAM_PATH)) {
     return permissions.team_management.view;

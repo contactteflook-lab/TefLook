@@ -99,6 +99,7 @@ function mapRowToAdminProduct(row: any): AdminProduct {
     categoryName,
     priceMad,
     oldPriceMad,
+    costPrice: row.cost_price != null ? Number(row.cost_price) : 0,
     inStock: row.in_stock ?? row.inStock ?? true,
     isActive: row.is_active !== false,
     stockQuantity:
@@ -288,6 +289,7 @@ export async function POST(req: NextRequest) {
       old_price: oldPriceMadNum,
       old_price_mad: oldPriceMadNum,
       compare_at_price_mad: oldPriceMadNum,
+      cost_price: body.costPrice != null ? Math.max(0, Number(body.costPrice)) : 0,
       category: categorySlug,
       category_slug: categorySlug,
       category_name: body.categoryName || categorySlug.replace(/-/g, " "),
@@ -600,6 +602,12 @@ export async function PATCH(req: NextRequest) {
         patch.old_price = op;
         patch.old_price_mad = op;
         patch.compare_at_price_mad = op;
+      }
+      if (item.costPrice !== undefined) {
+        const cp = Number(item.costPrice);
+        if (Number.isFinite(cp) && cp >= 0) {
+          patch.cost_price = cp;
+        }
       }
       if (item.stockQuantity !== undefined) {
         const qty = Math.max(0, Math.round(Number(item.stockQuantity) || 0));
