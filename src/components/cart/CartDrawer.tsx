@@ -1,9 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, ShieldCheck, Truck, MessageCircle } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import {
+  DEFAULT_SHIPPING_SETTINGS,
+  fetchSiteSettings,
+  type ShippingSettings,
+} from "@/lib/site-settings";
 import { Button } from "@/components/ui/button";
 
 export function CartDrawer() {
@@ -23,16 +28,30 @@ export function CartDrawer() {
   const [discountAmountState, setDiscountAmountState] = useState(0);
   const [promoMessage, setPromoMessage] = useState("");
   const [promoLoading, setPromoLoading] = useState(false);
+  const [shippingSettings, setShippingSettings] = useState<ShippingSettings>(
+    DEFAULT_SHIPPING_SETTINGS
+  );
+
+  useEffect(() => {
+    const refresh = () => {
+      fetchSiteSettings().then((s) => {
+        if (s?.shipping_settings) setShippingSettings(s.shipping_settings);
+      });
+    };
+    refresh();
+    window.addEventListener("teflook:settings-updated", refresh);
+    return () => window.removeEventListener("teflook:settings-updated", refresh);
+  }, []);
 
   if (!isCartOpen) return null;
 
-  const freeShippingThresholdMad = 500;
-  const freeShippingThresholdEur = 50;
+  const freeShippingThresholdMad = shippingSettings.free_shipping_threshold;
+  const freeShippingThresholdEur = Math.max(1, Math.round(freeShippingThresholdMad / 10));
 
   const threshold = currency === "MAD" ? freeShippingThresholdMad : freeShippingThresholdEur;
   const currentTotal = currency === "MAD" ? totalMad : totalEur;
-  const remaining = Math.max(0, threshold - currentTotal);
-  const progressPercent = Math.min(100, Math.round((currentTotal / threshold) * 100));
+  const remaining = Math.max(0, Math.round((threshold - currentTotal) * 100) / 100);
+  const progressPercent = threshold > 0 ? Math.min(100, Math.round((currentTotal / threshold) * 100)) : 100;
 
   const applyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,33 +140,35 @@ export function CartDrawer() {
         </div>
 
         {/* Free Shipping Progress */}
-        <div className="px-6 py-3.5 bg-[#EBF5F5] border-b border-[#E8E5DF]">
-          <div className="flex items-center justify-between text-xs font-medium text-[#1E293B] mb-1.5">
-            <span className="flex items-center gap-1.5">
-              <Truck className="w-3.5 h-3.5 text-[#FE7C58]" />
-              {remaining > 0 ? (
-                <>
-                  Ajoutez{" "}
-                  <strong className="text-[#FE7C58]">
-                    {remaining.toFixed(0)} {currency}
-                  </strong>{" "}
-                  pour la livraison offerte !
-                </>
-              ) : (
-                <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                  🎉 Livraison offerte sur cette commande !
-                </span>
-              )}
-            </span>
-            <span className="text-[#4C9A9C] font-bold">{progressPercent}%</span>
+        {shippingSettings.is_shipping_enabled && shippingSettings.free_shipping_enabled && (
+          <div className="px-6 py-3.5 bg-[#EBF5F5] border-b border-[#E8E5DF]">
+            <div className="flex items-center justify-between text-xs font-medium text-[#1E293B] mb-1.5">
+              <span className="flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5 text-[#FE7C58]" />
+                {remaining > 0 ? (
+                  <span>
+                    Plus que{" "}
+                    <strong className="text-[#FE7C58]">
+                      {remaining} {currency}
+                    </strong>{" "}
+                    pour profiter de la livraison GRATUITE !
+                  </span>
+                ) : (
+                  <span className="text-emerald-700 font-semibold flex items-center gap-1">
+                    Félicitations ! Vous bénéficiez de la livraison GRATUITE.
+                  </span>
+                )}
+              </span>
+              <span className="text-[#4C9A9C] font-bold">{progressPercent}%</span>
+            </div>
+            <div className="w-full bg-white h-1.5 rounded-full overflow-hidden border border-[#E8E5DF]">
+              <div
+                className="bg-[#FE7C58] h-full rounded-full transition-all duration-500"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
           </div>
-          <div className="w-full bg-white h-1.5 rounded-full overflow-hidden border border-[#E8E5DF]">
-            <div
-              className="bg-[#FE7C58] h-full rounded-full transition-all duration-500"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        </div>
+        )}
 
         {/* Items List */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">

@@ -14,6 +14,7 @@ import {
   ADMIN_PRODUCTS_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_SHIPPING_PATH,
   ADMIN_TEAM_PATH,
 } from "./admin-config";
 
@@ -240,6 +241,9 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_FINANCE_PATH)) {
     return permissions.funnel_analytics.view || permissions.orders.view;
+  }
+  if (pathname.startsWith(ADMIN_SHIPPING_PATH)) {
+    return permissions.whatsapp_support.view || permissions.orders.view;
   }
   if (pathname.startsWith(ADMIN_TEAM_PATH)) {
     return permissions.team_management.view;

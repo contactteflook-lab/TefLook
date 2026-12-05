@@ -29,7 +29,13 @@ import {
   type CODOrderItem,
 } from "@/lib/cod-service";
 import { useCartStore } from "@/lib/shopify-cart";
-import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
+import {
+  cleanWhatsAppNumber,
+  DEFAULT_SHIPPING_SETTINGS,
+  calculateShippingFee,
+  fetchSiteSettings,
+  type ShippingSettings,
+} from "@/lib/site-settings";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
 
@@ -101,12 +107,9 @@ export function CODCheckoutModal({
     0
   );
 
-  const effectiveShippingFee =
-    checkoutItems.length === 0
-      ? 0
-      : typeof shippingFee === "number" && Number.isFinite(shippingFee)
-        ? Math.max(0, shippingFee)
-        : DEFAULT_SHIPPING_FEE_MAD;
+  const [shippingSettings, setShippingSettings] = useState<ShippingSettings>(
+    DEFAULT_SHIPPING_SETTINGS
+  );
 
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -116,11 +119,6 @@ export function CODCheckoutModal({
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState("");
 
-  const discountMad = appliedCoupon
-    ? Math.min(subtotalMad, appliedCoupon.discountMad)
-    : 0;
-  const totalWithShipping = Math.max(0, subtotalMad - discountMad) + effectiveShippingFee;
-
   const [fieldsConfig, setFieldsConfig] = useState<CheckoutFieldConfig[]>(
     DEFAULT_CHECKOUT_FIELDS
   );
@@ -128,6 +126,26 @@ export function CODCheckoutModal({
     () => buildInitialFieldValues(DEFAULT_CHECKOUT_FIELDS)
   );
   const [isLoadingFields, setIsLoadingFields] = useState(false);
+
+  const discountMad = appliedCoupon
+    ? Math.min(subtotalMad, appliedCoupon.discountMad)
+    : 0;
+  const subtotalAfterDiscount = Math.max(0, subtotalMad - discountMad);
+  const selectedCity = String(fieldValues.city ?? "");
+  const dynamicShipping = calculateShippingFee(
+    subtotalAfterDiscount,
+    shippingSettings,
+    selectedCity
+  );
+
+  const effectiveShippingFee =
+    checkoutItems.length === 0
+      ? 0
+      : typeof shippingFee === "number" && Number.isFinite(shippingFee)
+        ? Math.max(0, shippingFee)
+        : dynamicShipping.fee;
+
+  const totalWithShipping = subtotalAfterDiscount + effectiveShippingFee;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<CreatedOrderSnapshot | null>(null);
@@ -154,11 +172,19 @@ export function CODCheckoutModal({
   }, []);
 
   useEffect(() => {
-    fetchSiteSettings().then((s) => {
-      const cleaned = cleanWhatsAppNumber(s?.whatsapp_phone || "");
-      if (cleaned) setWhatsappPhone(cleaned);
-    });
-  }, []);
+    const refreshSettings = () => {
+      fetchSiteSettings().then((s) => {
+        const cleaned = cleanWhatsAppNumber(s?.whatsapp_phone || "");
+        if (cleaned) setWhatsappPhone(cleaned);
+        if (s?.shipping_settings) {
+          setShippingSettings(s.shipping_settings);
+        }
+      });
+    };
+    refreshSettings();
+    window.addEventListener("teflook:settings-updated", refreshSettings);
+    return () => window.removeEventListener("teflook:settings-updated", refreshSettings);
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -397,6 +423,7 @@ export function CODCheckoutModal({
           customFields,
           customFieldsSummary,
           items: checkoutItems,
+          shippingFee: effectiveShippingFee,
           totalMad: totalWithShipping,
           couponCode: appliedCoupon?.code,
           discountMad,
@@ -774,8 +801,42 @@ export function CODCheckoutModal({
               </div>
             )}
 
-            {/* 2. Dedicated Shipping Option Card */}
-            <div className="space-y-1.5">
+            {/* 2. Dedicated Shipping Option Card & Free Shipping Progress */}
+            <div className="space-y-2.5">
+              {shippingSettings.is_shipping_enabled &&
+                shippingSettings.free_shipping_enabled &&
+                shippingSettings.free_shipping_threshold > 0 && (() => {
+                  const threshold = shippingSettings.free_shipping_threshold;
+                  const remaining = Math.max(0, Math.round((threshold - subtotalAfterDiscount) * 100) / 100);
+                  const pct = Math.min(100, Math.round((subtotalAfterDiscount / threshold) * 100));
+                  const achieved = subtotalAfterDiscount >= threshold;
+                  return (
+                    <div className="rounded-xl border border-[#4B9393]/25 bg-[#EBF5F5]/75 p-3 space-y-1.5">
+                      <p className="text-[11px] font-bold text-[#1A3C34] flex items-center gap-1.5">
+                        <Truck size={13} className="text-[#F67D56] shrink-0" />
+                        <span>
+                          {achieved
+                            ? isAr
+                              ? "تهانينا! لقد حصلت على التوصيل المجاني."
+                              : "Félicitations ! Vous bénéficiez de la livraison GRATUITE."
+                            : isAr
+                              ? `أضف ${remaining} درهم فقط للاستفادة من التوصيل المجاني!`
+                              : `Plus que ${remaining} MAD pour profiter de la livraison GRATUITE !`}
+                        </span>
+                      </p>
+                      <div className="w-full h-1.5 rounded-full bg-white overflow-hidden border border-[#4B9393]/15">
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-all duration-300",
+                            achieved ? "bg-emerald-600" : "bg-[#F67D56]"
+                          )}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+
               <p className="text-xs font-bold uppercase tracking-wider text-[#1A3C34]/75">
                 {isAr ? "خيارات الشحن" : "Options d'expédition"}
               </p>
@@ -787,17 +848,20 @@ export function CODCheckoutModal({
                   >
                     <span className="size-2 rounded-full bg-[#4B9393]" />
                   </span>
-                  <span className="text-xs sm:text-sm font-semibold text-[#1A3C34]">
-                    {isAr
-                      ? "التوصيل لجميع المدن المغربية"
-                      : "Partout au Maroc"}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-xs sm:text-sm font-semibold text-[#1A3C34]">
+                      {selectedCity ? selectedCity : isAr ? "التوصيل لجميع المدن المغربية" : "Partout au Maroc"}
+                    </span>
+                    <span className="block text-[10px] text-[#1A3C34]/65">
+                      {shippingSettings.estimated_delivery_text}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-xs sm:text-sm font-extrabold text-[#1A3C34] shrink-0">
+                <span className="text-xs sm:text-sm font-extrabold text-emerald-700 shrink-0">
                   {effectiveShippingFee <= 0
                     ? isAr
-                      ? "مجاني"
-                      : "Gratuit"
+                      ? "توصيل مجاني 🎉"
+                      : "Livraison Gratuite 🎉"
                     : isAr
                       ? `${effectiveShippingFee} درهم`
                       : `${effectiveShippingFee} MAD`}

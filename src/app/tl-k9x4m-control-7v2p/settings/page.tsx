@@ -28,6 +28,7 @@ import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext"
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { AdminPushNotificationSettings } from "@/components/admin/AdminPushNotificationSettings";
 import { AdminPwaInstallSettings } from "@/components/admin/AdminPwaInstallSettings";
+import { AdminShippingSettingsCard } from "@/components/admin/AdminShippingSettingsCard";
 
 export default function AdminSettingsPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
@@ -365,6 +366,9 @@ export default function AdminSettingsPage() {
           </fieldset>
         </form>
       )}
+
+      {/* Shipping & Delivery Settings */}
+      <AdminShippingSettingsCard />
 
       {/* Personal Device Web Push Notification Preferences */}
       <AdminPushNotificationSettings />

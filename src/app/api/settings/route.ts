@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
-import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import {
+  createRouteSupabaseClient,
+  createServiceRoleSupabaseClient,
+  requireAdminApiAuth,
+} from "@/lib/admin-auth-server";
 import {
   DEFAULT_INSTAGRAM_URL,
+  DEFAULT_SHIPPING_SETTINGS,
   DEFAULT_SITE_SETTINGS,
   normalizeInstagramUrl,
+  normalizeShippingSettings,
   type WhatsAppPosition,
 } from "@/lib/site-settings";
-import { ADMIN_BASE_PATH, ADMIN_SETTINGS_PATH } from "@/lib/admin-config";
+import {
+  ADMIN_BASE_PATH,
+  ADMIN_SETTINGS_PATH,
+  ADMIN_SHIPPING_PATH,
+} from "@/lib/admin-config";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -19,10 +29,9 @@ const NO_STORE_HEADERS = {
   Expires: "0",
 };
 
-function getSupabaseAdmin() {
+function getSupabaseReadClient() {
   const supabaseUrl =
     process.env.NEXT_PUBLIC_SUPABASE_URL || "https://ivyavsllykqiimnkteon.supabase.co";
-  // Prefer Service Role Key on the server so RLS never blocks admin writes
   const supabaseKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
@@ -33,13 +42,22 @@ function getSupabaseAdmin() {
   });
 }
 
+function getSupabaseWriteClient(req: NextRequest) {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    return createServiceRoleSupabaseClient();
+  }
+  return createRouteSupabaseClient(req).supabase as unknown as ReturnType<
+    typeof createServiceRoleSupabaseClient
+  >;
+}
+
 function normalizePosition(pos: unknown): WhatsAppPosition {
   return pos === "left" ? "left" : "right";
 }
 
 export async function GET() {
   try {
-    const supabase = getSupabaseAdmin();
+    const supabase = getSupabaseReadClient();
     const { data, error } = await supabase
       .from("site_settings")
       .select("*")
@@ -70,6 +88,7 @@ export async function GET() {
           typeof data.instagram_url === "string"
             ? data.instagram_url.trim()
             : DEFAULT_INSTAGRAM_URL,
+        shipping_settings: normalizeShippingSettings(data.shipping_settings),
         updated_at: data.updated_at,
       },
       { headers: NO_STORE_HEADERS }
@@ -89,37 +108,81 @@ async function handleUpsertSettings(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const phoneRaw =
-      typeof body.whatsapp_phone === "string" ? body.whatsapp_phone.trim() : "";
-    const enabled =
-      body.whatsapp_enabled !== undefined ? Boolean(body.whatsapp_enabled) : true;
-    const position: WhatsAppPosition = normalizePosition(body.whatsapp_position);
-    const instagramRaw =
-      typeof body.instagram_url === "string" ? body.instagram_url.trim() : "";
-    const normalizedInstagram = instagramRaw ? normalizeInstagramUrl(instagramRaw) : "";
+    const supabase = getSupabaseWriteClient(req);
 
-    if (!phoneRaw) {
+    // Fetch existing row to merge partial updates cleanly
+    const { data: existing } = await supabase
+      .from("site_settings")
+      .select("*")
+      .eq("id", "default")
+      .maybeSingle();
+
+    const isShippingOnlyUpdate =
+      body.shipping_settings !== undefined && body.whatsapp_phone === undefined;
+
+    const phoneRaw =
+      typeof body.whatsapp_phone === "string"
+        ? body.whatsapp_phone.trim()
+        : existing?.whatsapp_phone || DEFAULT_SITE_SETTINGS.whatsapp_phone;
+
+    if (!isShippingOnlyUpdate && !phoneRaw) {
       return NextResponse.json(
         { error: "Le numéro WhatsApp est obligatoire." },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const payload = {
+    const enabled =
+      body.whatsapp_enabled !== undefined
+        ? Boolean(body.whatsapp_enabled)
+        : existing?.whatsapp_enabled !== false;
+
+    const position: WhatsAppPosition = normalizePosition(
+      body.whatsapp_position ?? existing?.whatsapp_position
+    );
+
+    const instagramRaw =
+      typeof body.instagram_url === "string"
+        ? body.instagram_url.trim()
+        : existing?.instagram_url ?? DEFAULT_INSTAGRAM_URL;
+    const normalizedInstagram = instagramRaw ? normalizeInstagramUrl(instagramRaw) : "";
+
+    const shippingSettings =
+      body.shipping_settings !== undefined
+        ? normalizeShippingSettings(body.shipping_settings)
+        : normalizeShippingSettings(existing?.shipping_settings ?? DEFAULT_SHIPPING_SETTINGS);
+
+    const payload: Record<string, unknown> = {
       id: "default",
       whatsapp_phone: phoneRaw,
       whatsapp_enabled: enabled,
       whatsapp_position: position,
       instagram_url: normalizedInstagram,
+      shipping_settings: shippingSettings,
       updated_at: new Date().toISOString(),
     };
 
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("site_settings")
       .upsert(payload, { onConflict: "id" })
       .select("*")
       .single();
+
+    // Compatibility fallback if shipping_settings column hasn't been added yet and user only saved WhatsApp/Instagram
+    if (
+      error &&
+      !isShippingOnlyUpdate &&
+      (error.code === "42703" || error.message?.toLowerCase().includes("shipping_settings"))
+    ) {
+      const { shipping_settings: _ignored, ...legacyPayload } = payload;
+      const retry = await supabase
+        .from("site_settings")
+        .upsert(legacyPayload, { onConflict: "id" })
+        .select("*")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       console.error("Supabase upsert site_settings error:", error.message);
@@ -127,7 +190,7 @@ async function handleUpsertSettings(req: NextRequest) {
         {
           error: `Échec de la sauvegarde dans Supabase : ${error.message}`,
         },
-        { status: 500, headers: NO_STORE_HEADERS }
+        { status: error.code === "42501" ? 403 : 500, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -136,20 +199,24 @@ async function handleUpsertSettings(req: NextRequest) {
       revalidatePath("/product/[handle]", "page");
       revalidatePath(ADMIN_BASE_PATH);
       revalidatePath(ADMIN_SETTINGS_PATH);
+      revalidatePath(ADMIN_SHIPPING_PATH);
     } catch {}
 
     return NextResponse.json(
       {
         success: true,
         data: {
-          whatsapp_phone: data?.whatsapp_phone || payload.whatsapp_phone,
+          whatsapp_phone: data?.whatsapp_phone || phoneRaw,
           whatsapp_enabled: data?.whatsapp_enabled !== false,
-          whatsapp_position: normalizePosition(data?.whatsapp_position ?? payload.whatsapp_position),
+          whatsapp_position: normalizePosition(data?.whatsapp_position ?? position),
           instagram_url:
             typeof data?.instagram_url === "string"
               ? data.instagram_url.trim()
-              : payload.instagram_url,
-          updated_at: data?.updated_at || payload.updated_at,
+              : normalizedInstagram,
+          shipping_settings: normalizeShippingSettings(
+            data?.shipping_settings ?? shippingSettings
+          ),
+          updated_at: data?.updated_at || (payload.updated_at as string),
         },
       },
       { headers: NO_STORE_HEADERS }

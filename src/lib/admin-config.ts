@@ -15,3 +15,4 @@ export const ADMIN_INSTAGRAM_PREVIEW_PATH = `${ADMIN_BASE_PATH}/instagram-previe
 export const ADMIN_FAQS_PATH = `${ADMIN_BASE_PATH}/faqs`;
 export const ADMIN_COUPONS_PATH = `${ADMIN_BASE_PATH}/coupons`;
 export const ADMIN_FINANCE_PATH = `${ADMIN_BASE_PATH}/finance`;
+export const ADMIN_SHIPPING_PATH = `${ADMIN_BASE_PATH}/shipping`;

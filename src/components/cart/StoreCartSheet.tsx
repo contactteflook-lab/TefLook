@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Minus, Plus, ShoppingBag, Trash2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -11,6 +11,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useCartStore } from "@/lib/shopify-cart";
+import {
+  DEFAULT_SHIPPING_SETTINGS,
+  fetchSiteSettings,
+  type ShippingSettings,
+} from "@/lib/site-settings";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 
 export interface StoreCartSheetProps {
@@ -28,6 +33,22 @@ export function StoreCartSheet({
   const { items, isLoading, error } = useCartStore();
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const [shippingSettings, setShippingSettings] = useState<ShippingSettings>(
+    DEFAULT_SHIPPING_SETTINGS
+  );
+
+  useEffect(() => {
+    const refresh = () => {
+      fetchSiteSettings().then((s) => {
+        if (s?.shipping_settings) setShippingSettings(s.shipping_settings);
+      });
+    };
+    refresh();
+    window.addEventListener("teflook:settings-updated", refresh);
+    return () => window.removeEventListener("teflook:settings-updated", refresh);
+  }, [open]);
+
+  const isAr = locale === "ar";
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const currency = items[0]?.price.currencyCode ?? "MAD";
@@ -132,6 +153,42 @@ export function StoreCartSheet({
                 })}
               </div>
               <div className="space-y-4 border-t border-border py-5">
+                {shippingSettings.is_shipping_enabled &&
+                  shippingSettings.free_shipping_enabled &&
+                  shippingSettings.free_shipping_threshold > 0 && (() => {
+                    const threshold = shippingSettings.free_shipping_threshold;
+                    const remaining = Math.max(0, Math.round((threshold - total) * 100) / 100);
+                    const pct = Math.min(100, Math.round((total / threshold) * 100));
+                    const achieved = total >= threshold;
+                    return (
+                      <div className="rounded-xl border border-[#4B9393]/25 bg-[#EBF5F5] p-3 space-y-1.5">
+                        <p className="text-xs font-bold text-[#1A3C34] flex items-center gap-1.5">
+                          <Truck size={14} className="text-[#FE7C58] shrink-0" />
+                          <span>
+                            {achieved
+                              ? isAr
+                                ? "تهانينا! لقد حصلت على التوصيل المجاني."
+                                : "Félicitations ! Vous bénéficiez de la livraison GRATUITE."
+                              : isAr
+                                ? `أضف ${remaining} درهم فقط للاستفادة من التوصيل المجاني!`
+                                : `Plus que ${remaining} MAD pour profiter de la livraison GRATUITE !`}
+                          </span>
+                        </p>
+                        <div className="w-full h-1.5 rounded-full bg-white overflow-hidden border border-[#E8E5DF]">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              achieved ? "bg-emerald-600" : "bg-[#FE7C58]"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <p className="text-[10px] text-[#1A3C34]/70">
+                          {shippingSettings.estimated_delivery_text}
+                        </p>
+                      </div>
+                    );
+                  })()}
+
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">{t("cart.subtotal")}</span>
                   <span className="font-display text-xl font-semibold">

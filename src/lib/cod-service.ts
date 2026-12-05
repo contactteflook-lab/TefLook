@@ -31,6 +31,7 @@ export interface CODOrder {
   customFieldsSummary?: CODOrderCustomFieldEntry[];
   items: CODOrderItem[];
   totalMad: number;
+  shippingFee?: number;
   couponCode?: string;
   discountMad?: number;
   status: OrderStatus;

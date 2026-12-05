@@ -71,6 +71,8 @@ export async function POST(req: NextRequest) {
 
     const fullPayload = {
       ...corePayload,
+      shipping_fee: Number(body.shippingFee || 0),
+      total_amount: Number(body.totalMad || 0),
       coupon_code: body.couponCode ? String(body.couponCode).trim().toUpperCase() : null,
       discount_mad: Number(body.discountMad || 0),
       custom_fields: body.customFields || {},

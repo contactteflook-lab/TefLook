@@ -49,6 +49,7 @@ import {
   ADMIN_PRODUCTS_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_SHIPPING_PATH,
   ADMIN_TEAM_PATH,
 } from "@/lib/admin-config";
 import {
@@ -127,6 +128,13 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     href: ADMIN_CONTACT_MESSAGES_PATH,
     icon: Inbox,
     isVisible: (p, sa) => sa || p.contact_messages.view,
+  },
+  {
+    label: "Livraison & Tarifs",
+    href: ADMIN_SHIPPING_PATH,
+    icon: Truck,
+    badge: "COD",
+    isVisible: (p, sa) => sa || p.whatsapp_support.view || p.orders.view,
   },
   {
     label: "Support WhatsApp",
