@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
+import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import {
   Sheet,
   SheetContent,
@@ -78,7 +79,18 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCODModalOpen, setIsCODModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeTick, setNoticeTick] = useState(0);
   const [adding, setAdding] = useState(false);
+
+  const showNotice = useCallback((msg: string) => {
+    setNotice(msg);
+    setNoticeTick((n) => n + 1);
+  }, []);
+
+  const dismissNotice = useCallback(() => {
+    setNotice("");
+    useCartStore.setState({ error: null });
+  }, []);
   const [copiedShare, setCopiedShare] = useState(false);
   const [liveRatingSummary, setLiveRatingSummary] = useState<{
     rating: number;
@@ -165,9 +177,9 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
     setAdding(false);
     const error = useCartStore.getState().error;
     if (error) {
-      setNotice(error);
+      showNotice(error);
     } else {
-      setNotice(`${t("product.addedPrefix")}${localized.title}`);
+      showNotice(`${t("product.addedPrefix")}${localized.title}`);
       setIsCartOpen(true);
     }
   }
@@ -624,7 +636,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   key={rel.id}
                   product={rel}
                   onAdded={() => setIsCartOpen(true)}
-                  onNotice={setNotice}
+                  onNotice={showNotice}
                 />
               ))}
             </div>
@@ -646,30 +658,13 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
       <CODCheckoutModal open={isCODModalOpen} onOpenChange={setIsCODModalOpen} />
 
       {/* 7. Notification Toast */}
-      {(notice || cartError) && (
-        <div
-          role={cartError ? "alert" : "status"}
-          className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 border border-border bg-card px-4 py-3 text-sm text-foreground shadow-lg"
-        >
-          {cartError ? (
-            <X size={17} className="shrink-0 text-destructive" />
-          ) : (
-            <Check size={17} className="shrink-0 text-primary" />
-          )}
-          <span className="min-w-0">{cartError ?? notice}</span>
-          <button
-            type="button"
-            className="grid size-7 shrink-0 place-items-center"
-            aria-label="Fermer"
-            onClick={() => {
-              setNotice("");
-              useCartStore.setState({ error: null });
-            }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      <CartNoticeToast
+        notice={notice}
+        error={cartError}
+        triggerKey={noticeTick}
+        onDismiss={dismissNotice}
+        closeLabel={t("notice.close")}
+      />
     </div>
   );
 }

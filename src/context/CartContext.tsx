@@ -30,7 +30,9 @@ interface CartContextType {
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
   notification: string | null;
+  notificationKey: number;
   showNotification: (msg: string) => void;
+  dismissNotification: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -43,6 +45,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [activeQuickProduct, setActiveQuickProduct] = useState<ProductItem | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
+  const [notificationKey, setNotificationKey] = useState(0);
 
   // Initialize with local storage if available
   useEffect(() => {
@@ -66,9 +69,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const showNotification = (msg: string) => {
     setNotification(msg);
-    setTimeout(() => {
-      setNotification((curr) => (curr === msg ? null : curr));
-    }, 3500);
+    setNotificationKey((n) => n + 1);
+  };
+
+  const dismissNotification = () => {
+    setNotification(null);
   };
 
   const addToCart = (product: ProductItem, selectedSize?: number) => {
@@ -150,7 +155,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         isSearchOpen,
         setIsSearchOpen,
         notification,
+        notificationKey,
         showNotification,
+        dismissNotification,
       }}
     >
       {children}

@@ -28,13 +28,14 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import teflookLogo from "@/assets/teflook-mark.png.asset.json";
 import { Button } from "@/components/ui/button";
 import { TefLookLanguageSwitcher } from "@/components/teflook-language-switcher";
 import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
 import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
+import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import {
   Sheet,
   SheetContent,
@@ -160,8 +161,19 @@ function TefLookStorefront() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCODModalOpen, setIsCODModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeTick, setNoticeTick] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { items, hasHydrated, error: cartError } = useCartStore();
+
+  const showNotice = useCallback((msg: string) => {
+    setNotice(msg);
+    setNoticeTick((n) => n + 1);
+  }, []);
+
+  const dismissNotice = useCallback(() => {
+    setNotice("");
+    useCartStore.setState({ error: null });
+  }, []);
 
   useEffect(() => {
     void useCartStore.persist.rehydrate();
@@ -527,7 +539,7 @@ function TefLookStorefront() {
                   key={product.id}
                   product={product}
                   onAdded={() => setIsCartOpen(true)}
-                  onNotice={setNotice}
+                  onNotice={showNotice}
                 />
               ))}
             </div>
@@ -608,30 +620,13 @@ function TefLookStorefront() {
       <CODCheckoutModal open={isCODModalOpen} onOpenChange={setIsCODModalOpen} />
       <WhatsAppButton />
 
-      {(notice || cartError) && (
-        <div
-          role={cartError ? "alert" : "status"}
-          className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 border border-border bg-card px-4 py-3 text-sm text-foreground shadow-lg"
-        >
-          {cartError ? (
-            <X size={17} className="shrink-0 text-destructive" />
-          ) : (
-            <Check size={17} className="shrink-0 text-primary" />
-          )}
-          <span className="min-w-0">{cartError ?? notice}</span>
-          <button
-            type="button"
-            className="grid size-7 shrink-0 place-items-center"
-            aria-label={t("notice.close")}
-            onClick={() => {
-              setNotice("");
-              useCartStore.setState({ error: null });
-            }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      <CartNoticeToast
+        notice={notice}
+        error={cartError}
+        triggerKey={noticeTick}
+        onDismiss={dismissNotice}
+        closeLabel={t("notice.close")}
+      />
     </main>
   );
 }
