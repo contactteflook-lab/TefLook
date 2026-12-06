@@ -1,22 +1,16 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
+  AlertTriangle,
   CheckCircle2,
-  Clock,
-  Coins,
-  ExternalLink,
-  Filter,
+  Download,
   LoaderCircle,
   MapPin,
   MessageCircle,
-  Phone,
   RefreshCw,
   Search,
   Trash2,
-  Truck,
   User,
   X,
 } from "lucide-react";
@@ -31,13 +25,16 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { cn } from "@/lib/utils";
 
 const STATUS_OPTIONS: { value: OrderStatus; label: string; color: string }[] = [
-  { value: "pending", label: "En attente d'appel", color: "bg-amber-100 text-amber-800 border-amber-300" },
-  { value: "confirmed", label: "Confirmée (Validée)", color: "bg-blue-100 text-blue-800 border-blue-300" },
-  { value: "shipped", label: "En cours d'expédition", color: "bg-purple-100 text-purple-800 border-purple-300" },
-  { value: "delivered", label: "Livrée & Encaissée (COD)", color: "bg-emerald-100 text-emerald-800 border-emerald-300" },
+  { value: "pending", label: "En attente", color: "bg-amber-100 text-amber-800 border-amber-300" },
+  { value: "confirmed", label: "Confirmée", color: "bg-blue-100 text-blue-800 border-blue-300" },
+  { value: "preparing", label: "En préparation", color: "bg-indigo-100 text-indigo-800 border-indigo-300" },
+  { value: "shipped", label: "Expédiée", color: "bg-purple-100 text-purple-800 border-purple-300" },
+  { value: "delivered", label: "Livrée", color: "bg-emerald-100 text-emerald-800 border-emerald-300" },
   { value: "cancelled", label: "Annulée", color: "bg-rose-100 text-rose-800 border-rose-300" },
+  { value: "returned", label: "Retour / RTO", color: "bg-orange-100 text-orange-800 border-orange-300" },
 ];
 
 export default function AdminOrdersPage() {
@@ -50,6 +47,20 @@ export default function AdminOrdersPage() {
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<CODOrder | null>(null);
+
+  // Multi-select & bulk action state
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [bulkStatusValue, setBulkStatusValue] = useState<string>("");
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+  const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+  const masterCheckboxRef = useRef<HTMLInputElement>(null);
+
+  const showToast = (message: string, type: "success" | "error" = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4500);
+  };
 
   const loadOrders = useCallback(async () => {
     setIsLoading(true);
@@ -97,6 +108,70 @@ export default function AdminOrdersPage() {
     };
   }, [loadOrders]);
 
+  // Reset selection cleanly when filters or search change
+  useEffect(() => {
+    setSelectedOrderIds([]);
+  }, [activeFilter, searchTerm]);
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter((order) => {
+      const matchesFilter =
+        activeFilter === "all" || order.status === activeFilter;
+      const query = searchTerm.trim().toLowerCase();
+      const matchesSearch =
+        !query ||
+        order.id.toLowerCase().includes(query) ||
+        order.customerName.toLowerCase().includes(query) ||
+        order.customerPhone.includes(query) ||
+        order.customerCity.toLowerCase().includes(query) ||
+        order.customerAddress.toLowerCase().includes(query) ||
+        (order.notes && order.notes.toLowerCase().includes(query)) ||
+        Boolean(
+          order.customFieldsSummary?.some(
+            (entry) =>
+              entry.labelFr.toLowerCase().includes(query) ||
+              entry.labelAr.toLowerCase().includes(query) ||
+              entry.value.toLowerCase().includes(query)
+          )
+        );
+
+      return matchesFilter && matchesSearch;
+    });
+  }, [orders, activeFilter, searchTerm]);
+
+  const filteredIds = useMemo(() => filteredOrders.map((o) => o.id), [filteredOrders]);
+  const selectedSet = useMemo(() => new Set(selectedOrderIds), [selectedOrderIds]);
+  const selectedVisibleCount = useMemo(
+    () => filteredIds.filter((id) => selectedSet.has(id)).length,
+    [filteredIds, selectedSet]
+  );
+  const allFilteredSelected =
+    filteredIds.length > 0 && selectedVisibleCount === filteredIds.length;
+  const someFilteredSelected =
+    selectedVisibleCount > 0 && selectedVisibleCount < filteredIds.length;
+
+  useEffect(() => {
+    if (masterCheckboxRef.current) {
+      masterCheckboxRef.current.indeterminate = someFilteredSelected;
+    }
+  }, [someFilteredSelected]);
+
+  function toggleSelectAll() {
+    if (allFilteredSelected) {
+      setSelectedOrderIds([]);
+    } else {
+      setSelectedOrderIds(filteredIds);
+    }
+  }
+
+  function toggleSelectOne(orderId: string) {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId)
+        ? prev.filter((id) => id !== orderId)
+        : [...prev, orderId]
+    );
+  }
+
   async function handleStatusChange(orderId: string, newStatus: OrderStatus) {
     const previousOrder = orders.find((o) => o.id === orderId);
     setOrders((prev) =>
@@ -118,6 +193,7 @@ export default function AdminOrdersPage() {
       if (selectedOrder?.id === orderId) {
         setSelectedOrder(previousOrder);
       }
+      showToast("Erreur lors de la mise à jour du statut.", "error");
     }
   }
 
@@ -126,36 +202,144 @@ export default function AdminOrdersPage() {
       const ok = await deleteCODOrder(orderId);
       if (ok) {
         setOrders((prev) => prev.filter((order) => order.id !== orderId));
+        setSelectedOrderIds((prev) => prev.filter((id) => id !== orderId));
         if (selectedOrder?.id === orderId) {
           setSelectedOrder(null);
         }
+        showToast("Commande supprimée.");
+      } else {
+        showToast("Impossible de supprimer la commande.", "error");
       }
     }
   }
 
-  const filteredOrders = orders.filter((order) => {
-    const matchesFilter =
-      activeFilter === "all" || order.status === activeFilter;
-    const query = searchTerm.trim().toLowerCase();
-    const matchesSearch =
-      !query ||
-      order.id.toLowerCase().includes(query) ||
-      order.customerName.toLowerCase().includes(query) ||
-      order.customerPhone.includes(query) ||
-      order.customerCity.toLowerCase().includes(query) ||
-      order.customerAddress.toLowerCase().includes(query) ||
-      (order.notes && order.notes.toLowerCase().includes(query)) ||
-      Boolean(
-        order.customFieldsSummary?.some(
-          (entry) =>
-            entry.labelFr.toLowerCase().includes(query) ||
-            entry.labelAr.toLowerCase().includes(query) ||
-            entry.value.toLowerCase().includes(query)
+  async function handleBulkStatusChange(newStatus: OrderStatus) {
+    if (!canEditOrders || selectedOrderIds.length === 0 || isBulkProcessing) return;
+    setIsBulkProcessing(true);
+    const idsToUpdate = [...selectedOrderIds];
+    try {
+      const res = await fetch("/api/orders/bulk", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: idsToUpdate, status: newStatus }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        showToast(
+          json?.error || "Erreur lors de la mise à jour en lot des commandes.",
+          "error"
+        );
+        return;
+      }
+
+      const statusLabel =
+        STATUS_OPTIONS.find((s) => s.value === newStatus)?.label || newStatus;
+      setOrders((prev) =>
+        prev.map((order) =>
+          idsToUpdate.includes(order.id) ? { ...order, status: newStatus } : order
         )
       );
+      setSelectedOrderIds([]);
+      setBulkStatusValue("");
+      showToast(
+        `${json.updatedCount ?? idsToUpdate.length} commande(s) mise(s) à jour vers "${statusLabel}".`
+      );
+      await loadOrders();
+    } catch {
+      showToast("Erreur réseau lors de la mise à jour en lot.", "error");
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  }
 
-    return matchesFilter && matchesSearch;
-  });
+  async function handleBulkDeleteConfirm() {
+    if (!canDeleteOrders || selectedOrderIds.length === 0 || isBulkProcessing) return;
+    setIsBulkProcessing(true);
+    const idsToDelete = [...selectedOrderIds];
+    try {
+      const res = await fetch("/api/orders/bulk", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: idsToDelete }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        showToast(
+          json?.error || "Erreur lors de la suppression en lot.",
+          "error"
+        );
+        return;
+      }
+
+      setOrders((prev) => prev.filter((o) => !idsToDelete.includes(o.id)));
+      setSelectedOrderIds([]);
+      setConfirmBulkDeleteOpen(false);
+      if (selectedOrder && idsToDelete.includes(selectedOrder.id)) {
+        setSelectedOrder(null);
+      }
+      showToast(`${json.deletedCount ?? idsToDelete.length} commande(s) supprimée(s).`);
+    } catch {
+      showToast("Erreur réseau lors de la suppression en lot.", "error");
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  }
+
+  function handleBulkExportCsv() {
+    const selectedOrders = orders.filter((o) => selectedSet.has(o.id));
+    if (selectedOrders.length === 0) return;
+
+    const csvEscape = (v: unknown) =>
+      `"${String(v ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+
+    const header = [
+      "ID Commande",
+      "Date",
+      "Nom Client",
+      "Telephone",
+      "Ville",
+      "Adresse",
+      "Articles",
+      "Quantite Totale",
+      "Total COD (MAD)",
+      "Code Promo",
+      "Remise (MAD)",
+      "Statut",
+      "Notes",
+    ].join(",");
+
+    const rows = selectedOrders.map((o) => {
+      const totalQty = o.items.reduce((sum, i) => sum + Math.max(1, i.quantity), 0);
+      const itemsSummary = o.items.map((i) => `${i.quantity}x ${i.title}`).join(" | ");
+      const statusLabel =
+        STATUS_OPTIONS.find((s) => s.value === o.status)?.label || o.status;
+      return [
+        csvEscape(o.id),
+        csvEscape(new Date(o.createdAt).toLocaleString("fr-FR")),
+        csvEscape(o.customerName),
+        csvEscape(o.customerPhone),
+        csvEscape(o.customerCity),
+        csvEscape(o.customerAddress),
+        csvEscape(itemsSummary),
+        totalQty,
+        o.totalMad,
+        csvEscape(o.couponCode || ""),
+        o.discountMad || 0,
+        csvEscape(statusLabel),
+        csvEscape(o.notes || ""),
+      ].join(",");
+    });
+
+    const csvContent = `\uFEFF${header}\n${rows.join("\n")}`;
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `teflook-commandes-cod-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`${selectedOrders.length} commande(s) exportée(s) en CSV !`);
+  }
 
   const getCount = (status: string) => {
     if (status === "all") return orders.length;
@@ -163,7 +347,20 @@ export default function AdminOrdersPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24">
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={cn(
+            "fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold text-white",
+            toast.type === "error" ? "bg-rose-600" : "bg-emerald-700"
+          )}
+        >
+          <CheckCircle2 size={16} />
+          <span>{toast.message}</span>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
@@ -171,7 +368,7 @@ export default function AdminOrdersPage() {
             Gestion des Commandes Cash on Delivery (COD)
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Suivi en direct des commandes Supabase, expéditions et encaissements en espèces à la livraison.
+            Suivi en direct des commandes Supabase, actions groupées, export transporteur et encaissements COD.
           </p>
         </div>
         <Button
@@ -195,15 +392,16 @@ export default function AdminOrdersPage() {
 
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        {/* Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
           {[
             { id: "all", label: "Toutes" },
             { id: "pending", label: "En attente" },
             { id: "confirmed", label: "Confirmées" },
+            { id: "preparing", label: "En préparation" },
             { id: "shipped", label: "Expédiées" },
             { id: "delivered", label: "Livrées" },
             { id: "cancelled", label: "Annulées" },
+            { id: "returned", label: "Retour / RTO" },
           ].map((tab) => {
             const isSelected = activeFilter === tab.id;
             const count = getCount(tab.id);
@@ -230,7 +428,6 @@ export default function AdminOrdersPage() {
           })}
         </div>
 
-        {/* Search */}
         <div className="relative w-full md:w-72">
           <Search size={16} className="absolute inset-y-0 left-3 my-auto text-muted-foreground pointer-events-none" />
           <input
@@ -243,13 +440,136 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
-      {/* Orders List Table */}
-      <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+      {/* Mobile Select All Header + Card View */}
+      <div className="md:hidden space-y-3">
+        {filteredOrders.length > 0 && (
+          <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
+            <label className="inline-flex items-center gap-2.5 font-bold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allFilteredSelected}
+                onChange={toggleSelectAll}
+                className="size-4 rounded accent-[#3D998A] cursor-pointer"
+              />
+              <span>Tout sélectionner ({filteredOrders.length})</span>
+            </label>
+            {selectedOrderIds.length > 0 && (
+              <span className="text-[11px] font-bold text-[#3D998A]">
+                {selectedOrderIds.length} sélectionnée(s)
+              </span>
+            )}
+          </div>
+        )}
+
+        {isLoading && orders.length === 0 ? (
+          <div className="py-10 text-center text-xs text-muted-foreground">
+            Chargement des commandes...
+          </div>
+        ) : filteredOrders.length === 0 ? (
+          <div className="py-10 text-center text-xs text-muted-foreground rounded-2xl border border-border bg-card">
+            Aucune commande trouvée.
+          </div>
+        ) : (
+          filteredOrders.map((order) => {
+            const isChecked = selectedSet.has(order.id);
+            const statusOpt =
+              STATUS_OPTIONS.find((s) => s.value === order.status) || STATUS_OPTIONS[0];
+            return (
+              <div
+                key={order.id}
+                className={cn(
+                  "rounded-2xl border p-4 space-y-3 transition-colors",
+                  isChecked
+                    ? "border-[#3D998A] bg-[#3D998A]/5"
+                    : "border-border bg-card"
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleSelectOne(order.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Sélectionner commande ${order.id}`}
+                      className="mt-1 size-4 rounded accent-[#3D998A] cursor-pointer shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder(order)}
+                        className="font-bold text-sm text-foreground hover:text-brand-teal text-left"
+                      >
+                        #{order.id}
+                      </button>
+                      <p className="text-xs font-bold text-foreground mt-0.5">
+                        {order.customerName}
+                      </p>
+                      <p className="text-[11px] text-brand-teal font-semibold">
+                        {order.customerCity} · {order.customerPhone}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-extrabold text-brand-orange-deep text-sm">
+                      {order.totalMad} MAD
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {order.items.reduce((s, i) => s + i.quantity, 0)} art.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
+                  <select
+                    value={order.status}
+                    disabled={!canEditOrders}
+                    onChange={(e) =>
+                      handleStatusChange(order.id, e.target.value as OrderStatus)
+                    }
+                    className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold outline-none ${statusOpt.color}`}
+                  >
+                    {STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedOrder(order)}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    Détails
+                  </Button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Orders List Table */}
+      <div className="hidden md:block rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-border bg-[#F9F8F6] text-[11px] uppercase tracking-wider text-muted-foreground font-bold">
-                <th className="py-3.5 px-4 sm:px-6">N° & Date</th>
+                <th className="py-3.5 pl-4 pr-2 w-10">
+                  <input
+                    ref={masterCheckboxRef}
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    disabled={filteredOrders.length === 0}
+                    onChange={toggleSelectAll}
+                    aria-label="Sélectionner toutes les commandes"
+                    title="Tout sélectionner"
+                    className="size-4 rounded accent-[#3D998A] cursor-pointer"
+                  />
+                </th>
+                <th className="py-3.5 px-3">N° &amp; Date</th>
                 <th className="py-3.5 px-4">Destinataire (Maroc)</th>
                 <th className="py-3.5 px-4">Articles commandés</th>
                 <th className="py-3.5 px-4">Montant COD</th>
@@ -260,7 +580,7 @@ export default function AdminOrdersPage() {
             <tbody className="divide-y divide-border/60">
               {isLoading && orders.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted-foreground text-sm">
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground text-sm">
                     <div className="inline-flex items-center gap-2">
                       <LoaderCircle size={16} className="animate-spin text-brand-teal" />
                       <span>Chargement des commandes depuis Supabase...</span>
@@ -269,12 +589,13 @@ export default function AdminOrdersPage() {
                 </tr>
               ) : filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted-foreground text-sm">
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground text-sm">
                     Aucune commande trouvée correspondant à vos critères.
                   </td>
                 </tr>
               ) : (
                 filteredOrders.map((order) => {
+                  const isChecked = selectedSet.has(order.id);
                   const statusOpt =
                     STATUS_OPTIONS.find((s) => s.value === order.status) || STATUS_OPTIONS[0];
 
@@ -284,12 +605,28 @@ export default function AdminOrdersPage() {
                   )}`;
 
                   return (
-                    <tr key={order.id} className="hover:bg-secondary/20 transition-colors">
-                      <td className="py-4 px-4 sm:px-6">
+                    <tr
+                      key={order.id}
+                      className={cn(
+                        "transition-colors",
+                        isChecked ? "bg-[#3D998A]/6" : "hover:bg-secondary/20"
+                      )}
+                    >
+                      <td className="py-4 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelectOne(order.id)}
+                          aria-label={`Sélectionner commande ${order.id}`}
+                          className="size-4 rounded accent-[#3D998A] cursor-pointer"
+                        />
+                      </td>
+
+                      <td className="py-4 px-3">
                         <button
                           type="button"
                           onClick={() => setSelectedOrder(order)}
-                          className="font-bold text-foreground text-sm hover:text-brand-teal transition-colors block text-left"
+                          className="font-bold text-foreground text-sm hover:text-brand-teal transition-colors block text-left cursor-pointer"
                         >
                           #{order.id}
                         </button>
@@ -353,7 +690,6 @@ export default function AdminOrdersPage() {
 
                       <td className="py-4 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* WhatsApp Client Direct Contact */}
                           <a
                             href={whatsappUrl}
                             target="_blank"
@@ -364,22 +700,20 @@ export default function AdminOrdersPage() {
                             <MessageCircle size={15} />
                           </a>
 
-                          {/* Order Details button */}
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => setSelectedOrder(order)}
-                            className="h-8 px-2.5 rounded-lg text-xs"
+                            className="h-8 px-2.5 rounded-lg text-xs cursor-pointer"
                           >
                             Détails
                           </Button>
 
-                          {/* Delete */}
                           {canDeleteOrders && (
                             <button
                               type="button"
                               onClick={() => handleDelete(order.id)}
-                              className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                              className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
                               title="Supprimer la commande"
                             >
                               <Trash2 size={14} />
@@ -396,6 +730,138 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
+      {/* Floating Shopify-style Bulk Action Toolbar */}
+      {selectedOrderIds.length > 0 && (
+        <div className="fixed bottom-4 left-4 right-4 md:left-72 md:right-8 md:bottom-6 z-40 rounded-2xl border border-[#3D998A]/40 bg-[#1A3C34] text-white px-4 py-3 shadow-2xl flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center rounded-xl bg-[#3D998A] px-3 py-1.5 text-xs font-extrabold tabular-nums">
+              {selectedOrderIds.length}{" "}
+              {selectedOrderIds.length > 1
+                ? "commandes sélectionnées"
+                : "commande sélectionnée"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedOrderIds([])}
+              className="text-xs font-semibold text-white/80 hover:text-white underline cursor-pointer"
+            >
+              Tout désélectionner
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditOrders && (
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={bulkStatusValue}
+                  disabled={isBulkProcessing}
+                  onChange={(e) => {
+                    const val = e.target.value as OrderStatus;
+                    if (!val) return;
+                    setBulkStatusValue(val);
+                    void handleBulkStatusChange(val);
+                  }}
+                  aria-label="Changer le statut en lot"
+                  className="h-9 rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-bold text-white outline-none focus:border-white cursor-pointer disabled:opacity-50"
+                >
+                  <option value="" className="text-[#1A3C34]">
+                    Changer le statut...
+                  </option>
+                  {STATUS_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.value}
+                      value={opt.value}
+                      className="text-[#1A3C34]"
+                    >
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={isBulkProcessing}
+              onClick={handleBulkExportCsv}
+              className="h-9 rounded-xl bg-white text-[#1A3C34] hover:bg-[#F3EFE6] font-bold text-xs px-3.5 cursor-pointer"
+            >
+              <Download size={14} className="mr-1.5" />
+              Exporter CSV
+            </Button>
+
+            {canDeleteOrders && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isBulkProcessing}
+                onClick={() => setConfirmBulkDeleteOpen(true)}
+                className="h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-3.5 cursor-pointer"
+              >
+                {isBulkProcessing ? (
+                  <LoaderCircle size={14} className="animate-spin mr-1.5" />
+                ) : (
+                  <Trash2 size={14} className="mr-1.5" />
+                )}
+                Supprimer
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Delete Confirmation Modal */}
+      {confirmBulkDeleteOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => !isBulkProcessing && setConfirmBulkDeleteOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="size-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h3 className="font-bold text-base text-foreground">
+                  Supprimer les commandes sélectionnées ?
+                </h3>
+                <p className="text-xs text-muted-foreground">Confirmation requise</p>
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm text-foreground/80 leading-relaxed">
+              Êtes-vous sûr de vouloir supprimer{" "}
+              <strong>{selectedOrderIds.length} commandes</strong> ? Cette action est irréversible.
+            </p>
+            <div className="pt-2 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBulkProcessing}
+                onClick={() => setConfirmBulkDeleteOpen(false)}
+                className="cursor-pointer"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="button"
+                disabled={isBulkProcessing}
+                onClick={() => void handleBulkDeleteConfirm()}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+              >
+                {isBulkProcessing ? (
+                  <LoaderCircle size={14} className="animate-spin mr-1.5" />
+                ) : (
+                  <Trash2 size={14} className="mr-1.5" />
+                )}
+                Oui, supprimer ({selectedOrderIds.length})
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Detail Modal */}
       {selectedOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -404,7 +870,6 @@ export default function AdminOrdersPage() {
             onClick={() => setSelectedOrder(null)}
           />
           <div className="relative z-10 w-full max-w-xl rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Header */}
             <div className="flex items-center justify-between border-b border-border p-5 bg-[#F9F8F6]">
               <div>
                 <span className="text-xs font-bold uppercase tracking-widest text-brand-teal">
@@ -417,19 +882,17 @@ export default function AdminOrdersPage() {
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary"
+                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
 
-            {/* Modal Content */}
             <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto text-xs">
-              {/* Customer Box */}
               <div className="rounded-xl border border-border bg-secondary/30 p-4 space-y-2">
                 <h4 className="font-bold text-foreground text-sm flex items-center gap-2">
                   <User size={15} className="text-brand-teal" />
-                  Informations Client & Expédition
+                  Informations Client &amp; Expédition
                 </h4>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <div>
@@ -484,7 +947,6 @@ export default function AdminOrdersPage() {
                   )}
               </div>
 
-              {/* Items List */}
               <div>
                 <h4 className="font-bold text-foreground text-sm mb-3">
                   Articles inclus ({selectedOrder.items.reduce((s, i) => s + i.quantity, 0)})
@@ -522,7 +984,6 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
 
-              {/* Status Update */}
               <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
                 <span className="font-bold text-foreground text-xs">Modifier le statut :</span>
                 <select

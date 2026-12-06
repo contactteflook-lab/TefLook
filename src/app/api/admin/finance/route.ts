@@ -96,7 +96,7 @@ function computePeriodKpis(
     grossRevenueMad += total;
     const status = String(order.status || "pending");
     if (status === "pending") pendingCount += 1;
-    else if (status === "confirmed") confirmedCount += 1;
+    else if (status === "confirmed" || status === "preparing") confirmedCount += 1;
     else if (status === "shipped") shippedCount += 1;
     else if (status === "delivered") {
       deliveredCount += 1;
@@ -108,7 +108,7 @@ function computePeriodKpis(
         const unitCost = productCostMap.get(pid) ?? 0;
         cogsMad += unitCost * qty;
       }
-    } else if (status === "cancelled") {
+    } else if (status === "cancelled" || status === "returned") {
       cancelledCount += 1;
     }
   }

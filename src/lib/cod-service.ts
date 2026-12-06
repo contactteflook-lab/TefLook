@@ -10,7 +10,14 @@ export interface CODOrderItem {
   imageUrl?: string;
 }
 
-export type OrderStatus = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+export type OrderStatus =
+  | "pending"
+  | "confirmed"
+  | "preparing"
+  | "shipped"
+  | "delivered"
+  | "cancelled"
+  | "returned";
 
 export interface CODOrderCustomFieldEntry {
   key: string;
