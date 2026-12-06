@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   Edit2,
   Globe,
@@ -54,6 +55,8 @@ export default function AdminFaqsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingFaq, setEditingFaq] = useState<FaqRecord | null>(null);
+  const [faqToDelete, setFaqToDelete] = useState<FaqRecord | null>(null);
+  const [deletingFaq, setDeletingFaq] = useState(false);
   const [form, setForm] = useState({
     scope: "home" as "home" | "product",
     product_id: "",
@@ -204,14 +207,28 @@ export default function AdminFaqsPage() {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!canDelete) return;
-    const res = await fetch(`/api/faqs?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      setFaqs((prev) => prev.filter((f) => f.id !== id));
-      showToast("FAQ supprimée.");
+  async function handleConfirmDelete() {
+    if (!canDelete || !faqToDelete || deletingFaq) return;
+    setDeletingFaq(true);
+    try {
+      const res = await fetch(`/api/faqs?id=${encodeURIComponent(faqToDelete.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.error) {
+        showToast(
+          json?.error || "Erreur lors de la suppression de la FAQ.",
+          "error"
+        );
+        return;
+      }
+      setFaqs((prev) => prev.filter((f) => f.id !== faqToDelete.id));
+      setFaqToDelete(null);
+      showToast("FAQ supprimée avec succès");
+    } catch {
+      showToast("Erreur réseau lors de la suppression de la FAQ.", "error");
+    } finally {
+      setDeletingFaq(false);
     }
   }
 
@@ -370,29 +387,34 @@ export default function AdminFaqsPage() {
                 <p className="text-xs text-muted-foreground leading-relaxed">{item.answer_fr}</p>
               </div>
 
-              {canEdit && (
+              {(canEdit || canDelete) && (
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleActive(item)}
-                    className="h-8 px-3 rounded-xl border border-border text-xs font-bold hover:border-[#3D998A] cursor-pointer"
-                  >
-                    {item.is_active ? "Masquer" : "Activer"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(item)}
-                    aria-label="Modifier"
-                    className="size-8 rounded-xl border border-border grid place-items-center hover:border-[#3D998A] cursor-pointer"
-                  >
-                    <Edit2 size={14} />
-                  </button>
+                  {canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleActive(item)}
+                        className="h-8 px-3 rounded-xl border border-border text-xs font-bold hover:border-[#3D998A] cursor-pointer"
+                      >
+                        {item.is_active ? "Masquer" : "Activer"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        aria-label="Modifier"
+                        className="size-8 rounded-xl border border-border grid place-items-center hover:border-[#3D998A] cursor-pointer"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                    </>
+                  )}
                   {canDelete && (
                     <button
                       type="button"
-                      onClick={() => void handleDelete(item.id)}
+                      onClick={() => setFaqToDelete(item)}
                       aria-label="Supprimer"
-                      className="size-8 rounded-xl border border-rose-500/30 text-rose-600 grid place-items-center hover:bg-rose-500/10 cursor-pointer"
+                      title="Supprimer cette FAQ"
+                      className="size-8 rounded-xl border border-rose-500/30 text-rose-600 grid place-items-center hover:bg-rose-500/10 cursor-pointer transition-colors"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -576,6 +598,83 @@ export default function AdminFaqsPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Delete Confirmation Modal */}
+      {faqToDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-faq-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => !deletingFaq && setFaqToDelete(null)}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start gap-3">
+              <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-rose-500/12 text-rose-600">
+                <AlertTriangle size={22} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="delete-faq-modal-title"
+                  className="font-display text-lg font-bold text-foreground"
+                >
+                  Supprimer cette FAQ ?
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                  Cette action est irréversible. La question sera définitivement supprimée de la boutique.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-background/70 p-3.5 space-y-1">
+              <p className="text-xs font-bold text-foreground leading-snug">
+                « {faqToDelete.question_fr} »
+              </p>
+              {faqToDelete.question_ar && (
+                <p
+                  dir="rtl"
+                  lang="ar"
+                  className="text-xs font-semibold text-muted-foreground"
+                >
+                  {faqToDelete.question_ar}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-border">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deletingFaq}
+                onClick={() => setFaqToDelete(null)}
+                className="rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="button"
+                disabled={deletingFaq}
+                onClick={() => void handleConfirmDelete()}
+                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {deletingFaq ? (
+                  <>
+                    <LoaderCircle size={14} className="animate-spin" />
+                    Suppression...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={14} />
+                    Oui, supprimer
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </div>
       )}
