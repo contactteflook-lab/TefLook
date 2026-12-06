@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   BadgeCheck,
   CheckCircle2,
-  Clock,
-  Filter,
+  Edit2,
+  Eye,
+  EyeOff,
   LoaderCircle,
   MessageSquare,
-  Package,
   Plus,
   Search,
   ShieldCheck,
@@ -23,6 +24,7 @@ import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext"
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminReviewsPage() {
+  const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEditReviews = isSuperAdmin || permissions.reviews.edit;
   const canDeleteReviews = isSuperAdmin || permissions.reviews.delete;
@@ -32,18 +34,23 @@ export default function AdminReviewsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedProductFilter, setSelectedProductFilter] = useState<string>("all");
   const [selectedRatingFilter, setSelectedRatingFilter] = useState<string>("all");
+  const [selectedVisibilityFilter, setSelectedVisibilityFilter] = useState<
+    "all" | "visible" | "hidden"
+  >("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Modal State
+  // Modal State (Create & Edit)
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingReview, setEditingReview] = useState<ProductReview | null>(null);
   const [lightboxState, setLightboxState] = useState<{
     images: string[];
     index: number;
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(
+    null
+  );
 
-  // New Review Form
   const [formData, setFormData] = useState({
     productId: "",
     authorName: "",
@@ -51,6 +58,7 @@ export default function AdminReviewsPage() {
     rating: 5,
     comment: "",
     isVerified: true,
+    isActive: true,
   });
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
@@ -58,13 +66,13 @@ export default function AdminReviewsPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  // Load reviews & products
+  // Load reviews (including hidden for admin) & products
   async function loadData() {
     setIsLoading(true);
     try {
       const [reviewsRes, productsRes] = await Promise.all([
-        fetch("/api/reviews", { cache: "no-store" }),
-        fetch("/api/products", { cache: "no-store" }),
+        fetch("/api/reviews?includeInactive=true", { cache: "no-store" }),
+        fetch("/api/products?includeInactive=true", { cache: "no-store" }),
       ]);
 
       if (reviewsRes.ok) {
@@ -91,54 +99,138 @@ export default function AdminReviewsPage() {
   }
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, []);
 
-  async function handleToggleVerified(id: string, currentStatus: boolean | undefined) {
-    try {
-      const newStatus = !currentStatus;
-      setReviews((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, is_verified: newStatus } : r))
-      );
+  function openCreateModal() {
+    setEditingReview(null);
+    setFormData({
+      productId: products[0]?.id || "",
+      authorName: "",
+      authorRole: "Parent",
+      rating: 5,
+      comment: "",
+      isVerified: true,
+      isActive: true,
+    });
+    setModalOpen(true);
+  }
 
+  function openEditModal(rev: ProductReview) {
+    setEditingReview(rev);
+    setFormData({
+      productId: rev.product_id || products[0]?.id || "",
+      authorName: rev.author_name || "",
+      authorRole: rev.author_role || "Parent",
+      rating: rev.rating || 5,
+      comment: rev.comment || "",
+      isVerified: rev.is_verified !== false,
+      isActive: rev.is_active !== false,
+    });
+    setModalOpen(true);
+  }
+
+  async function handleToggleVisibility(id: string, currentActive: boolean | undefined) {
+    if (!canEditReviews) return;
+    const prevActive = currentActive !== false;
+    const newActive = !prevActive;
+
+    setReviews((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, is_active: newActive } : r))
+    );
+
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, is_active: newActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || data?.error) {
+        setReviews((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, is_active: prevActive } : r))
+        );
+        showToast(data?.error || "Erreur lors de la mise à jour de la visibilité.", "error");
+        return;
+      }
+
+      if (data?.review) {
+        setReviews((prev) => prev.map((r) => (r.id === id ? data.review : r)));
+      }
+      showToast(
+        newActive
+          ? "Avis affiché sur la boutique (Visible)."
+          : "Avis masqué de la boutique."
+      );
+      router.refresh();
+    } catch {
+      setReviews((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, is_active: prevActive } : r))
+      );
+      showToast("Erreur réseau lors de la mise à jour.", "error");
+    }
+  }
+
+  async function handleToggleVerified(id: string, currentStatus: boolean | undefined) {
+    if (!canEditReviews) return;
+    const prevStatus = Boolean(currentStatus);
+    const newStatus = !prevStatus;
+
+    setReviews((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, is_verified: newStatus } : r))
+    );
+
+    try {
       const res = await fetch("/api/reviews", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, is_verified: newStatus }),
       });
+      const data = await res.json().catch(() => ({}));
 
-      if (!res.ok) {
-        showToast("Erreur lors de la mise à jour.", "error");
-        loadData();
-      } else {
-        showToast("Statut acheteur vérifié mis à jour.");
+      if (!res.ok || data?.error) {
+        setReviews((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, is_verified: prevStatus } : r))
+        );
+        showToast(data?.error || "Erreur lors de la mise à jour.", "error");
+        return;
       }
+
+      showToast("Statut acheteur vérifié mis à jour.");
+      router.refresh();
     } catch {
+      setReviews((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, is_verified: prevStatus } : r))
+      );
       showToast("Erreur réseau.", "error");
     }
   }
 
   async function handleDelete(id: string, author: string) {
     if (window.confirm(`Supprimer définitivement l'avis de "${author}" ?`)) {
+      const prevReviews = reviews;
       setReviews((prev) => prev.filter((r) => r.id !== id));
       try {
         const res = await fetch(`/api/reviews?id=${encodeURIComponent(id)}`, {
           method: "DELETE",
         });
-        if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && !data?.error) {
           showToast(`Avis de "${author}" supprimé avec succès.`);
+          router.refresh();
         } else {
-          showToast("Erreur lors de la suppression.", "error");
-          loadData();
+          setReviews(prevReviews);
+          showToast(data?.error || "Erreur lors de la suppression.", "error");
         }
       } catch {
+        setReviews(prevReviews);
         showToast("Erreur réseau lors de la suppression.", "error");
-        loadData();
       }
     }
   }
 
-  async function handleCreateReview(e: React.FormEvent) {
+  async function handleSaveReview(e: React.FormEvent) {
     e.preventDefault();
     if (!formData.productId || !formData.authorName.trim() || !formData.comment.trim()) {
       showToast("Veuillez renseigner tous les champs obligatoires.", "error");
@@ -148,35 +240,62 @@ export default function AdminReviewsPage() {
     setIsSubmitting(true);
     try {
       const selectedProd = products.find((p) => p.id === formData.productId);
-      const res = await fetch("/api/reviews", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId: formData.productId,
-          productHandle: selectedProd?.handle || formData.productId,
-          authorName: formData.authorName.trim(),
-          authorRole: formData.authorRole.trim() || "Parent",
-          rating: Number(formData.rating),
-          comment: formData.comment.trim(),
-          isVerified: formData.isVerified,
-        }),
-      });
 
-      const data = await res.json();
-      if (res.ok && data.success && data.review) {
-        setReviews((prev) => [data.review, ...prev]);
-        setModalOpen(false);
-        setFormData({
-          productId: products[0]?.id || "",
-          authorName: "",
-          authorRole: "Parent",
-          rating: 5,
-          comment: "",
-          isVerified: true,
+      if (editingReview) {
+        const res = await fetch("/api/reviews", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: editingReview.id,
+            productId: formData.productId,
+            productHandle: selectedProd?.handle || editingReview.product_handle || formData.productId,
+            authorName: formData.authorName.trim(),
+            authorRole: formData.authorRole.trim() || "Parent",
+            rating: Number(formData.rating),
+            comment: formData.comment.trim(),
+            isVerified: formData.isVerified,
+            isActive: formData.isActive,
+          }),
         });
-        showToast("Nouvel avis enregistré avec succès !");
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data?.error || !data?.review) {
+          showToast(data?.error || "Erreur lors de la mise à jour de l'avis.", "error");
+          return;
+        }
+
+        setReviews((prev) =>
+          prev.map((r) => (r.id === editingReview.id ? data.review : r))
+        );
+        setModalOpen(false);
+        setEditingReview(null);
+        showToast("Avis mis à jour avec succès !");
+        router.refresh();
       } else {
-        showToast(data.error || "Erreur lors de l'enregistrement de l'avis.", "error");
+        const res = await fetch("/api/reviews", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            productId: formData.productId,
+            productHandle: selectedProd?.handle || formData.productId,
+            authorName: formData.authorName.trim(),
+            authorRole: formData.authorRole.trim() || "Parent",
+            rating: Number(formData.rating),
+            comment: formData.comment.trim(),
+            isVerified: formData.isVerified,
+            isActive: formData.isActive,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success && data.review) {
+          setReviews((prev) => [data.review, ...prev]);
+          setModalOpen(false);
+          showToast("Nouvel avis enregistré avec succès !");
+          router.refresh();
+        } else {
+          showToast(data.error || "Erreur lors de l'enregistrement de l'avis.", "error");
+        }
       }
     } catch {
       showToast("Erreur réseau lors de l'enregistrement.", "error");
@@ -193,8 +312,13 @@ export default function AdminReviewsPage() {
       r.product_handle === selectedProductFilter;
 
     const matchRating =
-      selectedRatingFilter === "all" ||
-      String(r.rating) === selectedRatingFilter;
+      selectedRatingFilter === "all" || String(r.rating) === selectedRatingFilter;
+
+    const isVisible = r.is_active !== false;
+    const matchVisibility =
+      selectedVisibilityFilter === "all" ||
+      (selectedVisibilityFilter === "visible" && isVisible) ||
+      (selectedVisibilityFilter === "hidden" && !isVisible);
 
     const query = searchQuery.trim().toLowerCase();
     const matchSearch =
@@ -203,7 +327,7 @@ export default function AdminReviewsPage() {
       r.comment.toLowerCase().includes(query) ||
       (r.author_role && r.author_role.toLowerCase().includes(query));
 
-    return matchProduct && matchRating && matchSearch;
+    return matchProduct && matchRating && matchVisibility && matchSearch;
   });
 
   const averageRating =
@@ -212,6 +336,8 @@ export default function AdminReviewsPage() {
       : "0.0";
 
   const verifiedCount = reviews.filter((r) => r.is_verified).length;
+  const visibleCount = reviews.filter((r) => r.is_active !== false).length;
+  const hiddenCount = reviews.length - visibleCount;
 
   return (
     <div className="space-y-6">
@@ -224,7 +350,11 @@ export default function AdminReviewsPage() {
         >
           {toast.type === "error" ? <X size={18} /> : <CheckCircle2 size={18} />}
           <span>{toast.message}</span>
-          <button type="button" onClick={() => setToast(null)} className="ml-2 hover:opacity-80">
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="ml-2 hover:opacity-80 cursor-pointer"
+          >
             <X size={14} />
           </button>
         </div>
@@ -234,16 +364,17 @@ export default function AdminReviewsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Avis & Témoignages Parents ({reviews.length})
+            Avis &amp; Témoignages Parents ({reviews.length})
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Gestion centralisée des avis par produit, attribution du badge <strong>Acheteur vérifié</strong> et synchronisation instantanée avec le site.
+            Contrôlez la visibilité (<strong>Visible</strong> vs <strong>Masqué</strong>), le badge{" "}
+            <strong>Acheteur vérifié</strong> et la synchronisation avec le site.
           </p>
         </div>
 
         {canEditReviews && (
           <Button
-            onClick={() => setModalOpen(true)}
+            onClick={openCreateModal}
             className="bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl shadow-xs self-start sm:self-auto cursor-pointer"
           >
             <Plus size={16} className="mr-1.5" />
@@ -273,13 +404,20 @@ export default function AdminReviewsPage() {
 
         <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
           <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Total Avis Déposés
+            Visibilité Boutique
           </p>
-          <div className="mt-2">
+          <div className="mt-2 flex items-center gap-2 flex-wrap">
             <span className="font-display text-3xl font-extrabold text-[#1A2D2A]">
-              {reviews.length}
+              {visibleCount}
             </span>
-            <span className="text-xs text-muted-foreground ml-2">avis enregistrés</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold">
+              <Eye size={12} /> Visibles
+            </span>
+            {hiddenCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-0.5 text-xs font-bold">
+                <EyeOff size={12} /> {hiddenCount} masqué{hiddenCount > 1 ? "s" : ""}
+              </span>
+            )}
           </div>
         </div>
 
@@ -303,7 +441,10 @@ export default function AdminReviewsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3 rounded-2xl border border-border bg-card">
         {/* Search */}
         <div className="relative flex-1 max-w-sm">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search
+            size={15}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
           <input
             type="text"
             placeholder="Rechercher par auteur ou mot-clé..."
@@ -315,12 +456,24 @@ export default function AdminReviewsPage() {
 
         {/* Dropdowns */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Product Filter */}
+          <select
+            value={selectedVisibilityFilter}
+            onChange={(e) =>
+              setSelectedVisibilityFilter(e.target.value as "all" | "visible" | "hidden")
+            }
+            aria-label="Filtrer par visibilité"
+            className="h-9 px-3 text-xs font-semibold rounded-xl border border-border bg-[#FBF9F5] focus:outline-none"
+          >
+            <option value="all">Visibles &amp; Masqués ({reviews.length})</option>
+            <option value="visible">Visibles uniquement ({visibleCount})</option>
+            <option value="hidden">Masqués uniquement ({hiddenCount})</option>
+          </select>
+
           <select
             value={selectedProductFilter}
             onChange={(e) => setSelectedProductFilter(e.target.value)}
             aria-label="Filtrer par produit"
-            className="h-9 px-3 text-xs font-semibold rounded-xl border border-border bg-[#FBF9F5] focus:outline-none"
+            className="h-9 px-3 text-xs font-semibold rounded-xl border border-border bg-[#FBF9F5] focus:outline-none max-w-[200px]"
           >
             <option value="all">Tous les produits ({products.length})</option>
             {products.map((p) => (
@@ -330,7 +483,6 @@ export default function AdminReviewsPage() {
             ))}
           </select>
 
-          {/* Rating Filter */}
           <select
             value={selectedRatingFilter}
             onChange={(e) => setSelectedRatingFilter(e.target.value)}
@@ -351,7 +503,9 @@ export default function AdminReviewsPage() {
       {isLoading ? (
         <div className="py-14 grid place-items-center">
           <LoaderCircle size={28} className="animate-spin text-brand-teal" />
-          <p className="mt-2 text-xs text-muted-foreground font-semibold">Chargement des avis...</p>
+          <p className="mt-2 text-xs text-muted-foreground font-semibold">
+            Chargement des avis...
+          </p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-12 text-center bg-card">
@@ -366,9 +520,9 @@ export default function AdminReviewsPage() {
           </p>
           {canEditReviews && (
             <Button
-              onClick={() => setModalOpen(true)}
+              onClick={openCreateModal}
               size="sm"
-              className="mt-4 bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl text-xs"
+              className="mt-4 bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl text-xs cursor-pointer"
             >
               <Plus size={13} className="mr-1" /> Ajouter le premier avis
             </Button>
@@ -387,18 +541,25 @@ export default function AdminReviewsPage() {
                   day: "numeric",
                 })
               : "";
+            const isVisible = rev.is_active !== false;
 
             return (
               <div
                 key={rev.id}
-                className="rounded-2xl border border-border bg-card p-5 shadow-xs transition-all flex flex-col justify-between hover:shadow-md"
+                className={`rounded-2xl border p-5 shadow-xs transition-all flex flex-col justify-between hover:shadow-md ${
+                  isVisible
+                    ? "border-border bg-card"
+                    : "border-slate-200 bg-slate-50/70 opacity-85"
+                }`}
               >
                 <div>
                   {/* Header Row */}
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-foreground text-sm">{rev.author_name}</span>
+                        <span className="font-bold text-foreground text-sm">
+                          {rev.author_name}
+                        </span>
                         {rev.author_role && (
                           <span className="text-[11px] font-semibold text-brand-teal">
                             ({rev.author_role})
@@ -411,6 +572,17 @@ export default function AdminReviewsPage() {
                             <span>Vérifié</span>
                           </span>
                         )}
+
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            isVisible
+                              ? "bg-teal-50 text-teal-800 border-teal-200"
+                              : "bg-slate-200/80 text-slate-600 border-slate-300"
+                          }`}
+                        >
+                          {isVisible ? <Eye size={11} /> : <EyeOff size={11} />}
+                          {isVisible ? "Visible" : "Masqué"}
+                        </span>
                       </div>
 
                       {/* Stars & Product Title */}
@@ -471,34 +643,82 @@ export default function AdminReviewsPage() {
                 </div>
 
                 {/* Bottom Actions */}
-                <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between text-xs">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!canEditReviews}
-                    onClick={() => handleToggleVerified(rev.id, rev.is_verified)}
-                    className={`h-7 px-2.5 rounded-lg text-[11px] font-bold ${
-                      canEditReviews ? "cursor-pointer" : "cursor-not-allowed opacity-75"
-                    } ${
-                      rev.is_verified
-                        ? "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <ShieldCheck size={13} className="mr-1" />
-                    {rev.is_verified ? "Acheteur Vérifié ✓" : "Non vérifié"}
-                  </Button>
-
-                  {canDeleteReviews && (
+                <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between gap-2 flex-wrap text-xs">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {/* Instant Visibility Toggle Switch Button */}
                     <button
                       type="button"
-                      onClick={() => handleDelete(rev.id, rev.author_name)}
-                      className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      title="Supprimer cet avis"
+                      disabled={!canEditReviews}
+                      onClick={() => handleToggleVisibility(rev.id, rev.is_active)}
+                      aria-pressed={isVisible}
+                      title={
+                        isVisible
+                          ? "Masquer cet avis de la boutique"
+                          : "Rendre cet avis visible sur la boutique"
+                      }
+                      className={`inline-flex items-center gap-2 h-7 px-2.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                        canEditReviews ? "cursor-pointer" : "cursor-not-allowed opacity-70"
+                      } ${
+                        isVisible
+                          ? "border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                          : "border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
                     >
-                      <Trash2 size={14} />
+                      <span
+                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                          isVisible ? "bg-teal-600" : "bg-slate-400"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block size-3 transform rounded-full bg-white shadow transition-transform ${
+                            isVisible ? "translate-x-3.5" : "translate-x-0.5"
+                          }`}
+                        />
+                      </span>
+                      <span>{isVisible ? "Visible" : "Masqué"}</span>
                     </button>
-                  )}
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!canEditReviews}
+                      onClick={() => handleToggleVerified(rev.id, rev.is_verified)}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold ${
+                        canEditReviews ? "cursor-pointer" : "cursor-not-allowed opacity-75"
+                      } ${
+                        rev.is_verified
+                          ? "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <ShieldCheck size={13} className="mr-1" />
+                      {rev.is_verified ? "Vérifié ✓" : "Non vérifié"}
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {canEditReviews && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(rev)}
+                        className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors cursor-pointer"
+                        title="Modifier cet avis"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                    )}
+
+                    {canDeleteReviews && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(rev.id, rev.author_name)}
+                        className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Supprimer cet avis"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -541,8 +761,7 @@ export default function AdminReviewsPage() {
                         ? {
                             ...prev,
                             index:
-                              (prev.index - 1 + prev.images.length) %
-                              prev.images.length,
+                              (prev.index - 1 + prev.images.length) % prev.images.length,
                           }
                         : null
                     )
@@ -573,13 +792,13 @@ export default function AdminReviewsPage() {
         </div>
       )}
 
-      {/* ADD REVIEW MODAL */}
+      {/* ADD / EDIT REVIEW MODAL */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-border">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-border max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="font-display text-lg font-bold text-foreground">
-                Ajouter un avis parent
+                {editingReview ? "Modifier l'avis parent" : "Ajouter un avis parent"}
               </h3>
               <button
                 type="button"
@@ -590,7 +809,7 @@ export default function AdminReviewsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateReview} className="mt-4 space-y-4">
+            <form onSubmit={handleSaveReview} className="mt-4 space-y-4">
               {/* Product Select */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
@@ -614,14 +833,16 @@ export default function AdminReviewsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
-                    Nom de l'auteur *
+                    Nom de l&apos;auteur *
                   </label>
                   <input
                     type="text"
                     required
                     placeholder="Ex: Nadia Bennis"
                     value={formData.authorName}
-                    onChange={(e) => setFormData({ ...formData, authorName: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, authorName: e.target.value })
+                    }
                     className="w-full h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:outline-none"
                   />
                 </div>
@@ -634,43 +855,90 @@ export default function AdminReviewsPage() {
                     type="text"
                     placeholder="Ex: Maman de Rayan (6 ans)"
                     value={formData.authorRole}
-                    onChange={(e) => setFormData({ ...formData, authorRole: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, authorRole: e.target.value })
+                    }
                     className="w-full h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* Rating & Verified */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
-                    Note attribuée (1 à 5)
-                  </label>
-                  <select
-                    value={formData.rating}
-                    onChange={(e) => setFormData({ ...formData, rating: Number(e.target.value) })}
-                    className="w-full h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:outline-none font-bold text-[#ffbf00]"
-                  >
-                    <option value={5}>5 étoiles ★★★★★ (Excellent)</option>
-                    <option value={4}>4 étoiles ★★★★☆ (Très bien)</option>
-                    <option value={3}>3 étoiles ★★★☆☆ (Bien)</option>
-                    <option value={2}>2 étoiles ★★☆☆☆ (Moyen)</option>
-                    <option value={1}>1 étoile ★☆☆☆☆ (Décevant)</option>
-                  </select>
-                </div>
+              {/* Rating */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  Note attribuée (1 à 5)
+                </label>
+                <select
+                  value={formData.rating}
+                  onChange={(e) =>
+                    setFormData({ ...formData, rating: Number(e.target.value) })
+                  }
+                  className="w-full h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:outline-none font-bold text-[#ffbf00]"
+                >
+                  <option value={5}>5 étoiles ★★★★★ (Excellent)</option>
+                  <option value={4}>4 étoiles ★★★★☆ (Très bien)</option>
+                  <option value={3}>3 étoiles ★★★☆☆ (Bien)</option>
+                  <option value={2}>2 étoiles ★★☆☆☆ (Moyen)</option>
+                  <option value={1}>1 étoile ★☆☆☆☆ (Décevant)</option>
+                </select>
+              </div>
 
-                <div className="pt-5 flex items-center gap-2">
+              {/* Visibility & Verified Toggles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({ ...prev, isActive: !prev.isActive }))
+                  }
+                  className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                    formData.isActive
+                      ? "border-teal-300 bg-teal-50/70"
+                      : "border-slate-200 bg-slate-50"
+                  }`}
+                >
+                  <div>
+                    <span className="block text-xs font-bold text-foreground">
+                      Visibilité boutique
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {formData.isActive ? "Visible aux clients" : "Masqué du site"}
+                    </span>
+                  </div>
+                  <span
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      formData.isActive ? "bg-teal-600" : "bg-slate-400"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block size-3.5 transform rounded-full bg-white shadow transition-transform ${
+                        formData.isActive ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                <label
+                  htmlFor="isVerifiedCheckbox"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-[#FBF9F5] p-3 cursor-pointer"
+                >
+                  <div>
+                    <span className="block text-xs font-bold text-foreground">
+                      Acheteur Vérifié
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Affiche le badge vert
+                    </span>
+                  </div>
                   <input
                     type="checkbox"
                     id="isVerifiedCheckbox"
                     checked={formData.isVerified}
-                    onChange={(e) => setFormData({ ...formData, isVerified: e.target.checked })}
-                    className="size-4 rounded text-brand-teal focus:ring-brand-teal"
+                    onChange={(e) =>
+                      setFormData({ ...formData, isVerified: e.target.checked })
+                    }
+                    className="size-4 rounded text-brand-teal focus:ring-brand-teal cursor-pointer"
                   />
-                  <label htmlFor="isVerifiedCheckbox" className="text-xs font-bold text-foreground cursor-pointer">
-                    Badge Acheteur Vérifié
-                  </label>
-                </div>
+                </label>
               </div>
 
               {/* Comment */}
@@ -694,7 +962,7 @@ export default function AdminReviewsPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-xl"
+                  className="rounded-xl cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -708,6 +976,8 @@ export default function AdminReviewsPage() {
                       <LoaderCircle size={14} className="animate-spin mr-1.5" />
                       Enregistrement...
                     </>
+                  ) : editingReview ? (
+                    "Enregistrer les modifications"
                   ) : (
                     "Enregistrer l'avis"
                   )}

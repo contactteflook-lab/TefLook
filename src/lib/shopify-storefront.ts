@@ -243,11 +243,14 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
           .order("created_at", { ascending: false }),
         supabase
           .from("product_reviews")
-          .select("product_id, product_handle, rating"),
+          .select("*"),
       ]);
 
       if (!productsRes.error && productsRes.data) {
-        const allReviews: any[] = (!reviewsRes.error && Array.isArray(reviewsRes.data)) ? reviewsRes.data : [];
+        const allReviews: any[] =
+          !reviewsRes.error && Array.isArray(reviewsRes.data)
+            ? reviewsRes.data.filter((r: any) => r.is_active !== false)
+            : [];
         const reviewStatsMap = new Map<string, { count: number; sum: number }>();
 
         for (const r of allReviews) {

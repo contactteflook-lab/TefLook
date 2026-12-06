@@ -15,17 +15,50 @@ import { ADMIN_PRODUCTS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
+function revalidateReviewPaths(productHandle?: string | null) {
+  try {
+    revalidatePath("/product/[handle]", "page");
+    if (productHandle) {
+      revalidatePath(`/product/${productHandle}`);
+    }
+    revalidatePath(ADMIN_REVIEWS_PATH);
+    revalidatePath(ADMIN_PRODUCTS_PATH);
+    revalidatePath("/");
+    revalidatePath("/", "layout");
+  } catch (e) {
+    console.warn("revalidatePath warning:", e);
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     const supabase = getSupabaseAdmin();
     const { searchParams } = new URL(req.url);
     const productId = searchParams.get("productId");
     const handle = searchParams.get("handle");
+    const wantInactive = searchParams.get("includeInactive") === "true";
+
+    let allowInactive = false;
+    if (wantInactive) {
+      const auth = await requireAdminApiAuth(req);
+      allowInactive = auth.authorized;
+    }
 
     let query = supabase
       .from("product_reviews")
       .select("*")
       .order("created_at", { ascending: false });
+
+    if (!allowInactive) {
+      // Only return visible reviews on public storefront endpoints (null treated as true pre-migration)
+      query = query.neq("is_active", false);
+    }
 
     if (productId && handle) {
       query = query.or(`product_id.eq.${productId},product_handle.eq.${handle}`);
@@ -35,23 +68,46 @@ export async function GET(req: NextRequest) {
       query = query.eq("product_handle", handle);
     }
 
-    const { data, error } = await query;
+    let { data, error } = await query;
+
+    // Fallback if is_active column hasn't been added via SQL migration yet
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      let fallbackQuery = supabase
+        .from("product_reviews")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (productId && handle) {
+        fallbackQuery = fallbackQuery.or(`product_id.eq.${productId},product_handle.eq.${handle}`);
+      } else if (productId) {
+        fallbackQuery = fallbackQuery.or(`product_id.eq.${productId},product_handle.eq.${productId}`);
+      } else if (handle) {
+        fallbackQuery = fallbackQuery.eq("product_handle", handle);
+      }
+
+      const fallbackRes = await fallbackQuery;
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
     if (error) {
       console.warn("GET /api/reviews Supabase error:", error.message);
-      return NextResponse.json([]);
+      return NextResponse.json([], { headers: NO_STORE_HEADERS });
     }
 
-    const normalized = (data || []).map((row) => ({
-      ...row,
-      created_at: row.created_at ?? "",
-      image_urls: getReviewImages(row),
-    }));
+    const normalized = (data || [])
+      .filter((row) => allowInactive || row.is_active !== false)
+      .map((row) => ({
+        ...row,
+        is_active: row.is_active !== false,
+        created_at: row.created_at ?? "",
+        image_urls: getReviewImages(row),
+      }));
 
-    return NextResponse.json(normalized);
+    return NextResponse.json(normalized, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("GET /api/reviews error:", error);
-    return NextResponse.json([]);
+    return NextResponse.json([], { headers: NO_STORE_HEADERS });
   }
 }
 
@@ -67,6 +123,7 @@ export async function POST(req: NextRequest) {
     let comment = "";
     let rating = 5;
     let isVerified = true;
+    let isActive = true;
     let imageUrls: string[] = [];
     let imageFiles: File[] = [];
 
@@ -83,6 +140,8 @@ export async function POST(req: NextRequest) {
       rating = Math.max(1, Math.min(5, Math.round(Number(formData.get("rating")) || 5)));
       const verifiedRaw = formData.get("isVerified");
       isVerified = verifiedRaw !== null ? verifiedRaw !== "false" : true;
+      const activeRaw = formData.get("isActive") ?? formData.get("is_active");
+      isActive = activeRaw !== null ? activeRaw !== "false" : true;
 
       const rawFiles = [...formData.getAll("images"), ...formData.getAll("image")];
       imageFiles = rawFiles.filter(
@@ -108,6 +167,12 @@ export async function POST(req: NextRequest) {
       comment = String(body.comment || "").trim();
       rating = Math.max(1, Math.min(5, Math.round(Number(body.rating) || 5)));
       isVerified = body.isVerified !== undefined ? Boolean(body.isVerified) : true;
+      isActive =
+        body.isActive !== undefined
+          ? Boolean(body.isActive)
+          : body.is_active !== undefined
+          ? Boolean(body.is_active)
+          : true;
       imageUrls = normalizeUrlList(
         body.imageUrls ?? body.image_urls,
         body.imageUrl ?? body.image_url
@@ -137,7 +202,7 @@ export async function POST(req: NextRequest) {
       imageUrls = [...imageUrls, ...uploadedUrls].slice(0, MAX_REVIEW_IMAGES);
     }
 
-    const payload: Record<string, unknown> = {
+    const basePayload: Record<string, unknown> = {
       product_id: productId,
       product_handle: productHandle,
       author_name: authorName,
@@ -148,17 +213,42 @@ export async function POST(req: NextRequest) {
     };
 
     if (imageUrls.length > 0) {
-      payload.image_urls = imageUrls;
-      payload.image_url = imageUrls[0];
+      basePayload.image_urls = imageUrls;
+      basePayload.image_url = imageUrls[0];
     }
 
-    const { data, error } = await supabase
+    const payloadWithActive: Record<string, unknown> = {
+      ...basePayload,
+      is_active: isActive,
+    };
+
+    let { data, error } = await supabase
       .from("product_reviews")
-      .insert([payload])
+      .insert([payloadWithActive])
       .select()
       .single();
 
-    if (error) {
+    // If is_active column is missing and visibility defaults to true, allow customer submission gracefully
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      if (!isActive) {
+        return NextResponse.json(
+          {
+            error:
+              "La colonne is_active est manquante dans Supabase. Exécutez la migration SQL pour enregistrer un avis masqué.",
+          },
+          { status: 500 }
+        );
+      }
+      const retry = await supabase
+        .from("product_reviews")
+        .insert([basePayload])
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !data) {
       console.error("POST /api/reviews insert error:", error);
       return NextResponse.json(
         { error: "Erreur lors de l'enregistrement de l'avis dans la base." },
@@ -167,20 +257,7 @@ export async function POST(req: NextRequest) {
     }
 
     const editToken = signReviewToken(data.id);
-
-    // Live cache invalidation
-    try {
-      revalidatePath("/product/[handle]", "page");
-      if (productHandle) {
-        revalidatePath(`/product/${productHandle}`);
-      }
-      revalidatePath(ADMIN_REVIEWS_PATH);
-      revalidatePath(ADMIN_PRODUCTS_PATH);
-      revalidatePath("/");
-      revalidatePath("/", "layout");
-    } catch (e) {
-      console.warn("revalidatePath warning:", e);
-    }
+    revalidateReviewPaths(productHandle);
 
     const reviewExcerpt = String(data.comment || "").trim().slice(0, 100);
     await sendAdminPushNotification({
@@ -200,6 +277,7 @@ export async function POST(req: NextRequest) {
       editToken,
       review: {
         ...data,
+        is_active: data.is_active !== false,
         created_at: data.created_at || new Date().toISOString(),
         image_urls: getReviewImages(data),
       },
@@ -217,6 +295,14 @@ export async function DELETE(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
 
+  const canDelete = auth.isSuperAdmin || auth.permissions.reviews.delete;
+  if (!canDelete) {
+    return NextResponse.json(
+      { error: "Permissions insuffisantes pour supprimer un avis." },
+      { status: 403 }
+    );
+  }
+
   try {
     const supabase = getSupabaseAdmin();
     const { searchParams } = new URL(req.url);
@@ -233,14 +319,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    try {
-      revalidatePath("/product/[handle]", "page");
-      revalidatePath(ADMIN_REVIEWS_PATH);
-      revalidatePath(ADMIN_PRODUCTS_PATH);
-      revalidatePath("/");
-      revalidatePath("/", "layout");
-    } catch {}
-
+    revalidateReviewPaths();
     return NextResponse.json({ success: true, id });
   } catch (error) {
     console.error("DELETE /api/reviews error:", error);
@@ -252,33 +331,96 @@ export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
 
+  const canEdit = auth.isSuperAdmin || auth.permissions.reviews.edit;
+  if (!canEdit) {
+    return NextResponse.json(
+      { error: "Permissions insuffisantes pour modifier un avis." },
+      { status: 403 }
+    );
+  }
+
   try {
     const supabase = getSupabaseAdmin();
     const body = await req.json();
-    const { id, is_verified } = body;
+    const { id } = body;
 
     if (!id) {
       return NextResponse.json({ error: "Identifiant manquant." }, { status: 400 });
     }
 
+    const updates: Record<string, unknown> = {};
+
+    if (body.is_verified !== undefined || body.isVerified !== undefined) {
+      updates.is_verified = Boolean(body.is_verified ?? body.isVerified);
+    }
+    if (body.is_active !== undefined || body.isActive !== undefined) {
+      updates.is_active = Boolean(body.is_active ?? body.isActive);
+    }
+    if (typeof body.productId === "string" && body.productId.trim()) {
+      updates.product_id = body.productId.trim();
+    }
+    if (typeof body.productHandle === "string" && body.productHandle.trim()) {
+      updates.product_handle = body.productHandle.trim();
+    }
+    if (typeof body.authorName === "string" && body.authorName.trim()) {
+      updates.author_name = body.authorName.trim();
+    }
+    if (typeof body.authorRole === "string") {
+      updates.author_role = body.authorRole.trim() || "Parent";
+    }
+    if (body.rating !== undefined) {
+      updates.rating = Math.max(1, Math.min(5, Math.round(Number(body.rating) || 5)));
+    }
+    if (typeof body.comment === "string" && body.comment.trim()) {
+      updates.comment = body.comment.trim();
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json(
+        { error: "Aucune modification fournie." },
+        { status: 400 }
+      );
+    }
+
     const { data, error } = await supabase
       .from("product_reviews")
-      .update({ is_verified: Boolean(is_verified) })
+      .update(updates)
       .eq("id", id)
       .select()
       .single();
 
     if (error) {
+      if (error.code === "42703" || error.code === "PGRST204") {
+        return NextResponse.json(
+          {
+            error:
+              "La colonne is_active est manquante dans Supabase. Exécutez la migration SQL dans Supabase SQL Editor.",
+          },
+          { status: 500 }
+        );
+      }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    try {
-      revalidatePath("/product/[handle]", "page");
-      revalidatePath(ADMIN_REVIEWS_PATH);
-    } catch {}
+    revalidateReviewPaths(data?.product_handle);
 
-    return NextResponse.json({ success: true, review: data });
-  } catch {
-    return NextResponse.json({ error: "Erreur serveur." }, { status: 500 });
+    return NextResponse.json(
+      {
+        success: true,
+        review: {
+          ...data,
+          is_active: data.is_active !== false,
+          image_urls: getReviewImages(data),
+        },
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: err instanceof Error ? err.message : "Erreur serveur.",
+      },
+      { status: 500 }
+    );
   }
 }

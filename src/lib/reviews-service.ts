@@ -9,6 +9,7 @@ export interface ProductReview {
   image_url?: string | null;
   image_urls?: string[] | null;
   is_verified?: boolean;
+  is_active?: boolean;
   created_at: string;
 }
 

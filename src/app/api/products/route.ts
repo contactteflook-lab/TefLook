@@ -208,7 +208,7 @@ export async function GET(req: NextRequest) {
     const readClient = getProductsReadClient();
     const [productsRes, reviewsRes] = await Promise.all([
       readClient.from("products").select("*").order("created_at", { ascending: false }),
-      readClient.from("product_reviews").select("product_id, product_handle, rating"),
+      readClient.from("product_reviews").select("*"),
     ]);
 
     if (productsRes.error) {
@@ -217,7 +217,9 @@ export async function GET(req: NextRequest) {
     }
 
     const allReviews: any[] =
-      !reviewsRes.error && Array.isArray(reviewsRes.data) ? reviewsRes.data : [];
+      !reviewsRes.error && Array.isArray(reviewsRes.data)
+        ? reviewsRes.data.filter((r: any) => r.is_active !== false)
+        : [];
     const reviewStatsMap = new Map<string, { count: number; sum: number }>();
 
     for (const r of allReviews) {

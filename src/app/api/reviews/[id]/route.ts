@@ -182,7 +182,10 @@ async function handleUpdateReview(
     }
 
     const { data: allProductReviews } = await summaryQuery;
-    const summary = calculateRatingSummary(Array.isArray(allProductReviews) ? allProductReviews : []);
+    const activeReviews = Array.isArray(allProductReviews)
+      ? allProductReviews.filter((r) => r.is_active !== false)
+      : [];
+    const summary = calculateRatingSummary(activeReviews);
 
     try {
       revalidatePath("/product/[handle]", "page");
