@@ -37,6 +37,7 @@ import {
 } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { compressImages, formatBytes } from "@/utils/compressImage";
 
 export default function AdminProductsPage() {
   const router = useRouter();
@@ -96,6 +97,8 @@ export default function AdminProductsPage() {
   const [imageInputTab, setImageInputTab] = useState<"upload" | "url">("upload");
   const [pendingImageUrl, setPendingImageUrl] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState("Compression et envoi...");
+  const [isDraggingImages, setIsDraggingImages] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
@@ -185,7 +188,11 @@ export default function AdminProductsPage() {
     setAgeError(null);
     setPendingImageUrl("");
     setImageInputTab(
-      existingImages.some((url) => url.startsWith("/uploads/")) || existingImages.length === 0
+      existingImages.some(
+        (url) =>
+          url.startsWith("/uploads/") ||
+          url.includes("/storage/v1/object/public/products/")
+      ) || existingImages.length === 0
         ? "upload"
         : "url"
     );
@@ -210,11 +217,15 @@ export default function AdminProductsPage() {
     });
   }
 
-  // Handle multi-file upload (up to MAX_PRODUCT_IMAGES)
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const selectedFiles = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (selectedFiles.length === 0) return;
+  // Compress and upload multi-file selection or drag-and-drop (up to MAX_PRODUCT_IMAGES)
+  async function processAndUploadImageFiles(rawFiles: File[]) {
+    const imageFiles = rawFiles.filter((file) => file.type.startsWith("image/"));
+    if (imageFiles.length === 0) {
+      if (rawFiles.length > 0) {
+        showToast("Veuillez sélectionner uniquement des fichiers image.", "error");
+      }
+      return;
+    }
 
     const remainingSlots = MAX_PRODUCT_IMAGES - formData.images.length;
     if (remainingSlots <= 0) {
@@ -222,13 +233,34 @@ export default function AdminProductsPage() {
       return;
     }
 
-    const filesToUpload = selectedFiles.slice(0, remainingSlots);
-    const hitLimit = selectedFiles.length > remainingSlots;
+    const filesToUpload = imageFiles.slice(0, remainingSlots);
+    const hitLimit = imageFiles.length > remainingSlots;
 
     setIsUploading(true);
+    setUploadStatusText("Compression et envoi...");
     try {
+      // 1. Client-side parallel WebP compression (max 1200px, quality 0.80, preserves alpha)
+      const compressedItems = await compressImages(filesToUpload, {
+        maxDimension: 1200,
+        quality: 0.8,
+      });
+
+      const totalOriginalBytes = compressedItems.reduce(
+        (sum, item) => sum + item.originalSize,
+        0
+      );
+      const totalCompressedBytes = compressedItems.reduce(
+        (sum, item) => sum + item.compressedSize,
+        0
+      );
+
+      setUploadStatusText(
+        `Envoi optimisé (${formatBytes(totalOriginalBytes)} → ${formatBytes(totalCompressedBytes)})...`
+      );
+
+      // 2. Parallel upload of compressed WebP assets to Supabase Storage ("products" bucket)
       const results = await Promise.all(
-        filesToUpload.map(async (file) => {
+        compressedItems.map(async ({ file }) => {
           const uploadData = new FormData();
           uploadData.append("file", file);
           const res = await fetch("/api/upload", {
@@ -248,15 +280,20 @@ export default function AdminProductsPage() {
         images: normalizeProductImages({ images: [...prev.images, ...results] }),
       }));
 
+      const savingsLabel =
+        totalOriginalBytes > totalCompressedBytes
+          ? ` (${formatBytes(totalOriginalBytes)} → ${formatBytes(totalCompressedBytes)})`
+          : ` (${formatBytes(totalCompressedBytes)})`;
+
       if (hitLimit) {
         showToast(
-          `${results.length} image(s) ajoutée(s) (limite maximale de ${MAX_PRODUCT_IMAGES} images par produit).`
+          `${results.length} image(s) ajoutée(s)${savingsLabel} — limite maximale de ${MAX_PRODUCT_IMAGES} images.`
         );
       } else {
         showToast(
           results.length > 1
-            ? `${results.length} images importées avec succès !`
-            : "Image importée avec succès !"
+            ? `${results.length} images importées${savingsLabel} !`
+            : `Image importée${savingsLabel} !`
         );
       }
     } catch (err) {
@@ -264,12 +301,30 @@ export default function AdminProductsPage() {
       showToast(
         err instanceof Error
           ? err.message
-          : "Erreur lors de l'envoi de l'image au serveur.",
+          : "Erreur lors de la compression ou de l'envoi de l'image.",
         "error"
       );
     } finally {
       setIsUploading(false);
+      setUploadStatusText("Compression et envoi...");
     }
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const selectedFiles = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (selectedFiles.length === 0) return;
+    await processAndUploadImageFiles(selectedFiles);
+  }
+
+  async function handleImageDrop(e: React.DragEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingImages(false);
+    if (isUploading || formData.images.length >= MAX_PRODUCT_IMAGES) return;
+    const droppedFiles = Array.from(e.dataTransfer.files || []);
+    if (droppedFiles.length === 0) return;
+    await processAndUploadImageFiles(droppedFiles);
   }
 
   function handleAddImageUrl() {
@@ -1237,14 +1292,31 @@ export default function AdminProductsPage() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!isUploading && formData.images.length < MAX_PRODUCT_IMAGES) {
+                          setIsDraggingImages(true);
+                        }
+                      }}
+                      onDragLeave={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDraggingImages(false);
+                      }}
+                      onDrop={handleImageDrop}
                       disabled={isUploading || formData.images.length >= MAX_PRODUCT_IMAGES}
-                      className="w-full border-2 border-dashed border-border hover:border-brand-teal disabled:opacity-50 disabled:cursor-not-allowed rounded-xl p-4 text-center cursor-pointer transition-colors bg-background"
+                      className={`w-full border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isDraggingImages
+                          ? "border-brand-teal bg-brand-teal/5"
+                          : "border-border hover:border-brand-teal bg-background"
+                      }`}
                     >
                       {isUploading ? (
                         <div className="flex flex-col items-center justify-center gap-2 py-1">
                           <LoaderCircle size={22} className="animate-spin text-brand-teal" />
                           <span className="text-xs font-semibold text-muted-foreground">
-                            Téléversement en cours...
+                            {uploadStatusText}
                           </span>
                         </div>
                       ) : (
@@ -1253,10 +1325,12 @@ export default function AdminProductsPage() {
                           <span className="text-xs font-bold text-foreground">
                             {formData.images.length >= MAX_PRODUCT_IMAGES
                               ? `Limite de ${MAX_PRODUCT_IMAGES} images atteinte`
-                              : "Cliquez pour sélectionner une ou plusieurs images"}
+                              : isDraggingImages
+                                ? "Déposez vos images ici"
+                                : "Cliquez ou glissez-déposez une ou plusieurs images"}
                           </span>
                           <span className="text-[11px] text-muted-foreground">
-                            PNG, JPG, WebP ou GIF (max {MAX_PRODUCT_IMAGES} images, 10 Mo/fichier)
+                            Conversion automatique WebP (max 1200px, max {MAX_PRODUCT_IMAGES} images)
                           </span>
                         </div>
                       )}
