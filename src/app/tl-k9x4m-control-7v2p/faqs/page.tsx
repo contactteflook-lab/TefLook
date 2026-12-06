@@ -22,6 +22,7 @@ import {
   ArabicFieldTextarea,
   useArabicKeyboard,
 } from "@/components/admin/ArabicVirtualKeyboard";
+import { ProductCombobox } from "@/components/admin/ProductCombobox";
 import { getAdminProducts, type AdminProduct } from "@/lib/cod-service";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +86,7 @@ export default function AdminFaqsPage() {
 
       const [faqRes, prodRes] = await Promise.all([
         fetch("/api/faqs?includeInactive=true", { cache: "no-store" }),
-        fetch("/api/products", { cache: "no-store" }),
+        fetch("/api/products?includeInactive=true", { cache: "no-store" }),
       ]);
       const faqJson = await faqRes.json().catch(() => ({}));
       const prodJson = await prodRes.json().catch(() => null);
@@ -158,6 +159,11 @@ export default function AdminFaqsPage() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!canEdit || saving) return;
+
+    if (form.scope === "product" && !form.product_id) {
+      showToast("Veuillez sélectionner un produit associé.", "error");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -310,17 +316,16 @@ export default function AdminFaqsPage() {
         </div>
 
         {activeScope === "product" && (
-          <select
+          <ProductCombobox
+            products={products}
             value={selectedProductId}
-            onChange={(e) => setSelectedProductId(e.target.value)}
-            className="h-10 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none focus:border-[#3D998A] max-w-xs w-full sm:w-auto"
-          >
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedProductId}
+            allOptionLabel="Tous les produits"
+            placeholder="Tous les produits..."
+            allowClear
+            ariaLabel="Filtrer les FAQs par produit"
+            className="w-full sm:w-80"
+          />
         )}
       </div>
 
@@ -454,12 +459,18 @@ export default function AdminFaqsPage() {
                   <label className="block text-xs font-bold mb-1">Emplacement</label>
                   <select
                     value={form.scope}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextScope =
+                        e.target.value === "product" ? "product" : "home";
                       setForm((prev) => ({
                         ...prev,
-                        scope: e.target.value === "product" ? "product" : "home",
-                      }))
-                    }
+                        scope: nextScope,
+                        product_id:
+                          nextScope === "product" && !prev.product_id
+                            ? selectedProductId || products[0]?.id || ""
+                            : prev.product_id,
+                      }));
+                    }}
                     className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
                   >
                     <option value="home">Page d&apos;accueil (Globale)</option>
@@ -469,20 +480,17 @@ export default function AdminFaqsPage() {
 
                 {form.scope === "product" ? (
                   <div>
-                    <label className="block text-xs font-bold mb-1">Produit lié</label>
-                    <select
+                    <label className="block text-xs font-bold mb-1">Produit lié *</label>
+                    <ProductCombobox
+                      products={products}
                       value={form.product_id}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, product_id: e.target.value }))
+                      onChange={(productId) =>
+                        setForm((prev) => ({ ...prev, product_id: productId }))
                       }
-                      className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
-                    >
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.title}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Sélectionner un produit..."
+                      allowClear
+                      ariaLabel="Produit lié à la FAQ"
+                    />
                   </div>
                 ) : (
                   <div>
