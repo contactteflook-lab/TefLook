@@ -1,17 +1,23 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   Calendar,
   CheckCircle2,
+  Coins,
   Download,
   Edit2,
+  FileSpreadsheet,
+  Info,
   LoaderCircle,
   Megaphone,
   Package,
   Plus,
+  RotateCcw,
   Save,
   Trash2,
   Truck,
@@ -19,10 +25,20 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
+import {
+  CodStatusDonutChart,
+  RevenueProfitAreaChart,
+  TopProductsProfitBarChart,
+  type DailySeriesPoint,
+  type ProductProfitChartRow,
+  type StatusBreakdownItem,
+} from "@/components/admin/FinanceCharts";
 import { cn } from "@/lib/utils";
 
-type RangeKey = "today" | "7d" | "30d" | "month" | "custom";
+type RangeKey = "today" | "7d" | "30d" | "month" | "all" | "custom";
 type ExpenseCategory = "ads" | "shipping" | "packaging" | "software" | "other";
+type LedgerFilter = "all" | "delivered" | "returned";
 
 interface FinanceKpis {
   totalOrders: number;
@@ -31,13 +47,23 @@ interface FinanceKpis {
   shippedCount: number;
   deliveredCount: number;
   cancelledCount: number;
+  returnedCount: number;
   grossRevenueMad: number;
   deliveredRevenueMad: number;
+  pendingCodMad: number;
+  pendingCallsMad: number;
+  cancelledMad: number;
+  returnedMad: number;
+  confirmationRatePct: number;
   deliveryRatePct: number;
   rtoRatePct: number;
   aovMad: number;
   cogsMad: number;
+  missingCogsCount: number;
+  missingCogsSample: string[];
   shippingFeesMad: number;
+  rtoLossMad: number;
+  totalShippingAndRtoMad: number;
   loggedShippingMad: number;
   adSpendMad: number;
   otherExpensesMad: number;
@@ -46,23 +72,23 @@ interface FinanceKpis {
   netProfitMad: number;
   netMarginPct: number;
   mer: number;
+  roas: number;
   blendedRoas: number;
 }
 
-interface DailySeriesPoint {
-  date: string;
-  grossRevenue: number;
-  deliveredRevenue: number;
-  expenses: number;
-  netProfit: number;
-}
-
-interface ProductProfitRow {
+interface FinanceLedgerRow {
   id: string;
-  title: string;
-  unitsSold: number;
-  revenueMad: number;
+  createdAt: string;
+  customerName: string;
+  customerCity: string;
+  status: string;
+  itemsSummary: string;
+  unitsCount: number;
+  orderTotalMad: number;
+  collectedRevenueMad: number;
   cogsMad: number;
+  shippingCostMad: number;
+  rtoLossMad: number;
   netMarginMad: number;
   marginPct: number;
 }
@@ -84,7 +110,10 @@ const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   other: "Autres frais",
 };
 
-function formatDelta(current: number, previous: number): { label: string; positive: boolean } | null {
+function formatDelta(
+  current: number,
+  previous: number
+): { label: string; positive: boolean } | null {
   if (previous === 0 && current === 0) return null;
   if (previous === 0) return { label: "+100%", positive: current >= 0 };
   const pct = ((current - previous) / Math.abs(previous)) * 100;
@@ -95,6 +124,53 @@ function formatDelta(current: number, previous: number): { label: string; positi
   };
 }
 
+function getRatioBadge(
+  value: number,
+  thresholds: { good: number; warn: number; lowerIsBetter?: boolean }
+): { label: string; cls: string; barCls: string } {
+  if (thresholds.lowerIsBetter) {
+    if (value <= thresholds.good) {
+      return {
+        label: "Sain",
+        cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+        barCls: "bg-emerald-500",
+      };
+    }
+    if (value <= thresholds.warn) {
+      return {
+        label: "À surveiller",
+        cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+        barCls: "bg-amber-500",
+      };
+    }
+    return {
+      label: "Critique",
+      cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+      barCls: "bg-rose-500",
+    };
+  }
+
+  if (value >= thresholds.good) {
+    return {
+      label: "Sain",
+      cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+      barCls: "bg-emerald-500",
+    };
+  }
+  if (value >= thresholds.warn) {
+    return {
+      label: "Moyen",
+      cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+      barCls: "bg-amber-500",
+    };
+  }
+  return {
+    label: "Critique",
+    cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+    barCls: "bg-rose-500",
+  };
+}
+
 export default function AdminFinancePage() {
   const [range, setRange] = useState<RangeKey>("30d");
   const [startDate, setStartDate] = useState(() => {
@@ -102,21 +178,42 @@ export default function AdminFinancePage() {
     d.setDate(d.getDate() - 29);
     return d.toISOString().slice(0, 10);
   });
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
   const [shippingPerOrder, setShippingPerOrder] = useState("35");
+  const [rtoFeePerOrder, setRtoFeePerOrder] = useState("20");
+
+  // Optional live extra ad spend simulator / quick entry
+  const [extraAdSpendInput, setExtraAdSpendInput] = useState("");
+  const [savingQuickAdSpend, setSavingQuickAdSpend] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
   const [kpis, setKpis] = useState<FinanceKpis | null>(null);
   const [prevKpis, setPrevKpis] = useState<FinanceKpis | null>(null);
   const [dailySeries, setDailySeries] = useState<DailySeriesPoint[]>([]);
-  const [productProfitability, setProductProfitability] = useState<ProductProfitRow[]>([]);
+  const [statusBreakdown, setStatusBreakdown] = useState<StatusBreakdownItem[]>([]);
+  const [productProfitability, setProductProfitability] = useState<
+    ProductProfitChartRow[]
+  >([]);
+  const [ledger, setLedger] = useState<FinanceLedgerRow[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [catalogCogsHealth, setCatalogCogsHealth] = useState<{
+    totalProducts: number;
+    productsMissingCostCount: number;
+  }>({ totalProducts: 0, productsMissingCostCount: 0 });
+  const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>("all");
 
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [savingExpense, setSavingExpense] = useState(false);
-  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(
+    null
+  );
   const [expenseForm, setExpenseForm] = useState({
     title: "",
     category: "ads" as ExpenseCategory,
@@ -125,44 +222,129 @@ export default function AdminFinancePage() {
     notes: "",
   });
 
-  const showToast = (message: string, type: "success" | "error" = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const showToast = useCallback(
+    (message: string, type: "success" | "error" = "success") => {
+      setToast({ message, type });
+      setTimeout(() => setToast(null), 4000);
+    },
+    []
+  );
 
-  const loadFinance = useCallback(async () => {
+  const loadFinanceData = useCallback(async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams({
         range,
         shippingPerOrder: shippingPerOrder || "35",
+        rtoFeePerOrder: rtoFeePerOrder || "20",
       });
       if (range === "custom") {
         params.set("startDate", startDate);
         params.set("endDate", endDate);
       }
+
       const res = await fetch(`/api/admin/finance?${params.toString()}`, {
         cache: "no-store",
       });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setNeedsMigration(Boolean(json.needsMigration));
-        setKpis(json.kpis || null);
-        setPrevKpis(json.previousKpis || null);
-        setDailySeries(Array.isArray(json.dailySeries) ? json.dailySeries : []);
-        setProductProfitability(
-          Array.isArray(json.productProfitability) ? json.productProfitability : []
-        );
-        setExpenses(Array.isArray(json.expenses) ? json.expenses : []);
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Erreur de chargement Finance");
       }
+      setNeedsMigration(Boolean(json.needsMigration));
+      setKpis(json.kpis || null);
+      setPrevKpis(json.previousKpis || null);
+      setDailySeries(Array.isArray(json.dailySeries) ? json.dailySeries : []);
+      setStatusBreakdown(
+        Array.isArray(json.statusBreakdown) ? json.statusBreakdown : []
+      );
+      setProductProfitability(
+        Array.isArray(json.productProfitability)
+          ? json.productProfitability
+          : []
+      );
+      setLedger(Array.isArray(json.ledger) ? json.ledger : []);
+      setExpenses(Array.isArray(json.expenses) ? json.expenses : []);
+      if (json.catalogCogsHealth) {
+        setCatalogCogsHealth(json.catalogCogsHealth);
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Erreur de chargement.",
+        "error"
+      );
     } finally {
       setLoading(false);
     }
-  }, [range, startDate, endDate, shippingPerOrder]);
+  }, [range, startDate, endDate, shippingPerOrder, rtoFeePerOrder, showToast]);
 
   useEffect(() => {
-    void loadFinance();
-  }, [loadFinance]);
+    void loadFinanceData();
+  }, [loadFinanceData]);
+
+  // Real-time adjusted Ad Spend, Net Profit, Marge %, and ROAS when user enters extra/live Ad Spend
+  const simulatedExtraAds = Math.max(0, Number(extraAdSpendInput) || 0);
+  const effectiveMetrics = useMemo(() => {
+    if (!kpis) return null;
+    const totalAdSpendMad =
+      Math.round((kpis.adSpendMad + simulatedExtraAds) * 100) / 100;
+    const finalNetProfitMad =
+      Math.round((kpis.netProfitMad - simulatedExtraAds) * 100) / 100;
+    const finalNetMarginPct =
+      kpis.deliveredRevenueMad > 0
+        ? Math.round((finalNetProfitMad / kpis.deliveredRevenueMad) * 1000) / 10
+        : 0;
+    const realRoas =
+      totalAdSpendMad > 0
+        ? Math.round((kpis.deliveredRevenueMad / totalAdSpendMad) * 100) / 100
+        : 0;
+    const blendedRoas =
+      totalAdSpendMad > 0
+        ? Math.round((kpis.grossRevenueMad / totalAdSpendMad) * 100) / 100
+        : 0;
+
+    return {
+      totalAdSpendMad,
+      finalNetProfitMad,
+      finalNetMarginPct,
+      realRoas,
+      blendedRoas,
+    };
+  }, [kpis, simulatedExtraAds]);
+
+  async function handleSaveQuickAdSpend() {
+    if (simulatedExtraAds <= 0 || savingQuickAdSpend) return;
+    setSavingQuickAdSpend(true);
+    try {
+      const res = await fetch("/api/admin/finance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: `Dépenses Pub Meta / TikTok (${range})`,
+          category: "ads",
+          amount: simulatedExtraAds,
+          expense_date:
+            range === "custom"
+              ? endDate
+              : new Date().toISOString().slice(0, 10),
+          notes: "Enregistré depuis le calculateur ROAS / Bénéfice Net",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Erreur sauvegarde dépense pub");
+      }
+      setExtraAdSpendInput("");
+      showToast("Dépense publicitaire enregistrée dans le journal.");
+      await loadFinanceData();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Erreur sauvegarde.",
+        "error"
+      );
+    } finally {
+      setSavingQuickAdSpend(false);
+    }
+  }
 
   function openNewExpense() {
     setEditingExpense(null);
@@ -190,159 +372,135 @@ export default function AdminFinancePage() {
 
   async function handleSaveExpense(e: React.FormEvent) {
     e.preventDefault();
-    if (savingExpense) return;
+    if (!expenseForm.title.trim() || expenseForm.amount === "" || savingExpense) {
+      return;
+    }
+
     setSavingExpense(true);
     try {
+      const method = editingExpense ? "PATCH" : "POST";
       const res = await fetch("/api/admin/finance", {
-        method: editingExpense ? "PATCH" : "POST",
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(editingExpense ? { id: editingExpense.id } : {}),
-          title: expenseForm.title,
+          title: expenseForm.title.trim(),
           category: expenseForm.category,
           amount: Number(expenseForm.amount),
           expense_date: expenseForm.expense_date,
-          notes: expenseForm.notes,
+          notes: expenseForm.notes.trim(),
         }),
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(json?.error || "Erreur lors de l'enregistrement.", "error");
-        return;
-      }
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Erreur sauvegarde dépense");
       setModalOpen(false);
-      showToast(editingExpense ? "Dépense mise à jour !" : "Dépense enregistrée !");
-      await loadFinance();
+      showToast(editingExpense ? "Dépense mise à jour." : "Dépense ajoutée.");
+      await loadFinanceData();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Erreur sauvegarde.",
+        "error"
+      );
     } finally {
       setSavingExpense(false);
     }
   }
 
   async function handleDeleteExpense(id: string) {
-    const res = await fetch(`/api/admin/finance?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(
+        `/api/admin/finance?id=${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+        }
+      );
+      if (!res.ok) throw new Error("Erreur suppression");
       showToast("Dépense supprimée.");
-      await loadFinance();
-    } else {
+      await loadFinanceData();
+    } catch {
       showToast("Impossible de supprimer la dépense.", "error");
     }
   }
 
+  const filteredLedger = useMemo(() => {
+    if (ledgerFilter === "all") return ledger;
+    return ledger.filter((row) => row.status === ledgerFilter);
+  }, [ledger, ledgerFilter]);
+
   function handleExportCsv() {
-    if (!kpis) return;
-    const lines: string[] = [
-      "Section,Metrique,Valeur",
-      `KPI,CA Brut (MAD),${kpis.grossRevenueMad}`,
-      `KPI,CA Encaisse / Livre (MAD),${kpis.deliveredRevenueMad}`,
-      `KPI,Taux Livraison COD (%),${kpis.deliveryRatePct}`,
-      `KPI,Taux RTO / Retour (%),${kpis.rtoRatePct}`,
-      `KPI,Panier Moyen AOV (MAD),${kpis.aovMad}`,
-      `KPI,COGS (MAD),${kpis.cogsMad}`,
-      `KPI,Frais Livraison (MAD),${kpis.shippingFeesMad}`,
-      `KPI,Depenses Pub (MAD),${kpis.adSpendMad}`,
-      `KPI,Autres Depenses (MAD),${kpis.otherExpensesMad}`,
-      `KPI,MER,${kpis.mer}`,
-      `KPI,ROAS Blended,${kpis.blendedRoas}`,
-      `KPI,Benefice Net Reel (MAD),${kpis.netProfitMad}`,
-      `KPI,Marge Nette (%),${kpis.netMarginPct}`,
-      "",
-      "Depenses,Date,Categorie,Libelle,Montant (MAD),Notes",
-      ...expenses.map(
-        (e) =>
-          `Depense,${e.expense_date},${e.category},"${e.title.replace(/"/g, '""')}",${e.amount},"${(e.notes || "").replace(/"/g, '""')}"`
-      ),
-      "",
-      "Rentabilite Produit,Produit,Unites Livrees,CA (MAD),COGS (MAD),Marge Nette (MAD),Marge (%)",
-      ...productProfitability.map(
-        (p) =>
-          `Produit,"${p.title.replace(/"/g, '""')}",${p.unitsSold},${p.revenueMad},${p.cogsMad},${p.netMarginMad},${p.marginPct}`
-      ),
+    if (!kpis || !effectiveMetrics) return;
+    const csvEscape = (v: unknown) =>
+      `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+    const summaryRows: string[][] = [
+      ["RAPPORT FINANCIER TEFLOOK (COD MAROC)", range, new Date().toISOString()],
+      [],
+      ["Indicateur KPI", "Valeur", "Unité / Détail"],
+      ["Commandes Totales", String(kpis.totalOrders), "commandes"],
+      ["Commandes Livrées", String(kpis.deliveredCount), "colis"],
+      ["Commandes Retour / RTO", String(kpis.returnedCount), "colis"],
+      ["Chiffre d'Affaires Brut (Pipeline)", String(kpis.grossRevenueMad), "MAD"],
+      ["Revenu Encaissé Réel (Livrées)", String(kpis.deliveredRevenueMad), "MAD"],
+      ["Cash en Transit (Pending COD)", String(kpis.pendingCodMad), "MAD"],
+      ["Coût Produits Vendus (COGS)", String(kpis.cogsMad), "MAD"],
+      ["Frais de Livraison", String(kpis.shippingFeesMad), "MAD"],
+      ["Pertes Retours (RTO)", String(kpis.rtoLossMad), "MAD"],
+      ["Dépenses Pubs (Meta/TikTok)", String(effectiveMetrics.totalAdSpendMad), "MAD"],
+      ["Autres Dépenses", String(kpis.otherExpensesMad), "MAD"],
+      ["Bénéfice Net Final Estimé", String(effectiveMetrics.finalNetProfitMad), "MAD"],
+      ["Marge Nette", `${effectiveMetrics.finalNetMarginPct}%`, ""],
+      ["ROAS Réel (Encaissé / Pub)", `${effectiveMetrics.realRoas}x`, ""],
+      ["Taux de Confirmation", `${kpis.confirmationRatePct}%`, ""],
+      ["Taux de Livraison Réelle", `${kpis.deliveryRatePct}%`, ""],
+      ["Taux de Retour (RTO)", `${kpis.rtoRatePct}%`, ""],
+      ["Panier Moyen (AOV)", String(kpis.aovMad), "MAD"],
+      [],
+      [
+        "ID Commande",
+        "Date",
+        "Client",
+        "Ville",
+        "Statut",
+        "Articles",
+        "Revenu Encaissé (MAD)",
+        "COGS Produits (MAD)",
+        "Livraison (MAD)",
+        "Perte RTO (MAD)",
+        "Marge Nette (MAD)",
+        "Marge (%)",
+      ],
     ];
 
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    for (const row of filteredLedger) {
+      summaryRows.push([
+        row.id,
+        row.createdAt ? row.createdAt.slice(0, 10) : "",
+        row.customerName,
+        row.customerCity,
+        row.status === "delivered" ? "Livrée" : "Retour / RTO",
+        row.itemsSummary,
+        String(row.collectedRevenueMad),
+        String(row.cogsMad),
+        String(row.shippingCostMad),
+        String(row.rtoLossMad),
+        String(row.netMarginMad),
+        `${row.marginPct}%`,
+      ]);
+    }
+
+    const csv = summaryRows.map((r) => r.map(csvEscape).join(",")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `teflook-finance-${range}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `teflook-rapport-financier-${range}-${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
-
-  const maxChartVal = Math.max(
-    1,
-    ...dailySeries.map((d) => Math.max(d.deliveredRevenue, d.expenses, Math.abs(d.netProfit)))
-  );
-
-  const kpiCards = kpis
-    ? [
-        {
-          label: "CA Brut (Commandes)",
-          value: `${kpis.grossRevenueMad.toLocaleString("fr-FR")} MAD`,
-          sub: `${kpis.totalOrders} commandes placées`,
-          delta: prevKpis ? formatDelta(kpis.grossRevenueMad, prevKpis.grossRevenueMad) : null,
-          accent: "text-foreground",
-        },
-        {
-          label: "CA Encaissé (Livré COD)",
-          value: `${kpis.deliveredRevenueMad.toLocaleString("fr-FR")} MAD`,
-          sub: `${kpis.deliveredCount} commandes livrées`,
-          delta: prevKpis
-            ? formatDelta(kpis.deliveredRevenueMad, prevKpis.deliveredRevenueMad)
-            : null,
-          accent: "text-[#2E7D70] dark:text-[#63C7B6]",
-        },
-        {
-          label: "Livraison COD vs RTO",
-          value: `${kpis.deliveryRatePct}%`,
-          sub: `Retour / Annulé (RTO) : ${kpis.rtoRatePct}%`,
-          delta: prevKpis ? formatDelta(kpis.deliveryRatePct, prevKpis.deliveryRatePct) : null,
-          accent: "text-[#3D998A]",
-        },
-        {
-          label: "Panier Moyen (AOV)",
-          value: `${kpis.aovMad.toLocaleString("fr-FR")} MAD`,
-          sub: "Moyenne par colis livré",
-          delta: prevKpis ? formatDelta(kpis.aovMad, prevKpis.aovMad) : null,
-          accent: "text-foreground",
-        },
-        {
-          label: "COGS (Coût Produits)",
-          value: `${kpis.cogsMad.toLocaleString("fr-FR")} MAD`,
-          sub: "Basé sur cost_price des kits livrés",
-          delta: null,
-          accent: "text-amber-700 dark:text-amber-400",
-        },
-        {
-          label: "Frais Livraison & COD",
-          value: `${kpis.shippingFeesMad.toLocaleString("fr-FR")} MAD`,
-          sub:
-            kpis.loggedShippingMad > 0
-              ? "Dépenses livraison enregistrées"
-              : `${shippingPerOrder} MAD × ${kpis.deliveredCount + kpis.shippedCount} colis`,
-          delta: null,
-          accent: "text-amber-700 dark:text-amber-400",
-        },
-        {
-          label: "Pub & MER / ROAS",
-          value: `${kpis.adSpendMad.toLocaleString("fr-FR")} MAD`,
-          sub: `MER: ${kpis.mer}x · ROAS: ${kpis.blendedRoas}x`,
-          delta: prevKpis ? formatDelta(kpis.mer, prevKpis.mer) : null,
-          accent: "text-[#F47B56]",
-        },
-        {
-          label: "Bénéfice Net Réel",
-          value: `${kpis.netProfitMad.toLocaleString("fr-FR")} MAD`,
-          sub: `Marge nette : ${kpis.netMarginPct}%`,
-          delta: prevKpis ? formatDelta(kpis.netProfitMad, prevKpis.netProfitMad) : null,
-          accent:
-            kpis.netProfitMad >= 0
-              ? "text-emerald-700 dark:text-emerald-400"
-              : "text-rose-600",
-        },
-      ]
-    : [];
 
   return (
     <div className="space-y-6">
@@ -362,11 +520,11 @@ export default function AdminFinancePage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
-            <Wallet size={26} className="text-[#3D998A]" />
+            <Wallet size={26} className="text-[#2A7B7B]" />
             <span>Finance &amp; KPIs COD Maroc</span>
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Suivi du chiffre d&apos;affaires encaissé, COGS, dépenses publicitaires, MER et bénéfice net réel.
+            Tableau de bord financier en temps réel calculé depuis vos commandes Supabase &amp; coûts produits (COGS).
           </p>
         </div>
 
@@ -376,15 +534,15 @@ export default function AdminFinancePage() {
             variant="outline"
             onClick={handleExportCsv}
             disabled={!kpis}
-            className="rounded-xl text-xs font-bold cursor-pointer"
+            className="rounded-xl text-xs font-bold cursor-pointer border-[#2A7B7B]/30 hover:border-[#2A7B7B]"
           >
-            <Download size={14} className="mr-1.5" />
-            Exporter CSV
+            <Download size={14} className="mr-1.5 text-[#2A7B7B]" />
+            Exporter Rapport Financier (CSV)
           </Button>
           <Button
             type="button"
             onClick={openNewExpense}
-            className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl text-xs cursor-pointer"
+            className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer"
           >
             <Plus size={15} className="mr-1.5" />
             Ajouter une dépense
@@ -393,308 +551,690 @@ export default function AdminFinancePage() {
       </div>
 
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300">
-          Exécutez la migration{" "}
-          <code className="font-mono font-bold">20261205000000_finance_cogs_and_expenses.sql</code>{" "}
-          dans Supabase pour activer <code className="font-mono">cost_price</code> et{" "}
-          <code className="font-mono">business_expenses</code>.
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+          <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+          <div>
+            Exécutez la migration{" "}
+            <code className="font-mono font-bold">
+              20261205000000_finance_cogs_and_expenses.sql
+            </code>{" "}
+            dans Supabase pour activer{" "}
+            <code className="font-mono">cost_price</code> et le journal{" "}
+            <code className="font-mono">business_expenses</code>.
+          </div>
         </div>
       )}
 
-      {/* Date Range Filters & Shipping Fee Setting */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ["today", "Aujourd'hui"],
-              ["7d", "7 jours"],
-              ["30d", "30 jours"],
-              ["month", "Ce mois"],
-              ["custom", "Personnalisé"],
-            ] as [RangeKey, string][]
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setRange(key)}
-              className={cn(
-                "px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer",
-                range === key
-                  ? "bg-[#3D998A] text-white"
-                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              )}
+      {!needsMigration &&
+        kpis &&
+        (kpis.missingCogsCount > 0 || catalogCogsHealth.productsMissingCostCount > 0) && (
+          <div className="rounded-2xl border border-[#2A7B7B]/25 bg-[#2A7B7B]/8 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-foreground">
+              <Info size={15} className="text-[#2A7B7B] shrink-0" />
+              <span>
+                {kpis.missingCogsCount > 0 ? (
+                  <>
+                    <strong>{kpis.missingCogsCount}</strong> produit(s) livré(s) ont un{" "}
+                    <code className="font-mono font-bold">cost_price = 0 MAD</code>{" "}
+                    ({kpis.missingCogsSample.join(", ")}).
+                  </>
+                ) : (
+                  <>
+                    <strong>{catalogCogsHealth.productsMissingCostCount}</strong> produit(s)
+                    du catalogue n&apos;ont pas encore de coût d&apos;achat (COGS) renseigné.
+                  </>
+                )}{" "}
+                Renseignez le champ COGS pour affiner votre marge nette réelle.
+              </span>
+            </div>
+            <Link
+              href={ADMIN_PRODUCTS_PATH}
+              className="text-[#2A7B7B] font-bold hover:underline shrink-0"
             >
-              {label}
-            </button>
-          ))}
-
-          {range === "custom" && (
-            <div className="flex items-center gap-2 ml-2">
-              <Calendar size={14} className="text-muted-foreground" />
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
-              />
-              <span className="text-xs text-muted-foreground">→</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 text-xs">
-          <Truck size={14} className="text-[#3D998A]" />
-          <span className="text-muted-foreground font-medium">Coût livraison estimé/colis :</span>
-          <input
-            type="number"
-            min="0"
-            value={shippingPerOrder}
-            onChange={(e) => setShippingPerOrder(e.target.value)}
-            className="w-16 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
-          />
-          <span className="text-muted-foreground font-bold">MAD</span>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="py-16 grid place-items-center">
-          <LoaderCircle size={28} className="animate-spin text-[#3D998A]" />
-        </div>
-      ) : (
-        <>
-          {/* KPI Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {kpiCards.map((card) => (
-              <div
-                key={card.label}
-                className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                    {card.label}
-                  </span>
-                  {card.delta && (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                        card.delta.positive
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                          : "bg-rose-500/15 text-rose-600"
-                      )}
-                    >
-                      {card.delta.positive ? (
-                        <ArrowUpRight size={11} />
-                      ) : (
-                        <ArrowDownRight size={11} />
-                      )}
-                      {card.delta.label}
-                    </span>
-                  )}
-                </div>
-                <p className={cn("font-display text-2xl font-black", card.accent)}>
-                  {card.value}
-                </p>
-                <p className="text-[11px] text-muted-foreground">{card.sub}</p>
-              </div>
-            ))}
+              Configurer dans Catalogue Produits →
+            </Link>
           </div>
+        )}
 
-          {/* Revenue vs Expenses & Net Profit Breakdown Chart */}
-          <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-base font-bold text-foreground">
-                  CA Encaissé vs. Dépenses &amp; Bénéfice Net
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Évolution journalière sur la période sélectionnée
-                </p>
-              </div>
-              <div className="flex items-center gap-4 text-[11px] font-bold">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full bg-[#3D998A]" /> CA Livré
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full bg-[#F47B56]" /> Dépenses
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full bg-emerald-600" /> Bénéfice Net
-                </span>
-              </div>
-            </div>
+      {/* Filter Bar + Courier / RTO & Ad Spend Controls */}
+      <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["today", "Aujourd'hui"],
+                ["7d", "7 derniers jours"],
+                ["30d", "30 derniers jours"],
+                ["month", "Ce mois"],
+                ["all", "Tout"],
+                ["custom", "Période personnalisée"],
+              ] as [RangeKey, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setRange(key)}
+                className={cn(
+                  "px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer",
+                  range === key
+                    ? "bg-[#2A7B7B] text-white shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
 
-            {dailySeries.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-8 text-center">
-                Aucune donnée pour cette période.
-              </p>
-            ) : (
-              <div className="overflow-x-auto pb-2">
-                <div className="min-w-[540px] h-48 flex items-end gap-1.5 pt-4 border-b border-border">
-                  {dailySeries.map((pt) => {
-                    const revH = Math.round((pt.deliveredRevenue / maxChartVal) * 100);
-                    const expH = Math.round((pt.expenses / maxChartVal) * 100);
-                    const netH = Math.round((Math.max(0, pt.netProfit) / maxChartVal) * 100);
-                    return (
-                      <div
-                        key={pt.date}
-                        className="flex-1 flex flex-col items-center gap-1 group"
-                        title={`${pt.date}\nCA Livré: ${pt.deliveredRevenue} MAD\nDépenses: ${pt.expenses} MAD\nNet: ${pt.netProfit} MAD`}
-                      >
-                        <div className="w-full h-36 flex items-end justify-center gap-0.5">
-                          <div
-                            className="w-2 rounded-t bg-[#3D998A]/85 transition-all"
-                            style={{ height: `${Math.max(2, revH)}%` }}
-                          />
-                          <div
-                            className="w-2 rounded-t bg-[#F47B56]/85 transition-all"
-                            style={{ height: `${Math.max(2, expH)}%` }}
-                          />
-                          <div
-                            className="w-2 rounded-t bg-emerald-600/85 transition-all"
-                            style={{ height: `${Math.max(2, netH)}%` }}
-                          />
-                        </div>
-                        <span className="text-[9px] text-muted-foreground rotate-0 truncate max-w-full">
-                          {pt.date.slice(5)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+            {range === "custom" && (
+              <div className="flex items-center gap-2 ml-2">
+                <Calendar size={14} className="text-muted-foreground" />
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
+                />
+                <span className="text-xs text-muted-foreground">→</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
+                />
               </div>
             )}
           </div>
 
-          {/* Per-Product Profitability & Expense Logger */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            {/* Per-Product Profitability Table */}
-            <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-              <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Package size={16} className="text-[#3D998A]" />
-                  <h2 className="font-display text-base font-bold">
-                    Rentabilité par Produit (Commandes Livrées)
-                  </h2>
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5">Kit / Produit</th>
-                      <th className="px-3 py-2.5 text-center">Qté</th>
-                      <th className="px-3 py-2.5 text-right">CA</th>
-                      <th className="px-3 py-2.5 text-right">COGS</th>
-                      <th className="px-4 py-2.5 text-right">Marge</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {productProfitability.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-muted-foreground">
-                          Aucune commande livrée sur cette période.
-                        </td>
-                      </tr>
-                    ) : (
-                      productProfitability.map((row) => (
-                        <tr key={row.id} className="hover:bg-muted/20">
-                          <td className="px-4 py-3 font-semibold text-foreground line-clamp-1 max-w-[180px]">
-                            {row.title}
-                          </td>
-                          <td className="px-3 py-3 text-center font-bold">{row.unitsSold}</td>
-                          <td className="px-3 py-3 text-right font-bold">
-                            {row.revenueMad} MAD
-                          </td>
-                          <td className="px-3 py-3 text-right text-muted-foreground">
-                            {row.cogsMad} MAD
-                          </td>
-                          <td className="px-4 py-3 text-right font-bold text-emerald-700 dark:text-emerald-400">
-                            {row.netMarginMad} MAD ({row.marginPct}%)
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <label className="flex items-center gap-1.5">
+              <Truck size={14} className="text-[#2A7B7B]" />
+              <span className="text-muted-foreground font-medium">
+                Livraison moy. :
+              </span>
+              <input
+                type="number"
+                min="0"
+                value={shippingPerOrder}
+                onChange={(e) => setShippingPerOrder(e.target.value)}
+                className="w-16 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
+              />
+              <span className="text-muted-foreground font-bold">MAD</span>
+            </label>
 
-            {/* Expense Logger Table */}
-            <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-              <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Megaphone size={16} className="text-[#F47B56]" />
-                  <h2 className="font-display text-base font-bold">
-                    Journal des Dépenses ({expenses.length})
-                  </h2>
-                </div>
+            <label className="flex items-center gap-1.5">
+              <RotateCcw size={13} className="text-[#F47B56]" />
+              <span className="text-muted-foreground font-medium">
+                Coût RTO moy. :
+              </span>
+              <input
+                type="number"
+                min="0"
+                value={rtoFeePerOrder}
+                onChange={(e) => setRtoFeePerOrder(e.target.value)}
+                className="w-16 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
+              />
+              <span className="text-muted-foreground font-bold">MAD</span>
+            </label>
+          </div>
+        </div>
+
+        {/* Live Ad Spend / ROAS Strip */}
+        <div className="pt-3 border-t border-border/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+              <Megaphone size={14} className="text-[#F47B56]" />
+              Dépenses Pubs (Meta / TikTok) :
+            </span>
+            <span className="rounded-lg bg-muted/60 px-2.5 py-1 font-bold text-foreground">
+              Journal : {kpis ? kpis.adSpendMad.toLocaleString("fr-FR") : 0} MAD
+            </span>
+            <span className="text-muted-foreground">+</span>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min="0"
+                placeholder="Ajouter budget pub (MAD)..."
+                value={extraAdSpendInput}
+                onChange={(e) => setExtraAdSpendInput(e.target.value)}
+                className="w-44 h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold outline-none focus:border-[#2A7B7B]"
+              />
+              {simulatedExtraAds > 0 && (
                 <Button
                   type="button"
                   size="sm"
-                  onClick={openNewExpense}
-                  className="h-8 rounded-xl bg-[#3D998A] hover:bg-[#2E7D70] text-white text-xs font-bold cursor-pointer"
+                  onClick={() => void handleSaveQuickAdSpend()}
+                  disabled={savingQuickAdSpend}
+                  className="h-8 rounded-lg bg-[#2A7B7B] hover:bg-[#226666] text-white text-[11px] font-bold cursor-pointer"
                 >
-                  <Plus size={13} className="mr-1" />
-                  Dépense
+                  {savingQuickAdSpend ? (
+                    <LoaderCircle size={12} className="animate-spin mr-1" />
+                  ) : (
+                    <Save size={12} className="mr-1" />
+                  )}
+                  Enregistrer
                 </Button>
+              )}
+            </div>
+          </div>
+
+          {effectiveMetrics && (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-full bg-[#2A7B7B]/12 text-[#2A7B7B] px-3 py-1 font-extrabold">
+                ROAS Réel (Encaissé) : {effectiveMetrics.realRoas}x
+              </span>
+              <span className="rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-300 px-3 py-1 font-bold">
+                ROAS Brut : {effectiveMetrics.blendedRoas}x
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="py-20 grid place-items-center">
+          <LoaderCircle size={30} className="animate-spin text-[#2A7B7B]" />
+        </div>
+      ) : (
+        kpis &&
+        effectiveMetrics && (
+          <>
+            {/* 1. Primary 6 COD Financial KPIs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* Card 1: Chiffre d'Affaires Brut */}
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Chiffre d&apos;Affaires Brut (Pipeline)
+                  </span>
+                  {prevKpis &&
+                    (() => {
+                      const d = formatDelta(
+                        kpis.grossRevenueMad,
+                        prevKpis.grossRevenueMad
+                      );
+                      return d ? (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                            d.positive
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-rose-500/15 text-rose-600"
+                          )}
+                        >
+                          {d.positive ? (
+                            <ArrowUpRight size={11} />
+                          ) : (
+                            <ArrowDownRight size={11} />
+                          )}
+                          {d.label}
+                        </span>
+                      ) : null;
+                    })()}
+                </div>
+                <p className="font-display text-2xl sm:text-3xl font-black text-foreground">
+                  {kpis.grossRevenueMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {kpis.totalOrders - kpis.cancelledCount} commande(s) actives (hors annulées)
+                </p>
               </div>
+
+              {/* Card 2: Revenu Encaissé Réel */}
+              <div className="rounded-2xl border border-[#2A7B7B]/30 bg-gradient-to-br from-[#2A7B7B]/8 via-card to-card p-5 shadow-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#2A7B7B]">
+                    Revenu Encaissé Réel (Livrées)
+                  </span>
+                  {prevKpis &&
+                    (() => {
+                      const d = formatDelta(
+                        kpis.deliveredRevenueMad,
+                        prevKpis.deliveredRevenueMad
+                      );
+                      return d ? (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                            d.positive
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-rose-500/15 text-rose-600"
+                          )}
+                        >
+                          {d.positive ? (
+                            <ArrowUpRight size={11} />
+                          ) : (
+                            <ArrowDownRight size={11} />
+                          )}
+                          {d.label}
+                        </span>
+                      ) : null;
+                    })()}
+                </div>
+                <p className="font-display text-2xl sm:text-3xl font-black text-[#2A7B7B]">
+                  {kpis.deliveredRevenueMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Cash réel encaissé sur{" "}
+                  <strong className="text-foreground">{kpis.deliveredCount}</strong>{" "}
+                  colis livrés
+                </p>
+              </div>
+
+              {/* Card 3: Cash en Transit (Pending COD) */}
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Cash en Transit (Pending COD)
+                  </span>
+                  <Coins size={16} className="text-amber-500" />
+                </div>
+                <p className="font-display text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400">
+                  {kpis.pendingCodMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {kpis.confirmedCount + kpis.shippedCount} cmd (Confirmées / Prép. / Expédiées) ·{" "}
+                  {kpis.pendingCount} en attente d&apos;appel
+                </p>
+              </div>
+
+              {/* Card 4: Coût des Produits Vendus (COGS) */}
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Coût Produits Vendus (COGS)
+                  </span>
+                  <Package size={16} className="text-slate-500" />
+                </div>
+                <p className="font-display text-2xl sm:text-3xl font-black text-foreground">
+                  {kpis.cogsMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Somme de (cost_price × qté) des commandes livrées
+                </p>
+              </div>
+
+              {/* Card 5: Frais Livraison & Pertes RTO */}
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Livraison &amp; Pertes Retours (RTO)
+                  </span>
+                  <Truck size={16} className="text-[#F47B56]" />
+                </div>
+                <p className="font-display text-2xl sm:text-3xl font-black text-[#F47B56]">
+                  {kpis.totalShippingAndRtoMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Livraison : {kpis.shippingFeesMad.toLocaleString("fr-FR")} MAD · Retours RTO ({kpis.returnedCount}) :{" "}
+                  {kpis.rtoLossMad.toLocaleString("fr-FR")} MAD
+                </p>
+              </div>
+
+              {/* Card 6: Bénéfice Net Final & Marge Nette (%) */}
+              <div
+                className={cn(
+                  "rounded-2xl border p-5 shadow-xs space-y-1.5",
+                  effectiveMetrics.finalNetProfitMad >= 0
+                    ? "border-emerald-500/35 bg-gradient-to-br from-emerald-500/10 via-card to-card"
+                    : "border-rose-500/35 bg-gradient-to-br from-rose-500/10 via-card to-card"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    Bénéfice Net Estimé
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[10px] font-extrabold",
+                      effectiveMetrics.finalNetProfitMad >= 0
+                        ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        : "bg-rose-500/20 text-rose-600"
+                    )}
+                  >
+                    Marge : {effectiveMetrics.finalNetMarginPct}%
+                  </span>
+                </div>
+                <p
+                  className={cn(
+                    "font-display text-2xl sm:text-3xl font-black",
+                    effectiveMetrics.finalNetProfitMad >= 0
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-600"
+                  )}
+                >
+                  {effectiveMetrics.finalNetProfitMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Encaissé − COGS − Livraison/RTO − Pub ({effectiveMetrics.totalAdSpendMad} MAD) − Autres ({kpis.otherExpensesMad} MAD)
+                </p>
+              </div>
+            </div>
+
+            {/* 2. COD Operational Health Ratios (Green / Orange / Red indicators) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {(() => {
+                const confBadge = getRatioBadge(kpis.confirmationRatePct, {
+                  good: 70,
+                  warn: 50,
+                });
+                const delivBadge = getRatioBadge(kpis.deliveryRatePct, {
+                  good: 75,
+                  warn: 55,
+                });
+                const rtoBadge = getRatioBadge(kpis.rtoRatePct, {
+                  good: 12,
+                  warn: 24,
+                  lowerIsBetter: true,
+                });
+                const aovBadge = getRatioBadge(kpis.aovMad, {
+                  good: 220,
+                  warn: 140,
+                });
+
+                const ratios = [
+                  {
+                    title: "Taux de Confirmation",
+                    value: `${kpis.confirmationRatePct}%`,
+                    pctWidth: Math.min(100, kpis.confirmationRatePct),
+                    formula: `${kpis.confirmedCount + kpis.shippedCount + kpis.deliveredCount} confirmées+ sur ${kpis.totalOrders} cmd`,
+                    badge: confBadge,
+                  },
+                  {
+                    title: "Taux de Livraison Réelle",
+                    value: `${kpis.deliveryRatePct}%`,
+                    pctWidth: Math.min(100, kpis.deliveryRatePct),
+                    formula: `${kpis.deliveredCount} livrées / ${kpis.shippedCount + kpis.deliveredCount + kpis.returnedCount} expédiées+`,
+                    badge: delivBadge,
+                  },
+                  {
+                    title: "Taux de Retour (RTO)",
+                    value: `${kpis.rtoRatePct}%`,
+                    pctWidth: Math.min(100, kpis.rtoRatePct),
+                    formula: `${kpis.returnedCount} retours / ${kpis.shippedCount + kpis.deliveredCount + kpis.returnedCount} expédiées+`,
+                    badge: rtoBadge,
+                  },
+                  {
+                    title: "Panier Moyen (AOV)",
+                    value: `${kpis.aovMad.toLocaleString("fr-FR")} MAD`,
+                    pctWidth: Math.min(100, Math.round((kpis.aovMad / 400) * 100)),
+                    formula: "Revenu encaissé / commandes livrées",
+                    badge: aovBadge,
+                  },
+                ];
+
+                return ratios.map((r) => (
+                  <div
+                    key={r.title}
+                    className="rounded-2xl border border-border bg-card p-4 shadow-xs space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                        {r.title}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[10px] font-extrabold",
+                          r.badge.cls
+                        )}
+                      >
+                        {r.badge.label}
+                      </span>
+                    </div>
+                    <p className="font-display text-2xl font-black text-foreground tabular-nums">
+                      {r.value}
+                    </p>
+                    <div className="h-1.5 w-full rounded-full bg-muted/60 overflow-hidden">
+                      <div
+                        className={cn("h-full rounded-full transition-all", r.badge.barCls)}
+                        style={{ width: `${Math.max(4, r.pctWidth)}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">{r.formula}</p>
+                  </div>
+                ));
+              })()}
+            </div>
+
+            {/* 3. Charts Row 1: Curve 1 (Line/Area Chart) + Curve 2 (Donut Chart) */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+                <RevenueProfitAreaChart data={dailySeries} />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+                <CodStatusDonutChart
+                  breakdown={statusBreakdown}
+                  totalOrders={kpis.totalOrders}
+                />
+              </div>
+            </div>
+
+            {/* 4. Charts Row 2: Curve 3 (Top Products Bar Chart) + Expense Logger */}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+                <TopProductsProfitBarChart products={productProfitability} />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs flex flex-col">
+                <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Megaphone size={16} className="text-[#F47B56]" />
+                    <h2 className="font-display text-base font-bold">
+                      Journal des Dépenses ({expenses.length})
+                    </h2>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={openNewExpense}
+                    className="h-8 rounded-xl bg-[#2A7B7B] hover:bg-[#226666] text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Plus size={13} className="mr-1" />
+                    Dépense
+                  </Button>
+                </div>
+                <div className="overflow-x-auto flex-1">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase text-muted-foreground">
+                        <th className="px-4 py-2.5">Date</th>
+                        <th className="px-3 py-2.5">Libellé &amp; Catégorie</th>
+                        <th className="px-3 py-2.5 text-right">Montant</th>
+                        <th className="px-4 py-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {expenses.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="py-10 text-center text-muted-foreground"
+                          >
+                            Aucune dépense enregistrée sur cette période.
+                          </td>
+                        </tr>
+                      ) : (
+                        expenses.map((exp) => (
+                          <tr key={exp.id} className="hover:bg-muted/20">
+                            <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                              {exp.expense_date}
+                            </td>
+                            <td className="px-3 py-3">
+                              <p className="font-bold text-foreground">
+                                {exp.title}
+                              </p>
+                              <span className="text-[10px] font-semibold text-[#2A7B7B]">
+                                {CATEGORY_LABELS[exp.category]}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-right font-bold text-[#F47B56] whitespace-nowrap">
+                              {Number(exp.amount).toLocaleString("fr-FR")} MAD
+                            </td>
+                            <td className="px-4 py-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditExpense(exp)}
+                                  className="size-7 rounded-lg border border-border grid place-items-center hover:border-[#2A7B7B] cursor-pointer"
+                                  title="Modifier"
+                                >
+                                  <Edit2 size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteExpense(exp.id)}
+                                  className="size-7 rounded-lg border border-rose-500/30 text-rose-600 grid place-items-center hover:bg-rose-500/10 cursor-pointer"
+                                  title="Supprimer"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* 5. Financial Ledger Table (Delivered & Returned Orders) + CSV Export */}
+            <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+              <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <FileSpreadsheet size={18} className="text-[#2A7B7B]" />
+                  <div>
+                    <h2 className="font-display text-base font-bold text-foreground">
+                      Grand Livre Financier ({filteredLedger.length} commandes finalisées)
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Détail par commande livrée ou retournée (RTO) : Revenu, COGS, Livraison &amp; Marge Nette
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      ["all", "Toutes"],
+                      ["delivered", "Livrées"],
+                      ["returned", "Retours / RTO"],
+                    ] as [LedgerFilter, string][]
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setLedgerFilter(key)}
+                      className={cn(
+                        "px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer",
+                        ledgerFilter === key
+                          ? "bg-[#2A7B7B] text-white"
+                          : "border border-border text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleExportCsv}
+                    className="h-8 rounded-xl text-xs font-bold cursor-pointer border-[#2A7B7B]/40 text-[#2A7B7B] hover:bg-[#2A7B7B]/10"
+                  >
+                    <Download size={13} className="mr-1.5" />
+                    Exporter Rapport Financier (CSV)
+                  </Button>
+                </div>
+              </div>
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5">Date</th>
-                      <th className="px-3 py-2.5">Libellé &amp; Catégorie</th>
-                      <th className="px-3 py-2.5 text-right">Montant</th>
-                      <th className="px-4 py-2.5 text-right">Actions</th>
+                    <tr className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-3">Commande &amp; Date</th>
+                      <th className="px-3 py-3">Client / Ville</th>
+                      <th className="px-3 py-3">Articles</th>
+                      <th className="px-3 py-3">Statut</th>
+                      <th className="px-3 py-3 text-right">Revenu Encaissé</th>
+                      <th className="px-3 py-3 text-right">COGS</th>
+                      <th className="px-3 py-3 text-right">Livraison / RTO</th>
+                      <th className="px-4 py-3 text-right">Marge Nette</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {expenses.length === 0 ? (
+                    {filteredLedger.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="py-8 text-center text-muted-foreground">
-                          Aucune dépense enregistrée sur cette période.
+                        <td
+                          colSpan={8}
+                          className="py-10 text-center text-muted-foreground"
+                        >
+                          Aucune commande livrée ou retournée sur cette période.
                         </td>
                       </tr>
                     ) : (
-                      expenses.map((exp) => (
-                        <tr key={exp.id} className="hover:bg-muted/20">
-                          <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
-                            {exp.expense_date}
+                      filteredLedger.map((row) => (
+                        <tr key={row.id} className="hover:bg-muted/20">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono font-bold text-foreground">
+                              #{row.id.slice(-8)}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">
+                              {row.createdAt ? row.createdAt.slice(0, 10) : "—"}
+                            </p>
                           </td>
                           <td className="px-3 py-3">
-                            <p className="font-bold text-foreground">{exp.title}</p>
-                            <span className="text-[10px] font-semibold text-[#3D998A]">
-                              {CATEGORY_LABELS[exp.category]}
-                            </span>
+                            <p className="font-bold text-foreground">
+                              {row.customerName}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">
+                              {row.customerCity}
+                            </p>
                           </td>
-                          <td className="px-3 py-3 text-right font-bold text-[#F47B56] whitespace-nowrap">
-                            {Number(exp.amount).toLocaleString("fr-FR")} MAD
+                          <td className="px-3 py-3 max-w-[220px]">
+                            <p className="truncate font-medium text-foreground">
+                              {row.itemsSummary}
+                            </p>
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openEditExpense(exp)}
-                                className="size-7 rounded-lg border border-border grid place-items-center hover:border-[#3D998A] cursor-pointer"
-                                title="Modifier"
-                              >
-                                <Edit2 size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteExpense(exp.id)}
-                                className="size-7 rounded-lg border border-rose-500/30 text-rose-600 grid place-items-center hover:bg-rose-500/10 cursor-pointer"
-                                title="Supprimer"
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            {row.status === "delivered" ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                <CheckCircle2 size={10} /> Livrée
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F47B56]/15 px-2.5 py-0.5 text-[10px] font-extrabold text-[#C8532F]">
+                                <RotateCcw size={10} /> Retour / RTO
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
+                            {row.collectedRevenueMad.toLocaleString("fr-FR")} MAD
+                          </td>
+                          <td className="px-3 py-3 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                            {row.cogsMad.toLocaleString("fr-FR")} MAD
+                          </td>
+                          <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap text-amber-700 dark:text-amber-400">
+                            {row.status === "delivered"
+                              ? `${row.shippingCostMad} MAD`
+                              : `-${row.rtoLossMad} MAD`}
+                          </td>
+                          <td
+                            className={cn(
+                              "px-4 py-3 text-right font-extrabold tabular-nums whitespace-nowrap",
+                              row.netMarginMad >= 0
+                                ? "text-emerald-700 dark:text-emerald-400"
+                                : "text-rose-600"
+                            )}
+                          >
+                            {row.netMarginMad >= 0 ? "+" : ""}
+                            {row.netMarginMad.toLocaleString("fr-FR")} MAD{" "}
+                            {row.status === "delivered" && (
+                              <span className="text-[10px] font-semibold opacity-80">
+                                ({row.marginPct}%)
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -703,8 +1243,8 @@ export default function AdminFinancePage() {
                 </table>
               </div>
             </div>
-          </div>
-        </>
+          </>
+        )
       )}
 
       {/* Expense Modal */}
@@ -741,7 +1281,9 @@ export default function AdminFinancePage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold mb-1">Catégorie *</label>
+                  <label className="block text-xs font-bold mb-1">
+                    Catégorie *
+                  </label>
                   <select
                     value={expenseForm.category}
                     onChange={(e) =>
@@ -761,7 +1303,9 @@ export default function AdminFinancePage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold mb-1">Montant (MAD) *</label>
+                  <label className="block text-xs font-bold mb-1">
+                    Montant (MAD) *
+                  </label>
                   <input
                     required
                     type="number"
@@ -769,7 +1313,10 @@ export default function AdminFinancePage() {
                     step="0.01"
                     value={expenseForm.amount}
                     onChange={(e) =>
-                      setExpenseForm((prev) => ({ ...prev, amount: e.target.value }))
+                      setExpenseForm((prev) => ({
+                        ...prev,
+                        amount: e.target.value,
+                      }))
                     }
                     className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs font-bold"
                   />
@@ -783,7 +1330,10 @@ export default function AdminFinancePage() {
                   type="date"
                   value={expenseForm.expense_date}
                   onChange={(e) =>
-                    setExpenseForm((prev) => ({ ...prev, expense_date: e.target.value }))
+                    setExpenseForm((prev) => ({
+                      ...prev,
+                      expense_date: e.target.value,
+                    }))
                   }
                   className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs"
                 />
@@ -813,7 +1363,7 @@ export default function AdminFinancePage() {
                 <Button
                   type="submit"
                   disabled={savingExpense}
-                  className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl text-xs cursor-pointer"
+                  className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer"
                 >
                   {savingExpense ? (
                     <LoaderCircle size={14} className="animate-spin mr-1.5" />
