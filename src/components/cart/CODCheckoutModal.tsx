@@ -24,6 +24,7 @@ import {
   fetchCheckoutFields,
   type CheckoutFieldConfig,
 } from "@/lib/checkout-fields";
+import { ShippingCityCombobox } from "@/components/cart/ShippingCityCombobox";
 import {
   type CODOrderCustomFieldEntry,
   type CODOrderItem,
@@ -126,6 +127,7 @@ export function CODCheckoutModal({
     () => buildInitialFieldValues(DEFAULT_CHECKOUT_FIELDS)
   );
   const [isLoadingFields, setIsLoadingFields] = useState(false);
+  const [isOtherCitySelected, setIsOtherCitySelected] = useState(false);
 
   const discountMad = appliedCoupon
     ? Math.min(subtotalMad, appliedCoupon.discountMad)
@@ -135,7 +137,7 @@ export function CODCheckoutModal({
   const dynamicShipping = calculateShippingFee(
     subtotalAfterDiscount,
     shippingSettings,
-    selectedCity
+    isOtherCitySelected ? undefined : selectedCity
   );
 
   const effectiveShippingFee =
@@ -544,6 +546,7 @@ export function CODCheckoutModal({
     setCouponInput("");
     setAppliedCoupon(null);
     setCouponError("");
+    setIsOtherCitySelected(false);
     setFieldValues(buildInitialFieldValues(fieldsConfig));
     onOpenChange(false);
   }
@@ -1056,6 +1059,36 @@ export function CODCheckoutModal({
                             )}
                           />
                         </div>
+                      </div>
+                    );
+                  }
+
+                  if (field.field_key === "city") {
+                    return (
+                      <div key={field.id}>
+                        <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                          {label}{" "}
+                          {field.is_required && (
+                            <span className="text-[#F67D56]">*</span>
+                          )}
+                        </label>
+                        <ShippingCityCombobox
+                          value={String(rawValue ?? "")}
+                          onChange={(cityVal, isOther) => {
+                            setIsOtherCitySelected(isOther);
+                            setValue(field.field_key, cityVal);
+                          }}
+                          shippingSettings={shippingSettings}
+                          subtotalAfterDiscount={subtotalAfterDiscount}
+                          required={field.is_required}
+                          isAr={isAr}
+                          placeholder={placeholder}
+                          addonIcon={<CheckoutFieldAddonIcon field={field} size={16} />}
+                          splitGroupClass={SPLIT_INPUT_GROUP_CLASS}
+                          addonBoxClass={addonBoxClass}
+                          isOtherSelected={isOtherCitySelected}
+                          onOtherSelectedChange={setIsOtherCitySelected}
+                        />
                       </div>
                     );
                   }
