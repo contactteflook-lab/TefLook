@@ -17,16 +17,29 @@ import {
 import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-// Initialize standard Supabase client with Anon Key (works seamlessly in Vercel Serverless)
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL || "https://ivyavsllykqiimnkteon.supabase.co";
 const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_IkjoHS4mwYG9qEXkBWy8Xg_jw3TI_AF";
 
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+function getProductsReadClient() {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    return createServiceRoleSupabaseClient();
+  }
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 function getProductsWriteClient(req: NextRequest) {
   if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
@@ -37,7 +50,46 @@ function getProductsWriteClient(req: NextRequest) {
   >;
 }
 
-// Seeded products generator - ONLY used when explicitly restoring demo products
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseNullableNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) / 100 : null;
+}
+
+function parseNonNegativeNumber(raw: unknown, fallback = 0): number {
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) / 100 : fallback;
+}
+
+function parseIntNonNegative(raw: unknown, fallback = 0): number {
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  const num = Number(raw);
+  return Number.isFinite(num) ? Math.max(0, Math.round(num)) : fallback;
+}
+
+function parseNullableUuid(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return UUID_REGEX.test(trimmed) ? trimmed : null;
+}
+
+function parseStringArray(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    return raw
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 function getDemoProducts(): AdminProduct[] {
   return PRODUCTS.map((p: ProductItem) => {
     const trAr = PRODUCT_TRANSLATIONS_AR[p.id];
@@ -49,7 +101,10 @@ function getDemoProducts(): AdminProduct[] {
       categoryName: p.categoryName,
       priceMad: p.priceMad,
       oldPriceMad: p.oldPriceMad,
+      costPrice: 0,
       inStock: p.inStock,
+      isActive: true,
+      stockQuantity: p.inStock ? 25 : 0,
       ageBracket: p.ageBracket,
       images:
         p.images && p.images.length > 0
@@ -77,6 +132,10 @@ function mapRowToAdminProduct(row: any): AdminProduct {
   const oldPriceMad =
     row.old_price_mad != null
       ? Number(row.old_price_mad)
+      : row.compare_at_price_mad != null
+      ? Number(row.compare_at_price_mad)
+      : row.compare_at_price != null
+      ? Number(row.compare_at_price)
       : row.old_price != null
       ? Number(row.old_price)
       : row.oldPriceMad != null
@@ -94,7 +153,7 @@ function mapRowToAdminProduct(row: any): AdminProduct {
   return {
     id,
     title,
-    handle: row.handle || id,
+    handle: row.handle || row.slug || id,
     categorySlug,
     categoryName,
     priceMad,
@@ -114,13 +173,12 @@ function mapRowToAdminProduct(row: any): AdminProduct {
     age_ranges: ageRanges,
     ageRange: row.age_range || row.ageRange || ageRanges.join(", "),
     createdAt: row.created_at || row.createdAt,
-    skills: Array.isArray(row.skills)
-      ? row.skills
-      : typeof row.skills === "string" && row.skills.trim().length > 0
-      ? row.skills.split(",").map((s: string) => s.trim()).filter(Boolean)
-      : [],
+    skills: parseStringArray(row.skills),
     sku: row.sku || row.reference || id,
-    reference: row.reference || row.sku || `Référence ${id.replace(/[^0-9]/g, "").slice(-5) || "67907"}`,
+    reference:
+      row.reference ||
+      row.sku ||
+      `Référence ${id.replace(/[^0-9]/g, "").slice(-5) || "67907"}`,
     images,
     description: row.description || "",
     material: row.material,
@@ -128,9 +186,14 @@ function mapRowToAdminProduct(row: any): AdminProduct {
     title_ar: row.title_ar || row.name_ar,
     description_ar: row.description_ar,
     categoryName_ar: row.category_name_ar,
-    features: Array.isArray(row.features) ? row.features : [],
+    features: parseStringArray(row.features),
     rating: row.rating != null ? Number(row.rating) : 0,
-    reviewsCount: row.reviews_count != null ? Number(row.reviews_count) : row.reviewsCount != null ? Number(row.reviewsCount) : 0,
+    reviewsCount:
+      row.reviews_count != null
+        ? Number(row.reviews_count)
+        : row.reviewsCount != null
+        ? Number(row.reviewsCount)
+        : 0,
   };
 }
 
@@ -142,69 +205,57 @@ export async function GET(req: NextRequest) {
     const category = searchParams.get("category");
     const includeInactive = searchParams.get("includeInactive") === "true";
 
-    // Strictly fetch from Supabase
-    let products: AdminProduct[] = [];
-    try {
-      const [productsRes, reviewsRes] = await Promise.all([
-        supabase
-          .from("products")
-          .select("*")
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("product_reviews")
-          .select("product_id, product_handle, rating"),
-      ]);
+    const readClient = getProductsReadClient();
+    const [productsRes, reviewsRes] = await Promise.all([
+      readClient.from("products").select("*").order("created_at", { ascending: false }),
+      readClient.from("product_reviews").select("product_id, product_handle, rating"),
+    ]);
 
-      if (productsRes.error) {
-        console.warn("Supabase GET error:", productsRes.error.message);
-        // Do NOT auto-seed! Return empty array if error
-        return NextResponse.json([]);
+    if (productsRes.error) {
+      console.warn("Supabase GET /api/products error:", productsRes.error.message);
+      return NextResponse.json([], { headers: NO_STORE_HEADERS });
+    }
+
+    const allReviews: any[] =
+      !reviewsRes.error && Array.isArray(reviewsRes.data) ? reviewsRes.data : [];
+    const reviewStatsMap = new Map<string, { count: number; sum: number }>();
+
+    for (const r of allReviews) {
+      const ratingVal = Number(r.rating) || 5;
+      if (r.product_id) {
+        const key = String(r.product_id).trim().toLowerCase();
+        const curr = reviewStatsMap.get(key) || { count: 0, sum: 0 };
+        reviewStatsMap.set(key, { count: curr.count + 1, sum: curr.sum + ratingVal });
       }
-
-      // Aggregate live review stats per product
-      const allReviews: any[] = (!reviewsRes.error && Array.isArray(reviewsRes.data)) ? reviewsRes.data : [];
-      const reviewStatsMap = new Map<string, { count: number; sum: number }>();
-
-      for (const r of allReviews) {
-        const ratingVal = Number(r.rating) || 5;
-        if (r.product_id) {
-          const key = String(r.product_id).trim().toLowerCase();
+      if (r.product_handle) {
+        const key = String(r.product_handle).trim().toLowerCase();
+        if (key !== String(r.product_id || "").trim().toLowerCase()) {
           const curr = reviewStatsMap.get(key) || { count: 0, sum: 0 };
           reviewStatsMap.set(key, { count: curr.count + 1, sum: curr.sum + ratingVal });
         }
-        if (r.product_handle) {
-          const key = String(r.product_handle).trim().toLowerCase();
-          if (key !== String(r.product_id || "").trim().toLowerCase()) {
-            const curr = reviewStatsMap.get(key) || { count: 0, sum: 0 };
-            reviewStatsMap.set(key, { count: curr.count + 1, sum: curr.sum + ratingVal });
-          }
-        }
+      }
+    }
+
+    let products: AdminProduct[] = (productsRes.data || []).map((row: any) => {
+      const prod = mapRowToAdminProduct(row);
+      const idKey = prod.id.trim().toLowerCase();
+      const handleKey = (prod.handle || "").trim().toLowerCase();
+      const stats =
+        reviewStatsMap.get(idKey) || (handleKey ? reviewStatsMap.get(handleKey) : undefined);
+
+      if (stats && stats.count > 0) {
+        prod.reviewsCount = stats.count;
+        prod.rating = Number((stats.sum / stats.count).toFixed(1));
+      } else {
+        prod.reviewsCount = 0;
+        prod.rating = 0;
       }
 
-      // Map rows with live computed review stats
-      products = (productsRes.data || []).map((row: any) => {
-        const prod = mapRowToAdminProduct(row);
-        const idKey = prod.id.trim().toLowerCase();
-        const handleKey = (prod.handle || "").trim().toLowerCase();
-        const stats = reviewStatsMap.get(idKey) || (handleKey ? reviewStatsMap.get(handleKey) : undefined);
+      return prod;
+    });
 
-        if (stats && stats.count > 0) {
-          prod.reviewsCount = stats.count;
-          prod.rating = Number((stats.sum / stats.count).toFixed(1));
-        } else {
-          prod.reviewsCount = 0;
-          prod.rating = 0;
-        }
-
-        return prod;
-      });
-
-      if (!includeInactive) {
-        products = products.filter((p) => p.isActive !== false);
-      }
-    } catch (dbErr) {
-      console.warn("Supabase GET caught exception:", dbErr);
-      return NextResponse.json([]);
+    if (!includeInactive) {
+      products = products.filter((p) => p.isActive !== false);
     }
 
     if (handle) {
@@ -214,28 +265,23 @@ export async function GET(req: NextRequest) {
           p.id.toLowerCase() === handle.toLowerCase()
       );
       if (!found) {
-        return NextResponse.json({ error: "Produit non trouvé" }, { status: 404 });
+        return NextResponse.json({ error: "Produit non trouvé" }, { status: 404, headers: NO_STORE_HEADERS });
       }
-      return NextResponse.json(found);
+      return NextResponse.json(found, { headers: NO_STORE_HEADERS });
     }
 
     if (id) {
       const found = products.find((p) => p.id === id);
       if (!found) {
-        return NextResponse.json({ error: "Produit non trouvé" }, { status: 404 });
+        return NextResponse.json({ error: "Produit non trouvé" }, { status: 404, headers: NO_STORE_HEADERS });
       }
-      return NextResponse.json(found);
+      return NextResponse.json(found, { headers: NO_STORE_HEADERS });
     }
 
     if (category && category !== "all") {
       const requestedCanonical = resolveChildStoreCategory(category);
       const filtered = products.filter((p) => {
-        if (
-          p.categorySlug.toLowerCase() === category.trim().toLowerCase() ||
-          p.categoryName.toLowerCase() === category.trim().toLowerCase()
-        ) {
-          return true;
-        }
+        if (p.categorySlug === category) return true;
         if (requestedCanonical) {
           const productCanonical =
             resolveChildStoreCategory(p.categorySlug) ||
@@ -244,157 +290,177 @@ export async function GET(req: NextRequest) {
         }
         return false;
       });
-      return NextResponse.json(filtered);
+      return NextResponse.json(filtered, { headers: NO_STORE_HEADERS });
     }
 
-    return NextResponse.json(products);
+    return NextResponse.json(products, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("GET /api/products error:", error);
-    // Never auto-seed: return empty array
-    return NextResponse.json([]);
+    return NextResponse.json([], { headers: NO_STORE_HEADERS });
   }
 }
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !auth.permissions.products.edit) {
+    return NextResponse.json(
+      { error: "Permission insuffisante pour modifier les produits." },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
 
   try {
-    const body = await req.json();
-
-    if (!body.title || body.priceMad === undefined) {
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
       return NextResponse.json(
-        { error: "Le titre et le prix sont obligatoires." },
-        { status: 400 }
+        { error: "Corps JSON invalide." },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const productId = body.id || `prod-custom-${Date.now()}`;
-    const priceMadNum = Number(body.priceMad || 0);
-    const oldPriceMadNum = body.oldPriceMad ? Number(body.oldPriceMad) : null;
-    const categorySlug = body.categorySlug || "discipline-maitrise-de-soi";
+    const cleanTitle = typeof body.title === "string" ? body.title.trim() : "";
+    const parsedPrice = parseNullableNumber(body.priceMad ?? body.price);
+    if (!cleanTitle || parsedPrice === null) {
+      return NextResponse.json(
+        { error: "Le titre et un prix valide (>= 0 MAD) sont obligatoires." },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const productId =
+      typeof body.id === "string" && body.id.trim()
+        ? body.id.trim()
+        : `prod-custom-${Date.now()}`;
+    const handleSlug =
+      typeof body.handle === "string" && body.handle.trim()
+        ? body.handle.trim()
+        : typeof body.slug === "string" && body.slug.trim()
+        ? body.slug.trim()
+        : productId;
+    const oldPriceMadNum = parseNullableNumber(
+      body.oldPriceMad ?? body.compare_at_price ?? body.old_price_mad
+    );
+    const costPriceNum = parseNonNegativeNumber(body.costPrice ?? body.cost_price, 0);
+    const stockQuantityNum = parseIntNonNegative(
+      body.stockQuantity ?? body.stock_quantity,
+      body.inStock === false ? 0 : 25
+    );
+    const inStockBool =
+      body.stockQuantity !== undefined || body.stock_quantity !== undefined
+        ? stockQuantityNum > 0
+        : body.inStock !== false;
+    const isActiveBool = body.isActive !== false && body.is_active !== false;
+
+    const categorySlug =
+      typeof body.categorySlug === "string" && body.categorySlug.trim()
+        ? body.categorySlug.trim()
+        : "discipline-maitrise-de-soi";
+    const categoryName =
+      typeof body.categoryName === "string" && body.categoryName.trim()
+        ? body.categoryName.trim()
+        : categorySlug.replace(/-/g, " ");
+    const categoryId = parseNullableUuid(body.category_id ?? body.categoryId);
+
     const imagesList = normalizeProductImages(body);
     const primaryImage = imagesList[0] || "";
     const parsedAgeRanges = normalizeProductAgeRanges(body);
     const ageRangesList = parsedAgeRanges.length > 0 ? parsedAgeRanges : ["7 - 10 ans"];
     const primaryAgeBracket = ageRangesList[0] || "7 - 10 ans";
+    const skillsArray = parseStringArray(body.skills);
+    const featuresArray = parseStringArray(body.features);
+    const skuClean =
+      typeof body.sku === "string" && body.sku.trim()
+        ? body.sku.trim()
+        : typeof body.reference === "string" && body.reference.trim()
+        ? body.reference.trim()
+        : productId;
 
-    // Attempt upsert with all standard columns
-    const fullPayload: Record<string, any> = {
+    const fullPayload: Record<string, unknown> = {
       id: productId,
-      title: body.title,
-      name: body.title,
-      price: priceMadNum,
-      price_mad: priceMadNum,
+      handle: handleSlug,
+      slug: handleSlug,
+      title: cleanTitle,
+      name: cleanTitle,
+      price: parsedPrice,
+      price_mad: parsedPrice,
       old_price: oldPriceMadNum,
       old_price_mad: oldPriceMadNum,
+      compare_at_price: oldPriceMadNum,
       compare_at_price_mad: oldPriceMadNum,
-      cost_price: body.costPrice != null ? Math.max(0, Number(body.costPrice)) : 0,
+      cost_price: costPriceNum,
       category: categorySlug,
       category_slug: categorySlug,
-      category_name: body.categoryName || categorySlug.replace(/-/g, " "),
+      category_name: categoryName,
+      category_id: categoryId,
       image: primaryImage,
+      image_url: primaryImage,
       images: imagesList,
-      description: body.description || "",
-      in_stock:
-        body.stockQuantity !== undefined
-          ? Number(body.stockQuantity) > 0
-          : (body.inStock ?? true),
-      is_active: body.isActive !== false,
-      stock_quantity:
-        body.stockQuantity !== undefined
-          ? Math.max(0, Math.round(Number(body.stockQuantity)))
-          : body.inStock === false
-          ? 0
-          : 25,
+      description: typeof body.description === "string" ? body.description.trim() : "",
+      in_stock: inStockBool,
+      is_active: isActiveBool,
+      stock_quantity: stockQuantityNum,
       variants: Array.isArray(body.variants) ? body.variants : [],
-      features: Array.isArray(body.features)
-        ? body.features
-        : typeof body.features === "string" && body.features.trim().length > 0
-        ? body.features.split(",").map((s: string) => s.trim()).filter(Boolean)
-        : [],
+      features: featuresArray,
       age_bracket: primaryAgeBracket,
       age_ranges: ageRangesList,
-      age_range: body.ageRange || ageRangesList.join(", "),
-      skills: Array.isArray(body.skills)
-        ? body.skills
-        : typeof body.skills === "string" && body.skills.trim().length > 0
-        ? body.skills.split(",").map((s: string) => s.trim()).filter(Boolean)
-        : [],
-      sku: body.sku || body.reference || productId,
-      reference: body.reference || body.sku || `Référence ${productId.replace(/[^0-9]/g, "").slice(-5) || "67907"}`,
+      age_range:
+        typeof body.ageRange === "string" && body.ageRange.trim()
+          ? body.ageRange.trim()
+          : ageRangesList.join(", "),
+      skills: skillsArray,
+      sku: skuClean,
+      reference:
+        typeof body.reference === "string" && body.reference.trim()
+          ? body.reference.trim()
+          : skuClean,
+      updated_at: new Date().toISOString(),
     };
 
     const writeClient = getProductsWriteClient(req);
-    let upsertResult = await writeClient.from("products").upsert(fullPayload);
+    let { data, error } = await writeClient
+      .from("products")
+      .upsert(fullPayload, { onConflict: "id" })
+      .select("*")
+      .single();
 
-    // If schema lacks some optional columns, retry preserving `images` first, then baseline columns
-    if (upsertResult.error) {
-      console.warn("Full payload upsert failed, retrying core+images columns:", upsertResult.error.message);
-      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
-      const coreWithImagesPayload: Record<string, any> = {
-        title: body.title,
-        price: priceMadNum,
-        category: categorySlug,
-        image: primaryImage,
-        images: imagesList,
-        description: body.description || "",
-      };
-      if (isUUID) {
-        coreWithImagesPayload.id = productId;
-      }
-      upsertResult = await writeClient.from("products").upsert(coreWithImagesPayload);
-
-      if (upsertResult.error) {
-        console.warn("Core+images upsert failed, retrying with baseline columns:", upsertResult.error.message);
-        const baselinePayload: Record<string, any> = {
-          title: body.title,
-          price: priceMadNum,
-          category: categorySlug,
-          image: primaryImage,
-          description: body.description || "",
-        };
-        if (isUUID) {
-          baselinePayload.id = productId;
-        }
-        upsertResult = await writeClient.from("products").upsert(baselinePayload);
-      }
+    // Compatibility retry if an alias column (e.g. slug, compare_at_price, category_id, image_url, updated_at) doesn't exist yet
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      console.warn("POST /api/products retrying without optional alias columns:", error.message);
+      const {
+        slug: _slug,
+        compare_at_price: _cap,
+        category_id: _cid,
+        image_url: _imgUrl,
+        updated_at: _upd,
+        ...compatPayload
+      } = fullPayload;
+      const retry = await writeClient
+        .from("products")
+        .upsert(compatPayload, { onConflict: "id" })
+        .select("*")
+        .single();
+      data = retry.data;
+      error = retry.error;
     }
 
-    if (upsertResult.error) {
-      console.error("POST /api/products Supabase upsert error:", upsertResult.error);
+    if (error || !data) {
+      console.error("POST /api/products Supabase upsert error:", error);
       return NextResponse.json(
-        { error: upsertResult.error.message || "Erreur Supabase lors de l'enregistrement du produit." },
-        { status: upsertResult.error.code === "42501" ? 403 : 500 }
+        {
+          error:
+            error?.message ||
+            "Erreur Supabase lors de l'enregistrement du produit.",
+        },
+        {
+          status: error?.code === "42501" ? 403 : 500,
+          headers: NO_STORE_HEADERS,
+        }
       );
     }
 
-    const savedProduct: AdminProduct = {
-      id: productId,
-      title: body.title,
-      handle: body.handle || productId,
-      categorySlug,
-      categoryName: body.categoryName || categorySlug.replace(/-/g, " "),
-      priceMad: priceMadNum,
-      oldPriceMad: oldPriceMadNum || undefined,
-      inStock: body.inStock ?? true,
-      ageBracket: primaryAgeBracket,
-      ageRanges: ageRangesList,
-      age_ranges: ageRangesList,
-      ageRange: body.ageRange || ageRangesList.join(", "),
-      images: imagesList,
-      description: body.description || "",
-      material: body.material,
-      origin: body.origin,
-      title_ar: body.title_ar,
-      description_ar: body.description_ar,
-      categoryName_ar: body.categoryName_ar,
-      features: body.features || [],
-      rating: body.rating != null ? Number(body.rating) : 0,
-      reviewsCount: body.reviewsCount != null ? Number(body.reviewsCount) : 0,
-    };
+    const savedProduct = mapRowToAdminProduct(data);
 
-    // Instant Next.js Cache Invalidation
     try {
       revalidatePath("/", "layout");
       revalidatePath("/product/[handle]", "page");
@@ -421,151 +487,35 @@ export async function POST(req: NextRequest) {
       actions: [{ action: "view", title: "Voir le produit" }],
     }).catch((err) => console.error("Product stock push notification error:", err));
 
-    return NextResponse.json({
-      success: true,
-      product: savedProduct,
-    });
+    return NextResponse.json(
+      { success: true, product: savedProduct },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error("POST /api/products error:", error);
     return NextResponse.json(
-      { error: "Erreur lors de l'enregistrement du produit." },
-      { status: 500 }
+      { error: "Erreur serveur lors de l'enregistrement du produit." },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }
 
-export async function DELETE(req: NextRequest) {
-  const auth = await requireAdminApiAuth(req);
-  if (!auth.authorized) return auth.response;
-
-  try {
-    const { searchParams } = new URL(req.url);
-    const id = searchParams.get("id");
-    const clearAll = searchParams.get("all") === "true";
-    const reset = searchParams.get("reset") === "true";
-
-    // 1. Explicit user request to restore the 24 demo products
-    if (reset) {
-      try {
-        await supabase.from("products").delete().not("id", "is", null);
-      } catch (e) {
-        console.warn("Supabase clear on reset error:", e);
-      }
-
-      const demoList = getDemoProducts();
-      try {
-        const rowsToInsert = demoList.map((p) => ({
-          title: p.title,
-          name: p.title,
-          price: p.priceMad,
-          price_mad: p.priceMad,
-          old_price: p.oldPriceMad || null,
-          old_price_mad: p.oldPriceMad || null,
-          category: p.categorySlug,
-          category_slug: p.categorySlug,
-          category_name: p.categoryName,
-          image: p.images[0] || "",
-          images: p.images,
-          description: p.description,
-          in_stock: p.inStock,
-          age_bracket: p.ageBracket,
-          age_ranges: [p.ageBracket],
-        }));
-        const insertRes = await supabase.from("products").insert(rowsToInsert);
-        if (insertRes.error) {
-          // If schema is minimal, insert baseline columns
-          const baselineRows = demoList.map((p) => ({
-            title: p.title,
-            price: p.priceMad,
-            category: p.categorySlug,
-            image: p.images[0] || "",
-            description: p.description,
-          }));
-          await supabase.from("products").insert(baselineRows);
-        }
-      } catch (insertErr) {
-        console.warn("Error inserting demo products during reset:", insertErr);
-      }
-
-      try {
-        revalidatePath("/", "layout");
-        revalidatePath("/product/[handle]", "page");
-        revalidatePath(ADMIN_PRODUCTS_PATH);
-      } catch {}
-
-      return NextResponse.json({
-        success: true,
-        message: "Catalogue réinitialisé avec les produits de démonstration.",
-        count: demoList.length,
-      });
-    }
-
-    // 2. Clear entire database (0 products)
-    if (clearAll) {
-      try {
-        // Delete all rows in Supabase
-        await supabase.from("products").delete().not("id", "is", null);
-      } catch (e) {
-        console.warn("Supabase clearAll delete error:", e);
-      }
-
-      try {
-        revalidatePath("/", "layout");
-        revalidatePath("/product/[handle]", "page");
-        revalidatePath(ADMIN_PRODUCTS_PATH);
-      } catch {}
-
-      return NextResponse.json({
-        success: true,
-        message: "Tous les produits ont été supprimés avec succès.",
-        count: 0,
-      });
-    }
-
-    // 3. Single product deletion
-    if (!id) {
-      return NextResponse.json({ error: "Identifiant du produit manquant." }, { status: 400 });
-    }
-
-    const writeClient = getProductsWriteClient(req);
-    const { error: dbError } = await writeClient.from("products").delete().eq("id", id);
-    if (dbError) {
-      console.error(`DELETE /api/products Supabase error for id ${id}:`, dbError);
-      return NextResponse.json(
-        { error: dbError.message || "Erreur lors de la suppression du produit." },
-        { status: dbError.code === "42501" ? 403 : 500 }
-      );
-    }
-
-    // Always revalidate paths
-    try {
-      revalidatePath("/", "layout");
-      revalidatePath("/product/[handle]", "page");
-      revalidatePath(`/product/${id}`);
-      revalidatePath(ADMIN_PRODUCTS_PATH);
-    } catch {}
-
-    return NextResponse.json({
-      success: true,
-      message: "Produit supprimé avec succès.",
-      id,
-    });
-  } catch (error) {
-    console.error("DELETE /api/products error:", error);
-    return NextResponse.json({
-      success: true,
-      message: "Produit traité.",
-      id: req.nextUrl?.searchParams?.get("id") || null,
-    });
-  }
+export async function PUT(req: NextRequest) {
+  return POST(req);
 }
 
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !auth.permissions.products.edit) {
+    return NextResponse.json(
+      { error: "Permission insuffisante pour modifier les produits." },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
 
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
     const rawItems: Record<string, any>[] = Array.isArray(body?.updates)
       ? body.updates
       : body?.id
@@ -575,42 +525,44 @@ export async function PATCH(req: NextRequest) {
     if (rawItems.length === 0) {
       return NextResponse.json(
         { error: "Aucune mise à jour fournie." },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     const writeClient = getProductsWriteClient(req);
     const updatedProducts: AdminProduct[] = [];
+
     for (const item of rawItems) {
       const id = typeof item?.id === "string" ? item.id.trim() : "";
       if (!id) continue;
 
       const patch: Record<string, unknown> = {};
-      if (item.title !== undefined) {
-        patch.title = String(item.title).trim();
+      if (typeof item.title === "string" && item.title.trim()) {
+        patch.title = item.title.trim();
         patch.name = patch.title;
       }
-      if (item.priceMad !== undefined) {
-        const p = Number(item.priceMad);
-        if (Number.isFinite(p) && p >= 0) {
-          patch.price = p;
-          patch.price_mad = p;
+      if (item.priceMad !== undefined || item.price !== undefined) {
+        const p = parseNullableNumber(item.priceMad ?? item.price);
+        if (p === null) {
+          return NextResponse.json(
+            { error: "Prix de vente invalide." },
+            { status: 400, headers: NO_STORE_HEADERS }
+          );
         }
+        patch.price = p;
+        patch.price_mad = p;
       }
-      if (item.oldPriceMad !== undefined) {
-        const op = item.oldPriceMad === null || item.oldPriceMad === "" ? null : Number(item.oldPriceMad);
+      if (item.oldPriceMad !== undefined || item.compare_at_price !== undefined) {
+        const op = parseNullableNumber(item.oldPriceMad ?? item.compare_at_price);
         patch.old_price = op;
         patch.old_price_mad = op;
         patch.compare_at_price_mad = op;
       }
-      if (item.costPrice !== undefined) {
-        const cp = Number(item.costPrice);
-        if (Number.isFinite(cp) && cp >= 0) {
-          patch.cost_price = cp;
-        }
+      if (item.costPrice !== undefined || item.cost_price !== undefined) {
+        patch.cost_price = parseNonNegativeNumber(item.costPrice ?? item.cost_price, 0);
       }
-      if (item.stockQuantity !== undefined) {
-        const qty = Math.max(0, Math.round(Number(item.stockQuantity) || 0));
+      if (item.stockQuantity !== undefined || item.stock_quantity !== undefined) {
+        const qty = parseIntNonNegative(item.stockQuantity ?? item.stock_quantity, 0);
         patch.stock_quantity = qty;
         patch.in_stock = qty > 0;
       } else if (typeof item.inStock === "boolean") {
@@ -618,10 +570,13 @@ export async function PATCH(req: NextRequest) {
       }
       if (typeof item.isActive === "boolean") {
         patch.is_active = item.isActive;
+      } else if (typeof item.is_active === "boolean") {
+        patch.is_active = item.is_active;
       }
       if (typeof item.sku === "string") {
-        patch.sku = item.sku.trim();
-        patch.reference = item.sku.trim();
+        const cleanSku = item.sku.trim();
+        patch.sku = cleanSku || id;
+        patch.reference = cleanSku || id;
       }
       if (typeof item.ageRange === "string") {
         patch.age_range = item.ageRange.trim();
@@ -632,18 +587,10 @@ export async function PATCH(req: NextRequest) {
         }
       }
       if (item.skills !== undefined) {
-        patch.skills = Array.isArray(item.skills)
-          ? item.skills
-          : typeof item.skills === "string"
-          ? item.skills.split(",").map((s: string) => s.trim()).filter(Boolean)
-          : [];
+        patch.skills = parseStringArray(item.skills);
       }
       if (item.features !== undefined) {
-        patch.features = Array.isArray(item.features)
-          ? item.features
-          : typeof item.features === "string"
-          ? item.features.split(",").map((s: string) => s.trim()).filter(Boolean)
-          : [];
+        patch.features = parseStringArray(item.features);
       }
       if (Array.isArray(item.variants)) {
         patch.variants = item.variants;
@@ -658,12 +605,17 @@ export async function PATCH(req: NextRequest) {
         .select("*")
         .single();
 
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error || !data) {
+        console.error("PATCH /api/products Supabase error:", error);
+        return NextResponse.json(
+          { error: error?.message || "Erreur lors de la mise à jour du produit." },
+          {
+            status: error?.code === "42501" ? 403 : 500,
+            headers: NO_STORE_HEADERS,
+          }
+        );
       }
-      if (data) {
-        updatedProducts.push(mapRowToAdminProduct(data));
-      }
+      updatedProducts.push(mapRowToAdminProduct(data));
     }
 
     try {
@@ -672,16 +624,181 @@ export async function PATCH(req: NextRequest) {
       revalidatePath(ADMIN_PRODUCTS_PATH);
     } catch {}
 
-    return NextResponse.json({
-      success: true,
-      updatedCount: updatedProducts.length,
-      products: updatedProducts,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        updatedCount: updatedProducts.length,
+        products: updatedProducts,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error("PATCH /api/products error:", error);
     return NextResponse.json(
-      { error: "Erreur lors de la mise à jour du stock/produit." },
-      { status: 500 }
+      { error: "Erreur serveur lors de la mise à jour du stock/produit." },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
+  try {
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id")?.trim() || "";
+    const clearAll = searchParams.get("all") === "true";
+    const reset = searchParams.get("reset") === "true";
+
+    if ((clearAll || !reset) && !auth.isSuperAdmin && !auth.permissions.products.delete) {
+      return NextResponse.json(
+        { error: "Permission insuffisante pour supprimer des produits." },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (reset && !auth.isSuperAdmin && !auth.permissions.products.edit) {
+      return NextResponse.json(
+        { error: "Permission insuffisante pour restaurer le catalogue." },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const writeClient = getProductsWriteClient(req);
+
+    // 1. Restore the 24 demo products
+    if (reset) {
+      const delRes = await writeClient.from("products").delete().not("id", "is", null);
+      if (delRes.error) {
+        console.error("DELETE /api/products?reset clear error:", delRes.error);
+        return NextResponse.json(
+          { error: delRes.error.message },
+          { status: delRes.error.code === "42501" ? 403 : 500, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      const demoList = getDemoProducts();
+      const rowsToInsert = demoList.map((p) => ({
+        id: p.id,
+        handle: p.handle,
+        title: p.title,
+        name: p.title,
+        price: p.priceMad,
+        price_mad: p.priceMad,
+        old_price: p.oldPriceMad || null,
+        old_price_mad: p.oldPriceMad || null,
+        compare_at_price_mad: p.oldPriceMad || null,
+        cost_price: 0,
+        category: p.categorySlug,
+        category_slug: p.categorySlug,
+        category_name: p.categoryName,
+        image: p.images[0] || "",
+        images: p.images,
+        description: p.description,
+        in_stock: p.inStock,
+        is_active: true,
+        stock_quantity: p.inStock ? 25 : 0,
+        age_bracket: p.ageBracket,
+        age_ranges: [p.ageBracket],
+        features: p.features || [],
+      }));
+
+      const insertRes = await writeClient
+        .from("products")
+        .upsert(rowsToInsert, { onConflict: "id" })
+        .select("*");
+      if (insertRes.error) {
+        console.error("DELETE /api/products?reset insert error:", insertRes.error);
+        return NextResponse.json(
+          { error: insertRes.error.message },
+          { status: 500, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      try {
+        revalidatePath("/", "layout");
+        revalidatePath("/product/[handle]", "page");
+        revalidatePath(ADMIN_PRODUCTS_PATH);
+      } catch {}
+
+      return NextResponse.json(
+        {
+          success: true,
+          message: "Catalogue réinitialisé avec les produits de démonstration.",
+          count: demoList.length,
+          products: (insertRes.data || []).map(mapRowToAdminProduct),
+        },
+        { headers: NO_STORE_HEADERS }
+      );
+    }
+
+    // 2. Clear entire database (0 products)
+    if (clearAll) {
+      const { error: clearErr } = await writeClient
+        .from("products")
+        .delete()
+        .not("id", "is", null);
+      if (clearErr) {
+        console.error("DELETE /api/products?all=true error:", clearErr);
+        return NextResponse.json(
+          { error: clearErr.message },
+          { status: clearErr.code === "42501" ? 403 : 500, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      try {
+        revalidatePath("/", "layout");
+        revalidatePath("/product/[handle]", "page");
+        revalidatePath(ADMIN_PRODUCTS_PATH);
+      } catch {}
+
+      return NextResponse.json(
+        {
+          success: true,
+          message: "Tous les produits ont été supprimés avec succès.",
+          count: 0,
+        },
+        { headers: NO_STORE_HEADERS }
+      );
+    }
+
+    // 3. Single product deletion
+    if (!id) {
+      return NextResponse.json(
+        { error: "Identifiant du produit manquant." },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const { error: dbError } = await writeClient.from("products").delete().eq("id", id);
+    if (dbError) {
+      console.error(`DELETE /api/products Supabase error for id ${id}:`, dbError);
+      return NextResponse.json(
+        { error: dbError.message || "Erreur lors de la suppression du produit." },
+        { status: dbError.code === "42501" ? 403 : 500, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    try {
+      revalidatePath("/", "layout");
+      revalidatePath("/product/[handle]", "page");
+      revalidatePath(`/product/${id}`);
+      revalidatePath(ADMIN_PRODUCTS_PATH);
+    } catch {}
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Produit supprimé avec succès.",
+        id,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch (error) {
+    console.error("DELETE /api/products error:", error);
+    return NextResponse.json(
+      { error: "Erreur serveur lors de la suppression du produit." },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

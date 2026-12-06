@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -28,20 +29,17 @@ import { Button } from "@/components/ui/button";
 import {
   MAX_PRODUCT_IMAGES,
   PRODUCT_AGE_BRACKETS,
-  clearAllAdminProducts,
-  deleteAdminProduct,
   getAdminCategories,
   getAdminProducts,
   normalizeProductAgeRanges,
   normalizeProductImages,
-  resetAllAdminProducts,
-  saveAdminProduct,
   type AdminProduct,
 } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
 export default function AdminProductsPage() {
+  const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEditProducts = isSuperAdmin || permissions.products.edit;
   const canDeleteProducts = isSuperAdmin || permissions.products.delete;
@@ -107,22 +105,33 @@ export default function AdminProductsPage() {
     }, 4000);
   };
 
+  function persistAndBroadcastProducts(nextProducts: AdminProduct[]) {
+    setProducts(nextProducts);
+    try {
+      localStorage.setItem("teflook_admin_products_v2", JSON.stringify(nextProducts));
+      window.dispatchEvent(new Event("teflook:products-updated"));
+    } catch {}
+  }
+
+  async function syncProductsFromServer() {
+    try {
+      const res = await fetch("/api/products?includeInactive=true", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        persistAndBroadcastProducts(data);
+      }
+    } catch (err) {
+      console.warn("syncProductsFromServer error:", err);
+    }
+  }
+
   useEffect(() => {
     setProducts(getAdminProducts());
     setCategories(getAdminCategories().map((c) => ({ slug: c.slug, name: c.name })));
 
     // Synchronize if server has fresher products (including hidden ones for admin)
-    fetch("/api/products?includeInactive=true", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setProducts(data);
-          try {
-            localStorage.setItem("teflook_admin_products_v2", JSON.stringify(data));
-          } catch {}
-        }
-      })
-      .catch(() => {});
+    void syncProductsFromServer();
   }, []);
 
   function openCreateModal() {
@@ -398,14 +407,26 @@ export default function AdminProductsPage() {
         return;
       }
 
-      const saved = saveAdminProduct(json?.product || productPayload);
-      setProducts(getAdminProducts());
+      const saved: AdminProduct = json?.product || productPayload;
+      setProducts((prev) => {
+        const exists = prev.some((p) => p.id === saved.id);
+        const next = exists
+          ? prev.map((p) => (p.id === saved.id ? saved : p))
+          : [saved, ...prev];
+        try {
+          localStorage.setItem("teflook_admin_products_v2", JSON.stringify(next));
+          window.dispatchEvent(new Event("teflook:products-updated"));
+        } catch {}
+        return next;
+      });
       setModalOpen(false);
       showToast(
         editingProduct
           ? `Le produit "${saved.title}" a été modifié avec succès.`
           : `Nouveau produit "${saved.title}" ajouté au catalogue.`
       );
+      await syncProductsFromServer();
+      router.refresh();
     } catch (err) {
       console.error("Product save exception:", err);
       showToast(
@@ -441,11 +462,23 @@ export default function AdminProductsPage() {
         showToast(json?.error || "Erreur lors de la mise à jour de la visibilité.", "error");
         return;
       }
+      const updatedProd: AdminProduct | undefined = json?.product;
+      setProducts((prev) => {
+        const next = prev.map((p) =>
+          p.id === prod.id ? (updatedProd || { ...p, isActive: nextActive }) : p
+        );
+        try {
+          localStorage.setItem("teflook_admin_products_v2", JSON.stringify(next));
+          window.dispatchEvent(new Event("teflook:products-updated"));
+        } catch {}
+        return next;
+      });
       showToast(
         nextActive
           ? `"${prod.title}" est maintenant Visible sur la boutique.`
           : `"${prod.title}" est maintenant Masqué.`
       );
+      router.refresh();
     } catch (err) {
       console.error("Toggle visibility exception:", err);
       setProducts((prev) =>
@@ -483,7 +516,8 @@ export default function AdminProductsPage() {
         body: JSON.stringify({ updates }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!res.ok || json?.error) {
+        console.error("Failed to patch inventory:", { status: res.status, json });
         showToast(json?.error || "Erreur lors de la mise à jour.", "error");
         return;
       }
@@ -497,6 +531,7 @@ export default function AdminProductsPage() {
         const next = prev.map((p) => updatedMap.get(p.id) || p);
         try {
           localStorage.setItem("teflook_admin_products_v2", JSON.stringify(next));
+          window.dispatchEvent(new Event("teflook:products-updated"));
         } catch {}
         return next;
       });
@@ -506,6 +541,11 @@ export default function AdminProductsPage() {
         return next;
       });
       showToast(`${targetIds.length} produit(s) mis à jour dans Supabase !`);
+      await syncProductsFromServer();
+      router.refresh();
+    } catch (err) {
+      console.error("Inventory patch exception:", err);
+      showToast("Erreur réseau lors de la mise à jour du stock.", "error");
     } finally {
       setSavingBatch(false);
     }
@@ -521,9 +561,17 @@ export default function AdminProductsPage() {
           showToast(json?.error || "Erreur lors de la suppression du produit.", "error");
           return;
         }
-        deleteAdminProduct(id);
-        setProducts((prev) => prev.filter((p) => p.id !== id));
+        setProducts((prev) => {
+          const next = prev.filter((p) => p.id !== id);
+          try {
+            localStorage.setItem("teflook_admin_products_v2", JSON.stringify(next));
+            window.dispatchEvent(new Event("teflook:products-updated"));
+          } catch {}
+          return next;
+        });
         showToast(`Produit "${title}" supprimé avec succès.`);
+        await syncProductsFromServer();
+        router.refresh();
       } catch (err) {
         console.error("Delete API error:", err);
         showToast("Erreur réseau lors de la suppression du produit.", "error");
@@ -533,14 +581,21 @@ export default function AdminProductsPage() {
 
   // Clear all products (Fresh database start)
   async function handleConfirmClearAll() {
-    clearAllAdminProducts();
-    setProducts([]);
-    setConfirmClearOpen(false);
-    showToast("Base de données vidée : tous les produits ont été supprimés.", "success");
     try {
-      await fetch("/api/products?all=true", { method: "DELETE" });
+      const res = await fetch("/api/products?all=true", { method: "DELETE" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.error) {
+        console.error("Clear all API error:", { status: res.status, json });
+        showToast(json?.error || "Erreur lors du vidage du catalogue.", "error");
+        return;
+      }
+      persistAndBroadcastProducts([]);
+      setConfirmClearOpen(false);
+      showToast("Base de données vidée : tous les produits ont été supprimés.", "success");
+      router.refresh();
     } catch (e) {
-      console.warn("Clear all API error:", e);
+      console.error("Clear all API error:", e);
+      showToast("Erreur réseau lors du vidage du catalogue.", "error");
     }
   }
 
@@ -551,13 +606,24 @@ export default function AdminProductsPage() {
         "Voulez-vous restaurer les 24 produits officiels de démonstration ? Cela rechargera le catalogue complet dans Supabase."
       )
     ) {
-      const restored = resetAllAdminProducts();
-      setProducts(restored);
-      showToast("Catalogue restauré avec les 24 produits de base.");
       try {
-        await fetch("/api/products?reset=true", { method: "DELETE" });
+        const res = await fetch("/api/products?reset=true", { method: "DELETE" });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json?.error) {
+          console.error("Reset API error:", { status: res.status, json });
+          showToast(json?.error || "Erreur lors de la restauration du catalogue.", "error");
+          return;
+        }
+        if (Array.isArray(json?.products)) {
+          persistAndBroadcastProducts(json.products);
+        } else {
+          await syncProductsFromServer();
+        }
+        showToast("Catalogue restauré avec les produits de base.");
+        router.refresh();
       } catch (e) {
-        console.warn("Reset API error:", e);
+        console.error("Reset API error:", e);
+        showToast("Erreur réseau lors de la restauration du catalogue.", "error");
       }
     }
   }
