@@ -3,13 +3,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Calendar,
   CheckCircle2,
   Download,
+  Filter,
   LoaderCircle,
   MapPin,
   MessageCircle,
+  Package,
   RefreshCw,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
   User,
   X,
@@ -18,7 +26,9 @@ import { Button } from "@/components/ui/button";
 import {
   deleteCODOrder,
   fetchSyncedCODOrders,
+  getAdminProducts,
   updateCODOrderStatus,
+  type AdminProduct,
   type CODOrder,
   type OrderStatus,
 } from "@/lib/cod-service";
@@ -26,6 +36,10 @@ import { supabase } from "@/lib/supabase";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { cn } from "@/lib/utils";
+
+type DatePreset = "all" | "today" | "yesterday" | "7d" | "30d" | "month" | "custom";
+type SortField = "date" | "customer" | "amount" | "status";
+type SortDir = "asc" | "desc";
 
 const STATUS_OPTIONS: { value: OrderStatus; label: string; color: string }[] = [
   { value: "pending", label: "En attente", color: "bg-amber-100 text-amber-800 border-amber-300" },
@@ -37,16 +51,46 @@ const STATUS_OPTIONS: { value: OrderStatus; label: string; color: string }[] = [
   { value: "returned", label: "Retour / RTO", color: "bg-orange-100 text-orange-800 border-orange-300" },
 ];
 
+const STATUS_SORT_ORDER: Record<OrderStatus, number> = {
+  pending: 1,
+  confirmed: 2,
+  preparing: 3,
+  shipped: 4,
+  delivered: 5,
+  cancelled: 6,
+  returned: 7,
+};
+
+function normalizePhoneDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("00212")) return digits.slice(5);
+  if (digits.startsWith("212") && digits.length >= 11) return digits.slice(3);
+  if (digits.startsWith("0") && digits.length >= 9) return digits.slice(1);
+  return digits;
+}
+
 export default function AdminOrdersPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEditOrders = isSuperAdmin || permissions.orders.edit;
   const canDeleteOrders = isSuperAdmin || permissions.orders.delete;
 
   const [orders, setOrders] = useState<CODOrder[]>([]);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState<string>("all");
-  const [searchTerm, setSearchTerm] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<CODOrder | null>(null);
+
+  // Advanced Filters & Sort State
+  const [filtersOpenMobile, setFiltersOpenMobile] = useState(false);
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [dateTimeStart, setDateTimeStart] = useState("");
+  const [dateTimeEnd, setDateTimeEnd] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<OrderStatus[]>([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [productFilter, setProductFilter] = useState<string>("all");
+  const [minAmount, setMinAmount] = useState("");
+  const [maxAmount, setMaxAmount] = useState("");
+  const [sortBy, setSortBy] = useState<SortField>("date");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
 
   // Multi-select & bulk action state
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
@@ -74,6 +118,13 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     void loadOrders();
+    setProducts(getAdminProducts());
+    fetch("/api/products?includeInactive=true", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) setProducts(data);
+      })
+      .catch(() => {});
 
     const channel = supabase
       .channel("teflook-admin-orders-page")
@@ -108,36 +159,206 @@ export default function AdminOrdersPage() {
     };
   }, [loadOrders]);
 
-  // Reset selection cleanly when filters or search change
+  // Reset multi-select cleanly whenever any filter changes
   useEffect(() => {
     setSelectedOrderIds([]);
-  }, [activeFilter, searchTerm]);
+  }, [
+    datePreset,
+    dateTimeStart,
+    dateTimeEnd,
+    selectedStatuses,
+    searchTerm,
+    productFilter,
+    minAmount,
+    maxAmount,
+  ]);
+
+  const productFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      map.set(p.id, p.title);
+    }
+    for (const o of orders) {
+      for (const item of o.items) {
+        if (item.productId && !map.has(item.productId)) {
+          map.set(item.productId, item.title);
+        }
+      }
+    }
+    return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
+  }, [products, orders]);
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (datePreset !== "all") count += 1;
+    if (selectedStatuses.length > 0) count += 1;
+    if (searchTerm.trim()) count += 1;
+    if (productFilter !== "all") count += 1;
+    if (minAmount.trim() || maxAmount.trim()) count += 1;
+    return count;
+  }, [datePreset, selectedStatuses, searchTerm, productFilter, minAmount, maxAmount]);
+
+  function resetFilters() {
+    setDatePreset("all");
+    setDateTimeStart("");
+    setDateTimeEnd("");
+    setSelectedStatuses([]);
+    setSearchTerm("");
+    setProductFilter("all");
+    setMinAmount("");
+    setMaxAmount("");
+  }
+
+  function toggleStatusFilter(status: OrderStatus) {
+    setSelectedStatuses((prev) =>
+      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]
+    );
+  }
+
+  function toggleSort(field: SortField) {
+    if (sortBy === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortDir(field === "date" || field === "amount" ? "desc" : "asc");
+    }
+  }
 
   const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
-      const matchesFilter =
-        activeFilter === "all" || order.status === activeFilter;
-      const query = searchTerm.trim().toLowerCase();
-      const matchesSearch =
-        !query ||
-        order.id.toLowerCase().includes(query) ||
-        order.customerName.toLowerCase().includes(query) ||
-        order.customerPhone.includes(query) ||
-        order.customerCity.toLowerCase().includes(query) ||
-        order.customerAddress.toLowerCase().includes(query) ||
-        (order.notes && order.notes.toLowerCase().includes(query)) ||
-        Boolean(
-          order.customFieldsSummary?.some(
-            (entry) =>
-              entry.labelFr.toLowerCase().includes(query) ||
-              entry.labelAr.toLowerCase().includes(query) ||
-              entry.value.toLowerCase().includes(query)
-          )
-        );
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
-      return matchesFilter && matchesSearch;
+    let rangeStartMs: number | null = null;
+    let rangeEndMs: number | null = null;
+
+    if (datePreset === "today") {
+      rangeStartMs = todayStart;
+      rangeEndMs = todayEnd;
+    } else if (datePreset === "yesterday") {
+      rangeStartMs = todayStart - 86_400_000;
+      rangeEndMs = todayStart - 1;
+    } else if (datePreset === "7d") {
+      rangeStartMs = todayStart - 6 * 86_400_000;
+      rangeEndMs = todayEnd;
+    } else if (datePreset === "30d") {
+      rangeStartMs = todayStart - 29 * 86_400_000;
+      rangeEndMs = todayEnd;
+    } else if (datePreset === "month") {
+      rangeStartMs = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+      rangeEndMs = todayEnd;
+    } else if (datePreset === "custom") {
+      if (dateTimeStart) {
+        const t = new Date(dateTimeStart).getTime();
+        if (!Number.isNaN(t)) rangeStartMs = t;
+      }
+      if (dateTimeEnd) {
+        const t = new Date(dateTimeEnd).getTime();
+        if (!Number.isNaN(t)) rangeEndMs = t;
+      }
+    }
+
+    const query = searchTerm.trim().toLowerCase();
+    const normalizedQueryDigits = normalizePhoneDigits(searchTerm);
+    const minVal = minAmount.trim() !== "" ? Number(minAmount) : null;
+    const maxVal = maxAmount.trim() !== "" ? Number(maxAmount) : null;
+
+    const filtered = orders.filter((order) => {
+      // 1. Date & Time filter
+      if (rangeStartMs !== null || rangeEndMs !== null) {
+        const orderTime = new Date(order.createdAt).getTime();
+        if (rangeStartMs !== null && orderTime < rangeStartMs) return false;
+        if (rangeEndMs !== null && orderTime > rangeEndMs) return false;
+      }
+
+      // 2. Multi-select Status filter
+      if (selectedStatuses.length > 0 && !selectedStatuses.includes(order.status)) {
+        return false;
+      }
+
+      // 3. Customer Search (Name, Phone +212/06/07, City, Address, ID, Custom fields)
+      if (query) {
+        const orderPhoneRaw = order.customerPhone.toLowerCase();
+        const orderPhoneDigits = normalizePhoneDigits(order.customerPhone);
+        const phoneMatched =
+          orderPhoneRaw.includes(query) ||
+          (normalizedQueryDigits.length >= 3 &&
+            orderPhoneDigits.includes(normalizedQueryDigits));
+
+        const textMatched =
+          order.id.toLowerCase().includes(query) ||
+          order.customerName.toLowerCase().includes(query) ||
+          order.customerCity.toLowerCase().includes(query) ||
+          order.customerAddress.toLowerCase().includes(query) ||
+          (order.notes && order.notes.toLowerCase().includes(query)) ||
+          Boolean(
+            order.customFieldsSummary?.some(
+              (entry) =>
+                entry.labelFr.toLowerCase().includes(query) ||
+                entry.labelAr.toLowerCase().includes(query) ||
+                entry.value.toLowerCase().includes(query)
+            )
+          );
+
+        if (!phoneMatched && !textMatched) return false;
+      }
+
+      // 4. Ordered Products filter
+      if (productFilter !== "all") {
+        if (productFilter === "multi_items") {
+          const totalQty = order.items.reduce((sum, i) => sum + Math.max(1, i.quantity), 0);
+          if (totalQty <= 1 && order.items.length <= 1) return false;
+        } else {
+          const hasProd = order.items.some(
+            (i) => i.productId === productFilter || i.title === productFilter
+          );
+          if (!hasProd) return false;
+        }
+      }
+
+      // 5. COD Amount range filter
+      const total = Number(order.totalMad || 0);
+      if (minVal !== null && Number.isFinite(minVal) && total < minVal) return false;
+      if (maxVal !== null && Number.isFinite(maxVal) && total > maxVal) return false;
+
+      return true;
     });
-  }, [orders, activeFilter, searchTerm]);
+
+    // 6. Sorting
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === "date") {
+        cmp = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      } else if (sortBy === "customer") {
+        cmp = a.customerName.localeCompare(b.customerName, "fr", { sensitivity: "base" });
+      } else if (sortBy === "amount") {
+        cmp = Number(a.totalMad || 0) - Number(b.totalMad || 0);
+      } else if (sortBy === "status") {
+        cmp = (STATUS_SORT_ORDER[a.status] || 99) - (STATUS_SORT_ORDER[b.status] || 99);
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [
+    orders,
+    datePreset,
+    dateTimeStart,
+    dateTimeEnd,
+    selectedStatuses,
+    searchTerm,
+    productFilter,
+    minAmount,
+    maxAmount,
+    sortBy,
+    sortDir,
+  ]);
+
+  const filteredTotalMad = useMemo(
+    () =>
+      Math.round(
+        filteredOrders.reduce((sum, o) => sum + Number(o.totalMad || 0), 0) * 100
+      ) / 100,
+    [filteredOrders]
+  );
 
   const filteredIds = useMemo(() => filteredOrders.map((o) => o.id), [filteredOrders]);
   const selectedSet = useMemo(() => new Set(selectedOrderIds), [selectedOrderIds]);
@@ -286,7 +507,7 @@ export default function AdminOrdersPage() {
   }
 
   function handleBulkExportCsv() {
-    const selectedOrders = orders.filter((o) => selectedSet.has(o.id));
+    const selectedOrders = filteredOrders.filter((o) => selectedSet.has(o.id));
     if (selectedOrders.length === 0) return;
 
     const csvEscape = (v: unknown) =>
@@ -346,8 +567,19 @@ export default function AdminOrdersPage() {
     return orders.filter((o) => o.status === status).length;
   };
 
+  function renderSortIcon(field: SortField) {
+    if (sortBy !== field) {
+      return <ArrowUpDown size={12} className="opacity-45" />;
+    }
+    return sortDir === "asc" ? (
+      <ArrowUp size={12} className="text-[#3D998A]" />
+    ) : (
+      <ArrowDown size={12} className="text-[#3D998A]" />
+    );
+  }
+
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-5 pb-24">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -368,76 +600,294 @@ export default function AdminOrdersPage() {
             Gestion des Commandes Cash on Delivery (COD)
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Suivi en direct des commandes Supabase, actions groupées, export transporteur et encaissements COD.
+            Filtrage multi-critères, tri dynamique, actions groupées et export transporteur en direct.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isLoading}
-          onClick={() => void loadOrders()}
-          className="rounded-xl text-xs gap-2 self-start sm:self-auto cursor-pointer"
-        >
-          {isLoading ? (
-            <LoaderCircle size={14} className="animate-spin" />
-          ) : (
-            <RefreshCw size={14} />
-          )}
-          <span>Actualiser</span>
-        </Button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setFiltersOpenMobile((v) => !v)}
+            className="lg:hidden rounded-xl text-xs gap-1.5 cursor-pointer"
+          >
+            <SlidersHorizontal size={14} />
+            <span>Filtres {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isLoading}
+            onClick={() => void loadOrders()}
+            className="rounded-xl text-xs gap-2 cursor-pointer"
+          >
+            {isLoading ? (
+              <LoaderCircle size={14} className="animate-spin" />
+            ) : (
+              <RefreshCw size={14} />
+            )}
+            <span>Actualiser</span>
+          </Button>
+        </div>
       </div>
 
       {!canEditOrders && <AdminReadOnlyBanner />}
 
-      {/* Filter Tabs & Search Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-          {[
-            { id: "all", label: "Toutes" },
-            { id: "pending", label: "En attente" },
-            { id: "confirmed", label: "Confirmées" },
-            { id: "preparing", label: "En préparation" },
-            { id: "shipped", label: "Expédiées" },
-            { id: "delivered", label: "Livrées" },
-            { id: "cancelled", label: "Annulées" },
-            { id: "returned", label: "Retour / RTO" },
-          ].map((tab) => {
-            const isSelected = activeFilter === tab.id;
-            const count = getCount(tab.id);
+      {/* Advanced Multi-Criteria Filter & Sorting Bar */}
+      <div
+        className={cn(
+          "rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs space-y-4",
+          filtersOpenMobile ? "block" : "hidden lg:block"
+        )}
+      >
+        {/* Row 1: Date & Time Range Presets + Custom DateTime Pickers */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground mr-1">
+              <Calendar size={13} className="text-[#3D998A]" />
+              Date :
+            </span>
+            {(
+              [
+                ["all", "Tout"],
+                ["today", "Aujourd'hui"],
+                ["yesterday", "Hier"],
+                ["7d", "7 derniers jours"],
+                ["30d", "30 derniers jours"],
+                ["month", "Ce mois"],
+              ] as [DatePreset, string][]
+            ).map(([preset, label]) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  setDatePreset(preset);
+                  if (preset !== "custom") {
+                    setDateTimeStart("");
+                    setDateTimeEnd("");
+                  }
+                }}
+                className={cn(
+                  "px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer",
+                  datePreset === preset
+                    ? "bg-[#3D998A] text-white"
+                    : "bg-background border border-border text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex items-center gap-1.5">
+              <label className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap">
+                Début :
+              </label>
+              <input
+                type="datetime-local"
+                value={dateTimeStart}
+                onChange={(e) => {
+                  setDateTimeStart(e.target.value);
+                  setDatePreset(e.target.value || dateTimeEnd ? "custom" : "all");
+                }}
+                className="h-9 px-2.5 rounded-xl border border-border bg-background text-[11px] outline-none focus:border-[#3D998A]"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <label className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap">
+                Fin :
+              </label>
+              <input
+                type="datetime-local"
+                value={dateTimeEnd}
+                onChange={(e) => {
+                  setDateTimeEnd(e.target.value);
+                  setDatePreset(dateTimeStart || e.target.value ? "custom" : "all");
+                }}
+                className="h-9 px-2.5 rounded-xl border border-border bg-background text-[11px] outline-none focus:border-[#3D998A]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Multi-Select Status Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground mr-1">
+            <Filter size={13} className="text-[#3D998A]" />
+            Statuts :
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedStatuses([])}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+              selectedStatuses.length === 0
+                ? "bg-brand-teal text-white"
+                : "bg-background border border-border text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <span>Toutes</span>
+            <span className="rounded-full bg-black/10 px-1.5 text-[10px]">
+              {getCount("all")}
+            </span>
+          </button>
+
+          {STATUS_OPTIONS.map((opt) => {
+            const active = selectedStatuses.includes(opt.value);
             return (
               <button
-                key={tab.id}
-                onClick={() => setActiveFilter(tab.id)}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  isSelected
-                    ? "bg-brand-teal text-white shadow-xs"
-                    : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-secondary/60"
-                }`}
+                key={opt.value}
+                type="button"
+                onClick={() => toggleStatusFilter(opt.value)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition-all cursor-pointer",
+                  active
+                    ? "bg-[#1A3C34] text-white border-[#1A3C34]"
+                    : "bg-background border-border text-muted-foreground hover:text-foreground"
+                )}
               >
-                <span>{tab.label}</span>
+                <span>{opt.label}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                    isSelected ? "bg-white/20 text-white" : "bg-secondary text-foreground"
-                  }`}
+                  className={cn(
+                    "rounded-full px-1.5 text-[10px]",
+                    active ? "bg-white/20 text-white" : "bg-secondary text-foreground"
+                  )}
                 >
-                  {count}
+                  {getCount(opt.value)}
                 </span>
               </button>
             );
           })}
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search size={16} className="absolute inset-y-0 left-3 my-auto text-muted-foreground pointer-events-none" />
-          <input
-            type="search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Rechercher client, tél, ville, #N°..."
-            className="w-full h-10 pl-9 pr-3 rounded-xl border border-border bg-card text-xs outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20 transition-all"
-          />
+        {/* Row 3: Customer Search, Product Selector & COD Amount Range */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-border/60">
+          {/* Customer Search */}
+          <div className="md:col-span-4 relative">
+            <Search
+              size={15}
+              className="absolute inset-y-0 left-3 my-auto text-muted-foreground pointer-events-none"
+            />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Destinataire : Nom, +212 / 06 / 07, ville, adresse, #N°..."
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-[#3D998A]"
+            />
+          </div>
+
+          {/* Product Selector */}
+          <div className="md:col-span-4 relative flex items-center">
+            <Package
+              size={15}
+              className="absolute left-3 text-muted-foreground pointer-events-none"
+            />
+            <select
+              value={productFilter}
+              onChange={(e) => setProductFilter(e.target.value)}
+              aria-label="Filtrer par article commandé"
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-border bg-background text-xs font-semibold outline-none focus:border-[#3D998A]"
+            >
+              <option value="all">Tous les articles commandés</option>
+              <option value="multi_items">Commandes multi-articles (2+)</option>
+              {productFilterOptions.map((prod) => (
+                <option key={prod.id} value={prod.id}>
+                  {prod.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Min / Max Amount & Quick Presets */}
+          <div className="md:col-span-4 flex flex-wrap items-center gap-2">
+            <input
+              type="number"
+              min="0"
+              value={minAmount}
+              onChange={(e) => setMinAmount(e.target.value)}
+              placeholder="Min MAD"
+              className="w-24 flex-1 h-10 px-3 rounded-xl border border-border bg-background text-xs font-semibold outline-none focus:border-[#3D998A]"
+            />
+            <span className="text-xs text-muted-foreground">—</span>
+            <input
+              type="number"
+              min="0"
+              value={maxAmount}
+              onChange={(e) => setMaxAmount(e.target.value)}
+              placeholder="Max MAD"
+              className="w-24 flex-1 h-10 px-3 rounded-xl border border-border bg-background text-xs font-semibold outline-none focus:border-[#3D998A]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (minAmount === "300" && maxAmount === "") {
+                  setMinAmount("");
+                } else {
+                  setMinAmount("300");
+                  setMaxAmount("");
+                }
+              }}
+              className={cn(
+                "h-10 px-2.5 rounded-xl border text-[11px] font-bold whitespace-nowrap cursor-pointer",
+                minAmount === "300" && maxAmount === ""
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-background border-border text-muted-foreground hover:text-foreground"
+              )}
+              title="Commandes éligibles livraison gratuite (≥ 300 MAD)"
+            >
+              ≥ 300 MAD
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (minAmount === "" && maxAmount === "299") {
+                  setMaxAmount("");
+                } else {
+                  setMinAmount("");
+                  setMaxAmount("299");
+                }
+              }}
+              className={cn(
+                "h-10 px-2.5 rounded-xl border text-[11px] font-bold whitespace-nowrap cursor-pointer",
+                minAmount === "" && maxAmount === "299"
+                  ? "bg-amber-600 text-white border-amber-600"
+                  : "bg-background border-border text-muted-foreground hover:text-foreground"
+              )}
+              title="Commandes inférieures à 300 MAD"
+            >
+              &lt; 300 MAD
+            </button>
+          </div>
         </div>
+      </div>
+
+      {/* Live Summary Counter & Reset Button */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs">
+        <p className="font-semibold text-foreground">
+          Affichage de{" "}
+          <span className="font-extrabold text-[#3D998A]">{filteredOrders.length}</span>{" "}
+          commande{filteredOrders.length > 1 ? "s" : ""} sur{" "}
+          <span className="font-bold">{orders.length}</span> — Total filtré :{" "}
+          <span className="font-extrabold text-brand-orange-deep">
+            {filteredTotalMad.toLocaleString("fr-FR")} MAD
+          </span>
+        </p>
+
+        {activeFilterCount > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={resetFilters}
+            className="h-8 rounded-xl text-xs font-bold gap-1.5 text-rose-600 border-rose-200 hover:bg-rose-50 cursor-pointer"
+          >
+            <RotateCcw size={13} />
+            Réinitialiser les filtres ({activeFilterCount})
+          </Button>
+        )}
       </div>
 
       {/* Mobile Select All Header + Card View */}
@@ -551,7 +1001,7 @@ export default function AdminOrdersPage() {
         )}
       </div>
 
-      {/* Desktop Orders List Table */}
+      {/* Desktop Orders List Table with Sortable Headers */}
       <div className="hidden md:block rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -569,11 +1019,47 @@ export default function AdminOrdersPage() {
                     className="size-4 rounded accent-[#3D998A] cursor-pointer"
                   />
                 </th>
-                <th className="py-3.5 px-3">N° &amp; Date</th>
-                <th className="py-3.5 px-4">Destinataire (Maroc)</th>
+                <th className="py-3.5 px-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("date")}
+                    className="inline-flex items-center gap-1.5 hover:text-foreground cursor-pointer uppercase"
+                  >
+                    <span>Date &amp; Heure</span>
+                    {renderSortIcon("date")}
+                  </button>
+                </th>
+                <th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("customer")}
+                    className="inline-flex items-center gap-1.5 hover:text-foreground cursor-pointer uppercase"
+                  >
+                    <span>Destinataire</span>
+                    {renderSortIcon("customer")}
+                  </button>
+                </th>
                 <th className="py-3.5 px-4">Articles commandés</th>
-                <th className="py-3.5 px-4">Montant COD</th>
-                <th className="py-3.5 px-4">Statut Commande</th>
+                <th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("amount")}
+                    className="inline-flex items-center gap-1.5 hover:text-foreground cursor-pointer uppercase"
+                  >
+                    <span>Montant COD</span>
+                    {renderSortIcon("amount")}
+                  </button>
+                </th>
+                <th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("status")}
+                    className="inline-flex items-center gap-1.5 hover:text-foreground cursor-pointer uppercase"
+                  >
+                    <span>Statut</span>
+                    {renderSortIcon("status")}
+                  </button>
+                </th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -647,7 +1133,7 @@ export default function AdminOrdersPage() {
                           <span>{order.customerCity}</span>
                         </div>
                         <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">
-                          {order.customerAddress}
+                          {order.customerPhone} · {order.customerAddress}
                         </div>
                       </td>
 
