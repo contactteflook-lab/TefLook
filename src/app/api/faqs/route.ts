@@ -45,7 +45,12 @@ export async function GET(req: NextRequest) {
       query = query.eq("scope", scope);
     }
     if (productId) {
-      query = query.eq("product_id", productId);
+      if (scope === "product") {
+        // Include both product-specific FAQs AND global all-products FAQs (product_id IS NULL)
+        query = query.or(`product_id.eq.${productId},product_id.is.null`);
+      } else {
+        query = query.eq("product_id", productId);
+      }
     }
 
     const { data, error } = await query;
@@ -83,10 +88,26 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const scope = body?.scope === "product" ? "product" : "home";
-    const productId =
-      scope === "product" && typeof body?.product_id === "string"
-        ? body.product_id.trim() || null
-        : null;
+    const applyToAllProducts = Boolean(
+      body?.apply_to_all_products ?? body?.applyToAllProducts
+    );
+    const rawProductIds: string[] = Array.isArray(body?.product_ids)
+      ? body.product_ids
+          .map((id: unknown) => (typeof id === "string" ? id.trim() : ""))
+          .filter(Boolean)
+      : [];
+    const singleProductId =
+      typeof body?.product_id === "string" ? body.product_id.trim() : "";
+    const targetProductIds = Array.from(
+      new Set(
+        rawProductIds.length > 0
+          ? rawProductIds
+          : singleProductId
+          ? [singleProductId]
+          : []
+      )
+    );
+
     const questionFr = typeof body?.question_fr === "string" ? body.question_fr.trim() : "";
     const questionAr = typeof body?.question_ar === "string" ? body.question_ar.trim() : "";
     const answerFr = typeof body?.answer_fr === "string" ? body.answer_fr.trim() : "";
@@ -98,16 +119,19 @@ export async function POST(req: NextRequest) {
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
-    if (scope === "product" && !productId) {
+    if (scope === "product" && !applyToAllProducts && targetProductIds.length === 0) {
       return NextResponse.json(
-        { error: "Veuillez sélectionner un produit pour cette FAQ." },
+        {
+          error:
+            "Veuillez sélectionner au moins un produit ou choisir « Tous les produits ».",
+        },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const payload = {
+    const nowIso = new Date().toISOString();
+    const baseFields = {
       scope,
-      product_id: productId,
       question_fr: questionFr,
       question_ar: questionAr,
       answer_fr: answerFr,
@@ -117,15 +141,19 @@ export async function POST(req: NextRequest) {
         : 0,
       is_active: body?.is_active !== false,
       show_whatsapp_cta: Boolean(body?.show_whatsapp_cta),
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso,
     };
+
+    const rowsToInsert =
+      scope === "home" || applyToAllProducts
+        ? [{ ...baseFields, product_id: null }]
+        : targetProductIds.map((pid) => ({ ...baseFields, product_id: pid }));
 
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from("faqs")
-      .insert([payload])
-      .select("*")
-      .single();
+      .insert(rowsToInsert)
+      .select("*");
 
     if (error) {
       return NextResponse.json(
@@ -134,12 +162,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const insertedRows = Array.isArray(data) ? data : [];
+
     try {
       revalidatePath("/");
       revalidatePath("/product/[handle]", "page");
     } catch {}
 
-    return NextResponse.json({ success: true, faq: data }, { status: 201, headers: NO_STORE_HEADERS });
+    return NextResponse.json(
+      {
+        success: true,
+        faq: insertedRows[0] ?? null,
+        faqs: insertedRows,
+        count: insertedRows.length,
+        isGlobalProducts: scope === "product" && applyToAllProducts,
+      },
+      { status: 201, headers: NO_STORE_HEADERS }
+    );
   } catch (err) {
     console.error("POST /api/faqs exception:", err);
     return NextResponse.json(
@@ -171,8 +210,30 @@ export async function PATCH(req: NextRequest) {
       updates.scope = body.scope;
       if (body.scope === "home") updates.product_id = null;
     }
-    if (typeof body?.product_id === "string" && (body.scope === "product" || updates.scope !== "home")) {
-      updates.product_id = body.product_id.trim() || null;
+
+    const applyToAll = Boolean(
+      body?.apply_to_all_products ?? body?.applyToAllProducts
+    );
+    const extraProductIds: string[] = Array.isArray(body?.product_ids)
+      ? Array.from(
+          new Set(
+            body.product_ids
+              .map((pid: unknown) => (typeof pid === "string" ? pid.trim() : ""))
+              .filter(Boolean)
+          )
+        )
+      : [];
+
+    if (updates.scope !== "home") {
+      if (applyToAll) {
+        updates.product_id = null;
+      } else if (extraProductIds.length > 0) {
+        updates.product_id = extraProductIds[0];
+      } else if (body?.product_id === null) {
+        updates.product_id = null;
+      } else if (typeof body?.product_id === "string") {
+        updates.product_id = body.product_id.trim() || null;
+      }
     }
     if (typeof body?.question_fr === "string") updates.question_fr = body.question_fr.trim();
     if (typeof body?.question_ar === "string") updates.question_ar = body.question_ar.trim();
@@ -199,12 +260,45 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    // If user also selected additional products while editing an existing product FAQ, batch-insert copies for them
+    let extraInsertedCount = 0;
+    if (
+      updates.scope !== "home" &&
+      !applyToAll &&
+      extraProductIds.length > 1 &&
+      data
+    ) {
+      const cloneRows = extraProductIds.slice(1).map((pid) => ({
+        scope: "product",
+        product_id: pid,
+        question_fr: data.question_fr,
+        question_ar: data.question_ar || "",
+        answer_fr: data.answer_fr,
+        answer_ar: data.answer_ar || "",
+        display_order: data.display_order || 0,
+        is_active: data.is_active !== false,
+        show_whatsapp_cta: Boolean(data.show_whatsapp_cta),
+        updated_at: new Date().toISOString(),
+      }));
+      const cloneRes = await supabase.from("faqs").insert(cloneRows).select("id");
+      if (!cloneRes.error && Array.isArray(cloneRes.data)) {
+        extraInsertedCount = cloneRes.data.length;
+      }
+    }
+
     try {
       revalidatePath("/");
       revalidatePath("/product/[handle]", "page");
     } catch {}
 
-    return NextResponse.json({ success: true, faq: data }, { headers: NO_STORE_HEADERS });
+    return NextResponse.json(
+      {
+        success: true,
+        faq: data,
+        count: 1 + extraInsertedCount,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err) {
     console.error("PATCH /api/faqs exception:", err);
     return NextResponse.json(

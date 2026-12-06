@@ -22,7 +22,10 @@ import {
   ArabicFieldTextarea,
   useArabicKeyboard,
 } from "@/components/admin/ArabicVirtualKeyboard";
-import { ProductCombobox } from "@/components/admin/ProductCombobox";
+import {
+  ProductCombobox,
+  ProductMultiSelectPicker,
+} from "@/components/admin/ProductCombobox";
 import { getAdminProducts, type AdminProduct } from "@/lib/cod-service";
 import { cn } from "@/lib/utils";
 
@@ -60,7 +63,8 @@ export default function AdminFaqsPage() {
   const [deletingFaq, setDeletingFaq] = useState(false);
   const [form, setForm] = useState({
     scope: "home" as "home" | "product",
-    product_id: "",
+    product_ids: [] as string[],
+    apply_to_all_products: false,
     question_fr: "",
     question_ar: "",
     answer_fr: "",
@@ -80,9 +84,6 @@ export default function AdminFaqsPage() {
     try {
       const localProducts = getAdminProducts();
       setProducts(localProducts);
-      if (!selectedProductId && localProducts[0]?.id) {
-        setSelectedProductId(localProducts[0].id);
-      }
 
       const [faqRes, prodRes] = await Promise.all([
         fetch("/api/faqs?includeInactive=true", { cache: "no-store" }),
@@ -93,7 +94,6 @@ export default function AdminFaqsPage() {
 
       if (Array.isArray(prodJson) && prodJson.length > 0) {
         setProducts(prodJson);
-        setSelectedProductId((prev) => prev || prodJson[0].id);
       }
       setFaqs(Array.isArray(faqJson?.faqs) ? faqJson.faqs : []);
       setNeedsMigration(Boolean(faqJson?.needsMigration));
@@ -102,7 +102,7 @@ export default function AdminFaqsPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedProductId]);
+  }, []);
 
   useEffect(() => {
     void loadData();
@@ -112,7 +112,7 @@ export default function AdminFaqsPage() {
     return faqs.filter((f) => {
       if (f.scope !== activeScope) return false;
       if (activeScope === "product" && selectedProductId) {
-        return f.product_id === selectedProductId;
+        return f.product_id === selectedProductId || f.product_id === null;
       }
       return true;
     });
@@ -128,7 +128,9 @@ export default function AdminFaqsPage() {
     setEditingFaq(null);
     setForm({
       scope: activeScope,
-      product_id: activeScope === "product" ? selectedProductId || products[0]?.id || "" : "",
+      product_ids:
+        activeScope === "product" && selectedProductId ? [selectedProductId] : [],
+      apply_to_all_products: activeScope === "product" && !selectedProductId,
       question_fr: "",
       question_ar: "",
       answer_fr: "",
@@ -144,7 +146,9 @@ export default function AdminFaqsPage() {
     setEditingFaq(item);
     setForm({
       scope: item.scope,
-      product_id: item.product_id || "",
+      product_ids:
+        item.scope === "product" && item.product_id ? [item.product_id] : [],
+      apply_to_all_products: item.scope === "product" && !item.product_id,
       question_fr: item.question_fr,
       question_ar: item.question_ar || "",
       answer_fr: item.answer_fr,
@@ -160,8 +164,15 @@ export default function AdminFaqsPage() {
     e.preventDefault();
     if (!canEdit || saving) return;
 
-    if (form.scope === "product" && !form.product_id) {
-      showToast("Veuillez sélectionner un produit associé.", "error");
+    if (
+      form.scope === "product" &&
+      !form.apply_to_all_products &&
+      form.product_ids.length === 0
+    ) {
+      showToast(
+        "Veuillez sélectionner au moins un produit ou « Tous les produits ».",
+        "error"
+      );
       return;
     }
 
@@ -170,7 +181,12 @@ export default function AdminFaqsPage() {
       const payload = {
         ...(editingFaq ? { id: editingFaq.id } : {}),
         scope: form.scope,
-        product_id: form.scope === "product" ? form.product_id : null,
+        apply_to_all_products:
+          form.scope === "product" ? form.apply_to_all_products : false,
+        product_ids:
+          form.scope === "product" && !form.apply_to_all_products
+            ? form.product_ids
+            : [],
         question_fr: form.question_fr,
         question_ar: form.question_ar,
         answer_fr: form.answer_fr,
@@ -190,8 +206,22 @@ export default function AdminFaqsPage() {
         showToast(json?.error || "Erreur lors de l'enregistrement.", "error");
         return;
       }
+
+      const savedCount = Number(json?.count || 1);
       setModalOpen(false);
-      showToast(editingFaq ? "FAQ mise à jour !" : "Nouvelle FAQ ajoutée !");
+      if (editingFaq) {
+        showToast(
+          savedCount > 1
+            ? `FAQ mise à jour et appliquée à ${savedCount} produits !`
+            : "FAQ mise à jour !"
+        );
+      } else if (form.scope === "product" && form.apply_to_all_products) {
+        showToast("FAQ globale ajoutée à tous les produits !");
+      } else if (form.scope === "product" && savedCount > 1) {
+        showToast(`FAQ ajoutée avec succès à ${savedCount} produits !`);
+      } else {
+        showToast("Nouvelle FAQ ajoutée !");
+      }
       await loadData();
     } finally {
       setSaving(false);
@@ -377,11 +407,16 @@ export default function AdminFaqsPage() {
                   >
                     {item.is_active ? "Active" : "Masquée"}
                   </span>
-                  {item.scope === "product" && item.product_id && (
-                    <span className="rounded-full bg-[#F47B56]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#D65A32]">
-                      {productTitleById.get(item.product_id) || item.product_id}
-                    </span>
-                  )}
+                  {item.scope === "product" &&
+                    (item.product_id ? (
+                      <span className="rounded-full bg-[#F47B56]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#D65A32]">
+                        {productTitleById.get(item.product_id) || item.product_id}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                        🌟 Tous les produits (Catalogue)
+                      </span>
+                    ))}
                 </div>
                 <h3 className="text-sm font-bold text-foreground">{item.question_fr}</h3>
                 {item.question_ar && (
@@ -465,31 +500,46 @@ export default function AdminFaqsPage() {
                       setForm((prev) => ({
                         ...prev,
                         scope: nextScope,
-                        product_id:
-                          nextScope === "product" && !prev.product_id
-                            ? selectedProductId || products[0]?.id || ""
-                            : prev.product_id,
+                        product_ids:
+                          nextScope === "product" &&
+                          prev.product_ids.length === 0 &&
+                          !prev.apply_to_all_products &&
+                          selectedProductId
+                            ? [selectedProductId]
+                            : prev.product_ids,
+                        apply_to_all_products:
+                          nextScope === "product" &&
+                          prev.product_ids.length === 0 &&
+                          !selectedProductId
+                            ? true
+                            : prev.apply_to_all_products,
                       }));
                     }}
                     className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold"
                   >
                     <option value="home">Page d&apos;accueil (Globale)</option>
-                    <option value="product">Page Produit spécifique</option>
+                    <option value="product">Page Produit (Multi-sélection / Tous)</option>
                   </select>
                 </div>
 
                 {form.scope === "product" ? (
                   <div>
-                    <label className="block text-xs font-bold mb-1">Produit lié *</label>
-                    <ProductCombobox
+                    <label className="block text-xs font-bold mb-1">
+                      Produit(s) lié(s) *
+                    </label>
+                    <ProductMultiSelectPicker
                       products={products}
-                      value={form.product_id}
-                      onChange={(productId) =>
-                        setForm((prev) => ({ ...prev, product_id: productId }))
+                      selectedIds={form.product_ids}
+                      applyToAll={form.apply_to_all_products}
+                      onChange={({ selectedIds, applyToAll }) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          product_ids: selectedIds,
+                          apply_to_all_products: applyToAll,
+                        }))
                       }
-                      placeholder="Sélectionner un produit..."
-                      allowClear
-                      ariaLabel="Produit lié à la FAQ"
+                      placeholder="Choisir un ou plusieurs produits..."
+                      ariaLabel="Produits liés à la FAQ"
                     />
                   </div>
                 ) : (
