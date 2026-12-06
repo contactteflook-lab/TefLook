@@ -267,6 +267,8 @@ function AdminSidebarContent({
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       isActive
                         ? "bg-white/25 text-white"
+                        : item.badge === "AOV+"
+                        ? "bg-[#F67D56] text-white border border-white/20 shadow-2xs"
                         : "bg-[#3D998A] text-white border border-white/15"
                     }`}
                   >

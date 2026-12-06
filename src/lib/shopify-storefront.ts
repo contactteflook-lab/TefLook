@@ -1,6 +1,15 @@
 import { PRODUCTS, type ProductItem } from "@/data/teflookData";
-import { normalizeProductAgeRanges, normalizeProductImages } from "./cod-service";
-import { resolveChildStoreCategory, type ChildStoreCategory } from "./teflook-categories";
+import {
+  normalizeProductAgeRanges,
+  normalizeProductCategoryIds,
+  normalizeProductCategorySlugs,
+  normalizeProductImages,
+} from "./cod-service";
+import {
+  matchesProductCategory,
+  resolveChildStoreCategory,
+  type ChildStoreCategory,
+} from "./teflook-categories";
 import { PRODUCT_TRANSLATIONS_AR } from "./product-localization";
 
 export interface ShopifyImage {
@@ -43,7 +52,10 @@ export interface ShopifyProduct {
   categoryNameAr?: string;
   tags?: string[];
   category?: ChildStoreCategory;
+  categories?: ChildStoreCategory[];
   categorySlug?: string;
+  categorySlugs?: string[];
+  categoryIds?: string[];
   ageBracket?: string;
   ageRanges?: string[];
   ageRange?: string;
@@ -75,11 +87,36 @@ export interface ShopifyProduct {
 }
 
 export function mapItemToShopifyProduct(item: any): ShopifyProduct {
-  const category =
+  const rawCategorySlugs = normalizeProductCategorySlugs(item);
+  const categorySlugs =
+    rawCategorySlugs.length > 0
+      ? rawCategorySlugs
+      : [
+          typeof item.categorySlug === "string" && item.categorySlug.trim()
+            ? item.categorySlug.trim()
+            : typeof item.category_slug === "string" && item.category_slug.trim()
+            ? item.category_slug.trim()
+            : "discipline-gestion-de-soi",
+        ];
+
+  const categoryIds = normalizeProductCategoryIds(item);
+
+  const resolvedCategories: ChildStoreCategory[] = [];
+  for (const slugCandidate of categorySlugs) {
+    const resolved = resolveChildStoreCategory(slugCandidate);
+    if (resolved && !resolvedCategories.includes(resolved)) {
+      resolvedCategories.push(resolved);
+    }
+  }
+  const fallbackCategory =
     resolveChildStoreCategory(item.categorySlug) ||
     resolveChildStoreCategory(item.category) ||
     resolveChildStoreCategory(item.categoryName) ||
     "discipline";
+  if (resolvedCategories.length === 0) {
+    resolvedCategories.push(fallbackCategory);
+  }
+  const category = resolvedCategories[0] || fallbackCategory;
 
   const rawImages = normalizeProductImages(item);
 
@@ -122,7 +159,10 @@ export function mapItemToShopifyProduct(item: any): ShopifyProduct {
     productType_ar: item.categoryName_ar || trAr?.categoryName || item.categoryName || "النمو والتطوير",
     categoryNameAr: item.categoryName_ar || trAr?.categoryName || item.categoryName || "النمو والتطوير",
     category,
-    categorySlug: item.categorySlug || item.category_slug || undefined,
+    categories: resolvedCategories,
+    categorySlug: categorySlugs[0] || item.categorySlug || item.category_slug || undefined,
+    categorySlugs,
+    categoryIds,
     ageBracket,
     ageRanges,
     ageRange,
@@ -139,7 +179,15 @@ export function mapItemToShopifyProduct(item: any): ShopifyProduct {
     badge: typeof item.badge === "string" && item.badge.trim() ? item.badge.trim() : undefined,
     features: item.features || [],
     features_ar: item.features_ar || trAr?.features || item.features || [],
-    tags: [category, item.categorySlug, ...ageRanges, ...(item.features || [])],
+    tags: Array.from(
+      new Set([
+        ...resolvedCategories,
+        ...categorySlugs,
+        ...(item.categorySlug ? [item.categorySlug] : []),
+        ...ageRanges,
+        ...(item.features || []),
+      ].filter(Boolean))
+    ),
     images: {
       edges: finalImages.map((url: string) => ({
         node: {
@@ -285,7 +333,10 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
             id: rowId,
             title: row.title || row.name || "Produit TefLook",
             handle: rowHandle,
-            categorySlug: row.category_slug || row.category || "discipline-maitrise-de-soi",
+            categorySlug: row.category_slug || row.category || "discipline-gestion-de-soi",
+            categorySlugs: row.category_slugs,
+            categoryIds: row.category_ids,
+            categoryId: row.category_id,
             categoryName: row.category_name || row.category || "Discipline & Gestion de soi",
             priceMad: Number(row.price_mad ?? row.price ?? 0),
             oldPriceMad:
@@ -337,10 +388,14 @@ export async function fetchRelatedProducts(
 ): Promise<ShopifyProduct[]> {
   const products = await fetchProducts();
   const pool = products.filter((p) => p.id !== currentId);
-  const sameCategory = pool.filter((p) => p.category === category);
+  const sameCategory = category
+    ? pool.filter((p) => matchesProductCategory(p, category))
+    : [];
   if (sameCategory.length >= limit) {
     return sameCategory.slice(0, limit);
   }
-  const remaining = pool.filter((p) => p.category !== category);
+  const remaining = category
+    ? pool.filter((p) => !matchesProductCategory(p, category))
+    : pool;
   return [...sameCategory, ...remaining].slice(0, limit);
 }

@@ -37,7 +37,12 @@ import {
 } from "@/components/ui/sheet";
 import { useCartStore } from "@/lib/shopify-cart";
 import type { ShopifyProduct } from "@/lib/shopify-storefront";
-import { getChildStoreCategory, getCollectionSlug } from "@/lib/teflook-categories";
+import {
+  getChildStoreCategory,
+  getChildStoreCategoryConfig,
+  getCollectionSlug,
+  getProductCategories,
+} from "@/lib/teflook-categories";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { getLocalizedProduct } from "@/lib/product-localization";
 import { ProductReviewsSection } from "@/components/product/ProductReviewsSection";
@@ -138,6 +143,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
       : null;
 
   const canonicalCategory = getChildStoreCategory(product);
+  const productCategories = getProductCategories(product);
   const categorySlug = getCollectionSlug(canonicalCategory);
   const localized = getLocalizedProduct(product, locale);
   const ageBrackets = normalizeProductAgeRanges(product);
@@ -321,12 +327,24 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                 <span className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-[#4B9393]">
                   {localized.vendor}
                 </span>
-                <Link
-                  href={`/collections/${categorySlug}`}
-                  className="inline-flex items-center rounded-full bg-[#4B9393]/10 text-[#4B9393] hover:bg-[#4B9393]/15 px-3 py-1.5 font-sans text-xs font-semibold transition-colors"
-                >
-                  {localized.categoryBadge}
-                </Link>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(productCategories.length > 0 ? productCategories : [canonicalCategory]).map(
+                    (catKey) => {
+                      const cfg = getChildStoreCategoryConfig(catKey);
+                      const slug = getCollectionSlug(catKey);
+                      const badgeText = locale === "ar" ? cfg.titleAr : cfg.titleFr;
+                      return (
+                        <Link
+                          key={catKey}
+                          href={`/collections/${slug}`}
+                          className="inline-flex items-center rounded-full bg-[#4B9393]/10 text-[#4B9393] hover:bg-[#4B9393]/15 px-3 py-1.5 font-sans text-xs font-semibold transition-colors"
+                        >
+                          {badgeText}
+                        </Link>
+                      );
+                    }
+                  )}
+                </div>
               </div>
 
               <h1

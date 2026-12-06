@@ -31,6 +31,7 @@ import {
   getChildStoreCategory,
   getChildStoreCategoryConfig,
   getCollectionSlug,
+  matchesProductCategory,
   resolveChildStoreCategory,
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
@@ -141,7 +142,7 @@ export function CollectionCatalogSection({
   const dynamicTheme = resolvePillarColorTheme(liveCategory?.badgeColor);
 
   const categoryProducts = useMemo(
-    () => products.filter((p) => getChildStoreCategory(p) === category),
+    () => products.filter((p) => matchesProductCategory(p, category)),
     [products, category]
   );
 

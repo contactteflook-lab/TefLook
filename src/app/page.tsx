@@ -41,6 +41,7 @@ import {
   CHILD_STORE_CATEGORIES,
   getChildStoreCategory,
   getCollectionSlug,
+  matchesProductCategory,
   resolveChildStoreCategory,
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
@@ -170,7 +171,7 @@ function TefLookStorefront() {
     const normalizedQuery = searchTerm.trim().toLocaleLowerCase("fr");
     return products.filter((product) => {
       const matchesCategory =
-        activeCategory === "all" || getChildStoreCategory(product) === activeCategory;
+        activeCategory === "all" || matchesProductCategory(product, activeCategory);
       const matchesAge = matchesProductAgeFilter(product, activeAge);
       const matchesQuery =
         !normalizedQuery ||

@@ -361,7 +361,7 @@ export default function AdminUpsellsPage() {
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
             <Sparkles size={26} className="text-[#F67D56]" />
-            <span>Upsell &amp; Cross-sell (AOV+)</span>
+            <span>Gestion Upsell &amp; Cross-sell</span>
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
             Boostez le panier moyen avec des offres sur fiche produit, tiroir panier et post-commande COD 1-clic.
@@ -372,10 +372,10 @@ export default function AdminUpsellsPage() {
           <Button
             type="button"
             onClick={openCreateModal}
-            className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl cursor-pointer"
+            className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl cursor-pointer"
           >
             <Plus size={16} className="mr-1.5" />
-            Nouvelle offre Upsell
+            Nouvelle Offre
           </Button>
         )}
       </div>

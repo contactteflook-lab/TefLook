@@ -17,6 +17,7 @@ import {
   Package,
   Plus,
   ShoppingBag,
+  Sparkles,
   TrendingUp,
   Truck,
   Users,
@@ -50,6 +51,7 @@ import {
   ADMIN_PRODUCTS_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_UPSELLS_PATH,
 } from "@/lib/admin-config";
 
 const INITIAL_STATS: ReturnType<typeof getDashboardStats> = {
@@ -68,6 +70,12 @@ const INITIAL_STATS: ReturnType<typeof getDashboardStats> = {
 export default function AdminDashboardPage() {
   const [stats, setStats] = useState(INITIAL_STATS);
   const [recentOrders, setRecentOrders] = useState<CODOrder[]>([]);
+  const [upsellStats, setUpsellStats] = useState({
+    activeOffers: 0,
+    totalOffers: 0,
+    conversions: 0,
+    extraRevenueMad: 0,
+  });
   const [isMounted, setIsMounted] = useState(false);
 
   // WhatsApp Support Settings state
@@ -79,12 +87,15 @@ export default function AdminDashboardPage() {
     setIsMounted(true);
 
     async function loadDashboard() {
-      const [orders, prodRes, revRes] = await Promise.all([
+      const [orders, prodRes, revRes, upsellRes] = await Promise.all([
         fetchSyncedCODOrders(),
         fetch("/api/products", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
         fetch("/api/reviews", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch("/api/upsells?includeInactive=true", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
       ]);
@@ -93,6 +104,28 @@ export default function AdminDashboardPage() {
       const revCount = Array.isArray(revRes) ? revRes.length : undefined;
       setStats(getDashboardStats(orders, prodCount, revCount));
       setRecentOrders(orders.slice(0, 5));
+
+      if (upsellRes && Array.isArray(upsellRes.offers)) {
+        const list = upsellRes.offers as Array<{
+          is_active?: boolean;
+          conversions_count?: number;
+          revenue_generated_mad?: number;
+        }>;
+        setUpsellStats({
+          activeOffers: list.filter((o) => o.is_active !== false).length,
+          totalOffers: list.length,
+          conversions: list.reduce(
+            (sum, o) => sum + (Number(o.conversions_count) || 0),
+            0
+          ),
+          extraRevenueMad: Math.round(
+            list.reduce(
+              (sum, o) => sum + (Number(o.revenue_generated_mad) || 0),
+              0
+            )
+          ),
+        });
+      }
     }
 
     void loadDashboard();
@@ -196,7 +229,20 @@ export default function AdminDashboardPage() {
             Pilotage des flux Cash on Delivery (COD), expéditions au Maroc et catalogue d'éveil.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href={ADMIN_UPSELLS_PATH}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 rounded-xl text-xs border-[#2A7B7B]/40 text-[#2A7B7B] hover:bg-[#2A7B7B]/10"
+            >
+              <Sparkles size={14} className="text-[#F67D56]" />
+              <span>Upsell &amp; Cross-sell</span>
+              <span className="rounded-full bg-[#F67D56] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                AOV+
+              </span>
+            </Button>
+          </Link>
           <Link href={ADMIN_PRODUCTS_PATH}>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl text-xs">
               <Plus size={15} />
@@ -311,7 +357,37 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 3. Recent COD Orders Table */}
+      {/* 3. Upsell & Cross-Sell AOV+ Quick Overview Card */}
+      <div className="rounded-2xl border border-[#2A7B7B]/25 bg-gradient-to-r from-[#2A7B7B]/8 via-card to-[#F67D56]/8 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#2A7B7B] text-white shadow-xs">
+            <Sparkles size={20} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="font-display text-base font-extrabold text-foreground">
+                Module Upsell &amp; Cross-sell
+              </h2>
+              <span className="rounded-full bg-[#F67D56] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                AOV+
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              <strong className="text-foreground">{upsellStats.activeOffers}</strong> offre(s) active(s) ·{" "}
+              <strong className="text-foreground">{upsellStats.conversions}</strong> conversion(s) ·{" "}
+              <strong className="text-[#2A7B7B]">+{upsellStats.extraRevenueMad.toLocaleString("fr-FR")} MAD</strong> de revenu additionnel
+            </p>
+          </div>
+        </div>
+        <Link href={ADMIN_UPSELLS_PATH}>
+          <Button className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold text-xs rounded-xl gap-2 cursor-pointer">
+            <span>Gérer Upsell &amp; Cross-sell</span>
+            <ArrowRight size={14} />
+          </Button>
+        </Link>
+      </div>
+
+      {/* 4. Recent COD Orders Table */}
       <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
         <div className="flex items-center justify-between p-5 border-b border-border bg-[#F9F8F6]">
           <div>
@@ -696,6 +772,20 @@ export default function AdminDashboardPage() {
                 <div className="flex items-center gap-2.5">
                   <Package size={16} className="text-brand-teal" />
                   <span>Ajouter / Modifier des produits</span>
+                </div>
+                <ArrowRight size={14} className="text-muted-foreground" />
+              </Link>
+
+              <Link
+                href={ADMIN_UPSELLS_PATH}
+                className="flex items-center justify-between rounded-xl border border-[#F67D56]/30 bg-[#F67D56]/5 p-3 hover:border-[#2A7B7B] hover:bg-[#2A7B7B]/10 transition-all text-xs font-bold text-foreground"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Sparkles size={16} className="text-[#F67D56]" />
+                  <span>Upsell &amp; Cross-sell</span>
+                  <span className="rounded-full bg-[#F67D56] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                    AOV+
+                  </span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />
               </Link>

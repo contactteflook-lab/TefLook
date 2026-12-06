@@ -27,14 +27,17 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  DEFAULT_PILLAR_CATEGORIES,
   MAX_PRODUCT_IMAGES,
   PRODUCT_AGE_BRACKETS,
   getAdminCategories,
   getAdminProducts,
   normalizeProductAgeRanges,
+  normalizeProductCategorySlugs,
   normalizeProductImages,
   type AdminProduct,
 } from "@/lib/cod-service";
+import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import {
@@ -53,7 +56,16 @@ export default function AdminProductsPage() {
   const canDeleteProducts = isSuperAdmin || permissions.products.delete;
 
   const [products, setProducts] = useState<AdminProduct[]>([]);
-  const [categories, setCategories] = useState<{ slug: string; name: string }[]>([]);
+  const [categories, setCategories] = useState<
+    {
+      id: string;
+      slug: string;
+      name: string;
+      subtitle?: string;
+      badgeColor?: string;
+      pillarKey?: string;
+    }[]
+  >([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
 
@@ -72,7 +84,7 @@ export default function AdminProductsPage() {
     priceMad: "",
     oldPriceMad: "",
     costPrice: "0",
-    categorySlug: "discipline-maitrise-de-soi",
+    categorySlugs: ["discipline-gestion-de-soi"] as string[],
     ageRanges: ["7 - 10 ans"] as string[],
     ageRange: "",
     skills: "",
@@ -103,6 +115,7 @@ export default function AdminProductsPage() {
 
   // Multi-Image Upload / URL Manager state
   const [ageError, setAgeError] = useState<string | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [imageInputTab, setImageInputTab] = useState<"upload" | "url">("upload");
   const [pendingImageUrl, setPendingImageUrl] = useState("");
   const [isUploading, setIsUploading] = useState(false);
@@ -138,15 +151,65 @@ export default function AdminProductsPage() {
     }
   }
 
+  function mapAdminCategoryList(
+    cats: {
+      id: string;
+      slug: string;
+      name: string;
+      subtitle?: string;
+      badgeColor?: string;
+      pillarKey?: string;
+    }[]
+  ) {
+    const base = cats.length > 0 ? cats : DEFAULT_PILLAR_CATEGORIES;
+    return base.map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      subtitle: c.subtitle,
+      badgeColor: c.badgeColor || "#2A7B7B",
+      pillarKey: c.pillarKey,
+    }));
+  }
+
+  function resolveOptionSlug(rawSlug: string, optionList = categories): string {
+    const clean = rawSlug.trim();
+    if (!clean) return optionList[0]?.slug || "discipline-gestion-de-soi";
+    const exact = optionList.find((c) => c.slug.toLowerCase() === clean.toLowerCase());
+    if (exact) return exact.slug;
+    const pillar = resolveChildStoreCategory(clean);
+    if (pillar) {
+      const byPillar = optionList.find(
+        (c) => resolveChildStoreCategory(c.pillarKey || c.slug || c.name) === pillar
+      );
+      if (byPillar) return byPillar.slug;
+    }
+    return clean;
+  }
+
+  function doesProductBelongToCategory(prod: AdminProduct, targetSlug: string): boolean {
+    if (!targetSlug || targetSlug === "all") return true;
+    const targetPillar = resolveChildStoreCategory(targetSlug);
+    const prodSlugs = normalizeProductCategorySlugs(prod);
+    if (prodSlugs.length === 0 && prod.categorySlug) {
+      prodSlugs.push(prod.categorySlug);
+    }
+    return prodSlugs.some((s) => {
+      if (s.toLowerCase() === targetSlug.toLowerCase()) return true;
+      if (targetPillar && resolveChildStoreCategory(s) === targetPillar) return true;
+      return false;
+    });
+  }
+
   useEffect(() => {
     setProducts(getAdminProducts());
-    setCategories(getAdminCategories().map((c) => ({ slug: c.slug, name: c.name })));
+    setCategories(mapAdminCategoryList(getAdminCategories()));
 
     // Synchronize if server has fresher products and categories
     void syncProductsFromServer();
     void fetchStorefrontCategories().then((cats) => {
       if (cats.length > 0) {
-        setCategories(cats.map((c) => ({ slug: c.slug, name: c.name })));
+        setCategories(mapAdminCategoryList(cats));
       }
     });
   }, []);
@@ -159,7 +222,7 @@ export default function AdminProductsPage() {
       priceMad: "",
       oldPriceMad: "",
       costPrice: "0",
-      categorySlug: categories[0]?.slug || "discipline-maitrise-de-soi",
+      categorySlugs: [categories[0]?.slug || "discipline-gestion-de-soi"],
       ageRanges: ["7 - 10 ans"],
       ageRange: "",
       skills: "",
@@ -173,6 +236,7 @@ export default function AdminProductsPage() {
       stockQuantity: "25",
     });
     setAgeError(null);
+    setCategoryError(null);
     setPendingImageUrl("");
     setImageInputTab("upload");
     setModalOpen(true);
@@ -182,13 +246,24 @@ export default function AdminProductsPage() {
     setEditingProduct(prod);
     const existingImages = normalizeProductImages(prod);
     const existingAgeRanges = normalizeProductAgeRanges(prod);
+    const rawSlugs = normalizeProductCategorySlugs(prod);
+    const resolvedSlugs = Array.from(
+      new Set(
+        (rawSlugs.length > 0 ? rawSlugs : [prod.categorySlug || "discipline-gestion-de-soi"]).map(
+          (s) => resolveOptionSlug(s)
+        )
+      )
+    );
     setFormData({
       title: prod.title,
       title_ar: prod.title_ar || "",
       priceMad: String(prod.priceMad),
       oldPriceMad: prod.oldPriceMad ? String(prod.oldPriceMad) : "",
       costPrice: prod.costPrice != null ? String(prod.costPrice) : "0",
-      categorySlug: prod.categorySlug,
+      categorySlugs:
+        resolvedSlugs.length > 0
+          ? resolvedSlugs
+          : [categories[0]?.slug || "discipline-gestion-de-soi"],
       ageRanges: existingAgeRanges.length > 0 ? existingAgeRanges : ["7 - 10 ans"],
       ageRange: prod.ageRange || existingAgeRanges.join(", "),
       skills: Array.isArray(prod.skills) ? prod.skills.join(", ") : "",
@@ -204,6 +279,7 @@ export default function AdminProductsPage() {
       ),
     });
     setAgeError(null);
+    setCategoryError(null);
     setPendingImageUrl("");
     setImageInputTab(
       existingImages.some(
@@ -215,6 +291,17 @@ export default function AdminProductsPage() {
         : "url"
     );
     setModalOpen(true);
+  }
+
+  function toggleCategorySlug(slug: string) {
+    setCategoryError(null);
+    setFormData((prev) => {
+      const exists = prev.categorySlugs.includes(slug);
+      const next = exists
+        ? prev.categorySlugs.filter((s) => s !== slug)
+        : [...prev.categorySlugs, slug];
+      return { ...prev, categorySlugs: next };
+    });
   }
 
   function toggleAgeBracket(bracket: string) {
@@ -398,13 +485,26 @@ export default function AdminProductsPage() {
     e.preventDefault();
     if (!formData.title || !formData.priceMad || isSavingProduct) return;
 
+    if (formData.categorySlugs.length === 0) {
+      setCategoryError("Veuillez sélectionner au moins une catégorie / pilier.");
+      showToast("Veuillez sélectionner au moins une catégorie.", "error");
+      return;
+    }
+
     if (formData.ageRanges.length === 0) {
       setAgeError("Veuillez sélectionner au moins une tranche d'âge.");
       showToast("Veuillez sélectionner au moins une tranche d'âge.", "error");
       return;
     }
 
-    const catObj = categories.find((c) => c.slug === formData.categorySlug);
+    const selectedCategories = formData.categorySlugs
+      .map((slug) => categories.find((c) => c.slug === slug))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+    const primarySlug = formData.categorySlugs[0] || "discipline-gestion-de-soi";
+    const primaryCatObj = selectedCategories[0];
+    const selectedCategoryIds = selectedCategories
+      .map((c) => c.id)
+      .filter((idVal) => idVal && !idVal.startsWith("cat-"));
 
     const skillsArray = formData.skills
       ? formData.skills
@@ -444,8 +544,11 @@ export default function AdminProductsPage() {
       handle: editingProduct?.handle || productId,
       title: formData.title.trim(),
       title_ar: formData.title_ar.trim() || undefined,
-      categorySlug: formData.categorySlug,
-      categoryName: catObj?.name || formData.categorySlug,
+      categorySlug: primarySlug,
+      categorySlugs: formData.categorySlugs,
+      categoryIds: selectedCategoryIds,
+      categoryId: selectedCategoryIds[0] || undefined,
+      categoryName: primaryCatObj?.name || primarySlug,
       priceMad: Number(formData.priceMad),
       oldPriceMad: formData.oldPriceMad ? Number(formData.oldPriceMad) : undefined,
       costPrice: formData.costPrice ? Number(formData.costPrice) : 0,
@@ -702,7 +805,8 @@ export default function AdminProductsPage() {
   }
 
   const filtered = products.filter((p) => {
-    const matchesCat = selectedCategory === "all" || p.categorySlug === selectedCategory;
+    const matchesCat =
+      selectedCategory === "all" || doesProductBelongToCategory(p, selectedCategory);
     const query = searchTerm.trim().toLowerCase();
     const matchesSearch =
       !query || p.title.toLowerCase().includes(query) || p.description.toLowerCase().includes(query);
@@ -853,7 +957,7 @@ export default function AdminProductsPage() {
         >
           <option value="all">Toutes les catégories ({products.length})</option>
           {categories.map((c) => {
-            const count = products.filter((p) => p.categorySlug === c.slug).length;
+            const count = products.filter((p) => doesProductBelongToCategory(p, c.slug)).length;
             return (
               <option key={c.slug} value={c.slug}>
                 {c.name} ({count})
@@ -945,10 +1049,30 @@ export default function AdminProductsPage() {
                           {prod.sku || prod.reference || "—"}
                         </span>
                       )}
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-teal/10 text-brand-teal">
-                        <FolderTree size={10} />
-                        {prod.categoryName}
-                      </span>
+                      <div className="flex flex-wrap gap-1 max-w-[230px] whitespace-normal">
+                        {(() => {
+                          const slugs = normalizeProductCategorySlugs(prod);
+                          const displaySlugs = slugs.length > 0 ? slugs : [prod.categorySlug];
+                          return displaySlugs.map((slug) => {
+                            const matchedCat = categories.find(
+                              (c) =>
+                                c.slug === slug ||
+                                resolveChildStoreCategory(c.pillarKey || c.slug || c.name) ===
+                                  resolveChildStoreCategory(slug)
+                            );
+                            const label = matchedCat?.name || prod.categoryName || slug;
+                            return (
+                              <span
+                                key={slug}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-teal/10 text-brand-teal"
+                              >
+                                <FolderTree size={10} />
+                                {label}
+                              </span>
+                            );
+                          });
+                        })()}
+                      </div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       {canEditProducts ? (
@@ -1170,19 +1294,103 @@ export default function AdminProductsPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-foreground mb-1">Catégorie d&apos;éveil *</label>
-                <select
-                  value={formData.categorySlug}
-                  onChange={(e) => setFormData({ ...formData, categorySlug: e.target.value })}
-                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs font-medium outline-none focus:border-brand-teal"
+              {/* Multi-Select Pillars / Categories Checkboxes */}
+              <div className="rounded-xl border border-border p-3.5 bg-muted/15 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <label className="font-bold text-foreground">
+                      Catégories d&apos;éveil / ركائز التطور *
+                    </label>
+                    <span className="inline-flex items-center rounded-full bg-brand-teal/10 px-2.5 py-0.5 text-[10px] font-bold text-brand-teal">
+                      {formData.categorySlugs.length} catégorie
+                      {formData.categorySlugs.length > 1 ? "s" : ""} sélectionnée
+                      {formData.categorySlugs.length > 1 ? "s" : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategoryError(null);
+                        setFormData((prev) => ({
+                          ...prev,
+                          categorySlugs: categories.map((c) => c.slug),
+                        }));
+                      }}
+                      className="text-brand-teal hover:underline cursor-pointer"
+                    >
+                      Tout sélectionner
+                    </button>
+                    <span className="text-border">•</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategoryError(null);
+                        setFormData((prev) => ({
+                          ...prev,
+                          categorySlugs: [],
+                        }));
+                      }}
+                      className="text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                    >
+                      Effacer
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Catégories d'éveil du produit"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2"
                 >
-                  {categories.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  {categories.map((c) => {
+                    const checked = formData.categorySlugs.includes(c.slug);
+                    return (
+                      <button
+                        key={c.slug}
+                        type="button"
+                        onClick={() => toggleCategorySlug(c.slug)}
+                        aria-pressed={checked}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer ${
+                          checked
+                            ? "border-[#2A7B7B] bg-[#2A7B7B]/10 text-[#1A3C34] shadow-2xs"
+                            : "border-border bg-background text-muted-foreground hover:border-[#2A7B7B]/40 hover:text-foreground"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition ${
+                              checked
+                                ? "border-[#2A7B7B] bg-[#2A7B7B] text-white"
+                                : "border-slate-300 bg-white"
+                            }`}
+                          >
+                            {checked && <Check size={11} strokeWidth={3} />}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold leading-tight text-foreground">
+                              {c.name}
+                            </p>
+                            {c.subtitle && (
+                              <p className="truncate text-[10px] font-medium text-muted-foreground mt-0.5">
+                                {c.subtitle}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: c.badgeColor || "#2A7B7B" }}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {categoryError && (
+                  <p className="text-[11px] font-semibold text-rose-600">{categoryError}</p>
+                )}
               </div>
 
               {/* Multi-Select Age Brackets Pill Checkboxes */}

@@ -10,7 +10,10 @@ import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { PRODUCTS, type ProductItem } from "@/data/teflookData";
 import { PRODUCT_TRANSLATIONS_AR } from "@/lib/product-localization";
 import {
+  DEFAULT_PILLAR_CATEGORIES,
   normalizeProductAgeRanges,
+  normalizeProductCategoryIds,
+  normalizeProductCategorySlugs,
   normalizeProductImages,
   type AdminProduct,
 } from "@/lib/cod-service";
@@ -98,7 +101,9 @@ function getDemoProducts(): AdminProduct[] {
       title: p.name,
       handle: p.id,
       categorySlug: p.categorySlug,
+      categorySlugs: [p.categorySlug],
       categoryName: p.categoryName,
+      categoryNames: [p.categoryName],
       priceMad: p.priceMad,
       oldPriceMad: p.oldPriceMad,
       costPrice: 0,
@@ -142,8 +147,12 @@ function mapRowToAdminProduct(row: any): AdminProduct {
       ? Number(row.oldPriceMad)
       : undefined;
 
+  const rawSlugs = normalizeProductCategorySlugs(row);
+  const categorySlugs =
+    rawSlugs.length > 0 ? rawSlugs : ["discipline-gestion-de-soi"];
+  const categoryIds = normalizeProductCategoryIds(row);
   const categorySlug =
-    row.category_slug || row.category || row.categorySlug || "discipline-maitrise-de-soi";
+    row.category_slug || row.category || row.categorySlug || categorySlugs[0];
   const categoryName =
     row.category_name || row.categoryName || categorySlug.replace(/-/g, " ");
   const rawAgeRanges = normalizeProductAgeRanges(row);
@@ -155,6 +164,9 @@ function mapRowToAdminProduct(row: any): AdminProduct {
     title,
     handle: row.handle || row.slug || id,
     categorySlug,
+    categorySlugs,
+    categoryId: parseNullableUuid(row.category_id) || categoryIds[0] || null,
+    categoryIds,
     categoryName,
     priceMad,
     oldPriceMad,
@@ -281,14 +293,26 @@ export async function GET(req: NextRequest) {
     }
 
     if (category && category !== "all") {
+      const requestedLower = category.trim().toLowerCase();
       const requestedCanonical = resolveChildStoreCategory(category);
       const filtered = products.filter((p) => {
-        if (p.categorySlug === category) return true;
+        const slugCandidates = Array.from(
+          new Set([
+            p.categorySlug,
+            ...(Array.isArray(p.categorySlugs) ? p.categorySlugs : []),
+            ...(Array.isArray(p.categoryIds) ? p.categoryIds : []),
+          ].filter(Boolean))
+        );
+        if (slugCandidates.some((s) => s.toLowerCase() === requestedLower)) {
+          return true;
+        }
         if (requestedCanonical) {
-          const productCanonical =
-            resolveChildStoreCategory(p.categorySlug) ||
-            resolveChildStoreCategory(p.categoryName);
-          return productCanonical === requestedCanonical;
+          if (
+            slugCandidates.some((s) => resolveChildStoreCategory(s) === requestedCanonical)
+          ) {
+            return true;
+          }
+          return resolveChildStoreCategory(p.categoryName) === requestedCanonical;
         }
         return false;
       });
@@ -354,15 +378,89 @@ export async function POST(req: NextRequest) {
         : body.inStock !== false;
     const isActiveBool = body.isActive !== false && body.is_active !== false;
 
-    const categorySlug =
-      typeof body.categorySlug === "string" && body.categorySlug.trim()
-        ? body.categorySlug.trim()
-        : "discipline-maitrise-de-soi";
+    const writeClient = getProductsWriteClient(req);
+
+    // Resolve multi-category slugs & IDs cleanly against public.categories + default pillars
+    const incomingSlugs = normalizeProductCategorySlugs(body);
+    const incomingIds = normalizeProductCategoryIds(body);
+
+    const { data: dbCategories } = await writeClient
+      .from("categories")
+      .select("id, slug, pillar_key, name");
+
+    const catRows = Array.isArray(dbCategories) ? dbCategories : [];
+    const byId = new Map<string, { id: string; slug: string; name: string }>();
+    const bySlugOrPillar = new Map<string, { id: string; slug: string; name: string }>();
+
+    for (const c of catRows) {
+      const entry = {
+        id: String(c.id || "").trim(),
+        slug: String(c.slug || "").trim(),
+        name: String(c.name || "").trim(),
+      };
+      if (entry.id) byId.set(entry.id.toLowerCase(), entry);
+      if (entry.slug) bySlugOrPillar.set(entry.slug.toLowerCase(), entry);
+      const pillar = resolveChildStoreCategory(String(c.pillar_key || c.slug || c.name || ""));
+      if (pillar) bySlugOrPillar.set(pillar.toLowerCase(), entry);
+    }
+
+    const resolvedSlugs: string[] = [];
+    const resolvedIds: string[] = [];
+    const resolvedNames: string[] = [];
+
+    const addResolved = (slugVal?: string, idVal?: string, fallbackName?: string) => {
+      const cleanSlug = (slugVal || "").trim();
+      const cleanId = (idVal || "").trim();
+      if (cleanSlug && !resolvedSlugs.includes(cleanSlug)) {
+        resolvedSlugs.push(cleanSlug);
+      }
+      if (cleanId && !resolvedIds.includes(cleanId)) {
+        resolvedIds.push(cleanId);
+      }
+      const nameToUse =
+        fallbackName ||
+        DEFAULT_PILLAR_CATEGORIES.find(
+          (d) =>
+            d.slug === cleanSlug ||
+            resolveChildStoreCategory(d.slug) === resolveChildStoreCategory(cleanSlug)
+        )?.name ||
+        cleanSlug.replace(/-/g, " ");
+      if (nameToUse && !resolvedNames.includes(nameToUse)) {
+        resolvedNames.push(nameToUse);
+      }
+    };
+
+    for (const rawId of incomingIds) {
+      const match = byId.get(rawId.toLowerCase());
+      if (match) {
+        addResolved(match.slug, match.id, match.name);
+      } else {
+        addResolved(undefined, rawId);
+      }
+    }
+
+    for (const rawSlug of incomingSlugs) {
+      const pillar = resolveChildStoreCategory(rawSlug);
+      const match =
+        bySlugOrPillar.get(rawSlug.toLowerCase()) ||
+        (pillar ? bySlugOrPillar.get(pillar.toLowerCase()) : undefined);
+      if (match) {
+        addResolved(match.slug, match.id, match.name);
+      } else {
+        addResolved(rawSlug);
+      }
+    }
+
+    if (resolvedSlugs.length === 0) {
+      addResolved("discipline-gestion-de-soi", bySlugOrPillar.get("discipline-gestion-de-soi")?.id);
+    }
+
+    const categorySlug = resolvedSlugs[0] || "discipline-gestion-de-soi";
     const categoryName =
       typeof body.categoryName === "string" && body.categoryName.trim()
         ? body.categoryName.trim()
-        : categorySlug.replace(/-/g, " ");
-    const categoryId = parseNullableUuid(body.category_id ?? body.categoryId);
+        : resolvedNames[0] || categorySlug.replace(/-/g, " ");
+    const categoryId = parseNullableUuid(resolvedIds[0] ?? body.category_id ?? body.categoryId);
 
     const imagesList = normalizeProductImages(body);
     const primaryImage = imagesList[0] || "";
@@ -393,8 +491,10 @@ export async function POST(req: NextRequest) {
       cost_price: costPriceNum,
       category: categorySlug,
       category_slug: categorySlug,
+      category_slugs: resolvedSlugs,
       category_name: categoryName,
       category_id: categoryId,
+      category_ids: resolvedIds,
       image: primaryImage,
       image_url: primaryImage,
       images: imagesList,
@@ -419,20 +519,21 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
     };
 
-    const writeClient = getProductsWriteClient(req);
     let { data, error } = await writeClient
       .from("products")
       .upsert(fullPayload, { onConflict: "id" })
       .select("*")
       .single();
 
-    // Compatibility retry if an alias column (e.g. slug, compare_at_price, category_id, image_url, updated_at) doesn't exist yet
+    // Compatibility retry if optional/new columns (e.g. category_ids, category_slugs, slug, compare_at_price, category_id, image_url, updated_at) don't exist yet
     if (error && (error.code === "42703" || error.code === "PGRST204")) {
       console.warn("POST /api/products retrying without optional alias columns:", error.message);
       const {
         slug: _slug,
         compare_at_price: _cap,
         category_id: _cid,
+        category_ids: _cids,
+        category_slugs: _cslugs,
         image_url: _imgUrl,
         updated_at: _upd,
         ...compatPayload
@@ -594,7 +695,20 @@ export async function PATCH(req: NextRequest) {
       if (item.features !== undefined) {
         patch.features = parseStringArray(item.features);
       }
-      if (Array.isArray(item.variants)) {
+      if (item.categorySlugs !== undefined || item.category_slugs !== undefined) {
+        const nextSlugs = normalizeProductCategorySlugs(item);
+        if (nextSlugs.length > 0) {
+          patch.category_slugs = nextSlugs;
+          patch.category_slug = nextSlugs[0];
+          patch.category = nextSlugs[0];
+        }
+      }
+      if (item.categoryIds !== undefined || item.category_ids !== undefined) {
+        const nextIds = normalizeProductCategoryIds(item);
+        patch.category_ids = nextIds;
+        patch.category_id = parseNullableUuid(nextIds[0]);
+      }
+      if (item.variants && Array.isArray(item.variants)) {
         patch.variants = item.variants;
       }
 
@@ -693,6 +807,7 @@ export async function DELETE(req: NextRequest) {
         cost_price: 0,
         category: p.categorySlug,
         category_slug: p.categorySlug,
+        category_slugs: [p.categorySlug],
         category_name: p.categoryName,
         image: p.images[0] || "",
         images: p.images,

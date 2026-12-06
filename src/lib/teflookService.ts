@@ -37,17 +37,29 @@ export async function getCategories(): Promise<CategoryItem[]> {
 
 export async function getProducts(categorySlug?: string): Promise<ProductItem[]> {
   try {
-    let query = (supabaseClient as any).from("products").select("*");
-    if (categorySlug && categorySlug !== "all") {
-      query = query.eq("category_slug", categorySlug);
-    }
+    const query = (supabaseClient as any).from("products").select("*");
 
     const { data, error } = await query;
     if (error || !data || data.length === 0) {
       return [];
     }
 
-    return (data as any[]).map((p) => ({
+    const filteredRows =
+      categorySlug && categorySlug !== "all"
+        ? (data as any[]).filter((p) => {
+            const target = categorySlug.trim().toLowerCase();
+            const multiSlugs: string[] = Array.isArray(p.category_slugs)
+              ? p.category_slugs.map((s: unknown) => String(s || "").trim().toLowerCase())
+              : [];
+            return (
+              String(p.category_slug || "").trim().toLowerCase() === target ||
+              String(p.category || "").trim().toLowerCase() === target ||
+              multiSlugs.includes(target)
+            );
+          })
+        : (data as any[]);
+
+    return filteredRows.map((p) => ({
       id: p.id,
       name: p.name || p.title || "Produit TefLook",
       nameAr: p.name_ar,

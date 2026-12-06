@@ -72,20 +72,47 @@ async function computeProductCountsByPillar(
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
   try {
-    const { data, error } = await client
+    let { data, error } = await client
       .from("products")
-      .select("category_slug, category, is_active");
+      .select("category_slug, category, category_slugs, is_active");
+
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      const fallback = await client
+        .from("products")
+        .select("category_slug, category, is_active");
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
+
     if (error || !Array.isArray(data)) return counts;
 
     for (const row of data) {
       if (row.is_active === false) continue;
-      const rawSlug = String(row.category_slug || row.category || "").trim();
-      if (!rawSlug) continue;
 
-      counts.set(rawSlug, (counts.get(rawSlug) || 0) + 1);
-      const pillar = resolveChildStoreCategory(rawSlug);
-      if (pillar) {
-        counts.set(pillar, (counts.get(pillar) || 0) + 1);
+      const rawSlugs = new Set<string>();
+      const primary = String(row.category_slug || row.category || "").trim();
+      if (primary) rawSlugs.add(primary);
+
+      const multi = (row as { category_slugs?: unknown }).category_slugs;
+      if (Array.isArray(multi)) {
+        for (const s of multi) {
+          const clean = String(s || "").trim();
+          if (clean) rawSlugs.add(clean);
+        }
+      }
+
+      // Deduplicate canonical pillar keys per product so a product never double-counts the same pillar
+      const countedKeys = new Set<string>();
+      for (const slugVal of rawSlugs) {
+        countedKeys.add(slugVal);
+        const pillar = resolveChildStoreCategory(slugVal);
+        if (pillar) {
+          countedKeys.add(pillar);
+        }
+      }
+
+      for (const k of countedKeys) {
+        counts.set(k, (counts.get(k) || 0) + 1);
       }
     }
   } catch {

@@ -206,3 +206,58 @@ export function getChildStoreCategory(product: ShopifyProduct): ChildStoreCatego
 
   return "discipline";
 }
+
+export function getProductCategories(product: ShopifyProduct): ChildStoreCategory[] {
+  const resolved = new Set<ChildStoreCategory>();
+
+  if (Array.isArray(product.categories)) {
+    for (const c of product.categories) {
+      const mapped = resolveChildStoreCategory(c);
+      if (mapped) resolved.add(mapped);
+    }
+  }
+
+  if (Array.isArray(product.categorySlugs)) {
+    for (const slug of product.categorySlugs) {
+      const mapped = resolveChildStoreCategory(slug);
+      if (mapped) resolved.add(mapped);
+    }
+  }
+
+  if (product.category) {
+    const mapped = resolveChildStoreCategory(product.category);
+    if (mapped) resolved.add(mapped);
+  }
+
+  if (product.categorySlug) {
+    const mapped = resolveChildStoreCategory(product.categorySlug);
+    if (mapped) resolved.add(mapped);
+  }
+
+  if (resolved.size === 0) {
+    resolved.add(getChildStoreCategory(product));
+  }
+
+  return Array.from(resolved);
+}
+
+export function matchesProductCategory(
+  product: ShopifyProduct,
+  targetCategory: ChildStoreCategory | string
+): boolean {
+  if (!targetCategory || targetCategory === "all") return true;
+
+  const targetCanonical = resolveChildStoreCategory(targetCategory);
+  if (targetCanonical) {
+    return getProductCategories(product).includes(targetCanonical);
+  }
+
+  const normalizedTarget = targetCategory.trim().toLowerCase();
+  const candidates = [
+    ...(Array.isArray(product.categorySlugs) ? product.categorySlugs : []),
+    ...(Array.isArray(product.categoryIds) ? product.categoryIds : []),
+    ...(product.categorySlug ? [product.categorySlug] : []),
+  ];
+
+  return candidates.some((c) => c.trim().toLowerCase() === normalizedTarget);
+}

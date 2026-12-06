@@ -227,12 +227,122 @@ export function normalizeProductImages(
   return collected.slice(0, maxCount);
 }
 
+/**
+ * Normalizes product category slugs from multi-select arrays (`category_slugs` / `categorySlugs`)
+ * or legacy single string fields (`category_slug` / `categorySlug` / `category`).
+ */
+export function normalizeProductCategorySlugs(
+  input:
+    | {
+        categorySlugs?: unknown;
+        category_slugs?: unknown;
+        categorySlug?: unknown;
+        category_slug?: unknown;
+        category?: unknown;
+      }
+    | null
+    | undefined
+): string[] {
+  if (!input || typeof input !== "object") return [];
+
+  const collected: string[] = [];
+  const pushSlug = (val: unknown) => {
+    if (typeof val !== "string") return;
+    const trimmed = val.trim();
+    if (!trimmed || collected.includes(trimmed)) return;
+    collected.push(trimmed);
+  };
+
+  const rawArrays = [input.categorySlugs, input.category_slugs];
+  for (const arr of rawArrays) {
+    if (Array.isArray(arr)) {
+      for (const entry of arr) pushSlug(entry);
+    } else if (typeof arr === "string" && arr.trim()) {
+      const trimmed = arr.trim();
+      if (trimmed.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            for (const entry of parsed) pushSlug(entry);
+          }
+        } catch {
+          pushSlug(trimmed);
+        }
+      } else {
+        for (const piece of trimmed.split(",")) pushSlug(piece);
+      }
+    }
+  }
+
+  pushSlug(input.categorySlug);
+  pushSlug(input.category_slug);
+  pushSlug(input.category);
+
+  return collected;
+}
+
+/**
+ * Normalizes product category IDs from multi-select arrays (`category_ids` / `categoryIds`)
+ * or legacy single ID fields (`category_id` / `categoryId`).
+ */
+export function normalizeProductCategoryIds(
+  input:
+    | {
+        categoryIds?: unknown;
+        category_ids?: unknown;
+        categoryId?: unknown;
+        category_id?: unknown;
+      }
+    | null
+    | undefined
+): string[] {
+  if (!input || typeof input !== "object") return [];
+
+  const collected: string[] = [];
+  const pushId = (val: unknown) => {
+    if (typeof val !== "string") return;
+    const trimmed = val.trim();
+    if (!trimmed || collected.includes(trimmed)) return;
+    collected.push(trimmed);
+  };
+
+  const rawArrays = [input.categoryIds, input.category_ids];
+  for (const arr of rawArrays) {
+    if (Array.isArray(arr)) {
+      for (const entry of arr) pushId(entry);
+    } else if (typeof arr === "string" && arr.trim()) {
+      const trimmed = arr.trim();
+      if (trimmed.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            for (const entry of parsed) pushId(entry);
+          }
+        } catch {
+          pushId(trimmed);
+        }
+      } else {
+        for (const piece of trimmed.split(",")) pushId(piece);
+      }
+    }
+  }
+
+  pushId(input.categoryId);
+  pushId(input.category_id);
+
+  return collected;
+}
+
 export interface AdminProduct {
   id: string;
   title: string;
   handle: string;
   categorySlug: string;
+  categorySlugs?: string[];
+  categoryId?: string | null;
+  categoryIds?: string[];
   categoryName: string;
+  categoryNames?: string[];
   priceMad: number;
   oldPriceMad?: number;
   costPrice?: number;
@@ -422,7 +532,9 @@ const SEEDED_PRODUCTS: AdminProduct[] = PRODUCTS.map((p) => ({
   title: p.name,
   handle: p.id,
   categorySlug: p.categorySlug,
+  categorySlugs: [p.categorySlug],
   categoryName: p.categoryName,
+  categoryNames: [p.categoryName],
   priceMad: p.priceMad,
   oldPriceMad: p.oldPriceMad,
   inStock: p.inStock,
