@@ -16,6 +16,7 @@ import {
   ADMIN_SETTINGS_PATH,
   ADMIN_SHIPPING_PATH,
   ADMIN_TEAM_PATH,
+  ADMIN_UPSELLS_PATH,
 } from "./admin-config";
 
 export type AdminRole = "admin" | "manager" | "viewer";
@@ -244,6 +245,9 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_SHIPPING_PATH)) {
     return permissions.whatsapp_support.view || permissions.orders.view;
+  }
+  if (pathname.startsWith(ADMIN_UPSELLS_PATH)) {
+    return permissions.products.view || permissions.orders.view || permissions.overview.view;
   }
   if (pathname.startsWith(ADMIN_TEAM_PATH)) {
     return permissions.team_management.view;

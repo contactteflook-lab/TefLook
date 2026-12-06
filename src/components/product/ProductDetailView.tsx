@@ -25,6 +25,10 @@ import { Footer } from "@/components/layout/Footer";
 import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
 import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import {
+  CartDrawerUpsell,
+  ProductPageUpsellCards,
+} from "@/components/upsell/StorefrontUpsells";
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -501,6 +505,13 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   </button>
                 </div>
 
+                {/* Product Page Upsell / Bundle Offers */}
+                <ProductPageUpsellCards
+                  productId={product.id}
+                  currentProductPriceMad={currentPrice}
+                  isAr={locale === "ar"}
+                />
+
                 {/* Primary High-Conversion Add to Cart CTA */}
                 <Button
                   onClick={handleAddToCart}
@@ -794,6 +805,9 @@ function CartSheet({
                     </article>
                   );
                 })}
+                <div className="pt-2 pb-3">
+                  <CartDrawerUpsell isAr={locale === "ar"} />
+                </div>
               </div>
               <div className="space-y-4 border-t border-border py-5">
                 <div className="flex items-center justify-between">

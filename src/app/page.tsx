@@ -26,6 +26,7 @@ import {
 } from "@/components/product/ProductFilterSortBar";
 import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
 import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
+import { CartDrawerUpsell } from "@/components/upsell/StorefrontUpsells";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
 import {
   Sheet,
@@ -649,6 +650,9 @@ function CartSheet({
                     </article>
                   );
                 })}
+                <div className="pt-2 pb-3">
+                  <CartDrawerUpsell isAr={locale === "ar"} />
+                </div>
               </div>
               <div className="space-y-4 border-t border-border py-5">
                 <div className="flex items-center justify-between">

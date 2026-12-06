@@ -25,6 +25,7 @@ import {
   type CheckoutFieldConfig,
 } from "@/lib/checkout-fields";
 import { ShippingCityCombobox } from "@/components/cart/ShippingCityCombobox";
+import { PostPurchaseCodUpsellCard } from "@/components/upsell/StorefrontUpsells";
 import {
   type CODOrderCustomFieldEntry,
   type CODOrderItem,
@@ -55,6 +56,8 @@ interface CreatedOrderSnapshot {
   totalWithShipping: number;
   shippingFee: number;
   customSummary: CODOrderCustomFieldEntry[];
+  orderedProductIds: string[];
+  orderSubtotalMad: number;
 }
 
 function buildInitialFieldValues(
@@ -494,6 +497,10 @@ export function CODCheckoutModal({
         totalWithShipping,
         shippingFee: effectiveShippingFee,
         customSummary: customFieldsSummary,
+        orderedProductIds: checkoutItems
+          .map((item) => item.productId)
+          .filter(Boolean),
+        orderSubtotalMad: subtotalAfterDiscount,
       });
     } catch (err) {
       console.error("COD order submission failed:", err);
@@ -716,6 +723,24 @@ export function CODCheckoutModal({
                 </span>
               </div>
             </div>
+
+            {/* Post-Purchase 1-Click COD Upsell */}
+            <PostPurchaseCodUpsellCard
+              orderId={createdOrder.id}
+              orderedProductIds={createdOrder.orderedProductIds}
+              orderSubtotalMad={createdOrder.orderSubtotalMad}
+              isAr={isAr}
+              onOrderUpdated={(newTotal) => {
+                setCreatedOrder((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        totalWithShipping: newTotal,
+                      }
+                    : prev
+                );
+              }}
+            />
 
             {/* Actions */}
             <div className="pt-2 flex flex-col gap-2.5">

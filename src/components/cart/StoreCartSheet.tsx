@@ -17,6 +17,7 @@ import {
   type ShippingSettings,
 } from "@/lib/site-settings";
 import { useTefLookLanguage } from "@/lib/teflook-language";
+import { CartDrawerUpsell } from "@/components/upsell/StorefrontUpsells";
 
 export interface StoreCartSheetProps {
   open: boolean;
@@ -151,6 +152,9 @@ export function StoreCartSheet({
                     </article>
                   );
                 })}
+                <div className="pt-2 pb-3">
+                  <CartDrawerUpsell isAr={locale === "ar"} />
+                </div>
               </div>
               <div className="space-y-4 border-t border-border py-5">
                 {shippingSettings.is_shipping_enabled &&

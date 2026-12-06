@@ -22,6 +22,7 @@ import {
   Moon,
   Package,
   ShieldCheck,
+  Sparkles,
   Store,
   Sun,
   Tag,
@@ -51,6 +52,7 @@ import {
   ADMIN_SETTINGS_PATH,
   ADMIN_SHIPPING_PATH,
   ADMIN_TEAM_PATH,
+  ADMIN_UPSELLS_PATH,
 } from "@/lib/admin-config";
 import {
   type AdminPermissions,
@@ -164,6 +166,13 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Tag,
     badge: "Promo",
     isVisible: (p, sa) => sa || p.orders.view,
+  },
+  {
+    label: "Upsell & Cross-sell",
+    href: ADMIN_UPSELLS_PATH,
+    icon: Sparkles,
+    badge: "AOV+",
+    isVisible: (p, sa) => sa || p.products.view || p.orders.view,
   },
   {
     label: "Finance & KPIs",
