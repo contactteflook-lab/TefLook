@@ -37,12 +37,18 @@ import {
 } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import {
+  ArabicFieldInput,
+  ArabicFieldTextarea,
+  useArabicKeyboard,
+} from "@/components/admin/ArabicVirtualKeyboard";
 import { fetchStorefrontCategories } from "@/lib/categories-service";
 import { compressImages, formatBytes } from "@/utils/compressImage";
 
 export default function AdminProductsPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const arabicKbd = useArabicKeyboard();
   const canEditProducts = isSuperAdmin || permissions.products.edit;
   const canDeleteProducts = isSuperAdmin || permissions.products.delete;
 
@@ -62,6 +68,7 @@ export default function AdminProductsPage() {
   // Form State
   const [formData, setFormData] = useState({
     title: "",
+    title_ar: "",
     priceMad: "",
     oldPriceMad: "",
     costPrice: "0",
@@ -73,6 +80,7 @@ export default function AdminProductsPage() {
     sku: "",
     images: [] as string[],
     description: "",
+    description_ar: "",
     inStock: true,
     isActive: true,
     stockQuantity: "25",
@@ -147,6 +155,7 @@ export default function AdminProductsPage() {
     setEditingProduct(null);
     setFormData({
       title: "",
+      title_ar: "",
       priceMad: "",
       oldPriceMad: "",
       costPrice: "0",
@@ -158,6 +167,7 @@ export default function AdminProductsPage() {
       sku: "",
       images: [],
       description: "",
+      description_ar: "",
       inStock: true,
       isActive: true,
       stockQuantity: "25",
@@ -174,6 +184,7 @@ export default function AdminProductsPage() {
     const existingAgeRanges = normalizeProductAgeRanges(prod);
     setFormData({
       title: prod.title,
+      title_ar: prod.title_ar || "",
       priceMad: String(prod.priceMad),
       oldPriceMad: prod.oldPriceMad ? String(prod.oldPriceMad) : "",
       costPrice: prod.costPrice != null ? String(prod.costPrice) : "0",
@@ -185,6 +196,7 @@ export default function AdminProductsPage() {
       sku: prod.sku || prod.reference || "",
       images: existingImages,
       description: prod.description || "",
+      description_ar: prod.description_ar || "",
       inStock: prod.inStock,
       isActive: prod.isActive !== false,
       stockQuantity: String(
@@ -425,14 +437,13 @@ export default function AdminProductsPage() {
         ? {
             material: editingProduct.material,
             origin: editingProduct.origin,
-            title_ar: editingProduct.title_ar,
-            description_ar: editingProduct.description_ar,
             categoryName_ar: editingProduct.categoryName_ar,
           }
         : {}),
       id: productId,
       handle: editingProduct?.handle || productId,
       title: formData.title.trim(),
+      title_ar: formData.title_ar.trim() || undefined,
       categorySlug: formData.categorySlug,
       categoryName: catObj?.name || formData.categorySlug,
       priceMad: Number(formData.priceMad),
@@ -447,6 +458,7 @@ export default function AdminProductsPage() {
       reference: formData.sku.trim() ? `Référence ${formData.sku.trim()}` : undefined,
       images: finalImages,
       description: formData.description.trim(),
+      description_ar: formData.description_ar.trim() || undefined,
       inStock: formData.inStock && stockQty > 0,
       isActive: formData.isActive,
       stockQuantity: stockQty,
@@ -1090,7 +1102,11 @@ export default function AdminProductsPage() {
 
       {/* Create / Edit Modal with Dual Image Support */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div
+          className={`fixed inset-0 z-50 flex justify-center p-4 overflow-y-auto ${
+            arabicKbd?.isOpen ? "items-start pt-6 pb-64" : "items-center"
+          }`}
+        >
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setModalOpen(false)} />
           <div className="relative z-10 w-full max-w-lg rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-border p-5 bg-[#F9F8F6]">
@@ -1107,16 +1123,27 @@ export default function AdminProductsPage() {
             </div>
 
             <form onSubmit={handleSave} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
-              <div>
-                <label className="block font-bold text-foreground mb-1">Titre du produit *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="Ex: Minuteur Visuel Focus & Rituels"
-                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground mb-1">Titre du produit (FR) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.title}
+                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                    placeholder="Ex: Minuteur Visuel Focus & Rituels"
+                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground mb-1">Titre du produit (Arabe)</label>
+                  <ArabicFieldInput
+                    value={formData.title_ar}
+                    onChange={(nextVal) => setFormData({ ...formData, title_ar: nextVal })}
+                    placeholder="مثال: مؤقت بصري للتركيز"
+                    className="w-full h-10 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1468,8 +1495,8 @@ export default function AdminProductsPage() {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block font-bold text-foreground">Description détaillée & sections</label>
-                  <span className="text-[10px] text-muted-foreground">Supporte sous-titres (C'est quoi ?, etc.) et puces</span>
+                  <label className="block font-bold text-foreground">Description détaillée &amp; sections</label>
+                  <span className="text-[10px] text-muted-foreground">Supporte sous-titres (C&apos;est quoi ?, etc.) et puces</span>
                 </div>
                 <textarea
                   rows={5}
@@ -1477,6 +1504,21 @@ export default function AdminProductsPage() {
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   placeholder={`C'est quoi ?\nUn outil visuel pédagogique pour apaiser les transitions du quotidien...\n\nCe que votre enfant y gagne :\n• Autonomie dans ses routines\n• Meilleure gestion du temps sans stress`}
                   className="w-full p-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-y leading-relaxed font-sans"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-foreground mb-1">
+                  Description détaillée (Arabe)
+                </label>
+                <ArabicFieldTextarea
+                  rows={3}
+                  value={formData.description_ar}
+                  onChange={(nextVal) =>
+                    setFormData({ ...formData, description_ar: nextVal })
+                  }
+                  placeholder="أدخل وصف المنتج باللغة العربية..."
+                  className="w-full py-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-y leading-relaxed"
                 />
               </div>
 

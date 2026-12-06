@@ -28,8 +28,13 @@ import {
   resolvePillarColorTheme,
 } from "@/lib/pillar-icons";
 import { compressImage } from "@/utils/compressImage";
+import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import {
+  ArabicFieldInput,
+  useArabicKeyboard,
+} from "@/components/admin/ArabicVirtualKeyboard";
 
 function slugifyText(value: string): string {
   return value
@@ -44,6 +49,7 @@ function slugifyText(value: string): string {
 export default function AdminCategoriesPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const arabicKbd = useArabicKeyboard();
   const canEditCategories = isSuperAdmin || permissions.categories.edit;
   const canDeleteCategories = isSuperAdmin || permissions.categories.delete;
 
@@ -458,7 +464,12 @@ export default function AdminCategoriesPage() {
 
       {/* Category / Pillar Edit & Create Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div
+          className={cn(
+            "fixed inset-0 z-50 flex justify-center p-4 overflow-y-auto",
+            arabicKbd?.isOpen ? "items-start pt-6 pb-64" : "items-center"
+          )}
+        >
           <div
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setModalOpen(false)}
@@ -525,6 +536,20 @@ export default function AdminCategoriesPage() {
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   placeholder="Ex: Discipline & gestion de soi"
                   className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-foreground mb-1">
+                  Nom du pilier (Arabe)
+                </label>
+                <ArabicFieldInput
+                  value={formData.nameAr}
+                  onChange={(nextVal) =>
+                    setFormData({ ...formData, nameAr: nextVal })
+                  }
+                  placeholder="مثال: الانضباط وإدارة الذات"
+                  className="w-full h-10 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
                 />
               </div>
 

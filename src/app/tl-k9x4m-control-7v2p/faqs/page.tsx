@@ -16,6 +16,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import {
+  ArabicFieldInput,
+  ArabicFieldTextarea,
+  useArabicKeyboard,
+} from "@/components/admin/ArabicVirtualKeyboard";
 import { getAdminProducts, type AdminProduct } from "@/lib/cod-service";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +39,7 @@ interface FaqRecord {
 
 export default function AdminFaqsPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const arabicKbd = useArabicKeyboard();
   const canEdit = isSuperAdmin || permissions.products.edit;
   const canDelete = isSuperAdmin || permissions.products.delete;
 
@@ -400,8 +406,13 @@ export default function AdminFaqsPage() {
 
       {/* Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+        <div
+          className={cn(
+            "fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-center p-4 overflow-y-auto",
+            arabicKbd?.isOpen ? "items-start pt-6 pb-64" : "items-center"
+          )}
+        >
+          <div className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6 shadow-2xl max-h-[88vh] overflow-y-auto space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h2 className="font-display text-lg font-bold">
                 {editingFaq ? "Modifier la FAQ" : "Nouvelle FAQ"}
@@ -481,14 +492,13 @@ export default function AdminFaqsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Question (Arabe)</label>
-                  <input
-                    dir="rtl"
-                    type="text"
+                  <ArabicFieldInput
                     value={form.question_ar}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, question_ar: e.target.value }))
+                    onChange={(nextVal) =>
+                      setForm((prev) => ({ ...prev, question_ar: nextVal }))
                     }
-                    className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs"
+                    placeholder="اكتب السؤال بالعربية..."
+                    className="w-full h-10 rounded-xl border border-border bg-background text-xs outline-none focus:border-[#2A7B7B]"
                   />
                 </div>
               </div>
@@ -508,14 +518,14 @@ export default function AdminFaqsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Réponse (Arabe)</label>
-                  <textarea
-                    dir="rtl"
+                  <ArabicFieldTextarea
                     rows={4}
                     value={form.answer_ar}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, answer_ar: e.target.value }))
+                    onChange={(nextVal) =>
+                      setForm((prev) => ({ ...prev, answer_ar: nextVal }))
                     }
-                    className="w-full rounded-xl border border-border bg-background p-3 text-xs"
+                    placeholder="اكتب الإجابة بالعربية..."
+                    className="w-full rounded-xl border border-border bg-background py-3 text-xs outline-none focus:border-[#2A7B7B]"
                   />
                 </div>
               </div>

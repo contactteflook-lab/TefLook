@@ -66,6 +66,7 @@ import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsCon
 import { AdminPwaInstallProvider } from "@/components/admin/AdminPwaInstallContext";
 import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
 import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
+import { ArabicKeyboardProvider } from "@/components/admin/ArabicVirtualKeyboard";
 
 interface AdminNavItem {
   label: string;
@@ -513,6 +514,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         permissions: sessionState.permissions,
       }}
     >
+      <ArabicKeyboardProvider>
       <div
         className={`min-h-screen flex transition-colors duration-200 admin-theme-root ${
           theme === "dark"
@@ -656,6 +658,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
         <AdminAiAssistant />
       </div>
+      </ArabicKeyboardProvider>
       </AdminPermissionsProvider>
     </AdminPwaInstallProvider>
   );
