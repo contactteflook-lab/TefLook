@@ -25,6 +25,47 @@ import {
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { cn } from "@/lib/utils";
 
+const CITY_AUTOCOMPLETE_SUGGESTIONS = Array.from(
+  new Set([
+    ...MOROCCAN_CITIES_OPTIONS,
+    "Safi",
+    "Essaouira",
+    "Laâyoune",
+    "Settat",
+    "Dakhla",
+    "Taza",
+    "Al Hoceïma",
+    "Ouarzazate",
+    "Khouribga",
+    "Béni Mellal",
+    "Nador",
+    "Mohammedia",
+    "El Jadida",
+    "Kénitra",
+  ])
+);
+
+function normalizeCityKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function formatCustomCityName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .map((word) =>
+      word.length > 0
+        ? word.charAt(0).toLocaleUpperCase("fr-FR") + word.slice(1)
+        : ""
+    )
+    .join(" ");
+}
+
 export function AdminShippingSettingsCard() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEdit = isSuperAdmin || permissions.whatsapp_support.edit || permissions.orders.edit;
@@ -32,9 +73,10 @@ export function AdminShippingSettingsCard() {
   const [shipping, setShipping] = useState<ShippingSettings>(DEFAULT_SHIPPING_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingCityAction, setSavingCityAction] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
-  const [newCity, setNewCity] = useState("Casablanca");
+  const [newCity, setNewCity] = useState("");
   const [newCityFee, setNewCityFee] = useState("20");
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
@@ -52,33 +94,75 @@ export function AdminShippingSettingsCard() {
       .finally(() => setLoading(false));
   }, []);
 
-  function handleAddCityRate() {
-    const cleanCity = newCity.trim();
-    const fee = Number(newCityFee);
+  async function handleAddCityRate() {
+    const cleanCity = formatCustomCityName(newCity);
+    const fee = Math.round(Number(newCityFee) * 100) / 100;
     if (!cleanCity || !Number.isFinite(fee) || fee < 0) {
       showToast("Veuillez saisir une ville et un tarif valide (>= 0 MAD).", "error");
       return;
     }
 
-    setShipping((prev) => {
-      const existingIdx = prev.city_rates.findIndex(
-        (r) => r.city.toLowerCase() === cleanCity.toLowerCase()
-      );
-      const nextRates: CityShippingRate[] = [...prev.city_rates];
-      if (existingIdx >= 0) {
-        nextRates[existingIdx] = { city: cleanCity, fee };
+    const prevShipping = shipping;
+    const existingIdx = prevShipping.city_rates.findIndex(
+      (r) => normalizeCityKey(r.city) === normalizeCityKey(cleanCity)
+    );
+    const nextRates: CityShippingRate[] = [...prevShipping.city_rates];
+    if (existingIdx >= 0) {
+      nextRates[existingIdx] = { city: cleanCity, fee };
+    } else {
+      nextRates.push({ city: cleanCity, fee });
+    }
+    const nextShipping: ShippingSettings = {
+      ...prevShipping,
+      city_rates: nextRates,
+    };
+
+    setShipping(nextShipping);
+    setNewCity("");
+    setSavingCityAction(true);
+
+    try {
+      const res = await saveSiteSettings({ shipping_settings: nextShipping });
+      if (res.success && res.data?.shipping_settings) {
+        setShipping(res.data.shipping_settings);
+        showToast(
+          existingIdx >= 0
+            ? `Tarif pour « ${cleanCity} » mis à jour (${fee <= 0 ? "Gratuit" : `${fee} MAD`}).`
+            : `Ville « ${cleanCity} » ajoutée (${fee <= 0 ? "Gratuit" : `${fee} MAD`}) et synchronisée avec le checkout !`
+        );
       } else {
-        nextRates.push({ city: cleanCity, fee });
+        setShipping(prevShipping);
+        showToast(
+          res.error || "Erreur lors de l'enregistrement de la ville dans Supabase.",
+          "error"
+        );
       }
-      return { ...prev, city_rates: nextRates };
-    });
+    } finally {
+      setSavingCityAction(false);
+    }
   }
 
-  function handleRemoveCityRate(cityName: string) {
-    setShipping((prev) => ({
-      ...prev,
-      city_rates: prev.city_rates.filter((r) => r.city !== cityName),
-    }));
+  async function handleRemoveCityRate(cityName: string) {
+    const prevShipping = shipping;
+    const nextShipping: ShippingSettings = {
+      ...prevShipping,
+      city_rates: prevShipping.city_rates.filter((r) => r.city !== cityName),
+    };
+
+    setShipping(nextShipping);
+    setSavingCityAction(true);
+    try {
+      const res = await saveSiteSettings({ shipping_settings: nextShipping });
+      if (res.success && res.data?.shipping_settings) {
+        setShipping(res.data.shipping_settings);
+        showToast(`Tarif pour « ${cityName} » supprimé.`);
+      } else {
+        setShipping(prevShipping);
+        showToast(res.error || "Erreur lors de la suppression.", "error");
+      }
+    } finally {
+      setSavingCityAction(false);
+    }
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -269,38 +353,71 @@ export function AdminShippingSettingsCard() {
             </div>
 
             {canEdit && (
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={newCity}
-                  onChange={(e) => setNewCity(e.target.value)}
-                  className="h-10 px-3 rounded-xl border border-border bg-card text-xs font-semibold flex-1 min-w-[160px]"
-                >
-                  {MOROCCAN_CITIES_OPTIONS.map((city) => (
-                    <option key={city} value={city}>
-                      {city}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min="0"
-                    value={newCityFee}
-                    onChange={(e) => setNewCityFee(e.target.value)}
-                    placeholder="Tarif"
-                    className="w-24 h-10 px-3 rounded-xl border border-border bg-card text-xs font-bold text-center"
-                  />
-                  <span className="text-xs font-bold text-muted-foreground">MAD</span>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <MapPin
+                      size={14}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                    />
+                    <input
+                      type="text"
+                      list="moroccan-cities-datalist"
+                      value={newCity}
+                      onChange={(e) => setNewCity(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleAddCityRate();
+                        }
+                      }}
+                      placeholder="Ex: Safi, Essaouira, Laâyoune, Settat..."
+                      aria-label="Nom de la ville personnalisée"
+                      className="w-full h-10 pl-8 pr-3 rounded-xl border border-border bg-card text-xs font-semibold text-foreground outline-none focus:border-[#3D998A]"
+                    />
+                    <datalist id="moroccan-cities-datalist">
+                      {CITY_AUTOCOMPLETE_SUGGESTIONS.map((city) => (
+                        <option key={city} value={city} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={newCityFee}
+                      onChange={(e) => setNewCityFee(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleAddCityRate();
+                        }
+                      }}
+                      placeholder="Tarif"
+                      aria-label="Tarif de livraison (MAD)"
+                      className="w-24 h-10 px-3 rounded-xl border border-border bg-card text-xs font-bold text-center outline-none focus:border-[#3D998A]"
+                    />
+                    <span className="text-xs font-bold text-muted-foreground">MAD</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingCityAction || !newCity.trim()}
+                    onClick={() => void handleAddCityRate()}
+                    className="h-10 px-3.5 rounded-xl text-xs font-bold cursor-pointer border-[#3D998A]/35 hover:border-[#3D998A] hover:text-[#3D998A]"
+                  >
+                    {savingCityAction ? (
+                      <LoaderCircle size={14} className="animate-spin mr-1" />
+                    ) : (
+                      <Plus size={14} className="mr-1" />
+                    )}
+                    Ajouter ville
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleAddCityRate}
-                  className="h-10 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  <Plus size={14} className="mr-1" />
-                  Ajouter ville
-                </Button>
+                <p className="text-[11px] text-muted-foreground">
+                  Saisissez librement <strong>n&apos;importe quelle ville</strong> ou choisissez une suggestion : elle sera ajoutée immédiatement au sélecteur de livraison du checkout.
+                </p>
               </div>
             )}
 
@@ -318,9 +435,10 @@ export function AdminShippingSettingsCard() {
                     {canEdit && (
                       <button
                         type="button"
-                        onClick={() => handleRemoveCityRate(rate.city)}
+                        disabled={savingCityAction}
+                        onClick={() => void handleRemoveCityRate(rate.city)}
                         aria-label={`Supprimer tarif ${rate.city}`}
-                        className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                        className="text-rose-500 hover:text-rose-700 cursor-pointer disabled:opacity-40"
                       >
                         <Trash2 size={12} />
                       </button>
