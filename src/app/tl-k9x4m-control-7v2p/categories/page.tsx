@@ -1,245 +1,738 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Edit2, FolderTree, Plus, Trash2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
-  deleteAdminCategory,
-  getAdminCategories,
-  saveAdminCategory,
-  type AdminCategory,
-} from "@/lib/cod-service";
+  AlertCircle,
+  Check,
+  Edit2,
+  Link as LinkIcon,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { getAdminCategories, type AdminCategory } from "@/lib/cod-service";
+import {
+  CATEGORIES_STORAGE_KEY,
+  fetchStorefrontCategories,
+} from "@/lib/categories-service";
+import {
+  PILLAR_COLOR_PRESETS,
+  PILLAR_ICON_OPTIONS,
+  PillarIconGraphic,
+  resolvePillarColorTheme,
+} from "@/lib/pillar-icons";
+import { compressImage } from "@/utils/compressImage";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 
+function slugifyText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export default function AdminCategoriesPage() {
+  const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEditCategories = isSuperAdmin || permissions.categories.edit;
   const canDeleteCategories = isSuperAdmin || permissions.categories.delete;
 
   const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSyncingDefaults, setIsSyncingDefaults] = useState(false);
+  const [isUploadingIcon, setIsUploadingIcon] = useState(false);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<AdminCategory | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [iconMode, setIconMode] = useState<"preset" | "custom">("preset");
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(
+    null
+  );
+
+  const iconFileInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
     name: "",
+    nameAr: "",
     subtitle: "",
     slug: "",
+    description: "",
+    iconName: "Target",
+    iconUrl: "",
+    badgeColor: "#4B9393",
     imageUrl: "",
     itemCount: 4,
+    sortOrder: 1,
   });
+
+  const showToast = useCallback(
+    (message: string, type: "success" | "error" = "success") => {
+      setToast({ message, type });
+      setTimeout(() => {
+        setToast(null);
+      }, 4000);
+    },
+    []
+  );
+
+  const persistAndBroadcast = useCallback((next: AdminCategory[]) => {
+    setCategories(next);
+    try {
+      localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event("teflook:categories-updated"));
+    } catch {}
+  }, []);
+
+  const loadCategories = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const latest = await fetchStorefrontCategories();
+      persistAndBroadcast(latest);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [persistAndBroadcast]);
 
   useEffect(() => {
     setCategories(getAdminCategories());
-  }, []);
+    void loadCategories();
+  }, [loadCategories]);
 
   function openCreateModal() {
     setEditingCategory(null);
+    setModalError(null);
+    setIconMode("preset");
     setFormData({
       name: "",
+      nameAr: "",
       subtitle: "",
       slug: "",
-      imageUrl: "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=600&auto=format&fit=crop",
-      itemCount: 4,
+      description: "",
+      iconName: "Target",
+      iconUrl: "",
+      badgeColor: "#4B9393",
+      imageUrl:
+        "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=600&auto=format&fit=crop",
+      itemCount: 0,
+      sortOrder: categories.length + 1,
     });
     setModalOpen(true);
   }
 
   function openEditModal(cat: AdminCategory) {
     setEditingCategory(cat);
+    setModalError(null);
+    const hasCustomIcon = Boolean(cat.iconUrl && cat.iconUrl.trim().length > 0);
+    setIconMode(hasCustomIcon ? "custom" : "preset");
     setFormData({
-      name: cat.name,
-      subtitle: cat.subtitle,
-      slug: cat.slug,
-      imageUrl: cat.imageUrl,
-      itemCount: cat.itemCount,
+      name: cat.name || "",
+      nameAr: cat.nameAr || "",
+      subtitle: cat.subtitle || "",
+      slug: cat.slug || "",
+      description: cat.description || "",
+      iconName: cat.iconName || "Target",
+      iconUrl: cat.iconUrl || "",
+      badgeColor: cat.badgeColor || "#4B9393",
+      imageUrl: cat.imageUrl || "",
+      itemCount: cat.itemCount || 0,
+      sortOrder: cat.sortOrder || 1,
     });
     setModalOpen(true);
   }
 
-  function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!formData.name) return;
+  async function handleCustomIconUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
 
-    const slug =
-      formData.slug.trim() ||
-      formData.name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "");
+    if (!file.type.startsWith("image/")) {
+      setModalError("Veuillez sélectionner un fichier image ou SVG valide.");
+      return;
+    }
 
-    saveAdminCategory({
-      id: editingCategory?.id,
-      name: formData.name.trim(),
-      subtitle: formData.subtitle.trim() || "Développement",
-      slug,
-      imageUrl: formData.imageUrl.trim(),
-      itemCount: formData.itemCount,
-    });
+    setIsUploadingIcon(true);
+    setModalError(null);
+    try {
+      const compressed = await compressImage(file, {
+        maxDimension: 256,
+        quality: 0.85,
+        targetMaxBytes: 100 * 1024,
+      });
 
-    setCategories(getAdminCategories());
-    setModalOpen(false);
-  }
+      const uploadData = new FormData();
+      uploadData.append("file", compressed.file);
 
-  function handleDelete(id: string, name: string) {
-    if (window.confirm(`Supprimer la catégorie "${name}" ?`)) {
-      deleteAdminCategory(id);
-      setCategories(getAdminCategories());
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: uploadData,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.error || !json?.url) {
+        throw new Error(json?.error || "Échec lors de l'envoi de l'icône.");
+      }
+
+      setIconMode("custom");
+      setFormData((prev) => ({ ...prev, iconUrl: String(json.url) }));
+      showToast("Icône / illustration importée avec succès.");
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Erreur lors de l'import de l'icône.";
+      setModalError(msg);
+      showToast(msg, "error");
+    } finally {
+      setIsUploadingIcon(false);
     }
   }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!formData.name.trim() || isSaving) return;
+
+    setIsSaving(true);
+    setModalError(null);
+
+    const cleanSlug = slugifyText(formData.slug) || slugifyText(formData.name);
+    const payload = {
+      id: editingCategory?.id,
+      originalSlug: editingCategory?.slug,
+      pillarKey: editingCategory?.pillarKey,
+      name: formData.name.trim(),
+      nameAr: formData.nameAr.trim() || undefined,
+      subtitle: formData.subtitle.trim() || "Développement",
+      slug: cleanSlug,
+      description: formData.description.trim(),
+      iconName: formData.iconName || "Target",
+      iconUrl: iconMode === "custom" ? formData.iconUrl.trim() : "",
+      badgeColor: formData.badgeColor || "#4B9393",
+      imageUrl: formData.imageUrl.trim(),
+      itemCount: formData.itemCount,
+      sortOrder: formData.sortOrder,
+    };
+
+    try {
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+
+      if (!res.ok || json?.error) {
+        const errMsg =
+          json?.error || `Erreur serveur (${res.status}) lors de l'enregistrement.`;
+        setModalError(errMsg);
+        showToast(errMsg, "error");
+        return;
+      }
+
+      const savedCat: AdminCategory = json.category;
+      const next = editingCategory
+        ? categories.map((c) =>
+            c.id === editingCategory.id || c.slug === editingCategory.slug ? savedCat : c
+          )
+        : [...categories, savedCat];
+
+      persistAndBroadcast(next);
+      setModalOpen(false);
+      showToast(
+        editingCategory
+          ? `Pilier « ${savedCat.name} » mis à jour sur le site.`
+          : `Nouveau pilier « ${savedCat.name} » ajouté.`
+      );
+      await loadCategories();
+      router.refresh();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Erreur réseau lors de l'enregistrement du pilier.";
+      setModalError(msg);
+      showToast(msg, "error");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handleDelete(cat: AdminCategory) {
+    if (!window.confirm(`Supprimer le pilier « ${cat.name} » ?`)) return;
+
+    try {
+      const res = await fetch(
+        `/api/categories?id=${encodeURIComponent(cat.id)}&slug=${encodeURIComponent(cat.slug)}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.error) {
+        showToast(json?.error || "Erreur lors de la suppression.", "error");
+        return;
+      }
+
+      const next = categories.filter((c) => c.id !== cat.id && c.slug !== cat.slug);
+      persistAndBroadcast(next);
+      showToast(`Pilier « ${cat.name} » supprimé.`);
+      router.refresh();
+    } catch {
+      showToast("Erreur réseau lors de la suppression.", "error");
+    }
+  }
+
+  async function handleSyncOfficialPillars() {
+    if (
+      !window.confirm(
+        "Synchroniser / restaurer les 6 piliers officiels TefLook dans Supabase ?"
+      )
+    ) {
+      return;
+    }
+
+    setIsSyncingDefaults(true);
+    try {
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync_official_pillars" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.error) {
+        showToast(json?.error || "Impossible de synchroniser les piliers.", "error");
+        return;
+      }
+
+      if (Array.isArray(json?.categories)) {
+        persistAndBroadcast(json.categories);
+      } else {
+        await loadCategories();
+      }
+      showToast("Les 6 piliers officiels sont synchronisés avec Supabase !");
+      router.refresh();
+    } catch {
+      showToast("Erreur réseau lors de la synchronisation.", "error");
+    } finally {
+      setIsSyncingDefaults(false);
+    }
+  }
+
+  const previewTheme = resolvePillarColorTheme(formData.badgeColor);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Catégories & Piliers d'Éveil ({categories.length})
+            Catégories &amp; Piliers d&apos;Éveil ({categories.length})
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Configuration des 6 piliers officiels de développement de l'enfant et de leurs visuels.
+            Alignés en temps réel avec les 6 piliers officiels affichés sur teflook.com et
+            /nos-collections.
           </p>
         </div>
+
         {canEditCategories && (
-          <Button
-            onClick={openCreateModal}
-            className="gap-2 rounded-xl bg-brand-teal text-white hover:bg-brand-teal/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-teal/20"
-          >
-            <Plus size={16} />
-            Ajouter un pilier / catégorie
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleSyncOfficialPillars}
+              disabled={isSyncingDefaults}
+              className="gap-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <RefreshCw
+                size={14}
+                className={isSyncingDefaults ? "animate-spin" : ""}
+              />
+              Synchroniser les 6 piliers
+            </Button>
+            <Button
+              type="button"
+              onClick={openCreateModal}
+              className="gap-2 rounded-xl bg-brand-teal text-white hover:bg-brand-teal/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-teal/20 cursor-pointer"
+            >
+              <Plus size={16} />
+              Ajouter un pilier
+            </Button>
+          </div>
         )}
       </div>
 
       {!canEditCategories && <AdminReadOnlyBanner />}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {categories.map((cat) => (
-          <div
-            key={cat.id}
-            className="group rounded-2xl border border-border bg-card overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-          >
-            <div className="p-5 flex items-start gap-4">
-              <img
-                src={cat.imageUrl}
-                alt=""
-                className="size-16 rounded-full object-cover border-2 border-white ring-2 ring-brand-teal/20 shrink-0 shadow-xs"
-              />
-              <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-brand-orange">
-                  {cat.subtitle}
-                </span>
-                <h3 className="font-display text-base font-bold text-foreground leading-snug mt-0.5">
-                  {cat.name}
-                </h3>
-                <p className="text-[11px] font-mono text-muted-foreground mt-1 truncate">
-                  Slug: /{cat.slug}
-                </p>
-              </div>
-            </div>
+      {toast && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold shadow-xl border ${
+            toast.type === "error"
+              ? "bg-red-50 text-red-700 border-red-200"
+              : "bg-emerald-50 text-emerald-800 border-emerald-200"
+          }`}
+        >
+          {toast.type === "error" ? <AlertCircle size={16} /> : <Check size={16} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
 
-            <div className="border-t border-border/60 bg-[#F9F8F6] px-5 py-3 flex items-center justify-between text-xs">
-              <span className="text-muted-foreground font-medium">
-                {cat.itemCount || 4} produits assignés
-              </span>
-              <div className="flex items-center gap-1.5">
-                {canEditCategories && (
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(cat)}
-                    className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors"
-                    title="Modifier"
+      {isLoading && categories.length === 0 ? (
+        <div className="py-12 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+          <LoaderCircle size={18} className="animate-spin text-brand-teal" />
+          Chargement des piliers depuis Supabase...
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {categories.map((cat) => {
+            const theme = resolvePillarColorTheme(cat.badgeColor);
+            return (
+              <div
+                key={cat.id || cat.slug}
+                className="group rounded-2xl border border-border bg-white overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div className="p-5 space-y-3.5">
+                  {/* Pastel Pill Strip mirroring teflook.com CollectionCardsGrid */}
+                  <div
+                    className="w-full h-8 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.01]"
+                    style={{ backgroundColor: theme.stripBgStyle }}
                   >
-                    <Edit2 size={14} />
-                  </button>
-                )}
-                {canDeleteCategories && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(cat.id, cat.name)}
-                    className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                    title="Supprimer"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+                    <PillarIconGraphic
+                      iconName={cat.iconName}
+                      iconUrl={cat.iconUrl}
+                      colorHex={cat.badgeColor}
+                      className="size-[18px]"
+                    />
+                  </div>
 
-      {/* Category Modal */}
+                  <div className="text-center px-1">
+                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-brand-orange">
+                      {cat.subtitle || "Pilier"}
+                    </span>
+                    <h3 className="font-display text-base font-bold text-[#1A3C34] leading-snug mt-0.5">
+                      {cat.name}
+                    </h3>
+                    <p className="text-[11px] font-mono text-muted-foreground mt-1 truncate">
+                      /collections/{cat.slug}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="border-t border-border/60 bg-[#F9F8F6] px-5 py-3 flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground font-medium">
+                    {cat.itemCount || 0} produit{(cat.itemCount || 0) > 1 ? "s" : ""} assigné
+                    {(cat.itemCount || 0) > 1 ? "s" : ""}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {canEditCategories && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(cat)}
+                        className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors cursor-pointer"
+                        title="Modifier"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                    )}
+                    {canDeleteCategories && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(cat)}
+                        className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                        title="Supprimer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Category / Pillar Edit & Create Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setModalOpen(false)} />
-          <div className="relative z-10 w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border p-5 bg-[#F9F8F6]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => setModalOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4 bg-[#F9F8F6] shrink-0">
               <h3 className="font-display text-lg font-bold text-foreground">
-                {editingCategory ? "Modifier la catégorie" : "Ajouter une catégorie"}
+                {editingCategory ? "Modifier la catégorie" : "Ajouter un pilier"}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary"
+                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
+            <form
+              onSubmit={handleSave}
+              className="p-5 space-y-4 text-xs overflow-y-auto flex-1"
+            >
+              {modalError && (
+                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700 font-medium">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
+              {/* Live Storefront Card Preview */}
+              <div className="rounded-xl border border-slate-200/80 bg-[#F7FAFA] p-3.5">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2 text-center">
+                  Aperçu sur teflook.com
+                </span>
+                <div className="mx-auto max-w-[260px] rounded-2xl bg-white border border-slate-200/80 p-5 flex flex-col items-center text-center shadow-xs">
+                  <div
+                    className="w-full h-7 rounded-full flex items-center justify-center mb-3"
+                    style={{ backgroundColor: previewTheme.stripBgStyle }}
+                  >
+                    <PillarIconGraphic
+                      iconName={formData.iconName}
+                      iconUrl={iconMode === "custom" ? formData.iconUrl : ""}
+                      colorHex={formData.badgeColor}
+                      className="size-4"
+                    />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-brand-orange">
+                    {formData.subtitle.trim() || "Badge orange"}
+                  </span>
+                  <span className="font-display text-sm font-bold text-[#1A3C34] leading-snug mt-0.5">
+                    {formData.name.trim() || "Nom du pilier"}
+                  </span>
+                </div>
+              </div>
+
               <div>
-                <label className="block font-bold text-foreground mb-1">Nom du pilier / catégorie *</label>
+                <label className="block font-bold text-foreground mb-1">
+                  Nom du pilier *
+                </label>
                 <input
                   type="text"
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Ex: Discipline et maîtrise de soi"
+                  placeholder="Ex: Discipline & gestion de soi"
                   className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground mb-1">
+                    Sous-titre / Badge orange *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.subtitle}
+                    onChange={(e) =>
+                      setFormData({ ...formData, subtitle: e.target.value })
+                    }
+                    placeholder="Ex: Maîtrise, Empathie, Logique..."
+                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-foreground mb-1">
+                    Identifiant d&apos;URL (Slug)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.slug}
+                    onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                    placeholder="discipline-gestion-de-soi"
+                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Pastel Pill Theme Color Selector */}
               <div>
-                <label className="block font-bold text-foreground mb-1">Sous-titre / Mot-clé orange *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.subtitle}
-                  onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
-                  placeholder="Ex: Maîtrise, Empathie, Autonomie..."
-                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                />
+                <label className="block font-bold text-foreground mb-1.5">
+                  Couleur de la pastille &amp; du badge
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {PILLAR_COLOR_PRESETS.map((preset) => {
+                    const active =
+                      formData.badgeColor.toUpperCase() === preset.hex.toUpperCase();
+                    return (
+                      <button
+                        key={preset.hex}
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({ ...prev, badgeColor: preset.hex }))
+                        }
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                          active
+                            ? "border-[#1A3C34] bg-[#F4F9F9] text-[#1A3C34] ring-1 ring-[#1A3C34]/20"
+                            : "border-border bg-background text-muted-foreground hover:border-slate-300"
+                        }`}
+                      >
+                        <span
+                          className="size-3.5 rounded-full border border-black/10"
+                          style={{ backgroundColor: preset.hex }}
+                        />
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Icône / Illustration Picker */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-bold text-foreground">
+                    Icône / Illustration
+                  </label>
+                  <div className="inline-flex rounded-lg border border-border bg-background p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setIconMode("preset")}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                        iconMode === "preset"
+                          ? "bg-brand-teal text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Sparkles size={12} />
+                      Icône pilier
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIconMode("custom")}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                        iconMode === "custom"
+                          ? "bg-brand-teal text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Upload size={12} />
+                      Image / SVG perso
+                    </button>
+                  </div>
+                </div>
+
+                {iconMode === "preset" ? (
+                  <div className="grid grid-cols-5 sm:grid-cols-7 gap-2">
+                    {PILLAR_ICON_OPTIONS.map(({ name, label, Icon }) => {
+                      const selected = formData.iconName === name;
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              iconName: name,
+                              iconUrl: "",
+                            }))
+                          }
+                          title={label}
+                          className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border transition-all cursor-pointer ${
+                            selected
+                              ? "border-brand-teal bg-brand-teal/10 text-brand-teal ring-1 ring-brand-teal/30"
+                              : "border-border bg-background text-muted-foreground hover:border-brand-teal/50"
+                          }`}
+                        >
+                          <Icon size={17} />
+                          <span className="text-[9px] font-medium truncate max-w-full">
+                            {label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      ref={iconFileInputRef}
+                      type="file"
+                      accept="image/*,.svg"
+                      onChange={handleCustomIconUpload}
+                      disabled={isUploadingIcon}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => iconFileInputRef.current?.click()}
+                      disabled={isUploadingIcon}
+                      className="w-full border-2 border-dashed border-border hover:border-brand-teal rounded-xl p-3 text-center cursor-pointer transition-colors bg-background"
+                    >
+                      {isUploadingIcon ? (
+                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-teal">
+                          <LoaderCircle size={15} className="animate-spin" />
+                          Optimisation et envoi de l&apos;icône...
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
+                          <Upload size={15} className="text-brand-teal" />
+                          Téléverser un SVG, PNG ou WebP personnalisé
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <LinkIcon size={14} className="text-muted-foreground shrink-0" />
+                      <input
+                        type="url"
+                        value={formData.iconUrl}
+                        onChange={(e) =>
+                          setFormData({ ...formData, iconUrl: e.target.value })
+                        }
+                        placeholder="https://... (URL SVG ou badge personnalisé)"
+                        className="flex-1 h-9 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
-                <label className="block font-bold text-foreground mb-1">Identifiant d'URL (Slug)</label>
-                <input
-                  type="text"
-                  value={formData.slug}
-                  onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                  placeholder="discipline-maitrise-de-soi"
-                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-foreground mb-1">Lien de l'image circulaire (URL)</label>
-                <input
-                  type="url"
-                  required
-                  value={formData.imageUrl}
-                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal"
+                <label className="block font-bold text-foreground mb-1">
+                  Description de la collection (optionnel)
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.description}
+                  onChange={(e) =>
+                    setFormData({ ...formData, description: e.target.value })
+                  }
+                  placeholder="Courte description affichée en haut de la page collection..."
+                  className="w-full p-2.5 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-none"
                 />
               </div>
 
               <div className="pt-3 border-t border-border flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setModalOpen(false)}
+                  disabled={isSaving}
+                  className="cursor-pointer"
+                >
                   Annuler
                 </Button>
-                <Button type="submit" className="bg-brand-teal text-white hover:bg-brand-teal/90 font-bold">
-                  Enregistrer
+                <Button
+                  type="submit"
+                  disabled={isSaving || isUploadingIcon}
+                  className="bg-brand-teal text-white hover:bg-brand-teal/90 font-bold gap-2 cursor-pointer"
+                >
+                  {isSaving && <LoaderCircle size={14} className="animate-spin" />}
+                  {isSaving ? "Enregistrement..." : "Enregistrer"}
                 </Button>
               </div>
             </form>

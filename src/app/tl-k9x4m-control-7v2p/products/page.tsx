@@ -37,6 +37,7 @@ import {
 } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { fetchStorefrontCategories } from "@/lib/categories-service";
 import { compressImages, formatBytes } from "@/utils/compressImage";
 
 export default function AdminProductsPage() {
@@ -133,8 +134,13 @@ export default function AdminProductsPage() {
     setProducts(getAdminProducts());
     setCategories(getAdminCategories().map((c) => ({ slug: c.slug, name: c.name })));
 
-    // Synchronize if server has fresher products (including hidden ones for admin)
+    // Synchronize if server has fresher products and categories
     void syncProductsFromServer();
+    void fetchStorefrontCategories().then((cats) => {
+      if (cats.length > 0) {
+        setCategories(cats.map((c) => ({ slug: c.slug, name: c.name })));
+      }
+    });
   }, []);
 
   function openCreateModal() {

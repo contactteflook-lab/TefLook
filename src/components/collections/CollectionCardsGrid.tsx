@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -12,7 +12,23 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import { getCollectionSlug, type ChildStoreCategory } from "@/lib/teflook-categories";
+import {
+  DEFAULT_PILLAR_CATEGORIES,
+  type AdminCategory,
+} from "@/lib/cod-service";
+import {
+  CATEGORIES_STORAGE_KEY,
+  fetchStorefrontCategories,
+} from "@/lib/categories-service";
+import {
+  PillarIconGraphic,
+  resolvePillarColorTheme,
+} from "@/lib/pillar-icons";
+import {
+  getCollectionSlug,
+  resolveChildStoreCategory,
+  type ChildStoreCategory,
+} from "@/lib/teflook-categories";
 import type { Locale } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
 
@@ -80,30 +96,83 @@ export interface CollectionCardsGridProps {
   locale: Locale;
   activeCategory?: ChildStoreCategory | "all";
   onSelectCategory?: (category: ChildStoreCategory) => void;
+  initialCategories?: AdminCategory[];
   className?: string;
 }
 
 /**
- * Shared 2x3 (mobile) / 3x2 (desktop) minimalist collection card grid used on
- * both Accueil and the dedicated /collections page.
+ * Shared 2x3 (mobile) / 3x2 (desktop) collection card grid used on
+ * Accueil, /collections, and /nos-collections — dynamically synced with Supabase categories.
  */
 export function CollectionCardsGrid({
   locale,
   activeCategory = "all",
   onSelectCategory,
+  initialCategories,
   className,
 }: CollectionCardsGridProps) {
   const isAr = locale === "ar";
+  const [categories, setCategories] = useState<AdminCategory[]>(
+    initialCategories && initialCategories.length > 0
+      ? initialCategories
+      : DEFAULT_PILLAR_CATEGORIES
+  );
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const syncCategories = async () => {
+      const latest = await fetchStorefrontCategories();
+      if (!isCancelled && latest.length > 0) {
+        setCategories(latest);
+      }
+    };
+
+    void syncCategories();
+
+    const handleStorageOrCustomEvent = (e?: Event) => {
+      if (
+        e &&
+        "key" in e &&
+        (e as StorageEvent).key &&
+        (e as StorageEvent).key !== CATEGORIES_STORAGE_KEY
+      ) {
+        return;
+      }
+      void syncCategories();
+    };
+
+    window.addEventListener("teflook:categories-updated", handleStorageOrCustomEvent);
+    window.addEventListener("storage", handleStorageOrCustomEvent);
+    return () => {
+      isCancelled = true;
+      window.removeEventListener(
+        "teflook:categories-updated",
+        handleStorageOrCustomEvent
+      );
+      window.removeEventListener("storage", handleStorageOrCustomEvent);
+    };
+  }, []);
 
   return (
-    <div className={cn("grid grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 lg:gap-10", className)}>
-      {TEFLOOK_COLLECTION_CARDS.map((card) => {
-        const Icon = card.icon;
-        const isSelected = Boolean(onSelectCategory) && activeCategory === card.value;
-        const title = isAr ? card.titleAr : card.titleFr;
+    <div
+      className={cn(
+        "grid grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 lg:gap-10",
+        className
+      )}
+    >
+      {categories.map((cat) => {
+        const resolvedKey: ChildStoreCategory =
+          resolveChildStoreCategory(cat.pillarKey || cat.slug || cat.name) ||
+          "discipline";
+        const isSelected =
+          Boolean(onSelectCategory) && activeCategory === resolvedKey;
+        const title = isAr && cat.nameAr ? cat.nameAr : cat.name;
+        const theme = resolvePillarColorTheme(cat.badgeColor);
+        const hrefSlug = cat.slug || getCollectionSlug(resolvedKey);
 
         const cardClassName = cn(
-          "relative rounded-2xl p-8 sm:p-10 transition-all duration-300 flex flex-col items-center justify-center text-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9393] cursor-pointer",
+          "relative rounded-2xl p-6 sm:p-9 transition-all duration-300 flex flex-col items-center justify-center text-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9393] cursor-pointer",
           isSelected
             ? "border-2 border-[#4B9393] bg-[#F4F9F9] shadow-md ring-2 ring-[#4B9393]/15"
             : "bg-white border border-slate-200/80 shadow-[0_2px_12px_-4px_rgba(26,60,52,0.05)] hover:shadow-[0_14px_30px_-8px_rgba(75,147,147,0.16)] hover:border-[#4B9393]/40 hover:-translate-y-0.5"
@@ -111,16 +180,17 @@ export function CollectionCardsGrid({
 
         const content = (
           <>
-            {/* Full-Width Pastel Pill Strip with Centered Icon */}
+            {/* Full-Width Pastel Pill Strip with Centered Icon or Custom Badge */}
             <div
-              className={cn(
-                "relative w-full h-7 sm:h-8 rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-5 transition-transform duration-300 group-hover:scale-[1.01]",
-                card.stripBgClass
-              )}
+              className="relative w-full h-7 sm:h-8 rounded-full flex items-center justify-center mx-auto mb-3.5 sm:mb-4 transition-transform duration-300 group-hover:scale-[1.01]"
+              style={{ backgroundColor: theme.stripBgStyle }}
               aria-hidden="true"
             >
-              <Icon
-                className={cn("size-4 sm:size-[18px] stroke-[2]", card.iconColorClass)}
+              <PillarIconGraphic
+                iconName={cat.iconName}
+                iconUrl={cat.iconUrl}
+                colorHex={cat.badgeColor}
+                className="size-4 sm:size-[18px]"
               />
               {isSelected && (
                 <span className="absolute end-1.5 grid size-4 sm:size-5 place-items-center rounded-full bg-[#4B9393] text-white shadow-xs">
@@ -128,6 +198,12 @@ export function CollectionCardsGrid({
                 </span>
               )}
             </div>
+
+            {cat.subtitle && !isAr && (
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#F67D56] mb-1">
+                {cat.subtitle}
+              </span>
+            )}
 
             {/* Centered Category Title */}
             <h3
@@ -145,10 +221,10 @@ export function CollectionCardsGrid({
         if (onSelectCategory) {
           return (
             <button
-              key={card.value}
+              key={cat.id || cat.slug}
               type="button"
               aria-pressed={isSelected}
-              onClick={() => onSelectCategory(card.value)}
+              onClick={() => onSelectCategory(resolvedKey)}
               className={cardClassName}
             >
               {content}
@@ -158,8 +234,8 @@ export function CollectionCardsGrid({
 
         return (
           <Link
-            key={card.value}
-            href={`/collections/${getCollectionSlug(card.value)}`}
+            key={cat.id || cat.slug}
+            href={`/collections/${hrefSlug}`}
             className={cardClassName}
           >
             {content}

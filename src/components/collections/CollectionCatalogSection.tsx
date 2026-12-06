@@ -12,15 +12,26 @@ import {
   type ProductFilterState,
 } from "@/components/product/ProductFilterSortBar";
 import {
+  DEFAULT_PILLAR_CATEGORIES,
   PRODUCT_AGE_BRACKETS,
   formatAgeBracketLabel,
   matchesProductAgeFilter,
+  type AdminCategory,
 } from "@/lib/cod-service";
+import {
+  CATEGORIES_STORAGE_KEY,
+  fetchStorefrontCategories,
+} from "@/lib/categories-service";
+import {
+  PillarIconGraphic,
+  resolvePillarColorTheme,
+} from "@/lib/pillar-icons";
 import { fetchProducts, type ShopifyProduct } from "@/lib/shopify-storefront";
 import {
   getChildStoreCategory,
   getChildStoreCategoryConfig,
   getCollectionSlug,
+  resolveChildStoreCategory,
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
 import { useTefLookLanguage } from "@/lib/teflook-language";
@@ -44,6 +55,7 @@ export function CollectionCatalogSection({
   const { locale, direction, t } = useTefLookLanguage();
   const [isMounted, setIsMounted] = useState(false);
   const [products, setProducts] = useState<ShopifyProduct[]>(initialProducts ?? []);
+  const [categories, setCategories] = useState<AdminCategory[]>(DEFAULT_PILLAR_CATEGORIES);
   const [isLoading, setIsLoading] = useState(!initialProducts);
   const [activeAge, setActiveAge] = useState<string>("all");
   const [filterState, setFilterState] = useState<ProductFilterState>(
@@ -56,9 +68,15 @@ export function CollectionCatalogSection({
     let isCancelled = false;
     const loadLatest = async () => {
       try {
-        const fetched = await fetchProducts();
+        const [fetchedProducts, fetchedCategories] = await Promise.all([
+          fetchProducts(),
+          fetchStorefrontCategories(),
+        ]);
         if (!isCancelled) {
-          setProducts(fetched);
+          setProducts(fetchedProducts);
+          if (fetchedCategories.length > 0) {
+            setCategories(fetchedCategories);
+          }
         }
       } finally {
         if (!isCancelled) {
@@ -69,11 +87,21 @@ export function CollectionCatalogSection({
 
     void loadLatest();
 
-    const handleSync = () => {
+    const handleSync = (e?: Event) => {
+      if (
+        e &&
+        "key" in e &&
+        (e as StorageEvent).key &&
+        (e as StorageEvent).key !== CATEGORIES_STORAGE_KEY &&
+        (e as StorageEvent).key !== "teflook_admin_products_v2"
+      ) {
+        return;
+      }
       void loadLatest();
     };
 
     window.addEventListener("teflook:products-updated", handleSync);
+    window.addEventListener("teflook:categories-updated", handleSync);
     window.addEventListener("storage", handleSync);
 
     const channel =
@@ -81,12 +109,13 @@ export function CollectionCatalogSection({
         ? new BroadcastChannel("teflook_sync")
         : null;
     if (channel) {
-      channel.onmessage = handleSync;
+      channel.onmessage = () => handleSync();
     }
 
     return () => {
       isCancelled = true;
       window.removeEventListener("teflook:products-updated", handleSync);
+      window.removeEventListener("teflook:categories-updated", handleSync);
       window.removeEventListener("storage", handleSync);
       channel?.close();
     };
@@ -102,10 +131,14 @@ export function CollectionCatalogSection({
   const isAr = currentLocale === "ar";
 
   const categoryConfig = getChildStoreCategoryConfig(category);
+  const liveCategory = categories.find(
+    (c) =>
+      resolveChildStoreCategory(c.pillarKey || c.slug || c.name) === category
+  );
   const cardTheme =
     TEFLOOK_COLLECTION_CARDS.find((c) => c.value === category) ||
     TEFLOOK_COLLECTION_CARDS[0];
-  const Icon = cardTheme.icon;
+  const dynamicTheme = resolvePillarColorTheme(liveCategory?.badgeColor);
 
   const categoryProducts = useMemo(
     () => products.filter((p) => getChildStoreCategory(p) === category),
@@ -128,11 +161,16 @@ export function CollectionCatalogSection({
     filterState.minPrice.trim() !== "" ||
     filterState.maxPrice.trim() !== "";
 
-  const title = isAr ? categoryConfig.titleAr : categoryConfig.titleFr;
-  const description = isAr ? categoryConfig.descAr : categoryConfig.descFr;
+  const title = isAr
+    ? liveCategory?.nameAr || categoryConfig.titleAr
+    : liveCategory?.name || categoryConfig.titleFr;
+  const description = isAr
+    ? categoryConfig.descAr
+    : liveCategory?.description || categoryConfig.descFr;
+  const subtitleBadge = liveCategory?.subtitle || categoryConfig.subtitle;
 
-  function buildCollectionHref(cat: ChildStoreCategory): string {
-    const slug = getCollectionSlug(cat);
+  function buildCollectionHref(cat: ChildStoreCategory, customSlug?: string): string {
+    const slug = customSlug || getCollectionSlug(cat);
     return useQueryLinks ? `/collections?category=${slug}` : `/collections/${slug}`;
   }
 
@@ -179,17 +217,25 @@ export function CollectionCatalogSection({
 
           <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 shadow-[0_2px_12px_-4px_rgba(26,60,52,0.05)]">
             <div
-              className={cn(
-                "w-full h-8 rounded-full flex items-center justify-center mb-5",
-                cardTheme.stripBgClass
-              )}
+              className="w-full h-8 rounded-full flex items-center justify-center mb-5"
+              style={{ backgroundColor: dynamicTheme.stripBgStyle }}
               aria-hidden="true"
             >
-              <Icon className={cn("size-[18px] stroke-[2]", cardTheme.iconColorClass)} />
+              <PillarIconGraphic
+                iconName={liveCategory?.iconName || cardTheme.icon.displayName}
+                iconUrl={liveCategory?.iconUrl}
+                colorHex={liveCategory?.badgeColor || dynamicTheme.hex}
+                className="size-[18px]"
+              />
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
+                {!isAr && subtitleBadge && (
+                  <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#F67D56] mb-1">
+                    {subtitleBadge}
+                  </span>
+                )}
                 <h1
                   className={cn(
                     "font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1A3C34] leading-tight",
@@ -228,13 +274,16 @@ export function CollectionCatalogSection({
           className="mb-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
           aria-label={isAr ? "تبديل المجموعة" : "Changer de collection"}
         >
-          {TEFLOOK_COLLECTION_CARDS.map((col) => {
-            const isCurrent = col.value === category;
-            const colTitle = isAr ? col.titleAr : col.titleFr;
+          {categories.map((col) => {
+            const resolvedCol =
+              resolveChildStoreCategory(col.pillarKey || col.slug || col.name) ||
+              "discipline";
+            const isCurrent = resolvedCol === category;
+            const colTitle = isAr && col.nameAr ? col.nameAr : col.name;
             return (
               <Link
-                key={col.value}
-                href={buildCollectionHref(col.value)}
+                key={col.id || col.slug}
+                href={buildCollectionHref(resolvedCol, col.slug)}
                 aria-current={isCurrent ? "page" : undefined}
                 className={cn(
                   "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border",

@@ -271,11 +271,18 @@ export interface AdminProduct {
 
 export interface AdminCategory {
   id: string;
+  pillarKey?: string;
   slug: string;
   name: string;
+  nameAr?: string;
   subtitle: string;
+  description?: string;
+  iconName?: string;
+  iconUrl?: string;
+  badgeColor?: string;
   imageUrl: string;
   itemCount: number;
+  sortOrder?: number;
 }
 
 export interface AdminReview {
@@ -559,14 +566,23 @@ export function resetAllAdminProducts(): AdminProduct[] {
 /* CATEGORIES MANAGEMENT                                                     */
 /* ========================================================================= */
 
-const SEEDED_CATEGORIES: AdminCategory[] = CATEGORIES.map((c) => ({
+const SEEDED_CATEGORIES: AdminCategory[] = CATEGORIES.map((c, idx) => ({
   id: c.id,
+  pillarKey: c.pillarKey,
   slug: c.slug,
   name: c.name,
+  nameAr: c.nameAr,
   subtitle: c.subtitle,
+  description: c.description,
+  iconName: c.iconName || "Target",
+  iconUrl: c.iconUrl || "",
+  badgeColor: c.color || "#4B9393",
   imageUrl: c.imageUrl,
   itemCount: c.itemCount,
+  sortOrder: idx + 1,
 }));
+
+export const DEFAULT_PILLAR_CATEGORIES: AdminCategory[] = SEEDED_CATEGORIES;
 
 export function getAdminCategories(): AdminCategory[] {
   if (typeof window === "undefined") return SEEDED_CATEGORIES;

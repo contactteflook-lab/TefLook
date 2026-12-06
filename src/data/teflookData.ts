@@ -9,11 +9,14 @@ export type AgeBracket = (typeof AGE_BRACKETS)[number];
 
 export interface CategoryItem {
   id: string;
+  pillarKey?: string;
   slug: string;
   name: string;
   nameAr: string;
   subtitle: string;
   description: string;
+  iconName?: string;
+  iconUrl?: string;
   imageUrl: string;
   itemCount: number;
   highlight: string;
@@ -81,87 +84,105 @@ export interface DepartmentItem {
 export const CATEGORIES: CategoryItem[] = [
   {
     id: "cat-1",
-    slug: "discipline-maitrise-de-soi",
-    name: "Discipline et maîtrise de soi",
-    nameAr: "الانضباط والتحكم في الذات",
-    subtitle: "Concentration, gestion du temps & rituels positifs",
+    pillarKey: "discipline",
+    slug: "discipline-gestion-de-soi",
+    name: "Discipline & gestion de soi",
+    nameAr: "الانضباط وإدارة الذات",
+    subtitle: "Maîtrise",
     description:
-      "Outils pédagogiques, minuteurs visuels, routines quotidiennes et jeux de patience pour développer la persévérance et le contrôle de soi.",
+      "Rituels apaisants, concentration et gestion du temps au quotidien.",
+    iconName: "Target",
+    iconUrl: "",
     imageUrl:
       "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=1000&auto=format&fit=crop",
-    itemCount: 6,
-    highlight: "Essentiel",
-    color: "#4C9A9C",
+    itemCount: 4,
+    highlight: "Maîtrise",
+    color: "#4B9393",
   },
   {
     id: "cat-2",
+    pillarKey: "emotionalIntelligence",
     slug: "intelligence-emotionnelle",
     name: "Intelligence émotionnelle",
-    nameAr: "الذكاء العاطفي والتواصل",
-    subtitle: "Identification des émotions, empathie & apaisement",
+    nameAr: "الذكاء العاطفي",
+    subtitle: "Empathie",
     description:
-      "Jeux des émotions, roues des sentiments, rituels de pleine conscience et cartes de dialogue pour cultiver la sérénité et l'écoute active.",
+      "Identifier, comprendre et exprimer ses émotions avec sérénité.",
+    iconName: "Heart",
+    iconUrl: "",
     imageUrl:
       "https://images.unsplash.com/photo-1544717305-2782549b5136?q=80&w=1000&auto=format&fit=crop",
-    itemCount: 6,
-    highlight: "Coup de Cœur",
-    color: "#FE7C58",
+    itemCount: 4,
+    highlight: "Empathie",
+    color: "#F67D56",
   },
   {
     id: "cat-3",
+    pillarKey: "independence",
     slug: "autonomie-competences-de-vie",
-    name: "Autonomie et compétences de vie",
-    nameAr: "الاستقلالية والمهارات الحياتية",
-    subtitle: "Responsabilisation, organisation & vie pratique",
+    name: "Autonomie & compétences de vie",
+    nameAr: "الاستقلالية ومهارات الحياة",
+    subtitle: "Autonomie",
     description:
-      "Tableaux d'organisation magnétique, kits de cuisine sécurisés et accessoires d'apprentissage pour développer l'indépendance avec fierté.",
+      "Outils concrets pour prendre confiance et agir par soi-même.",
+    iconName: "Sprout",
+    iconUrl: "",
     imageUrl:
       "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?q=80&w=1000&auto=format&fit=crop",
-    itemCount: 6,
-    highlight: "Pratique",
-    color: "#4C9A9C",
+    itemCount: 4,
+    highlight: "Autonomie",
+    color: "#FCC846",
   },
   {
     id: "cat-4",
-    slug: "confiance-en-soi-competences-sociales",
-    name: "Confiance en soi et compétences sociales",
-    nameAr: "الثقة في النفس والمهارات الاجتماعية",
-    subtitle: "Prise de parole, coopération & esprit d'équipe",
+    pillarKey: "criticalThinking",
+    slug: "pensee-critique-resolution-de-problemes",
+    name: "Pensée critique & logique",
+    nameAr: "التفكير النقدي وحل المشكلات",
+    subtitle: "Logique",
     description:
-      "Jeux coopératifs sans perdant, cartes d'affirmations positives, défis d'éloquence et théâtre d'improvisation pour s'épanouir en société.",
+      "Défis ludiques et jeux de stratégie pour stimuler la réflexion.",
+    iconName: "Puzzle",
+    iconUrl: "",
     imageUrl:
-      "https://images.unsplash.com/photo-1511895426328-dc8714191300?q=80&w=1000&auto=format&fit=crop",
-    itemCount: 6,
-    highlight: "Recommandé",
-    color: "#FE7C58",
+      "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?q=80&w=1000&auto=format&fit=crop",
+    itemCount: 4,
+    highlight: "Logique",
+    color: "#4B9393",
   },
   {
     id: "cat-5",
-    slug: "creativite-imagination",
-    name: "Créativité et imagination",
-    nameAr: "الإبداع والخيال الخصب",
-    subtitle: "Expression artistique, écriture & exploration libre",
+    pillarKey: "confidence",
+    slug: "confiance-competences-sociales",
+    name: "Confiance & compétences sociales",
+    nameAr: "الثقة والمهارات الاجتماعية",
+    subtitle: "Social",
     description:
-      "Boîtes d'expérimentation d'arts plastiques, chevalets d'écriture, kits de modelage écologique et dés à histoires pour libérer le génie créatif.",
+      "Coopération, écoute et affirmation bienveillante en famille ou à l'école.",
+    iconName: "UsersRound",
+    iconUrl: "",
     imageUrl:
-      "https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?q=80&w=1000&auto=format&fit=crop",
-    itemCount: 6,
-    highlight: "Créatif",
-    color: "#4C9A9C",
+      "https://images.unsplash.com/photo-1511895426328-dc8714191300?q=80&w=1000&auto=format&fit=crop",
+    itemCount: 4,
+    highlight: "Social",
+    color: "#F67D56",
   },
   {
     id: "cat-6",
-    slug: "esprit-critique-resolution-problemes",
-    name: "Esprit critique et résolution de problèmes",
-    nameAr: "التفكير النقدي وحل المشكلات",
-    subtitle: "Logique, énigmes mathématiques, sciences & déduction",
+    pillarKey: "creativity",
+    slug: "creativite-imagination",
+    name: "Créativité & imagination",
+    nameAr: "الإبداع والخيال",
+    subtitle: "Imagination",
     description:
-      "Casse-têtes en bois certifié, kits d'enquête scientifique, jeux de stratégie et défis algorithmiques sans écran pour aiguiser l'esprit.",
+      "Activités artistiques et manuelles pour créer librement sans écran.",
+    iconName: "Palette",
+    iconUrl: "",
     imageUrl:
-      "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?q=80&w=1000&auto=format&fit=crop",
-    itemCount: 6,
-    highlight: "Challenge",
-    color: "#FE7C58",
+      "https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?q=80&w=1000&auto=format&fit=crop",
+    itemCount: 4,
+    highlight: "Imagination",
+    color: "#FCC846",
   },
 ];
 
