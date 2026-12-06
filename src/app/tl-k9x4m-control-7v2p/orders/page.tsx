@@ -41,6 +41,26 @@ type DatePreset = "all" | "today" | "yesterday" | "7d" | "30d" | "month" | "cust
 type SortField = "date" | "customer" | "amount" | "status";
 type SortDir = "asc" | "desc";
 
+const ITEMS_PER_PAGE = 20;
+
+function getPaginationTokens(
+  current: number,
+  total: number
+): (number | "ellipsis")[] {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const tokens: (number | "ellipsis")[] = [1];
+  const left = Math.max(2, current - 1);
+  const right = Math.min(total - 1, current + 1);
+
+  if (left > 2) tokens.push("ellipsis");
+  for (let p = left; p <= right; p++) tokens.push(p);
+  if (right < total - 1) tokens.push("ellipsis");
+  tokens.push(total);
+  return tokens;
+}
+
 const STATUS_OPTIONS: { value: OrderStatus; label: string; color: string }[] = [
   { value: "pending", label: "En attente", color: "bg-amber-100 text-amber-800 border-amber-300" },
   { value: "confirmed", label: "Confirmée", color: "bg-blue-100 text-blue-800 border-blue-300" },
@@ -91,6 +111,7 @@ export default function AdminOrdersPage() {
   const [maxAmount, setMaxAmount] = useState("");
   const [sortBy, setSortBy] = useState<SortField>("date");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Multi-select & bulk action state
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
@@ -159,8 +180,9 @@ export default function AdminOrdersPage() {
     };
   }, [loadOrders]);
 
-  // Reset multi-select cleanly whenever any filter changes
+  // Reset to page 1 and clear selection whenever filters or sort order change
   useEffect(() => {
+    setCurrentPage(1);
     setSelectedOrderIds([]);
   }, [
     datePreset,
@@ -171,7 +193,14 @@ export default function AdminOrdersPage() {
     productFilter,
     minAmount,
     maxAmount,
+    sortBy,
+    sortDir,
   ]);
+
+  // Clear selection cleanly when switching pages
+  useEffect(() => {
+    setSelectedOrderIds([]);
+  }, [currentPage]);
 
   const productFilterOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -360,16 +389,27 @@ export default function AdminOrdersPage() {
     [filteredOrders]
   );
 
+  const totalFilteredOrders = filteredOrders.length;
+  const totalPages = Math.max(1, Math.ceil(totalFilteredOrders / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * ITEMS_PER_PAGE;
+  const endIdx = Math.min(startIdx + ITEMS_PER_PAGE, totalFilteredOrders);
+  const paginatedOrders = useMemo(
+    () => filteredOrders.slice(startIdx, startIdx + ITEMS_PER_PAGE),
+    [filteredOrders, startIdx]
+  );
+
+  const paginatedIds = useMemo(() => paginatedOrders.map((o) => o.id), [paginatedOrders]);
   const filteredIds = useMemo(() => filteredOrders.map((o) => o.id), [filteredOrders]);
   const selectedSet = useMemo(() => new Set(selectedOrderIds), [selectedOrderIds]);
-  const selectedVisibleCount = useMemo(
-    () => filteredIds.filter((id) => selectedSet.has(id)).length,
-    [filteredIds, selectedSet]
+  const selectedOnPageCount = useMemo(
+    () => paginatedIds.filter((id) => selectedSet.has(id)).length,
+    [paginatedIds, selectedSet]
   );
   const allFilteredSelected =
-    filteredIds.length > 0 && selectedVisibleCount === filteredIds.length;
+    paginatedIds.length > 0 && selectedOnPageCount === paginatedIds.length;
   const someFilteredSelected =
-    selectedVisibleCount > 0 && selectedVisibleCount < filteredIds.length;
+    selectedOnPageCount > 0 && selectedOnPageCount < paginatedIds.length;
 
   useEffect(() => {
     if (masterCheckboxRef.current) {
@@ -381,7 +421,7 @@ export default function AdminOrdersPage() {
     if (allFilteredSelected) {
       setSelectedOrderIds([]);
     } else {
-      setSelectedOrderIds(filteredIds);
+      setSelectedOrderIds(paginatedIds);
     }
   }
 
@@ -890,9 +930,27 @@ export default function AdminOrdersPage() {
         )}
       </div>
 
+      {/* Optional Prompt to Select All Filtered Orders Across Pages */}
+      {allFilteredSelected &&
+        totalFilteredOrders > paginatedOrders.length &&
+        selectedOrderIds.length < totalFilteredOrders && (
+          <div className="rounded-xl border border-[#2A7B7B]/30 bg-[#2A7B7B]/10 px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">
+              Les <strong>{paginatedOrders.length}</strong> commandes de cette page sont sélectionnées.
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedOrderIds(filteredIds)}
+              className="font-extrabold text-[#2A7B7B] hover:underline cursor-pointer"
+            >
+              Sélectionner toutes les {totalFilteredOrders} commandes filtrées
+            </button>
+          </div>
+        )}
+
       {/* Mobile Select All Header + Card View */}
       <div className="md:hidden space-y-3">
-        {filteredOrders.length > 0 && (
+        {paginatedOrders.length > 0 && (
           <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
             <label className="inline-flex items-center gap-2.5 font-bold cursor-pointer">
               <input
@@ -901,7 +959,7 @@ export default function AdminOrdersPage() {
                 onChange={toggleSelectAll}
                 className="size-4 rounded accent-[#3D998A] cursor-pointer"
               />
-              <span>Tout sélectionner ({filteredOrders.length})</span>
+              <span>Tout sélectionner sur la page ({paginatedOrders.length})</span>
             </label>
             {selectedOrderIds.length > 0 && (
               <span className="text-[11px] font-bold text-[#3D998A]">
@@ -915,12 +973,12 @@ export default function AdminOrdersPage() {
           <div className="py-10 text-center text-xs text-muted-foreground">
             Chargement des commandes...
           </div>
-        ) : filteredOrders.length === 0 ? (
+        ) : paginatedOrders.length === 0 ? (
           <div className="py-10 text-center text-xs text-muted-foreground rounded-2xl border border-border bg-card">
             Aucune commande trouvée.
           </div>
         ) : (
-          filteredOrders.map((order) => {
+          paginatedOrders.map((order) => {
             const isChecked = selectedSet.has(order.id);
             const statusOpt =
               STATUS_OPTIONS.find((s) => s.value === order.status) || STATUS_OPTIONS[0];
@@ -1012,10 +1070,10 @@ export default function AdminOrdersPage() {
                     ref={masterCheckboxRef}
                     type="checkbox"
                     checked={allFilteredSelected}
-                    disabled={filteredOrders.length === 0}
+                    disabled={paginatedOrders.length === 0}
                     onChange={toggleSelectAll}
-                    aria-label="Sélectionner toutes les commandes"
-                    title="Tout sélectionner"
+                    aria-label="Sélectionner toutes les commandes de la page"
+                    title="Tout sélectionner sur cette page"
                     className="size-4 rounded accent-[#3D998A] cursor-pointer"
                   />
                 </th>
@@ -1073,14 +1131,14 @@ export default function AdminOrdersPage() {
                     </div>
                   </td>
                 </tr>
-              ) : filteredOrders.length === 0 ? (
+              ) : paginatedOrders.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-muted-foreground text-sm">
                     Aucune commande trouvée correspondant à vos critères.
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((order) => {
+                paginatedOrders.map((order) => {
                   const isChecked = selectedSet.has(order.id);
                   const statusOpt =
                     STATUS_OPTIONS.find((s) => s.value === order.status) || STATUS_OPTIONS[0];
@@ -1215,6 +1273,65 @@ export default function AdminOrdersPage() {
           </table>
         </div>
       </div>
+
+      {/* Responsive Bottom Pagination Bar */}
+      {totalFilteredOrders > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-xs text-xs">
+          <p className="font-medium text-muted-foreground text-center sm:text-left">
+            Affichage de{" "}
+            <span className="font-bold text-foreground">{startIdx + 1}</span> à{" "}
+            <span className="font-bold text-foreground">{endIdx}</span> sur{" "}
+            <span className="font-bold text-foreground">{totalFilteredOrders}</span>{" "}
+            commande{totalFilteredOrders > 1 ? "s" : ""}
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="h-8 px-3 rounded-xl border border-border bg-background font-bold text-foreground hover:border-[#2A7B7B] hover:text-[#2A7B7B] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+            >
+              ← Précédent
+            </button>
+
+            {getPaginationTokens(safePage, totalPages).map((token, idx) =>
+              token === "ellipsis" ? (
+                <span
+                  key={`ellipsis-${idx}`}
+                  className="px-2 text-muted-foreground font-bold select-none"
+                >
+                  ...
+                </span>
+              ) : (
+                <button
+                  key={token}
+                  type="button"
+                  onClick={() => setCurrentPage(token)}
+                  aria-current={token === safePage ? "page" : undefined}
+                  className={cn(
+                    "min-w-[32px] h-8 px-2.5 rounded-xl border font-bold tabular-nums transition-colors cursor-pointer",
+                    token === safePage
+                      ? "bg-[#2A7B7B] text-white border-[#2A7B7B] shadow-xs"
+                      : "bg-background border-border text-foreground hover:border-[#2A7B7B] hover:text-[#2A7B7B]"
+                  )}
+                >
+                  {token}
+                </button>
+              )
+            )}
+
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="h-8 px-3 rounded-xl border border-border bg-background font-bold text-foreground hover:border-[#2A7B7B] hover:text-[#2A7B7B] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+            >
+              Suivant →
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Floating Shopify-style Bulk Action Toolbar */}
       {selectedOrderIds.length > 0 && (
