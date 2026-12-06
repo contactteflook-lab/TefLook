@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
+import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { ADMIN_CONTACT_MESSAGES_PATH } from "@/lib/admin-config";
 import {
@@ -150,6 +151,11 @@ export async function POST(req: NextRequest) {
     try {
       revalidatePath(ADMIN_CONTACT_MESSAGES_PATH);
     } catch {}
+
+    await captureNewsletterSubscriber({
+      email,
+      source: "contact",
+    });
 
     const normalized = normalizeContactMessage(data);
     await sendAdminPushNotification({

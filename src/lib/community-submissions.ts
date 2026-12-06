@@ -1,9 +1,23 @@
 export type NewsletterStatus = "active" | "unsubscribed";
+export type NewsletterSource = "footer" | "checkout" | "contact";
+
+export function normalizeNewsletterSource(raw: unknown): NewsletterSource {
+  if (typeof raw !== "string") return "footer";
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "checkout" || normalized === "order" || normalized === "commande") {
+    return "checkout";
+  }
+  if (normalized === "contact" || normalized === "contact_us") {
+    return "contact";
+  }
+  return "footer";
+}
 
 export interface NewsletterSubscriber {
   id: string;
   email: string;
   status: NewsletterStatus;
+  source: NewsletterSource;
   created_at: string;
 }
 
@@ -23,11 +37,18 @@ export const NEWSLETTER_SQL_MIGRATION = `CREATE TABLE IF NOT EXISTS public.newsl
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email text NOT NULL UNIQUE,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'unsubscribed')),
+  source varchar(50) NOT NULL DEFAULT 'footer',
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE IF EXISTS public.newsletter_subscribers
+  ADD COLUMN IF NOT EXISTS source varchar(50) NOT NULL DEFAULT 'footer';
+
 CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_created_at
   ON public.newsletter_subscribers (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_source
+  ON public.newsletter_subscribers (source, created_at DESC);
 
 ALTER TABLE public.newsletter_subscribers ENABLE ROW LEVEL SECURITY;
 

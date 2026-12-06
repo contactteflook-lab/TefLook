@@ -104,7 +104,7 @@ export function Footer() {
       const res = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed }),
+        body: JSON.stringify({ email: trimmed, source: "footer" }),
       });
 
       const data = await res.json().catch(() => null);

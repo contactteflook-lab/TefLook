@@ -3,6 +3,7 @@ import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
+import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
 import {
   isMissingOrderColumnError,
   mapRowToCODOrder,
@@ -104,6 +105,21 @@ export async function POST(req: NextRequest) {
     }
 
     const mappedOrder = mapRowToCODOrder(data);
+
+    // Capture checkout customer email if provided on the order / custom checkout fields
+    const bodyRecord = body as Record<string, unknown>;
+    const checkoutEmail =
+      (typeof bodyRecord.email === "string" && bodyRecord.email) ||
+      (typeof bodyRecord.customerEmail === "string" && bodyRecord.customerEmail) ||
+      Object.entries((body.customFields || {}) as Record<string, unknown>).find(
+        ([k, v]) => k.toLowerCase().includes("email") && typeof v === "string" && v.includes("@")
+      )?.[1];
+    if (typeof checkoutEmail === "string" && checkoutEmail.trim()) {
+      await captureNewsletterSubscriber({
+        email: checkoutEmail,
+        source: "checkout",
+      });
+    }
 
     // Increment coupon used_count when a valid coupon code was applied
     if (body.couponCode) {

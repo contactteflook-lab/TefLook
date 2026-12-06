@@ -1,21 +1,26 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Calendar,
   CheckCircle2,
   Copy,
   Database,
   Download,
   LoaderCircle,
   Mail,
+  MessageSquare,
   RefreshCw,
+  RotateCcw,
   Search,
+  ShoppingBag,
   Trash2,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   NEWSLETTER_SQL_MIGRATION,
+  type NewsletterSource,
   type NewsletterStatus,
   type NewsletterSubscriber,
 } from "@/lib/community-submissions";
@@ -23,6 +28,30 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+
+type DatePreset = "all" | "today" | "7d" | "30d" | "this_month" | "custom";
+type SourceFilter = "all" | NewsletterSource;
+
+const SOURCE_META: Record<
+  NewsletterSource,
+  { label: string; badgeClass: string; Icon: React.ComponentType<{ size?: number }> }
+> = {
+  checkout: {
+    label: "Checkout",
+    badgeClass: "bg-amber-50 border-amber-200 text-amber-800",
+    Icon: ShoppingBag,
+  },
+  footer: {
+    label: "Footer",
+    badgeClass: "bg-[#4B9393]/12 border-[#4B9393]/30 text-[#4B9393]",
+    Icon: Mail,
+  },
+  contact: {
+    label: "Contact Us",
+    badgeClass: "bg-[#F67D56]/12 border-[#F67D56]/30 text-[#F67D56]",
+    Icon: MessageSquare,
+  },
+};
 
 export default function AdminNewsletterPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
@@ -34,8 +63,15 @@ export default function AdminNewsletterPage() {
   const [needsMigration, setNeedsMigration] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const [copiedEmails, setCopiedEmails] = useState(false);
+
+  // Combined Filters
   const [statusFilter, setStatusFilter] = useState<"all" | NewsletterStatus>("all");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
@@ -117,9 +153,7 @@ export default function AdminNewsletterPage() {
     });
 
     if (!res.ok) {
-      setSubscribers((prev) =>
-        prev.map((s) => (s.id === sub.id ? sub : s))
-      );
+      setSubscribers((prev) => prev.map((s) => (s.id === sub.id ? sub : s)));
       showToast("Impossible de modifier le statut.", "error");
     } else {
       showToast(
@@ -146,12 +180,80 @@ export default function AdminNewsletterPage() {
     }
   }
 
-  const filtered = subscribers.filter((sub) => {
-    const matchesStatus = statusFilter === "all" || sub.status === statusFilter;
+  function handleSelectPreset(preset: Exclude<DatePreset, "custom">) {
+    setDatePreset(preset);
+    setDateFrom("");
+    setDateTo("");
+  }
+
+  function handleResetFilters() {
+    setStatusFilter("all");
+    setSourceFilter("all");
+    setDatePreset("all");
+    setDateFrom("");
+    setDateTo("");
+    setSearchTerm("");
+  }
+
+  const hasActiveFilters =
+    statusFilter !== "all" ||
+    sourceFilter !== "all" ||
+    datePreset !== "all" ||
+    dateFrom.trim() !== "" ||
+    dateTo.trim() !== "" ||
+    searchTerm.trim() !== "";
+
+  const filtered = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      0,
+      0,
+      0,
+      0
+    ).getTime();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+    const sevenDaysAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+    const thirtyDaysAgo = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+
+    const customFromMs = dateFrom ? new Date(dateFrom).getTime() : null;
+    const customToMs = dateTo ? new Date(dateTo).getTime() : null;
     const q = searchTerm.trim().toLowerCase();
-    const matchesSearch = !q || sub.email.toLowerCase().includes(q);
-    return matchesStatus && matchesSearch;
-  });
+
+    return subscribers.filter((sub) => {
+      if (statusFilter !== "all" && sub.status !== statusFilter) {
+        return false;
+      }
+
+      const subSource: NewsletterSource = sub.source || "footer";
+      if (sourceFilter !== "all" && subSource !== sourceFilter) {
+        return false;
+      }
+
+      if (q && !sub.email.toLowerCase().includes(q)) {
+        return false;
+      }
+
+      const createdMs = new Date(sub.created_at).getTime();
+      if (Number.isFinite(createdMs)) {
+        if (datePreset === "today" && createdMs < startOfToday) return false;
+        if (datePreset === "7d" && createdMs < sevenDaysAgo) return false;
+        if (datePreset === "30d" && createdMs < thirtyDaysAgo) return false;
+        if (datePreset === "this_month" && createdMs < startOfMonth) return false;
+
+        if (customFromMs !== null && Number.isFinite(customFromMs) && createdMs < customFromMs) {
+          return false;
+        }
+        if (customToMs !== null && Number.isFinite(customToMs) && createdMs > customToMs) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [subscribers, statusFilter, sourceFilter, datePreset, dateFrom, dateTo, searchTerm]);
 
   function handleExportCsv() {
     if (filtered.length === 0) {
@@ -159,12 +261,14 @@ export default function AdminNewsletterPage() {
       return;
     }
 
-    const header = "email,status,created_at";
+    const header = "email,source,status,created_at";
     const rows = filtered.map((s) => {
       const safeEmail = `"${s.email.replace(/"/g, '""')}"`;
+      const sourceLabel = SOURCE_META[s.source || "footer"]?.label || s.source || "Footer";
+      const safeSource = `"${sourceLabel.replace(/"/g, '""')}"`;
       const safeStatus = `"${s.status}"`;
       const safeDate = `"${s.created_at}"`;
-      return `${safeEmail},${safeStatus},${safeDate}`;
+      return `${safeEmail},${safeSource},${safeStatus},${safeDate}`;
     });
 
     const csv = [header, ...rows].join("\n");
@@ -180,7 +284,7 @@ export default function AdminNewsletterPage() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    showToast(`${filtered.length} adresse(s) exportée(s) en CSV.`);
+    showToast(`${filtered.length} adresse(s) filtrée(s) exportée(s) en CSV.`);
   }
 
   async function handleCopyEmails() {
@@ -206,6 +310,9 @@ export default function AdminNewsletterPage() {
   const thisMonthCount = subscribers.filter((s) =>
     s.created_at.startsWith(nowMonth)
   ).length;
+  const checkoutCount = subscribers.filter((s) => s.source === "checkout").length;
+  const footerCount = subscribers.filter((s) => (s.source || "footer") === "footer").length;
+  const contactCount = subscribers.filter((s) => s.source === "contact").length;
 
   return (
     <div className="space-y-6 max-w-6xl">
@@ -234,7 +341,7 @@ export default function AdminNewsletterPage() {
             Newsletter / Inscriptions
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-            Consultez, gérez et exportez les adresses e-mail collectées via le pied de page de votre boutique.
+            Consultez, filtrez par date ou provenance (Checkout, Footer, Contact Us) et exportez vos inscrits.
           </p>
         </div>
 
@@ -347,45 +454,177 @@ export default function AdminNewsletterPage() {
         </div>
       </div>
 
-      {/* Filters + Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/70 p-1 text-xs font-bold">
-          {[
-            { id: "all" as const, label: `Tous (${subscribers.length})` },
-            { id: "active" as const, label: `Actifs (${activeCount})` },
-            {
-              id: "unsubscribed" as const,
-              label: `Désabonnés (${subscribers.length - activeCount})`,
-            },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={cn(
-                "px-3 py-1.5 rounded-xl transition-all cursor-pointer",
-                statusFilter === tab.id
-                  ? "bg-[#4B9393] text-white shadow-xs"
-                  : "text-[#1A3C34]/75 hover:text-[#1A3C34]"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+      {/* Advanced Filtering Bar: Date/Time Range, Source Type, Status & Search */}
+      <div className="rounded-2xl border border-[#4B9393]/20 bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+        {/* Row 1: Date & Time Presets + Custom Range */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[#4B9393]/10">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/70">
+              <Calendar size={13} className="text-[#4B9393]" />
+              Période d&apos;inscription
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "Toutes" },
+                  { id: "today", label: "Aujourd'hui" },
+                  { id: "7d", label: "7 derniers jours" },
+                  { id: "30d", label: "30 derniers jours" },
+                  { id: "this_month", label: "Ce mois" },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectPreset(preset.id)}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer",
+                    datePreset === preset.id
+                      ? "bg-[#4B9393] text-white border-[#4B9393] shadow-xs"
+                      : "bg-[#F3EFE6]/50 text-[#1A3C34]/80 border-[#4B9393]/15 hover:border-[#4B9393]/40"
+                  )}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+            <div>
+              <label
+                htmlFor="newsletter-date-from"
+                className="block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65 mb-1"
+              >
+                Date début
+              </label>
+              <input
+                id="newsletter-date-from"
+                type="datetime-local"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setDatePreset("custom");
+                }}
+                className="h-9 px-3 rounded-xl border border-[#4B9393]/25 bg-[#FBF9F5] text-xs font-medium text-[#1A3C34] outline-none focus:border-[#4B9393]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="newsletter-date-to"
+                className="block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65 mb-1"
+              >
+                Date fin
+              </label>
+              <input
+                id="newsletter-date-to"
+                type="datetime-local"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setDatePreset("custom");
+                }}
+                className="h-9 px-3 rounded-xl border border-[#4B9393]/25 bg-[#FBF9F5] text-xs font-medium text-[#1A3C34] outline-none focus:border-[#4B9393]"
+              />
+            </div>
+          </div>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search
-            size={15}
-            className="absolute inset-y-0 left-3 my-auto text-[#1A3C34]/45 pointer-events-none"
-          />
-          <input
-            type="search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Rechercher un e-mail..."
-            className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#4B9393]/20 bg-white text-xs text-[#1A3C34] outline-none focus:border-[#4B9393]"
-          />
+        {/* Row 2: Source / Type Pills + Status + Search */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          {/* Source Type Filter Pills */}
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
+              Source / Provenance
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: `Tous les types (${subscribers.length})` },
+                  { id: "checkout", label: `Checkout (Commandes) (${checkoutCount})` },
+                  { id: "footer", label: `Footer (Newsletter) (${footerCount})` },
+                  { id: "contact", label: `Contact Us (${contactCount})` },
+                ] as const
+              ).map((src) => (
+                <button
+                  key={src.id}
+                  type="button"
+                  onClick={() => setSourceFilter(src.id)}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer",
+                    sourceFilter === src.id
+                      ? "bg-[#1A3C34] text-white border-[#1A3C34] shadow-xs"
+                      : "bg-white text-[#1A3C34]/80 border-[#4B9393]/20 hover:border-[#4B9393]/50"
+                  )}
+                >
+                  {src.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Status + Search */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="inline-flex rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/70 p-1 text-xs font-bold self-start sm:self-auto">
+              {[
+                { id: "all" as const, label: `Tous (${subscribers.length})` },
+                { id: "active" as const, label: `Actifs (${activeCount})` },
+                {
+                  id: "unsubscribed" as const,
+                  label: `Désabonnés (${subscribers.length - activeCount})`,
+                },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-lg transition-all cursor-pointer",
+                    statusFilter === tab.id
+                      ? "bg-[#4B9393] text-white shadow-xs"
+                      : "text-[#1A3C34]/75 hover:text-[#1A3C34]"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search
+                size={15}
+                className="absolute inset-y-0 left-3 my-auto text-[#1A3C34]/45 pointer-events-none"
+              />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Rechercher un e-mail..."
+                className="w-full h-9 pl-9 pr-3 rounded-xl border border-[#4B9393]/20 bg-[#FBF9F5] text-xs text-[#1A3C34] outline-none focus:bg-white focus:border-[#4B9393]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Live Summary Counter & Reset */}
+        <div className="pt-2 border-t border-[#4B9393]/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[#1A3C34]/80 tabular-nums">
+            Affichage de <strong className="text-[#1A3C34]">{filtered.length}</strong> sur{" "}
+            <strong className="text-[#1A3C34]">{subscribers.length}</strong> inscrit
+            {subscribers.length > 1 ? "s" : ""}
+          </span>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F67D56] hover:text-[#e56c45] cursor-pointer"
+            >
+              <RotateCcw size={13} />
+              Réinitialiser les filtres
+            </button>
+          )}
         </div>
       </div>
 
@@ -396,6 +635,7 @@ export default function AdminNewsletterPage() {
             <thead>
               <tr className="border-b border-[#4B9393]/15 bg-[#F3EFE6]/60 text-[11px] uppercase tracking-wider text-[#1A3C34]/70 font-bold">
                 <th className="py-3.5 px-5">Adresse E-mail</th>
+                <th className="py-3.5 px-4">Source</th>
                 <th className="py-3.5 px-4">Statut</th>
                 <th className="py-3.5 px-4">Date d&apos;inscription</th>
                 <th className="py-3.5 px-5 text-right">Actions</th>
@@ -404,7 +644,7 @@ export default function AdminNewsletterPage() {
             <tbody className="divide-y divide-[#4B9393]/10">
               {isLoading && subscribers.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-12 text-center text-[#1A3C34]/60">
+                  <td colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
                     <div className="inline-flex items-center gap-2">
                       <LoaderCircle size={16} className="animate-spin text-[#4B9393]" />
                       <span>Chargement des abonnés...</span>
@@ -413,72 +653,88 @@ export default function AdminNewsletterPage() {
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-12 text-center text-[#1A3C34]/60">
-                    Aucun inscrit trouvé pour le moment.
+                  <td colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
+                    Aucun inscrit trouvé pour ces critères.
                   </td>
                 </tr>
               ) : (
-                filtered.map((sub) => (
-                  <tr
-                    key={sub.id}
-                    className="hover:bg-[#F3EFE6]/30 transition-colors"
-                  >
-                    <td className="py-3.5 px-5 font-semibold text-[#1A3C34]">
-                      <a
-                        href={`mailto:${sub.email}`}
-                        className="hover:text-[#4B9393] transition-colors"
-                      >
-                        {sub.email}
-                      </a>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <button
-                        type="button"
-                        disabled={!canEditNewsletter}
-                        onClick={() => void handleToggleStatus(sub)}
-                        title={
-                          canEditNewsletter
-                            ? "Cliquer pour changer le statut"
-                            : "Mode lecture seule : permission Modifier requise"
-                        }
-                        className={cn(
-                          "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border transition-colors",
-                          canEditNewsletter
-                            ? "cursor-pointer"
-                            : "cursor-not-allowed pointer-events-none opacity-55",
-                          sub.status === "active"
-                            ? canEditNewsletter
-                              ? "bg-[#4B9393]/12 border-[#4B9393]/30 text-[#4B9393]"
-                              : "bg-slate-100 border-slate-200 text-slate-500"
-                            : "bg-slate-100 border-slate-200 text-slate-500"
-                        )}
-                      >
-                        {sub.status === "active" ? "Actif" : "Désabonné"}
-                      </button>
-                    </td>
-                    <td className="py-3.5 px-4 text-[#1A3C34]/75">
-                      {new Date(sub.created_at).toLocaleString("fr-FR", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </td>
-                    <td className="py-3.5 px-5 text-right">
-                      {canDeleteMessages && (
+                filtered.map((sub) => {
+                  const sourceInfo = SOURCE_META[sub.source || "footer"] || SOURCE_META.footer;
+                  const SourceIcon = sourceInfo.Icon;
+
+                  return (
+                    <tr
+                      key={sub.id}
+                      className="hover:bg-[#F3EFE6]/30 transition-colors"
+                    >
+                      <td className="py-3.5 px-5 font-semibold text-[#1A3C34]">
+                        <a
+                          href={`mailto:${sub.email}`}
+                          className="hover:text-[#4B9393] transition-colors"
+                        >
+                          {sub.email}
+                        </a>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold border",
+                            sourceInfo.badgeClass
+                          )}
+                        >
+                          <SourceIcon size={11} />
+                          {sourceInfo.label}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
                         <button
                           type="button"
-                          onClick={() => void handleDelete(sub)}
-                          aria-label={`Supprimer ${sub.email}`}
-                          className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 transition-colors cursor-pointer"
+                          disabled={!canEditNewsletter}
+                          onClick={() => void handleToggleStatus(sub)}
+                          title={
+                            canEditNewsletter
+                              ? "Cliquer pour changer le statut"
+                              : "Mode lecture seule : permission Modifier requise"
+                          }
+                          className={cn(
+                            "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border transition-colors",
+                            canEditNewsletter
+                              ? "cursor-pointer"
+                              : "cursor-not-allowed pointer-events-none opacity-55",
+                            sub.status === "active"
+                              ? canEditNewsletter
+                                ? "bg-[#4B9393]/12 border-[#4B9393]/30 text-[#4B9393]"
+                                : "bg-slate-100 border-slate-200 text-slate-500"
+                              : "bg-slate-100 border-slate-200 text-slate-500"
+                          )}
                         >
-                          <Trash2 size={14} />
+                          {sub.status === "active" ? "Actif" : "Désabonné"}
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="py-3.5 px-4 text-[#1A3C34]/75">
+                        {new Date(sub.created_at).toLocaleString("fr-FR", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </td>
+                      <td className="py-3.5 px-5 text-right">
+                        {canDeleteMessages && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(sub)}
+                            aria-label={`Supprimer ${sub.email}`}
+                            className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50/70 size-8 text-red-500 hover:bg-red-100 hover:text-red-700 transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -487,4 +743,3 @@ export default function AdminNewsletterPage() {
     </div>
   );
 }
-

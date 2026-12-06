@@ -5,6 +5,7 @@ import { getSupabaseAdmin } from "@/lib/review-server";
 import { ADMIN_NEWSLETTER_PATH } from "@/lib/admin-config";
 import {
   isSupabaseMissingTableError,
+  normalizeNewsletterSource,
   type NewsletterStatus,
   type NewsletterSubscriber,
 } from "@/lib/community-submissions";
@@ -25,6 +26,7 @@ function normalizeSubscriber(row: Record<string, any>): NewsletterSubscriber {
     id: String(row.id || row.email),
     email: String(row.email || "").trim().toLowerCase(),
     status: row.status === "unsubscribed" ? "unsubscribed" : "active",
+    source: normalizeNewsletterSource(row.source),
     created_at: row.created_at || new Date().toISOString(),
   };
 }
@@ -74,6 +76,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const rawEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const source = normalizeNewsletterSource(body?.source);
 
     if (!EMAIL_REGEX.test(rawEmail) || rawEmail.length > 200) {
       return NextResponse.json(
@@ -105,12 +108,26 @@ export async function POST(req: NextRequest) {
     if (existing) {
       if (existing.status === "unsubscribed") {
         // Reactivate unsubscribed email cleanly
-        const { data: reactivated, error: reactivateErr } = await supabase
+        let { data: reactivated, error: reactivateErr } = await supabase
           .from("newsletter_subscribers")
-          .update({ status: "active" })
+          .update({ status: "active", source })
           .eq("id", existing.id)
           .select("*")
           .single();
+
+        if (
+          reactivateErr &&
+          (reactivateErr.code === "42703" || reactivateErr.code === "PGRST204")
+        ) {
+          const retry = await supabase
+            .from("newsletter_subscribers")
+            .update({ status: "active" })
+            .eq("id", existing.id)
+            .select("*")
+            .single();
+          reactivated = retry.data;
+          reactivateErr = retry.error;
+        }
 
         if (reactivateErr) {
           return NextResponse.json(
@@ -143,11 +160,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("newsletter_subscribers")
-      .insert([{ email: rawEmail, status: "active" }])
+      .insert([{ email: rawEmail, status: "active", source }])
       .select("*")
       .single();
+
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      const retry = await supabase
+        .from("newsletter_subscribers")
+        .insert([{ email: rawEmail, status: "active" }])
+        .select("*")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       if (error.code === "23505") {
