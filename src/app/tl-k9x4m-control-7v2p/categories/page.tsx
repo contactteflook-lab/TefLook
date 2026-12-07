@@ -104,7 +104,7 @@ export default function AdminCategoriesPage() {
   const loadCategories = useCallback(async () => {
     setIsLoading(true);
     try {
-      const latest = await fetchStorefrontCategories();
+      const latest = await fetchStorefrontCategories({ fresh: true });
       persistAndBroadcast(latest);
     } finally {
       setIsLoading(false);
@@ -172,15 +172,15 @@ export default function AdminCategoriesPage() {
     setModalError(null);
     try {
       const compressed = await compressImage(file, {
-        maxDimension: 256,
-        quality: 0.85,
-        targetMaxBytes: 100 * 1024,
+        maxDimension: 512,
+        quality: 0.82,
+        targetMaxBytes: 180 * 1024,
       });
 
       const uploadData = new FormData();
       uploadData.append("file", compressed.file);
 
-      const res = await fetch("/api/upload", {
+      const res = await fetch("/api/upload?folder=categories", {
         method: "POST",
         body: uploadData,
       });

@@ -19,10 +19,16 @@ import {
 } from "@/lib/cod-service";
 import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
+import { ensureStorageUrlsForImages } from "@/lib/storage-images";
+import {
+  CACHE_TAGS,
+  PUBLIC_CACHE_HEADERS,
+  getCachedPublicProductsData,
+  revalidateAllCatalogPaths,
+  revalidateStorefrontTag,
+} from "@/lib/storefront-cache";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
@@ -218,9 +224,79 @@ export async function GET(req: NextRequest) {
     const includeInactive = searchParams.get("includeInactive") === "true";
 
     const readClient = getProductsReadClient();
+
+    // Public catalog requests: serve from Next.js unstable_cache (5-min ISR) with Edge CDN headers
+    if (!includeInactive) {
+      const products = await getCachedPublicProductsData();
+
+      if (handle) {
+        const normalizedHandle = handle.trim().toLowerCase();
+        const found = products.find(
+          (p) =>
+            p.handle.toLowerCase() === normalizedHandle ||
+            p.id.toLowerCase() === normalizedHandle
+        );
+        if (!found) {
+          return NextResponse.json(
+            { error: "Produit non trouvé" },
+            { status: 404, headers: PUBLIC_CACHE_HEADERS }
+          );
+        }
+        return NextResponse.json(found, { headers: PUBLIC_CACHE_HEADERS });
+      }
+
+      if (id) {
+        const found = products.find((p) => p.id === id);
+        if (!found) {
+          return NextResponse.json(
+            { error: "Produit non trouvé" },
+            { status: 404, headers: PUBLIC_CACHE_HEADERS }
+          );
+        }
+        return NextResponse.json(found, { headers: PUBLIC_CACHE_HEADERS });
+      }
+
+      if (category && category !== "all") {
+        const requestedLower = category.trim().toLowerCase();
+        const requestedCanonical = resolveChildStoreCategory(category);
+        const filtered = products.filter((p) => {
+          const slugCandidates = Array.from(
+            new Set(
+              [
+                p.categorySlug,
+                ...(Array.isArray(p.categorySlugs) ? p.categorySlugs : []),
+                ...(Array.isArray(p.categoryIds) ? p.categoryIds : []),
+              ].filter(Boolean)
+            )
+          );
+          if (slugCandidates.some((s) => s.toLowerCase() === requestedLower)) {
+            return true;
+          }
+          if (requestedCanonical) {
+            if (
+              slugCandidates.some((s) => resolveChildStoreCategory(s) === requestedCanonical)
+            ) {
+              return true;
+            }
+            return resolveChildStoreCategory(p.categoryName) === requestedCanonical;
+          }
+          return false;
+        });
+        return NextResponse.json(filtered, { headers: PUBLIC_CACHE_HEADERS });
+      }
+
+      return NextResponse.json(products, { headers: PUBLIC_CACHE_HEADERS });
+    }
+
+    // Admin view (?includeInactive=true): fresh query with lean columns
     const [productsRes, reviewsRes] = await Promise.all([
-      readClient.from("products").select("*").order("created_at", { ascending: false }),
-      readClient.from("product_reviews").select("*"),
+      readClient
+        .from("products")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      readClient
+        .from("product_reviews")
+        .select("product_id, product_handle, rating, is_active"),
     ]);
 
     if (productsRes.error) {
@@ -462,7 +538,12 @@ export async function POST(req: NextRequest) {
         : resolvedNames[0] || categorySlug.replace(/-/g, " ");
     const categoryId = parseNullableUuid(resolvedIds[0] ?? body.category_id ?? body.categoryId);
 
-    const imagesList = normalizeProductImages(body);
+    const rawImagesList = normalizeProductImages(body);
+    const storageResult = await ensureStorageUrlsForImages(rawImagesList, {
+      fileNameHint: handleSlug,
+      folder: "products",
+    });
+    const imagesList = storageResult.urls;
     const primaryImage = imagesList[0] || "";
     const parsedAgeRanges = normalizeProductAgeRanges(body);
     const ageRangesList = parsedAgeRanges.length > 0 ? parsedAgeRanges : ["7 - 10 ans"];
@@ -565,8 +646,10 @@ export async function POST(req: NextRequest) {
     const savedProduct = mapRowToAdminProduct(data);
 
     try {
-      revalidatePath("/", "layout");
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.products);
+      revalidateStorefrontTag(CACHE_TAGS.categories);
+      revalidateStorefrontTag(CACHE_TAGS.upsells);
+      revalidateAllCatalogPaths();
       revalidatePath(ADMIN_PRODUCTS_PATH);
       if (savedProduct.handle) {
         revalidatePath(`/product/${savedProduct.handle}`);
@@ -735,8 +818,10 @@ export async function PATCH(req: NextRequest) {
     }
 
     try {
-      revalidatePath("/", "layout");
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.products);
+      revalidateStorefrontTag(CACHE_TAGS.categories);
+      revalidateStorefrontTag(CACHE_TAGS.upsells);
+      revalidateAllCatalogPaths();
       revalidatePath(ADMIN_PRODUCTS_PATH);
     } catch {}
 
@@ -833,8 +918,10 @@ export async function DELETE(req: NextRequest) {
       }
 
       try {
-        revalidatePath("/", "layout");
-        revalidatePath("/product/[handle]", "page");
+        revalidateStorefrontTag(CACHE_TAGS.products);
+        revalidateStorefrontTag(CACHE_TAGS.categories);
+        revalidateStorefrontTag(CACHE_TAGS.upsells);
+        revalidateAllCatalogPaths();
         revalidatePath(ADMIN_PRODUCTS_PATH);
       } catch {}
 
@@ -864,8 +951,10 @@ export async function DELETE(req: NextRequest) {
       }
 
       try {
-        revalidatePath("/", "layout");
-        revalidatePath("/product/[handle]", "page");
+        revalidateStorefrontTag(CACHE_TAGS.products);
+        revalidateStorefrontTag(CACHE_TAGS.categories);
+        revalidateStorefrontTag(CACHE_TAGS.upsells);
+        revalidateAllCatalogPaths();
         revalidatePath(ADMIN_PRODUCTS_PATH);
       } catch {}
 
@@ -897,8 +986,10 @@ export async function DELETE(req: NextRequest) {
     }
 
     try {
-      revalidatePath("/", "layout");
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.products);
+      revalidateStorefrontTag(CACHE_TAGS.categories);
+      revalidateStorefrontTag(CACHE_TAGS.upsells);
+      revalidateAllCatalogPaths();
       revalidatePath(`/product/${id}`);
       revalidatePath(ADMIN_PRODUCTS_PATH);
     } catch {}

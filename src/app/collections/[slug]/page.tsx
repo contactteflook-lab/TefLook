@@ -1,21 +1,18 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { createClient } from "@supabase/supabase-js";
 import { CollectionDetailPageView } from "@/components/collections/CollectionDetailPageView";
-import { fetchProducts } from "@/lib/shopify-storefront";
+import { mapItemToShopifyProduct } from "@/lib/shopify-storefront";
+import {
+  getCachedPublicCategoriesData,
+  getCachedPublicProductsData,
+} from "@/lib/storefront-cache";
 import {
   getChildStoreCategoryConfig,
   resolveChildStoreCategory,
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
-
-const supabaseUrl =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "https://ivyavsllykqiimnkteon.supabase.co";
-const supabaseAnonKey =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_IkjoHS4mwYG9qEXkBWy8Xg_jw3TI_AF";
+export const revalidate = 300;
 
 async function resolveSlugFromDatabase(slug: string): Promise<{
   category: ChildStoreCategory | null;
@@ -24,28 +21,25 @@ async function resolveSlugFromDatabase(slug: string): Promise<{
 }> {
   const staticResolved = resolveChildStoreCategory(slug);
   try {
-    const client = createClient(supabaseUrl, supabaseAnonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data } = await client
-      .from("categories")
-      .select("slug, pillar_key, name, description")
-      .eq("slug", slug)
-      .maybeSingle();
-
-    if (data) {
+    const categories = await getCachedPublicCategoriesData();
+    const matched = categories.find(
+      (c) =>
+        c.slug.toLowerCase() === slug.toLowerCase() ||
+        resolveChildStoreCategory(c.pillarKey || c.slug || c.name) === staticResolved
+    );
+    if (matched) {
       const cat =
         staticResolved ||
-        resolveChildStoreCategory(String(data.pillar_key || data.name || slug)) ||
+        resolveChildStoreCategory(String(matched.pillarKey || matched.name || slug)) ||
         "discipline";
       return {
         category: cat,
-        name: typeof data.name === "string" ? data.name : undefined,
-        description: typeof data.description === "string" ? data.description : undefined,
+        name: matched.name,
+        description: matched.description,
       };
     }
   } catch {
-    // ignore DB lookup error, use static resolver
+    // ignore cached lookup errors
   }
 
   return { category: staticResolved };
@@ -85,7 +79,8 @@ export default async function CollectionSlugPage({
     notFound();
   }
 
-  const products = await fetchProducts();
+  const cachedProducts = await getCachedPublicProductsData();
+  const products = cachedProducts.map(mapItemToShopifyProduct);
 
   return (
     <CollectionDetailPageView

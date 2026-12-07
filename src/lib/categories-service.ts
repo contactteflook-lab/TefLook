@@ -106,12 +106,15 @@ export function mapDbRowToAdminCategory(
  * Fetches dynamic categories from `/api/categories` (client-side) with localStorage sync
  * and safe fallback to the 6 official default pillars.
  */
-export async function fetchStorefrontCategories(): Promise<AdminCategory[]> {
+export async function fetchStorefrontCategories(
+  options?: { fresh?: boolean }
+): Promise<AdminCategory[]> {
   if (typeof window === "undefined") {
     return DEFAULT_PILLAR_CATEGORIES;
   }
   try {
-    const res = await fetch("/api/categories", { cache: "no-store" });
+    const url = options?.fresh ? "/api/categories?fresh=true" : "/api/categories";
+    const res = await fetch(url, options?.fresh ? { cache: "no-store" } : undefined);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {

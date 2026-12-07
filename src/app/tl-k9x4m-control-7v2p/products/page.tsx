@@ -123,6 +123,22 @@ export default function AdminProductsPage() {
   const [isDraggingImages, setIsDraggingImages] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Supabase Storage Egress Optimization (Base64 -> product-images) state
+  const [storageScan, setStorageScan] = useState<{
+    checked: boolean;
+    productsWithBase64Count: number;
+    categoriesWithBase64Count: number;
+    totalBase64Images: number;
+    estimatedBase64Mb: number;
+  }>({
+    checked: false,
+    productsWithBase64Count: 0,
+    categoriesWithBase64Count: 0,
+    totalBase64Images: 0,
+    estimatedBase64Mb: 0,
+  });
+  const [isMigratingImages, setIsMigratingImages] = useState(false);
+
   const showToast = (message: string, type: "success" | "error" = "success") => {
     setToast({ message, type });
     setTimeout(() => {
@@ -201,13 +217,58 @@ export default function AdminProductsPage() {
     });
   }
 
+  async function scanBase64StorageStatus() {
+    try {
+      const res = await fetch("/api/admin/migrate-images", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      setStorageScan({
+        checked: true,
+        productsWithBase64Count: Number(json.productsWithBase64Count) || 0,
+        categoriesWithBase64Count: Number(json.categoriesWithBase64Count) || 0,
+        totalBase64Images: Number(json.totalBase64Images) || 0,
+        estimatedBase64Mb: Number(json.estimatedBase64Mb) || 0,
+      });
+    } catch {
+      // ignore scan error
+    }
+  }
+
+  async function handleMigrateBase64ToStorage() {
+    if (isMigratingImages) return;
+    setIsMigratingImages(true);
+    try {
+      const res = await fetch("/api/admin/migrate-images", {
+        method: "POST",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "Échec de la migration Storage.");
+      }
+
+      showToast(
+        `${json.migratedImages || 0} image(s) migrées vers Supabase Storage (${json.freedMb || 0} Mo libérés en DB) !`
+      );
+      await Promise.all([syncProductsFromServer(), scanBase64StorageStatus()]);
+      router.refresh();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Erreur lors de la migration Storage.",
+        "error"
+      );
+    } finally {
+      setIsMigratingImages(false);
+    }
+  }
+
   useEffect(() => {
     setProducts(getAdminProducts());
     setCategories(mapAdminCategoryList(getAdminCategories()));
 
     // Synchronize if server has fresher products and categories
     void syncProductsFromServer();
-    void fetchStorefrontCategories().then((cats) => {
+    void scanBase64StorageStatus();
+    void fetchStorefrontCategories({ fresh: true }).then((cats) => {
       if (cats.length > 0) {
         setCategories(mapAdminCategoryList(cats));
       }
@@ -285,7 +346,8 @@ export default function AdminProductsPage() {
       existingImages.some(
         (url) =>
           url.startsWith("/uploads/") ||
-          url.includes("/storage/v1/object/public/products/")
+          url.includes("/storage/v1/object/public/products/") ||
+          url.includes("/storage/v1/object/public/product-images/")
       ) || existingImages.length === 0
         ? "upload"
         : "url"
@@ -344,10 +406,11 @@ export default function AdminProductsPage() {
     setIsUploading(true);
     setUploadStatusText("Compression et envoi...");
     try {
-      // 1. Client-side parallel WebP compression (max 1200px, quality 0.80, preserves alpha)
+      // 1. Client-side parallel WebP compression (< 180 KB, max 1200px, preserves alpha)
       const compressedItems = await compressImages(filesToUpload, {
         maxDimension: 1200,
-        quality: 0.8,
+        quality: 0.78,
+        targetMaxBytes: 180 * 1024,
       });
 
       const totalOriginalBytes = compressedItems.reduce(
@@ -435,6 +498,14 @@ export default function AdminProductsPage() {
   function handleAddImageUrl() {
     const trimmed = pendingImageUrl.trim();
     if (!trimmed) return;
+
+    if (trimmed.toLowerCase().startsWith("data:image/")) {
+      showToast(
+        "Les URLs Base64 sont bloquées pour économiser la base de données. Utilisez l'onglet Importer pour envoyer vers Supabase Storage.",
+        "error"
+      );
+      return;
+    }
 
     if (formData.images.length >= MAX_PRODUCT_IMAGES) {
       showToast(`Maximum ${MAX_PRODUCT_IMAGES} images par produit atteint.`, "error");
@@ -898,6 +969,56 @@ export default function AdminProductsPage() {
       </div>
 
       {!canEditProducts && <AdminReadOnlyBanner />}
+
+      {/* Supabase Storage & Database Egress Optimizer Utility */}
+      {storageScan.checked && storageScan.totalBase64Images > 0 ? (
+        <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
+              <AlertTriangle size={20} />
+            </div>
+            <div>
+              <h3 className="text-xs sm:text-sm font-extrabold text-foreground">
+                Optimisation Egress Supabase : Images Base64 détectées en base
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                <strong>{storageScan.totalBase64Images}</strong> image(s) Base64 (~
+                <strong>{storageScan.estimatedBase64Mb} Mo</strong>) sont encore stockées dans{" "}
+                <code className="font-mono">public.products</code> /{" "}
+                <code className="font-mono">public.categories</code>. Migrez-les en 1 clic vers le bucket{" "}
+                <code className="font-mono font-bold">product-images</code> pour réduire votre egress de 95%+.
+              </p>
+            </div>
+          </div>
+
+          {canEditProducts && (
+            <Button
+              type="button"
+              disabled={isMigratingImages}
+              onClick={() => void handleMigrateBase64ToStorage()}
+              className="shrink-0 bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold text-xs rounded-xl gap-2 cursor-pointer"
+            >
+              {isMigratingImages ? (
+                <LoaderCircle size={15} className="animate-spin" />
+              ) : (
+                <Upload size={15} />
+              )}
+              <span>
+                {isMigratingImages
+                  ? "Migration Storage en cours..."
+                  : "Migrer Base64 → Storage (1 clic)"}
+              </span>
+            </Button>
+          )}
+        </div>
+      ) : storageScan.checked ? (
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={14} />
+            Stockage Média Optimisé (bucket <code className="font-mono">product-images</code>) · 0 image Base64 en PostgreSQL
+          </span>
+        </div>
+      ) : null}
 
       {/* Confirmation Modal to Clear All Products */}
       {confirmClearOpen && (

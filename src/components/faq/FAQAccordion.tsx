@@ -40,7 +40,7 @@ export function FAQAccordion({ product, className }: FAQAccordionProps) {
       ? `/api/faqs?scope=product&productId=${encodeURIComponent(product.id)}`
       : `/api/faqs?scope=home`;
 
-    fetch(faqUrl, { cache: "no-store" })
+    fetch(faqUrl)
       .then((res) => res.json())
       .then((json) => {
         if (Array.isArray(json?.faqs) && json.faqs.length > 0) {

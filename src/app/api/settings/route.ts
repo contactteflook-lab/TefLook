@@ -19,9 +19,13 @@ import {
   ADMIN_SETTINGS_PATH,
   ADMIN_SHIPPING_PATH,
 } from "@/lib/admin-config";
-
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+import {
+  CACHE_TAGS,
+  PUBLIC_CACHE_HEADERS,
+  getCachedPublicSettingsData,
+  revalidateAllCatalogPaths,
+  revalidateStorefrontTag,
+} from "@/lib/storefront-cache";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
@@ -55,8 +59,14 @@ function normalizePosition(pos: unknown): WhatsAppPosition {
   return pos === "left" ? "left" : "right";
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const fresh = req.nextUrl.searchParams.get("fresh") === "true";
+    if (!fresh) {
+      const cachedSettings = await getCachedPublicSettingsData();
+      return NextResponse.json(cachedSettings, { headers: PUBLIC_CACHE_HEADERS });
+    }
+
     const supabase = getSupabaseReadClient();
     const { data, error } = await supabase
       .from("site_settings")
@@ -195,8 +205,8 @@ async function handleUpsertSettings(req: NextRequest) {
     }
 
     try {
-      revalidatePath("/", "layout");
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.settings);
+      revalidateAllCatalogPaths();
       revalidatePath(ADMIN_BASE_PATH);
       revalidatePath(ADMIN_SETTINGS_PATH);
       revalidatePath(ADMIN_SHIPPING_PATH);

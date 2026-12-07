@@ -1,14 +1,43 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import {
-  fetchProductByHandle,
-  fetchRelatedProducts,
-  MOCK_SHOPIFY_PRODUCTS,
-} from "@/lib/shopify-storefront";
+import { mapItemToShopifyProduct } from "@/lib/shopify-storefront";
+import { getCachedPublicProductsData } from "@/lib/storefront-cache";
+import { matchesProductCategory } from "@/lib/teflook-categories";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 300;
+
+async function getCachedProductAndRelated(handle: string) {
+  const normalized = handle.trim().toLowerCase();
+  const cachedAdminProducts = await getCachedPublicProductsData();
+  const allProducts = cachedAdminProducts.map(mapItemToShopifyProduct);
+  const product =
+    allProducts.find(
+      (p) =>
+        p.handle.toLowerCase() === normalized ||
+        p.id.toLowerCase() === normalized
+    ) || null;
+
+  if (!product) {
+    return { product: null, relatedProducts: [] };
+  }
+
+  const pool = allProducts.filter((p) => p.id !== product.id);
+  const sameCategory = product.category
+    ? pool.filter((p) => matchesProductCategory(p, product.category!))
+    : [];
+  const relatedProducts =
+    sameCategory.length >= 4
+      ? sameCategory.slice(0, 4)
+      : [
+          ...sameCategory,
+          ...pool.filter(
+            (p) => !(product.category && matchesProductCategory(p, product.category))
+          ),
+        ].slice(0, 4);
+
+  return { product, relatedProducts };
+}
 
 export async function generateMetadata({
   params,
@@ -16,7 +45,7 @@ export async function generateMetadata({
   params: Promise<{ handle: string }>;
 }): Promise<Metadata> {
   const { handle } = await params;
-  const product = await fetchProductByHandle(handle);
+  const { product } = await getCachedProductAndRelated(handle);
 
   if (!product) {
     return {
@@ -46,13 +75,11 @@ export default async function ProductPage({
   params: Promise<{ handle: string }>;
 }) {
   const { handle } = await params;
-  const product = await fetchProductByHandle(handle);
+  const { product, relatedProducts } = await getCachedProductAndRelated(handle);
 
   if (!product) {
     notFound();
   }
-
-  const relatedProducts = await fetchRelatedProducts(product.category, product.id, 4);
 
   return <ProductDetailView product={product} relatedProducts={relatedProducts} />;
 }

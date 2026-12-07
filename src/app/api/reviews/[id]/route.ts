@@ -13,9 +13,11 @@ import {
   verifyReviewToken,
 } from "@/lib/review-server";
 import { ADMIN_PRODUCTS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
-
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+import {
+  CACHE_TAGS,
+  revalidateAllCatalogPaths,
+  revalidateStorefrontTag,
+} from "@/lib/storefront-cache";
 
 async function handleUpdateReview(
   req: NextRequest,
@@ -188,14 +190,14 @@ async function handleUpdateReview(
     const summary = calculateRatingSummary(activeReviews);
 
     try {
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.reviews);
+      revalidateStorefrontTag(CACHE_TAGS.products);
+      revalidateAllCatalogPaths();
       if (existingReview.product_handle) {
         revalidatePath(`/product/${existingReview.product_handle}`);
       }
       revalidatePath(ADMIN_REVIEWS_PATH);
       revalidatePath(ADMIN_PRODUCTS_PATH);
-      revalidatePath("/");
-      revalidatePath("/", "layout");
     } catch {}
 
     return NextResponse.json({

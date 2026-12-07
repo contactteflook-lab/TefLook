@@ -92,7 +92,7 @@ export async function compressImage(
 ): Promise<CompressedImageResult> {
   const maxDimension = options.maxDimension ?? 1200;
   const quality = options.quality ?? 0.8;
-  const targetMaxBytes = options.targetMaxBytes ?? 250 * 1024;
+  const targetMaxBytes = options.targetMaxBytes ?? 180 * 1024;
 
   // Keep vector SVGs and animated GIFs untouched
   if (

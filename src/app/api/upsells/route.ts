@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, unstable_cache } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import {
   createRouteSupabaseClient,
@@ -16,10 +16,15 @@ import {
   type UpsellOfferType,
   type UpsellTriggerMode,
 } from "@/lib/upsells";
+import {
+  CACHE_TAGS,
+  PUBLIC_CACHE_HEADERS,
+  STOREFRONT_REVALIDATE_SECONDS,
+  revalidateAllCatalogPaths,
+  revalidateStorefrontTag,
+} from "@/lib/storefront-cache";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
@@ -153,13 +158,60 @@ function mapRowToUpsellOffer(
 
 function revalidateUpsellPaths() {
   try {
-    revalidatePath("/");
-    revalidatePath("/product/[handle]", "page");
-    revalidatePath("/collections");
-    revalidatePath("/nos-collections");
+    revalidateStorefrontTag(CACHE_TAGS.upsells);
+    revalidateAllCatalogPaths();
     revalidatePath(ADMIN_UPSELLS_PATH);
   } catch {}
 }
+
+const LEAN_UPSELL_PRODUCT_COLUMNS =
+  "id, handle, slug, title, name, title_ar, price, price_mad, old_price_mad, compare_at_price, old_price, images, image, image_url, sku, in_stock, is_active, stock_quantity";
+
+const getCachedPublicUpsells = unstable_cache(
+  async (): Promise<{ offers: UpsellOffer[]; needsMigration: boolean }> => {
+    const client = createClient(
+      supabaseUrl,
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || supabaseAnonKey,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+
+    const [offersRes, productsRes] = await Promise.all([
+      client
+        .from("upsell_offers")
+        .select("*")
+        .eq("is_active", true)
+        .order("priority", { ascending: true })
+        .order("created_at", { ascending: false }),
+      client.from("products").select(LEAN_UPSELL_PRODUCT_COLUMNS),
+    ]);
+
+    if (offersRes.error) {
+      return {
+        offers: [],
+        needsMigration: isMissingTableError(offersRes.error),
+      };
+    }
+
+    const productsById = new Map<string, UpsellOfferedProductSummary>();
+    if (!productsRes.error && Array.isArray(productsRes.data)) {
+      for (const row of productsRes.data) {
+        const summary = mapProductSummary(row as Record<string, any>);
+        productsById.set(summary.id, summary);
+      }
+    }
+
+    const mapped = (offersRes.data || [])
+      .filter((row) => row.is_active !== false)
+      .map((row) => mapRowToUpsellOffer(row as Record<string, any>, productsById));
+
+    return { offers: mapped, needsMigration: false };
+  },
+  ["public-upsells-v1"],
+  {
+    revalidate: STOREFRONT_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.upsells, CACHE_TAGS.products],
+  }
+);
 
 export async function GET(req: NextRequest) {
   try {
@@ -171,6 +223,20 @@ export async function GET(req: NextRequest) {
     if (includeInactive) {
       const auth = await requireAdminApiAuth(req);
       allowInactive = auth.authorized;
+    }
+
+    if (!allowInactive) {
+      const cached = await getCachedPublicUpsells();
+      const filteredOffers =
+        offerType === "product_bundle" ||
+        offerType === "cart_cross_sell" ||
+        offerType === "post_purchase_cod"
+          ? cached.offers.filter((o) => o.offer_type === offerType)
+          : cached.offers;
+      return NextResponse.json(
+        { offers: filteredOffers, needsMigration: cached.needsMigration },
+        { headers: PUBLIC_CACHE_HEADERS }
+      );
     }
 
     const readClient = getReadClient();
@@ -193,7 +259,7 @@ export async function GET(req: NextRequest) {
 
     const [offersRes, productsRes] = await Promise.all([
       query,
-      readClient.from("products").select("*"),
+      readClient.from("products").select(LEAN_UPSELL_PRODUCT_COLUMNS),
     ]);
 
     if (offersRes.error) {

@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
-
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+import {
+  CACHE_TAGS,
+  PUBLIC_CACHE_HEADERS,
+  getCachedPublicFaqsData,
+  revalidateAllCatalogPaths,
+  revalidateStorefrontTag,
+} from "@/lib/storefront-cache";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
@@ -30,6 +33,26 @@ export async function GET(req: NextRequest) {
     const scope = url.searchParams.get("scope");
     const productId = url.searchParams.get("productId")?.trim() || "";
     const includeInactive = url.searchParams.get("includeInactive") === "true";
+
+    if (!includeInactive) {
+      let cached = await getCachedPublicFaqsData();
+      if (scope === "home" || scope === "product") {
+        cached = cached.filter((f) => f.scope === scope);
+      }
+      if (productId) {
+        if (scope === "product") {
+          cached = cached.filter(
+            (f) => f.product_id === productId || f.product_id === null
+          );
+        } else {
+          cached = cached.filter((f) => f.product_id === productId);
+        }
+      }
+      return NextResponse.json(
+        { faqs: cached, needsMigration: false },
+        { headers: PUBLIC_CACHE_HEADERS }
+      );
+    }
 
     const supabase = getSupabaseAdmin();
     let query = supabase
@@ -165,8 +188,8 @@ export async function POST(req: NextRequest) {
     const insertedRows = Array.isArray(data) ? data : [];
 
     try {
-      revalidatePath("/");
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.faqs);
+      revalidateAllCatalogPaths();
     } catch {}
 
     return NextResponse.json(
@@ -287,8 +310,8 @@ export async function PATCH(req: NextRequest) {
     }
 
     try {
-      revalidatePath("/");
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.faqs);
+      revalidateAllCatalogPaths();
     } catch {}
 
     return NextResponse.json(
@@ -332,8 +355,8 @@ export async function DELETE(req: NextRequest) {
     }
 
     try {
-      revalidatePath("/");
-      revalidatePath("/product/[handle]", "page");
+      revalidateStorefrontTag(CACHE_TAGS.faqs);
+      revalidateAllCatalogPaths();
     } catch {}
 
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });

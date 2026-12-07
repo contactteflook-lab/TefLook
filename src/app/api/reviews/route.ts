@@ -11,9 +11,13 @@ import {
   uploadReviewImage,
 } from "@/lib/review-server";
 import { ADMIN_PRODUCTS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
-
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+import {
+  CACHE_TAGS,
+  PUBLIC_CACHE_HEADERS,
+  getCachedPublicReviewsData,
+  revalidateAllCatalogPaths,
+  revalidateStorefrontTag,
+} from "@/lib/storefront-cache";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
@@ -23,14 +27,14 @@ const NO_STORE_HEADERS = {
 
 function revalidateReviewPaths(productHandle?: string | null) {
   try {
-    revalidatePath("/product/[handle]", "page");
+    revalidateStorefrontTag(CACHE_TAGS.reviews);
+    revalidateStorefrontTag(CACHE_TAGS.products);
+    revalidateAllCatalogPaths();
     if (productHandle) {
       revalidatePath(`/product/${productHandle}`);
     }
     revalidatePath(ADMIN_REVIEWS_PATH);
     revalidatePath(ADMIN_PRODUCTS_PATH);
-    revalidatePath("/");
-    revalidatePath("/", "layout");
   } catch (e) {
     console.warn("revalidatePath warning:", e);
   }
@@ -48,6 +52,40 @@ export async function GET(req: NextRequest) {
     if (wantInactive) {
       const auth = await requireAdminApiAuth(req);
       allowInactive = auth.authorized;
+    }
+
+    if (!allowInactive) {
+      let cachedReviews = await getCachedPublicReviewsData();
+      if (productId && handle) {
+        const pidLower = productId.toLowerCase();
+        const hLower = handle.toLowerCase();
+        cachedReviews = cachedReviews.filter(
+          (r) =>
+            String(r.product_id || "").toLowerCase() === pidLower ||
+            String(r.product_handle || "").toLowerCase() === hLower
+        );
+      } else if (productId) {
+        const pidLower = productId.toLowerCase();
+        cachedReviews = cachedReviews.filter(
+          (r) =>
+            String(r.product_id || "").toLowerCase() === pidLower ||
+            String(r.product_handle || "").toLowerCase() === pidLower
+        );
+      } else if (handle) {
+        const hLower = handle.toLowerCase();
+        cachedReviews = cachedReviews.filter(
+          (r) => String(r.product_handle || "").toLowerCase() === hLower
+        );
+      }
+
+      const normalized = cachedReviews.map((row) => ({
+        ...row,
+        is_active: row.is_active !== false,
+        created_at: row.created_at ?? "",
+        image_urls: getReviewImages(row),
+      }));
+
+      return NextResponse.json(normalized, { headers: PUBLIC_CACHE_HEADERS });
     }
 
     let query = supabase

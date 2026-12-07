@@ -34,7 +34,7 @@ async function fetchActiveUpsellOffers(): Promise<UpsellOffer[]> {
 
   upsellCache.inFlight = (async () => {
     try {
-      const res = await fetch("/api/upsells", { cache: "no-store" });
+      const res = await fetch("/api/upsells");
       if (!res.ok) return upsellCache.offers;
       const data = await res.json();
       const offers = Array.isArray(data?.offers)

@@ -9,10 +9,16 @@ import {
 import { DEFAULT_PILLAR_CATEGORIES, type AdminCategory } from "@/lib/cod-service";
 import { mapDbRowToAdminCategory } from "@/lib/categories-service";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
+import { offloadSingleImageToStorage } from "@/lib/storage-images";
+import {
+  CACHE_TAGS,
+  PUBLIC_CACHE_HEADERS,
+  getCachedPublicCategoriesData,
+  revalidateAllCatalogPaths,
+  revalidateStorefrontTag,
+} from "@/lib/storefront-cache";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
@@ -58,10 +64,9 @@ function slugify(value: string): string {
 
 function revalidateStorefrontCategoryPaths() {
   try {
-    revalidatePath("/");
-    revalidatePath("/collections");
-    revalidatePath("/nos-collections");
-    revalidatePath("/collections/[slug]", "page");
+    revalidateStorefrontTag(CACHE_TAGS.categories);
+    revalidateStorefrontTag(CACHE_TAGS.products);
+    revalidateAllCatalogPaths();
   } catch {
     // ignore revalidation errors in non-standard contexts
   }
@@ -169,8 +174,16 @@ function buildSeedRowsForDefaults() {
 
 export async function GET(req: NextRequest) {
   try {
-    const client = getCategoriesReadClient();
     const syncDefaults = req.nextUrl.searchParams.get("syncDefaults") === "true";
+    const fresh = req.nextUrl.searchParams.get("fresh") === "true";
+
+    // Public catalog requests: serve cached categories from Next.js unstable_cache (5-min ISR)
+    if (!syncDefaults && !fresh) {
+      const cached = await getCachedPublicCategoriesData();
+      return NextResponse.json(cached, { status: 200, headers: PUBLIC_CACHE_HEADERS });
+    }
+
+    const client = getCategoriesReadClient();
 
     if (syncDefaults && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
       await client
@@ -292,6 +305,22 @@ async function handleUpsertCategory(req: NextRequest) {
       resolveChildStoreCategory(name) ||
       slug;
 
+    const rawIconUrl = String(body?.iconUrl || "").trim();
+    const rawImageUrl = String(body?.imageUrl || "").trim();
+
+    const safeIconRes = rawIconUrl
+      ? await offloadSingleImageToStorage(rawIconUrl, {
+          fileNameHint: `icon-${slug}`,
+          folder: "categories",
+        })
+      : { url: "" };
+    const safeImageRes = rawImageUrl
+      ? await offloadSingleImageToStorage(rawImageUrl, {
+          fileNameHint: `cat-${slug}`,
+          folder: "categories",
+        })
+      : { url: "" };
+
     const dbPayload: Record<string, unknown> = {
       pillar_key: resolvedPillarKey,
       slug,
@@ -300,9 +329,9 @@ async function handleUpsertCategory(req: NextRequest) {
       subtitle: String(body?.subtitle || "Développement").trim(),
       description: String(body?.description || "").trim(),
       icon_name: String(body?.iconName || "Target").trim(),
-      icon_url: String(body?.iconUrl || "").trim(),
+      icon_url: safeIconRes.url,
       badge_color: String(body?.badgeColor || "#4B9393").trim(),
-      image_url: String(body?.imageUrl || "").trim(),
+      image_url: safeImageRes.url,
       sort_order: Number.isFinite(Number(body?.sortOrder))
         ? Math.max(1, Math.round(Number(body.sortOrder)))
         : 99,

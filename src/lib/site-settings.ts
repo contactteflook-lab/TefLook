@@ -191,13 +191,7 @@ function normalizePosition(pos: unknown): WhatsAppPosition {
 export async function fetchSiteSettings(): Promise<SiteSettings> {
   if (typeof window !== "undefined") {
     try {
-      const res = await fetch("/api/settings", {
-        cache: "no-store",
-        headers: {
-          "Cache-Control": "no-cache",
-          Pragma: "no-cache",
-        },
-      });
+      const res = await fetch("/api/settings");
       if (res.ok) {
         const data = await res.json();
         if (data && !data.error && typeof data.whatsapp_phone === "string" && data.whatsapp_phone.trim()) {

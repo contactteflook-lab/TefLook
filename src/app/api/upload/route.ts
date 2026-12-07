@@ -2,43 +2,31 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import {
-  createRouteSupabaseClient,
-  createServiceRoleSupabaseClient,
-  requireAdminApiAuth,
-} from "@/lib/admin-auth-server";
+  ONE_YEAR_CACHE_CONTROL,
+  PRODUCT_IMAGES_BUCKET,
+  extensionFromMime,
+  uploadBufferToProductImagesStorage,
+} from "@/lib/storage-images";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const PRODUCTS_BUCKET = "products";
-const ONE_YEAR_CACHE_CONTROL = "31536000";
-
-function extensionFromMime(mimeType: string, fallbackExt: string): string {
-  switch (mimeType) {
-    case "image/webp":
-      return ".webp";
-    case "image/jpeg":
-    case "image/jpg":
-      return ".jpg";
-    case "image/png":
-      return ".png";
-    case "image/gif":
-      return ".gif";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/avif":
-      return ".avif";
-    default:
-      return fallbackExt || ".webp";
-  }
-}
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
 
   try {
+    const url = new URL(req.url);
+    const folderParam = url.searchParams.get("folder");
+    const folder: "products" | "categories" | "catalog" =
+      folderParam === "categories"
+        ? "categories"
+        : folderParam === "catalog"
+        ? "catalog"
+        : "products";
+
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
 
@@ -46,7 +34,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Aucun fichier reçu." }, { status: 400 });
     }
 
-    // Validate mime type
     const validTypes = [
       "image/webp",
       "image/jpeg",
@@ -66,126 +53,85 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Limit size to 10MB
-    const MAX_SIZE = 10 * 1024 * 1024;
+    const MAX_SIZE = 5 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
       return NextResponse.json(
-        { error: "L'image dépasse la taille maximale autorisée (10 Mo)." },
+        { error: "L'image dépasse la taille maximale autorisée (5 Mo)." },
         { status: 400 }
       );
     }
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-
-    const rawExt = path.extname(file.name);
-    const ext = extensionFromMime(file.type, rawExt);
-    const cleanBaseName = path
-      .basename(file.name, rawExt || ext)
-      .replace(/[^a-zA-Z0-9_-]/g, "_")
-      .replace(/^_+|_+$/g, "")
-      .slice(0, 30) || "product";
-    const uniqueSuffix = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
-    const uniqueFileName = `prod-${uniqueSuffix}-${cleanBaseName}${ext}`;
-    const storagePath = `catalog/${uniqueFileName}`;
     const contentType = file.type || "image/webp";
 
-    // 1. Primary path: Upload optimized image directly to Supabase Storage ("products" bucket)
-    const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
-    const storageClient = hasServiceRole
-      ? createServiceRoleSupabaseClient()
-      : createRouteSupabaseClient(req).supabase;
+    // 1. Primary path: Direct upload to Supabase Storage bucket ("product-images")
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      const publicUrl = await uploadBufferToProductImagesStorage({
+        buffer,
+        contentType,
+        fileNameHint: file.name,
+        folder,
+      });
 
-    try {
-      let { error: uploadError } = await storageClient.storage
-        .from(PRODUCTS_BUCKET)
-        .upload(storagePath, buffer, {
-          contentType,
-          cacheControl: ONE_YEAR_CACHE_CONTROL,
-          upsert: false,
-        });
+      return NextResponse.json({
+        success: true,
+        url: publicUrl,
+        bucket: PRODUCT_IMAGES_BUCKET,
+        storage: "supabase",
+        contentType,
+        cacheControl: ONE_YEAR_CACHE_CONTROL,
+        size: file.size,
+      });
+    }
 
-      // If bucket doesn't exist yet and service role is configured, create it and retry once
-      if (
-        uploadError &&
-        hasServiceRole &&
-        /bucket.*not.*found/i.test(uploadError.message || "")
-      ) {
-        await storageClient.storage.createBucket(PRODUCTS_BUCKET, {
-          public: true,
-        });
-        const retry = await storageClient.storage
-          .from(PRODUCTS_BUCKET)
-          .upload(storagePath, buffer, {
-            contentType,
-            cacheControl: ONE_YEAR_CACHE_CONTROL,
-            upsert: false,
-          });
-        uploadError = retry.error;
-      }
-
-      if (!uploadError) {
-        const { data: publicUrlData } = storageClient.storage
-          .from(PRODUCTS_BUCKET)
-          .getPublicUrl(storagePath);
-
-        if (publicUrlData?.publicUrl) {
-          return NextResponse.json({
-            success: true,
-            url: publicUrlData.publicUrl,
-            storage: "supabase",
-            fileName: uniqueFileName,
-            contentType,
-            cacheControl: ONE_YEAR_CACHE_CONTROL,
-            size: file.size,
-          });
+    // 2. Local dev fallback only when SUPABASE_SERVICE_ROLE_KEY is absent locally (never Base64 in PostgreSQL)
+    if (process.env.NODE_ENV !== "production") {
+      try {
+        const rawExt = path.extname(file.name);
+        const ext = extensionFromMime(contentType, rawExt);
+        const cleanBaseName =
+          path
+            .basename(file.name, rawExt || ext)
+            .replace(/[^a-zA-Z0-9_-]/g, "_")
+            .replace(/^_+|_+$/g, "")
+            .slice(0, 30) || "product";
+        const uniqueFileName = `prod-${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${cleanBaseName}${ext}`;
+        const uploadsDir = path.join(process.cwd(), "public", "uploads");
+        if (!fs.existsSync(uploadsDir)) {
+          fs.mkdirSync(uploadsDir, { recursive: true });
         }
-      } else {
-        console.warn("Supabase Storage upload failed, falling back:", uploadError);
+        fs.writeFileSync(path.join(uploadsDir, uniqueFileName), buffer);
+
+        return NextResponse.json({
+          success: true,
+          url: `/uploads/${uniqueFileName}`,
+          storage: "local",
+          fileName: uniqueFileName,
+          contentType,
+          size: file.size,
+        });
+      } catch (fsErr) {
+        console.warn("Local upload fallback failed:", fsErr);
       }
-    } catch (storageErr) {
-      console.warn("Supabase Storage exception, falling back:", storageErr);
     }
 
-    // 2. Fallback: save locally (works in local dev, Docker, VPS)
-    try {
-      const uploadsDir = path.join(process.cwd(), "public", "uploads");
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-      const filePath = path.join(uploadsDir, uniqueFileName);
-      fs.writeFileSync(filePath, buffer);
-
-      return NextResponse.json({
-        success: true,
-        url: `/uploads/${uniqueFileName}`,
-        storage: "local",
-        fileName: uniqueFileName,
-        contentType,
-        size: file.size,
-      });
-    } catch (fsError) {
-      // 3. Final fallback on read-only serverless filesystems: compressed Data URL
-      console.warn(
-        "Local filesystem write failed (serverless environment), returning data URL:",
-        fsError
-      );
-      const base64 = buffer.toString("base64");
-      const dataUrl = `data:${contentType};base64,${base64}`;
-
-      return NextResponse.json({
-        success: true,
-        url: dataUrl,
-        storage: "inline",
-        fileName: uniqueFileName,
-        contentType,
-        size: file.size,
-      });
-    }
-  } catch (error) {
-    console.error("Upload error:", error);
     return NextResponse.json(
-      { error: "Erreur serveur lors du téléversement de l'image." },
+      {
+        error:
+          "Échec de l'envoi vers Supabase Storage (product-images). Vérifiez SUPABASE_SERVICE_ROLE_KEY — le stockage Base64 en base est désactivé.",
+      },
+      { status: 500 }
+    );
+  } catch (err) {
+    console.error("POST /api/upload error:", err);
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Erreur serveur lors de l'upload de l'image.",
+      },
       { status: 500 }
     );
   }

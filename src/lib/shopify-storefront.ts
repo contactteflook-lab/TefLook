@@ -248,7 +248,7 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
   // 1. Client-Side (Browser): Fetch live products from /api/products
   if (typeof window !== "undefined") {
     try {
-      const res = await fetch("/api/products", { cache: "no-store" });
+      const res = await fetch("/api/products");
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -287,11 +287,15 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
       const [productsRes, reviewsRes] = await Promise.all([
         supabase
           .from("products")
-          .select("*")
+          .select(
+            "id, handle, title, name, description, price, price_mad, old_price, old_price_mad, category, category_slug, category_name, age_bracket, age_ranges, age_range, skills, features, images, image, sku, reference, material, origin, in_stock, is_active, created_at"
+          )
+          .neq("is_active", false)
           .order("created_at", { ascending: false }),
         supabase
           .from("product_reviews")
-          .select("*"),
+          .select("product_id, product_handle, rating, is_active")
+          .neq("is_active", false),
       ]);
 
       if (!productsRes.error && productsRes.data) {

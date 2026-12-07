@@ -205,9 +205,7 @@ export async function fetchReviewsByProduct(
     if (productId) params.set("productId", productId);
     if (handle) params.set("handle", handle);
 
-    const res = await fetch(`/api/reviews?${params.toString()}`, {
-      cache: "no-store",
-    });
+    const res = await fetch(`/api/reviews?${params.toString()}`);
 
     if (!res.ok) {
       return [];

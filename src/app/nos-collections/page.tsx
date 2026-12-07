@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { CollectionsPageView } from "@/components/collections/CollectionsPageView";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Nos Collections — TefLook",
