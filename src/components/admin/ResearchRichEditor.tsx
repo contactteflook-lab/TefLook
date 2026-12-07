@@ -75,6 +75,7 @@ interface ResearchRichEditorProps {
   researchId: string;
   valueHtml: string;
   coverImageUrl?: string;
+  uploadEndpoint?: string;
   onChangeHtml: (nextHtml: string, detectedImages: string[]) => void;
   onChangeCoverImage?: (url: string) => void;
   onUploadNotify?: (msg: string, type?: "success" | "error") => void;
@@ -84,6 +85,7 @@ export function ResearchRichEditor({
   researchId,
   valueHtml,
   coverImageUrl,
+  uploadEndpoint = "/api/research/assets",
   onChangeHtml,
   onChangeCoverImage,
   onUploadNotify,
@@ -369,7 +371,7 @@ export function ResearchRichEditor({
             formData.append("researchId", researchId);
           }
 
-          const res = await fetch("/api/admin/research/assets", {
+          const res = await fetch(uploadEndpoint, {
             method: "POST",
             body: formData,
           });
@@ -402,7 +404,7 @@ export function ResearchRichEditor({
         setIsUploadingImg(false);
       }
     },
-    [onUploadNotify, researchId, restoreSelection, saveSelection, syncStatsAndEmit]
+    [onUploadNotify, researchId, restoreSelection, saveSelection, syncStatsAndEmit, uploadEndpoint]
   );
 
   const handleRemoveImageFromDocAndStorage = async (urlToRemove: string) => {
@@ -426,10 +428,10 @@ export function ResearchRichEditor({
       syncStatsAndEmit();
 
       // Immediately delete from Supabase research-assets Storage bucket + DB image_urls
-      const res = await fetch("/api/admin/research/assets", {
+      const res = await fetch(uploadEndpoint, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: urlToRemove, researchId }),
+        body: JSON.stringify({ url: urlToRemove, researchId, entryId: researchId }),
       });
       if (!res.ok) {
         throw new Error("Suppression Storage échouée.");

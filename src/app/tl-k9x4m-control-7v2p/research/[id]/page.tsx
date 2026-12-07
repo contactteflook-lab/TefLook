@@ -8,82 +8,95 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
-  Copy,
-  Database,
   Download,
   ExternalLink,
+  Factory,
   FileCode,
   FileText,
-  Link2,
+  ImagePlus,
   LoaderCircle,
+  Megaphone,
   Plus,
   Printer,
   Save,
+  Store,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ResearchRichEditor } from "@/components/admin/ResearchRichEditor";
 import {
-  exportResearchDocAsHtml,
-  exportResearchDocAsWord,
-  getDocumentHtmlContent,
-  PIPELINE_STAGES,
-  printResearchDocAsPdf,
-  RESEARCH_MIGRATION_SQL,
-  type BrandResearchItem,
-  type PipelineStage,
-  type PriorityLevel,
-  type ResearchReferenceLink,
-  type ResearchTab,
-} from "@/lib/research-doc-utils";
+  computeEntryMargin,
+  exportDossierAsHtml,
+  exportDossierAsWord,
+  printDossierAsPdf,
+  RESEARCH_AGE_GROUPS,
+  RESEARCH_MARKETS,
+  RESEARCH_STATUSES,
+  TEFLOOK_PILLAR_OPTIONS,
+} from "@/lib/research-hub-utils";
+import type {
+  ProductResearchEntry,
+  ResearchEntryStatus,
+  ResearchTargetMarket,
+} from "@/lib/supabase-research";
+import { compressImage, formatBytes } from "@/utils/compressImage";
 import { cn } from "@/lib/utils";
 
-export default function AdminResearchDocumentPage() {
+type LinkEntry = { label?: string; url: string };
+
+export default function AdminResearchDossierPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const docId = typeof params?.id === "string" ? params.id : "";
+  const entryId = typeof params?.id === "string" ? params.id : "";
 
-  const [item, setItem] = useState<BrandResearchItem | null>(null);
+  const [entry, setEntry] = useState<ProductResearchEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [needsColumnsMigration, setNeedsColumnsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
 
-  // Editable fields
-  const [title, setTitle] = useState("");
-  const [tabType, setTabType] = useState<ResearchTab>("market_research");
-  const [categoryTag, setCategoryTag] = useState("");
-  const [pipelineStage, setPipelineStage] = useState<PipelineStage>("idee");
-  const [priority, setPriority] = useState<PriorityLevel>("medium");
-  const [targetCogs, setTargetCogs] = useState("0");
-  const [targetPrice, setTargetPrice] = useState("0");
-  const [supplierNotes, setSupplierNotes] = useState("");
-  const [sourceUrl, setSourceUrl] = useState("");
-  const [contentHtml, setContentHtml] = useState("");
+  // Structured Dossier Fields
+  const [productName, setProductName] = useState("");
+  const [targetMarket, setTargetMarket] =
+    useState<ResearchTargetMarket>("MA & FR");
+  const [pillarCategory, setPillarCategory] = useState<string>(
+    TEFLOOK_PILLAR_OPTIONS[0]
+  );
+  const [ageGroup, setAgeGroup] = useState("7 - 10 ans");
+  const [status, setStatus] = useState<ResearchEntryStatus>("Idée");
+  const [opportunityScore, setOpportunityScore] = useState("8");
+  const [cogsMad, setCogsMad] = useState("0");
+  const [sellingPriceMad, setSellingPriceMad] = useState("0");
+  const [thumbnailUrl, setThumbnailUrl] = useState("");
   const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const [coverImageUrl, setCoverImageUrl] = useState("");
-  const [references, setReferences] = useState<ResearchReferenceLink[]>([]);
+  const [richNotesHtml, setRichNotesHtml] = useState("");
+  const [winningHooks, setWinningHooks] = useState("");
+  const [painPoints, setPainPoints] = useState("");
+  const [supplierLinks, setSupplierLinks] = useState<LinkEntry[]>([]);
+  const [competitorLinks, setCompetitorLinks] = useState<LinkEntry[]>([]);
+  const [adLibraryLinks, setAdLibraryLinks] = useState<LinkEntry[]>([]);
 
-  // Quick add reference inputs
-  const [newRefLabel, setNewRefLabel] = useState("");
-  const [newRefUrl, setNewRefUrl] = useState("");
+  // Quick-add link inputs
+  const [supInput, setSupInput] = useState({ label: "", url: "" });
+  const [compInput, setCompInput] = useState({ label: "", url: "" });
+  const [adInput, setAdInput] = useState({ label: "", url: "" });
 
-  // Save / Auto-save / Export / Delete states
+  // Save / Export / Upload / Delete states
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [lastSavedAt, setLastSavedAt] = useState<string>("");
+  const [lastSavedAt, setLastSavedAt] = useState("");
+  const [uploadingThumb, setUploadingThumb] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [exportingType, setExportingType] = useState<string | null>(null);
+  const [exportingKind, setExportingKind] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const [deletingDoc, setDeletingDoc] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const thumbInputRef = useRef<HTMLInputElement | null>(null);
+  const hydratedRef = useRef(false);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
   } | null>(null);
-
-  const hydratedRef = useRef(false);
-  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -93,38 +106,43 @@ export default function AdminResearchDocumentPage() {
     []
   );
 
-  const loadDocument = useCallback(async () => {
-    if (!docId) return;
+  const loadEntry = useCallback(async () => {
+    if (!entryId) return;
     setLoading(true);
     setLoadError("");
     try {
       const res = await fetch(
-        `/api/admin/research?id=${encodeURIComponent(docId)}`,
+        `/api/research?id=${encodeURIComponent(entryId)}`,
         { cache: "no-store" }
       );
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json?.item) {
-        throw new Error(json?.error || "Document introuvable.");
+      if (!res.ok || !json?.entry) {
+        throw new Error(json?.error || "Dossier introuvable.");
       }
 
-      const loaded = json.item as BrandResearchItem;
-      setItem(loaded);
-      setNeedsColumnsMigration(Boolean(json?.needsColumnsMigration));
-
-      setTitle(loaded.title || "");
-      setTabType(loaded.tab_type || "market_research");
-      setCategoryTag(loaded.category_tag || "");
-      setPipelineStage(loaded.pipeline_stage || "idee");
-      setPriority(loaded.priority || "medium");
-      setTargetCogs(String(loaded.target_cogs_mad ?? 0));
-      setTargetPrice(String(loaded.target_price_mad ?? 0));
-      setSupplierNotes(loaded.supplier_notes || "");
-      setSourceUrl(loaded.source_url || "");
-      setContentHtml(getDocumentHtmlContent(loaded));
+      const loaded = json.entry as ProductResearchEntry;
+      setEntry(loaded);
+      setProductName(loaded.product_name || "");
+      setTargetMarket(loaded.target_market || "MA & FR");
+      setPillarCategory(loaded.pillar_category || TEFLOOK_PILLAR_OPTIONS[0]);
+      setAgeGroup(loaded.age_group || "7 - 10 ans");
+      setStatus(loaded.status || "Idée");
+      setOpportunityScore(String(loaded.opportunity_score ?? 7));
+      setCogsMad(String(loaded.estimated_cogs_mad ?? 0));
+      setSellingPriceMad(String(loaded.target_selling_price_mad ?? 0));
+      setThumbnailUrl(loaded.thumbnail_url || "");
       setImageUrls(Array.isArray(loaded.image_urls) ? loaded.image_urls : []);
-      setCoverImageUrl(loaded.cover_image_url || "");
-      setReferences(
-        Array.isArray(loaded.references_json) ? loaded.references_json : []
+      setRichNotesHtml(loaded.rich_notes_html || "");
+      setWinningHooks(loaded.winning_hooks || "");
+      setPainPoints(loaded.customer_pain_points || "");
+      setSupplierLinks(
+        Array.isArray(loaded.supplier_links) ? loaded.supplier_links : []
+      );
+      setCompetitorLinks(
+        Array.isArray(loaded.competitor_links) ? loaded.competitor_links : []
+      );
+      setAdLibraryLinks(
+        Array.isArray(loaded.ad_library_links) ? loaded.ad_library_links : []
       );
       setDirty(false);
       hydratedRef.current = true;
@@ -132,51 +150,57 @@ export default function AdminResearchDocumentPage() {
       setLoadError(
         err instanceof Error
           ? err.message
-          : "Impossible de charger ce document."
+          : "Impossible de charger ce dossier."
       );
     } finally {
       setLoading(false);
     }
-  }, [docId]);
+  }, [entryId]);
 
   useEffect(() => {
-    void loadDocument();
-  }, [loadDocument]);
+    void loadEntry();
+  }, [loadEntry]);
+
+  const markDirty = () => {
+    if (hydratedRef.current) setDirty(true);
+  };
 
   const performSave = useCallback(
     async (silentAuto = false) => {
-      if (!docId || !title.trim() || saving) return;
+      if (!entryId || !productName.trim() || saving) return;
       setSaving(true);
       try {
-        const res = await fetch("/api/admin/research", {
+        const res = await fetch("/api/research", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            id: docId,
-            tab_type: tabType,
-            title: title.trim(),
-            category_tag: categoryTag.trim(),
-            pipeline_stage: pipelineStage,
-            priority,
-            target_cogs_mad: Number(targetCogs) || 0,
-            target_price_mad: Number(targetPrice) || 0,
-            supplier_notes: supplierNotes.trim(),
-            source_url: sourceUrl.trim(),
-            content_html: contentHtml,
+            id: entryId,
+            product_name: productName.trim(),
+            target_market: targetMarket,
+            pillar_category: pillarCategory,
+            age_group: ageGroup,
+            status,
+            opportunity_score: Math.min(
+              10,
+              Math.max(1, Number(opportunityScore) || 5)
+            ),
+            estimated_cogs_mad: Number(cogsMad) || 0,
+            target_selling_price_mad: Number(sellingPriceMad) || 0,
+            thumbnail_url: thumbnailUrl,
             image_urls: imageUrls,
-            cover_image_url: coverImageUrl,
-            references_json: references,
+            rich_notes_html: richNotesHtml,
+            winning_hooks: winningHooks,
+            customer_pain_points: painPoints,
+            supplier_links: supplierLinks,
+            competitor_links: competitorLinks,
+            ad_library_links: adLibraryLinks,
           }),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(json?.error || "Erreur lors de l'enregistrement.");
+          throw new Error(json?.error || "Erreur sauvegarde dossier.");
         }
-
-        if (json?.item) {
-          setItem(json.item);
-        }
-        setNeedsColumnsMigration(Boolean(json?.needsColumnsMigration));
+        if (json?.entry) setEntry(json.entry);
         setDirty(false);
         setLastSavedAt(
           new Date().toLocaleTimeString("fr-FR", {
@@ -186,13 +210,11 @@ export default function AdminResearchDocumentPage() {
           })
         );
         if (!silentAuto) {
-          showToast("Document enregistré dans Supabase !");
+          showToast("Dossier enregistré dans Project 2 !");
         }
       } catch (err) {
         showToast(
-          err instanceof Error
-            ? err.message
-            : "Erreur lors de la sauvegarde.",
+          err instanceof Error ? err.message : "Erreur de sauvegarde.",
           "error"
         );
       } finally {
@@ -200,26 +222,29 @@ export default function AdminResearchDocumentPage() {
       }
     },
     [
-      categoryTag,
-      contentHtml,
-      coverImageUrl,
-      docId,
+      adLibraryLinks,
+      ageGroup,
+      cogsMad,
+      competitorLinks,
+      entryId,
       imageUrls,
-      pipelineStage,
-      priority,
-      references,
+      opportunityScore,
+      painPoints,
+      pillarCategory,
+      productName,
+      richNotesHtml,
       saving,
+      sellingPriceMad,
       showToast,
-      sourceUrl,
-      supplierNotes,
-      tabType,
-      targetCogs,
-      targetPrice,
-      title,
+      status,
+      supplierLinks,
+      targetMarket,
+      thumbnailUrl,
+      winningHooks,
     ]
   );
 
-  // Debounced auto-save whenever edits pause for 1.8s
+  // Auto-save after 1.8s pause
   useEffect(() => {
     if (!hydratedRef.current || !dirty) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
@@ -243,140 +268,177 @@ export default function AdminResearchDocumentPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [performSave]);
 
-  const markDirty = () => {
-    if (hydratedRef.current) setDirty(true);
-  };
+  async function handleThumbnailUpload(file: File) {
+    if (!file.type.startsWith("image/")) return;
+    setUploadingThumb(true);
+    try {
+      const compressed = await compressImage(file, {
+        maxDimension: 1200,
+        quality: 0.78,
+        targetMaxBytes: 195 * 1024,
+      });
+      const fd = new FormData();
+      fd.append("file", compressed.file);
+      fd.append("entryId", entryId);
+      const res = await fetch("/api/research/assets", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) {
+        throw new Error(data?.error || "Upload échoué.");
+      }
+      setThumbnailUrl(data.url);
+      markDirty();
+      showToast(
+        `Miniature WebP (${formatBytes(compressed.compressedSize)}) enregistrée dans Project 2 !`
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Erreur upload miniature.",
+        "error"
+      );
+    } finally {
+      setUploadingThumb(false);
+    }
+  }
 
-  const buildCurrentSnapshotItem = (): BrandResearchItem => ({
-    ...(item || {
-      id: docId,
+  async function handleRemoveThumbnail() {
+    if (!thumbnailUrl) return;
+    const prev = thumbnailUrl;
+    setThumbnailUrl("");
+    markDirty();
+    try {
+      await fetch("/api/research/assets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: prev, entryId }),
+      });
+      showToast("Miniature supprimée de research-assets.");
+    } catch {}
+  }
+
+  function addLinkToList(
+    kind: "supplier" | "competitor" | "ad",
+    e: React.FormEvent
+  ) {
+    e.preventDefault();
+    const src =
+      kind === "supplier"
+        ? supInput
+        : kind === "competitor"
+        ? compInput
+        : adInput;
+    const rawUrl = src.url.trim();
+    if (!rawUrl) return;
+    const finalUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const item = { label: src.label.trim() || finalUrl, url: finalUrl };
+
+    if (kind === "supplier") {
+      setSupplierLinks((p) => [...p, item]);
+      setSupInput({ label: "", url: "" });
+    } else if (kind === "competitor") {
+      setCompetitorLinks((p) => [...p, item]);
+      setCompInput({ label: "", url: "" });
+    } else {
+      setAdLibraryLinks((p) => [...p, item]);
+      setAdInput({ label: "", url: "" });
+    }
+    markDirty();
+  }
+
+  const buildSnapshotEntry = (): ProductResearchEntry => ({
+    ...(entry || {
+      id: entryId,
+      google_trends_data: {},
       created_at: new Date().toISOString(),
-      content_notes: "",
+      updated_at: new Date().toISOString(),
     }),
-    id: docId,
-    tab_type: tabType,
-    title: title.trim() || "Document TefLook",
-    category_tag: categoryTag.trim(),
-    pipeline_stage: pipelineStage,
-    priority,
-    target_cogs_mad: Number(targetCogs) || 0,
-    target_price_mad: Number(targetPrice) || 0,
-    supplier_notes: supplierNotes.trim(),
-    source_url: sourceUrl.trim(),
-    content_html: contentHtml,
+    id: entryId,
+    product_name: productName.trim() || "Dossier Research",
+    pillar_category: pillarCategory,
+    target_market: targetMarket,
+    age_group: ageGroup,
+    status,
+    opportunity_score: Math.min(10, Math.max(1, Number(opportunityScore) || 5)),
+    thumbnail_url: thumbnailUrl,
     image_urls: imageUrls,
-    cover_image_url: coverImageUrl,
-    references_json: references,
-    updated_at: new Date().toISOString(),
+    rich_notes_html: richNotesHtml,
+    supplier_links: supplierLinks,
+    estimated_cogs_mad: Number(cogsMad) || 0,
+    target_selling_price_mad: Number(sellingPriceMad) || 0,
+    competitor_links: competitorLinks,
+    ad_library_links: adLibraryLinks,
+    winning_hooks: winningHooks,
+    customer_pain_points: painPoints,
   });
 
-  const handleExport = async (kind: "pdf" | "html" | "word") => {
+  async function handleExport(kind: "pdf" | "html" | "word") {
     setExportMenuOpen(false);
-    setExportingType(kind);
+    setExportingKind(kind);
     try {
-      const snapshot = buildCurrentSnapshotItem();
+      const snap = buildSnapshotEntry();
       if (kind === "pdf") {
-        await printResearchDocAsPdf({
-          item: snapshot,
-          html: contentHtml,
-          references,
-        });
+        await printDossierAsPdf(snap);
       } else if (kind === "html") {
-        await exportResearchDocAsHtml({
-          item: snapshot,
-          html: contentHtml,
-          references,
-        });
-        showToast("Document HTML autonome téléchargé avec ses images !");
+        await exportDossierAsHtml(snap);
+        showToast("Dossier HTML autonome téléchargé avec images !");
       } else {
-        await exportResearchDocAsWord({
-          item: snapshot,
-          html: contentHtml,
-          references,
-        });
-        showToast("Document Word (.doc) téléchargé avec ses images !");
+        await exportDossierAsWord(snap);
+        showToast("Dossier Word (.doc) téléchargé avec images !");
       }
     } catch {
-      showToast("Erreur lors de l'exportation du document.", "error");
+      showToast("Erreur lors de l'export du dossier.", "error");
     } finally {
-      setExportingType(null);
+      setExportingKind(null);
     }
-  };
+  }
 
-  const handleDeleteDocument = async () => {
-    if (!docId || deletingDoc) return;
-    setDeletingDoc(true);
+  async function handleDeleteEntry() {
+    if (!entryId || deleting) return;
+    setDeleting(true);
     try {
       const res = await fetch(
-        `/api/admin/research?id=${encodeURIComponent(docId)}`,
+        `/api/research?id=${encodeURIComponent(entryId)}`,
         { method: "DELETE" }
       );
-      if (!res.ok) throw new Error("Échec suppression.");
-      router.push(`/tl-k9x4m-control-7v2p/research?tab=${tabType}`);
+      if (!res.ok) throw new Error("Erreur suppression");
+      router.push("/tl-k9x4m-control-7v2p/research");
     } catch {
-      showToast("Impossible de supprimer ce document.", "error");
-      setDeletingDoc(false);
+      showToast("Impossible de supprimer le dossier.", "error");
+      setDeleting(false);
     }
-  };
+  }
 
-  const handleAddReference = (e: React.FormEvent) => {
-    e.preventDefault();
-    const rawUrl = newRefUrl.trim();
-    if (!rawUrl) return;
-    const normalizedUrl = /^https?:\/\//i.test(rawUrl)
-      ? rawUrl
-      : `https://${rawUrl}`;
-    const label = newRefLabel.trim() || normalizedUrl;
-    setReferences((prev) => [
-      ...prev,
-      {
-        id: `ref-${Date.now()}`,
-        label,
-        url: normalizedUrl,
-      },
-    ]);
-    setNewRefLabel("");
-    setNewRefUrl("");
-    markDirty();
-  };
-
-  const marginMad = useMemo(
-    () => Math.max(0, (Number(targetPrice) || 0) - (Number(targetCogs) || 0)),
-    [targetCogs, targetPrice]
-  );
-  const marginPct = useMemo(
+  const { marginMad, marginPct } = useMemo(
     () =>
-      Number(targetPrice) > 0
-        ? Math.round((marginMad / Number(targetPrice)) * 100)
-        : 0,
-    [marginMad, targetPrice]
+      computeEntryMargin({
+        estimated_cogs_mad: Number(cogsMad) || 0,
+        target_selling_price_mad: Number(sellingPriceMad) || 0,
+      }),
+    [cogsMad, sellingPriceMad]
   );
 
   if (loading) {
     return (
       <div className="py-24 grid place-items-center">
-        <div className="flex flex-col items-center gap-3 text-muted-foreground">
-          <LoaderCircle size={28} className="animate-spin text-[#2A7B7B]" />
-          <p className="text-xs font-medium">Ouverture du document...</p>
-        </div>
+        <LoaderCircle size={28} className="animate-spin text-[#2A7B7B]" />
       </div>
     );
   }
 
-  if (loadError || !item) {
+  if (loadError || !entry) {
     return (
-      <div className="max-w-xl mx-auto py-16 space-y-4 text-center">
+      <div className="max-w-xl mx-auto py-16 text-center space-y-4">
         <AlertTriangle size={34} className="mx-auto text-rose-500" />
         <h1 className="font-display text-xl font-bold">
-          Document introuvable
+          Dossier Research introuvable
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {loadError || "Cette fiche de recherche n'existe plus."}
-        </p>
+        <p className="text-sm text-muted-foreground">{loadError}</p>
         <Link href="/tl-k9x4m-control-7v2p/research">
-          <Button className="bg-[#2A7B7B] hover:bg-[#226666] text-white rounded-xl text-xs gap-1.5 cursor-pointer">
+          <Button className="bg-[#2A7B7B] text-white rounded-xl text-xs gap-1.5 cursor-pointer">
             <ArrowLeft size={14} />
-            Retour aux recherches
+            Retour au Hub Research
           </Button>
         </Link>
       </div>
@@ -384,8 +446,7 @@ export default function AdminResearchDocumentPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5 pb-20">
-      {/* Ensure rich font families load smoothly inside the Google Docs paper */}
+    <div className="max-w-6xl mx-auto space-y-5 pb-20">
       <link
         rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Roboto+Mono:wght@400;500&display=swap"
@@ -403,11 +464,11 @@ export default function AdminResearchDocumentPage() {
         </div>
       )}
 
-      {/* Top Breadcrumb + Save + Export Action Bar */}
+      {/* Top Sticky Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
         <div className="flex flex-wrap items-center gap-3">
           <Link
-            href={`/tl-k9x4m-control-7v2p/research?tab=${tabType}`}
+            href="/tl-k9x4m-control-7v2p/research"
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:border-[#2A7B7B] hover:text-[#2A7B7B] transition"
           >
             <ArrowLeft size={14} />
@@ -429,28 +490,27 @@ export default function AdminResearchDocumentPage() {
                 Enregistré à {lastSavedAt}
               </span>
             ) : (
-              <span>Document prêt</span>
+              <span>Dossier Project 2 prêt</span>
             )}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Export Dropdown */}
           <div className="relative">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={Boolean(exportingType)}
+              disabled={Boolean(exportingKind)}
               onClick={() => setExportMenuOpen((v) => !v)}
               className="rounded-xl text-xs gap-1.5 cursor-pointer"
             >
-              {exportingType ? (
+              {exportingKind ? (
                 <LoaderCircle size={14} className="animate-spin" />
               ) : (
                 <Download size={14} className="text-[#2A7B7B]" />
               )}
-              <span>Exporter le document</span>
+              <span>Exporter le dossier complet</span>
               <ChevronDown size={13} />
             </Button>
 
@@ -465,7 +525,7 @@ export default function AdminResearchDocumentPage() {
                   <div>
                     <p>Imprimer / Sauver en PDF</p>
                     <p className="text-[10px] font-normal text-muted-foreground">
-                      Mise en page propre + images préchargées
+                      Dossier + images haute résolution
                     </p>
                   </div>
                 </button>
@@ -476,9 +536,9 @@ export default function AdminResearchDocumentPage() {
                 >
                   <FileCode size={15} className="text-amber-600" />
                   <div>
-                    <p>Télécharger HTML autonome (.html)</p>
+                    <p>HTML autonome (.html)</p>
                     <p className="text-[10px] font-normal text-muted-foreground">
-                      Images intégrées pour lecture hors-ligne
+                      Images embarquées hors-ligne
                     </p>
                   </div>
                 </button>
@@ -489,9 +549,9 @@ export default function AdminResearchDocumentPage() {
                 >
                   <FileText size={15} className="text-blue-600" />
                   <div>
-                    <p>Télécharger Document Word (.doc)</p>
+                    <p>Document Word (.doc)</p>
                     <p className="text-[10px] font-normal text-muted-foreground">
-                      Compatible MS Word / Docs avec images
+                      Ouvre dans Word / Google Docs
                     </p>
                   </div>
                 </button>
@@ -515,7 +575,7 @@ export default function AdminResearchDocumentPage() {
             size="sm"
             disabled={saving}
             onClick={() => void performSave(false)}
-            className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs gap-1.5 cursor-pointer shadow-xs"
+            className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs gap-1.5 cursor-pointer"
           >
             {saving ? (
               <LoaderCircle size={14} className="animate-spin" />
@@ -527,301 +587,488 @@ export default function AdminResearchDocumentPage() {
         </div>
       </div>
 
-      {needsColumnsMigration && (
-        <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
-          <div className="flex items-center gap-2">
-            <Database size={15} />
-            <span>
-              Colonnes rich-doc non migrées — exécutez{" "}
-              <code className="font-mono font-bold">
-                20261207030000_research_rich_docs_and_storage.sql
-              </code>{" "}
-              dans Supabase pour activer `image_urls`, `references_json` et{" "}
-              <code>research-assets</code>.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              await navigator.clipboard.writeText(RESEARCH_MIGRATION_SQL);
-              setCopiedSql(true);
-              setTimeout(() => setCopiedSql(false), 2500);
-            }}
-            className="inline-flex items-center gap-1 rounded-lg border border-amber-400 bg-white px-2.5 py-1 font-bold cursor-pointer"
-          >
-            <Copy size={12} />
-            {copiedSql ? "Copié !" : "Copier SQL"}
-          </button>
-        </div>
-      )}
-
-      {/* Document Title & Metadata Card */}
+      {/* Top Structured Dossier Header */}
       <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            markDirty();
-          }}
-          placeholder="Titre du document..."
-          className="w-full font-display text-2xl sm:text-3xl font-black text-foreground bg-transparent outline-none border-b border-transparent focus:border-[#2A7B7B]/40 pb-1"
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div>
-            <label className="block font-bold text-muted-foreground mb-1">
-              Espace
-            </label>
-            <select
-              value={tabType}
+        <div className="flex flex-col sm:flex-row gap-4 items-start">
+          {/* Thumbnail */}
+          <div className="relative shrink-0">
+            <input
+              ref={thumbInputRef}
+              type="file"
+              accept="image/*"
               onChange={(e) => {
-                setTabType(e.target.value as ResearchTab);
-                markDirty();
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void handleThumbnailUpload(f);
               }}
-              className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-semibold"
-            >
-              <option value="market_research">Market Research</option>
-              <option value="product_development">Product Development</option>
-            </select>
+              className="hidden"
+            />
+            {thumbnailUrl ? (
+              <div className="relative size-24 rounded-2xl overflow-hidden border border-border group">
+                <img
+                  src={thumbnailUrl}
+                  alt={productName}
+                  className="size-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleRemoveThumbnail()}
+                  className="absolute top-1 right-1 size-6 rounded-full bg-rose-600 text-white grid place-items-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                  title="Supprimer miniature"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={uploadingThumb}
+                onClick={() => thumbInputRef.current?.click()}
+                className="size-24 rounded-2xl border-2 border-dashed border-border hover:border-[#2A7B7B] bg-muted/30 grid place-items-center text-muted-foreground hover:text-[#2A7B7B] transition cursor-pointer"
+                title="Ajouter une miniature WebP"
+              >
+                {uploadingThumb ? (
+                  <LoaderCircle size={20} className="animate-spin" />
+                ) : (
+                  <ImagePlus size={20} />
+                )}
+              </button>
+            )}
           </div>
 
-          <div>
-            <label className="block font-bold text-muted-foreground mb-1">
-              {tabType === "market_research" ? "Catégorie" : "Pilier visé"}
-            </label>
+          <div className="flex-1 min-w-0 space-y-3 w-full">
             <input
               type="text"
-              value={categoryTag}
+              value={productName}
               onChange={(e) => {
-                setCategoryTag(e.target.value);
+                setProductName(e.target.value);
                 markDirty();
               }}
-              className="w-full h-9 px-2.5 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
+              placeholder="Nom du produit / dossier..."
+              className="w-full font-display text-2xl sm:text-3xl font-black text-foreground bg-transparent outline-none border-b border-transparent focus:border-[#2A7B7B]/40 pb-1"
+            />
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
+              <div>
+                <label className="block font-bold text-muted-foreground mb-1">
+                  Marché
+                </label>
+                <select
+                  value={targetMarket}
+                  onChange={(e) => {
+                    setTargetMarket(e.target.value as ResearchTargetMarket);
+                    markDirty();
+                  }}
+                  className="w-full h-9 px-2 rounded-xl border border-border bg-background font-semibold"
+                >
+                  {RESEARCH_MARKETS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="col-span-2">
+                <label className="block font-bold text-muted-foreground mb-1">
+                  Pilier TefLook
+                </label>
+                <select
+                  value={pillarCategory}
+                  onChange={(e) => {
+                    setPillarCategory(e.target.value);
+                    markDirty();
+                  }}
+                  className="w-full h-9 px-2 rounded-xl border border-border bg-background font-semibold"
+                >
+                  {TEFLOOK_PILLAR_OPTIONS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-muted-foreground mb-1">
+                  Âge
+                </label>
+                <select
+                  value={ageGroup}
+                  onChange={(e) => {
+                    setAgeGroup(e.target.value);
+                    markDirty();
+                  }}
+                  className="w-full h-9 px-2 rounded-xl border border-border bg-background font-semibold"
+                >
+                  {RESEARCH_AGE_GROUPS.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-muted-foreground mb-1">
+                  Statut
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => {
+                    setStatus(e.target.value as ResearchEntryStatus);
+                    markDirty();
+                  }}
+                  className="w-full h-9 px-2 rounded-xl border border-border bg-background font-semibold"
+                >
+                  {RESEARCH_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-muted-foreground mb-1">
+                  Score (/10)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={opportunityScore}
+                  onChange={(e) => {
+                    setOpportunityScore(e.target.value);
+                    markDirty();
+                  }}
+                  className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-black text-emerald-700"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* COGS & Net Margin Strip + Hooks & Pain Points */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-border text-xs">
+          <div className="rounded-xl border border-border bg-muted/25 p-3 space-y-2">
+            <span className="font-bold text-foreground block">
+              Calculateur COGS &amp; Marge Nette
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] text-muted-foreground mb-0.5">
+                  COGS estimé (MAD)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={cogsMad}
+                  onChange={(e) => {
+                    setCogsMad(e.target.value);
+                    markDirty();
+                  }}
+                  className="w-full h-8 px-2.5 rounded-lg border border-border bg-background font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-muted-foreground mb-0.5">
+                  Prix Vente cible (MAD)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={sellingPriceMad}
+                  onChange={(e) => {
+                    setSellingPriceMad(e.target.value);
+                    markDirty();
+                  }}
+                  className="w-full h-8 px-2.5 rounded-lg border border-border bg-background font-bold text-[#2A7B7B]"
+                />
+              </div>
+            </div>
+            <div className="pt-1 flex items-center justify-between text-[11px]">
+              <span className="text-muted-foreground">Marge unitaire :</span>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 font-extrabold",
+                  marginPct >= 50
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : "bg-amber-500/15 text-amber-700"
+                )}
+              >
+                +{marginMad} MAD ({marginPct}%)
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-bold mb-1">
+              Winning Hooks (Angles Vidéo / Ads)
+            </label>
+            <textarea
+              rows={3}
+              value={winningHooks}
+              onChange={(e) => {
+                setWinningHooks(e.target.value);
+                markDirty();
+              }}
+              placeholder="Hooks accrocheurs FR / Darija..."
+              className="w-full p-2.5 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
             />
           </div>
 
           <div>
-            <label className="block font-bold text-muted-foreground mb-1">
-              Priorité
+            <label className="block font-bold mb-1">
+              Customer Pain Points (Besoins Parents)
             </label>
-            <select
-              value={priority}
+            <textarea
+              rows={3}
+              value={painPoints}
               onChange={(e) => {
-                setPriority(e.target.value as PriorityLevel);
+                setPainPoints(e.target.value);
                 markDirty();
               }}
-              className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-semibold"
-            >
-              <option value="high">Haute</option>
-              <option value="medium">Moyenne</option>
-              <option value="low">Veille / Basse</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-bold text-muted-foreground mb-1">
-              Source principale
-            </label>
-            <div className="flex items-center gap-1">
-              <input
-                type="url"
-                value={sourceUrl}
-                onChange={(e) => {
-                  setSourceUrl(e.target.value);
-                  markDirty();
-                }}
-                placeholder="https://..."
-                className="w-full h-9 px-2.5 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
-              />
-              {sourceUrl && (
-                <a
-                  href={sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="size-9 rounded-xl border border-border grid place-items-center text-[#2A7B7B] hover:bg-muted shrink-0"
-                  title="Ouvrir la source"
-                >
-                  <ExternalLink size={14} />
-                </a>
-              )}
-            </div>
+              placeholder="Problèmes parentaux résolus..."
+              className="w-full p-2.5 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
+            />
           </div>
         </div>
-
-        {tabType === "product_development" && (
-          <div className="pt-3 border-t border-border grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-            <div>
-              <label className="block font-bold text-muted-foreground mb-1">
-                Étape Pipeline
-              </label>
-              <select
-                value={pipelineStage}
-                onChange={(e) => {
-                  setPipelineStage(e.target.value as PipelineStage);
-                  markDirty();
-                }}
-                className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-semibold"
-              >
-                {PIPELINE_STAGES.map((st) => (
-                  <option key={st.key} value={st.key}>
-                    {st.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-muted-foreground mb-1">
-                COGS cible (MAD)
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={targetCogs}
-                onChange={(e) => {
-                  setTargetCogs(e.target.value);
-                  markDirty();
-                }}
-                className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-bold"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-muted-foreground mb-1">
-                Prix vente cible (MAD) — Marge +{marginMad} ({marginPct}%)
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={targetPrice}
-                onChange={(e) => {
-                  setTargetPrice(e.target.value);
-                  markDirty();
-                }}
-                className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-bold text-[#2A7B7B]"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-muted-foreground mb-1">
-                Fournisseurs / MOQ / Matériaux
-              </label>
-              <input
-                type="text"
-                value={supplierNotes}
-                onChange={(e) => {
-                  setSupplierNotes(e.target.value);
-                  markDirty();
-                }}
-                placeholder="Ex: Atelier bois Salé..."
-                className="w-full h-9 px-2.5 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
-              />
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Google Docs-style Rich Text Document Editor */}
+      {/* Google Docs-style Rich Text Editor backed by Project 2 (`research-assets`) */}
       <ResearchRichEditor
-        researchId={docId}
-        valueHtml={contentHtml}
-        coverImageUrl={coverImageUrl}
+        researchId={entryId}
+        uploadEndpoint="/api/research/assets"
+        valueHtml={richNotesHtml}
+        coverImageUrl={thumbnailUrl}
         onChangeHtml={(nextHtml, detectedImgs) => {
-          setContentHtml(nextHtml);
+          setRichNotesHtml(nextHtml);
           setImageUrls(detectedImgs);
-          if (coverImageUrl && !detectedImgs.includes(coverImageUrl)) {
-            setCoverImageUrl(detectedImgs[0] || "");
-          } else if (!coverImageUrl && detectedImgs[0]) {
-            setCoverImageUrl(detectedImgs[0]);
+          if (!thumbnailUrl && detectedImgs[0]) {
+            setThumbnailUrl(detectedImgs[0]);
           }
           markDirty();
         }}
         onChangeCoverImage={(url) => {
-          setCoverImageUrl(url);
+          setThumbnailUrl(url);
           markDirty();
-          showToast("Image de couverture sélectionnée !");
+          showToast("Miniature du dossier mise à jour !");
         }}
         onUploadNotify={showToast}
       />
 
-      {/* Références & Sources Section */}
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Link2 size={17} className="text-[#2A7B7B]" />
-            <h2 className="font-display text-base font-bold text-foreground">
-              Références &amp; Sources ({references.length})
-            </h2>
+      {/* Structured Reference Links Managers */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+        {/* Suppliers */}
+        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2 font-bold text-sm">
+            <Factory size={16} className="text-[#2A7B7B]" />
+            <span>Liens Fournisseurs ({supplierLinks.length})</span>
           </div>
-          <span className="text-[11px] text-muted-foreground">
-            Liens cliquables conservés dans les exports PDF, HTML et Word
-          </span>
-        </div>
-
-        {references.length > 0 && (
-          <ul className="space-y-2">
-            {references.map((ref) => (
+          <ul className="space-y-1.5">
+            {supplierLinks.map((lnk, idx) => (
               <li
-                key={ref.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/25 px-3 py-2 text-xs"
+                key={`${lnk.url}-${idx}`}
+                className="flex items-center justify-between gap-2 rounded-lg bg-muted/35 px-2.5 py-1.5"
               >
-                <div className="min-w-0 flex-1">
-                  <a
-                    href={ref.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-bold text-[#2A7B7B] hover:underline truncate max-w-full"
-                  >
-                    <span>{ref.label}</span>
-                    <ExternalLink size={12} className="shrink-0" />
-                  </a>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {ref.url}
-                  </p>
-                </div>
+                <a
+                  href={lnk.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#2A7B7B] hover:underline truncate"
+                >
+                  <span className="truncate">{lnk.label || lnk.url}</span>
+                  <ExternalLink size={11} className="shrink-0" />
+                </a>
                 <button
                   type="button"
                   onClick={() => {
-                    setReferences((prev) => prev.filter((r) => r.id !== ref.id));
+                    setSupplierLinks((p) => p.filter((_, i) => i !== idx));
                     markDirty();
                   }}
-                  className="size-7 rounded-lg text-rose-600 hover:bg-rose-50 grid place-items-center cursor-pointer shrink-0"
-                  title="Supprimer cette référence"
+                  className="text-rose-600 hover:opacity-75 cursor-pointer shrink-0"
                 >
-                  <Trash2 size={13} />
+                  <Trash2 size={12} />
                 </button>
               </li>
             ))}
           </ul>
-        )}
-
-        <form
-          onSubmit={handleAddReference}
-          className="flex flex-col sm:flex-row gap-2 text-xs"
-        >
-          <input
-            type="text"
-            value={newRefLabel}
-            onChange={(e) => setNewRefLabel(e.target.value)}
-            placeholder="Nom de la source (ex: Concurrent Instagram / Étude HCP)"
-            className="h-9 px-3 rounded-xl border border-border bg-background flex-1 outline-none focus:border-[#2A7B7B]"
-          />
-          <input
-            type="url"
-            required
-            value={newRefUrl}
-            onChange={(e) => setNewRefUrl(e.target.value)}
-            placeholder="https://..."
-            className="h-9 px-3 rounded-xl border border-border bg-background flex-1 outline-none focus:border-[#2A7B7B]"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            className="h-9 rounded-xl text-xs gap-1 border-[#2A7B7B]/40 text-[#2A7B7B] hover:bg-[#2A7B7B]/10 cursor-pointer"
+          <form
+            onSubmit={(e) => addLinkToList("supplier", e)}
+            className="space-y-1.5 pt-2 border-t border-border"
           >
-            <Plus size={14} />
-            Ajouter lien
-          </Button>
-        </form>
+            <input
+              type="text"
+              value={supInput.label}
+              onChange={(e) =>
+                setSupInput((p) => ({ ...p, label: e.target.value }))
+              }
+              placeholder="Nom fournisseur (ex: Alibaba)"
+              className="w-full h-8 px-2.5 rounded-lg border border-border bg-background outline-none"
+            />
+            <div className="flex gap-1.5">
+              <input
+                type="url"
+                required
+                value={supInput.url}
+                onChange={(e) =>
+                  setSupInput((p) => ({ ...p, url: e.target.value }))
+                }
+                placeholder="https://..."
+                className="flex-1 h-8 px-2.5 rounded-lg border border-border bg-background outline-none"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="h-8 rounded-lg px-2.5 cursor-pointer"
+              >
+                <Plus size={13} />
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        {/* Competitors */}
+        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2 font-bold text-sm">
+            <Store size={16} className="text-blue-600" />
+            <span>Liens Concurrents ({competitorLinks.length})</span>
+          </div>
+          <ul className="space-y-1.5">
+            {competitorLinks.map((lnk, idx) => (
+              <li
+                key={`${lnk.url}-${idx}`}
+                className="flex items-center justify-between gap-2 rounded-lg bg-muted/35 px-2.5 py-1.5"
+              >
+                <a
+                  href={lnk.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline truncate"
+                >
+                  <span className="truncate">{lnk.label || lnk.url}</span>
+                  <ExternalLink size={11} className="shrink-0" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompetitorLinks((p) => p.filter((_, i) => i !== idx));
+                    markDirty();
+                  }}
+                  className="text-rose-600 hover:opacity-75 cursor-pointer shrink-0"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            onSubmit={(e) => addLinkToList("competitor", e)}
+            className="space-y-1.5 pt-2 border-t border-border"
+          >
+            <input
+              type="text"
+              value={compInput.label}
+              onChange={(e) =>
+                setCompInput((p) => ({ ...p, label: e.target.value }))
+              }
+              placeholder="Boutique / Marque concurrente"
+              className="w-full h-8 px-2.5 rounded-lg border border-border bg-background outline-none"
+            />
+            <div className="flex gap-1.5">
+              <input
+                type="url"
+                required
+                value={compInput.url}
+                onChange={(e) =>
+                  setCompInput((p) => ({ ...p, url: e.target.value }))
+                }
+                placeholder="https://..."
+                className="flex-1 h-8 px-2.5 rounded-lg border border-border bg-background outline-none"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="h-8 rounded-lg px-2.5 cursor-pointer"
+              >
+                <Plus size={13} />
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        {/* Ad Library */}
+        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2 font-bold text-sm">
+            <Megaphone size={16} className="text-[#F47B56]" />
+            <span>Meta / TikTok Ad Library ({adLibraryLinks.length})</span>
+          </div>
+          <ul className="space-y-1.5">
+            {adLibraryLinks.map((lnk, idx) => (
+              <li
+                key={`${lnk.url}-${idx}`}
+                className="flex items-center justify-between gap-2 rounded-lg bg-muted/35 px-2.5 py-1.5"
+              >
+                <a
+                  href={lnk.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#F47B56] hover:underline truncate"
+                >
+                  <span className="truncate">{lnk.label || lnk.url}</span>
+                  <ExternalLink size={11} className="shrink-0" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdLibraryLinks((p) => p.filter((_, i) => i !== idx));
+                    markDirty();
+                  }}
+                  className="text-rose-600 hover:opacity-75 cursor-pointer shrink-0"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            onSubmit={(e) => addLinkToList("ad", e)}
+            className="space-y-1.5 pt-2 border-t border-border"
+          >
+            <input
+              type="text"
+              value={adInput.label}
+              onChange={(e) =>
+                setAdInput((p) => ({ ...p, label: e.target.value }))
+              }
+              placeholder="Ex: Meta Ad Library MA"
+              className="w-full h-8 px-2.5 rounded-lg border border-border bg-background outline-none"
+            />
+            <div className="flex gap-1.5">
+              <input
+                type="url"
+                required
+                value={adInput.url}
+                onChange={(e) =>
+                  setAdInput((p) => ({ ...p, url: e.target.value }))
+                }
+                placeholder="https://..."
+                className="flex-1 h-8 px-2.5 rounded-lg border border-border bg-background outline-none"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="h-8 rounded-lg px-2.5 cursor-pointer"
+              >
+                <Plus size={13} />
+              </Button>
+            </div>
+          </form>
+        </div>
       </div>
 
       {/* Delete Confirmation Modal */}
@@ -834,11 +1081,11 @@ export default function AdminResearchDocumentPage() {
               </div>
               <div>
                 <h3 className="font-bold text-base text-foreground">
-                  Supprimer définitivement ce document ?
+                  Supprimer ce dossier définitivement ?
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  &quot;{title}&quot; et toutes ses images dans{" "}
-                  <code>research-assets</code> seront supprimés de façon irréversible.
+                  &quot;{productName}&quot; et toutes ses images dans{" "}
+                  <code>research-assets</code> (Project 2) seront supprimés.
                 </p>
               </div>
             </div>
@@ -853,11 +1100,11 @@ export default function AdminResearchDocumentPage() {
               </Button>
               <Button
                 type="button"
-                disabled={deletingDoc}
-                onClick={() => void handleDeleteDocument()}
+                disabled={deleting}
+                onClick={() => void handleDeleteEntry()}
                 className="bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer"
               >
-                {deletingDoc ? "Suppression..." : "Oui, supprimer"}
+                {deleting ? "Suppression..." : "Oui, supprimer"}
               </Button>
             </div>
           </div>

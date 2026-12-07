@@ -208,6 +208,11 @@ export function isPublicApiRequest(pathname: string, method: string): boolean {
     return true;
   }
 
+  // Vercel nightly cron endpoint (self-authenticates via CRON_SECRET or admin session inside route handler)
+  if (pathname === "/api/research/cron" && upperMethod === "GET") {
+    return true;
+  }
+
   return false;
 }
 
