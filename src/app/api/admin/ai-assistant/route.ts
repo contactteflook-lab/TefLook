@@ -4,7 +4,9 @@ import {
   createServiceRoleSupabaseClient,
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
-import type { AdminPermissions } from "@/lib/admin-rbac";
+import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
+import { canAccessAdminPath, type AdminPermissions } from "@/lib/admin-rbac";
+import { readOnlyResearchContext } from "@/lib/research-readonly-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,10 +42,12 @@ function getMoroccoTodayStartIso(): string {
 
 async function buildRbacScopedStoreContext(
   isSuperAdmin: boolean,
-  permissions: AdminPermissions
+  permissions: AdminPermissions,
+  queryText = ""
 ): Promise<{
   allowedModules: string[];
   restrictedModules: string[];
+  canAccessResearch: boolean;
   data: Record<string, unknown>;
 }> {
   const supabase = createServiceRoleSupabaseClient();
@@ -60,6 +64,11 @@ async function buildRbacScopedStoreContext(
   const canMessages = isSuperAdmin || permissions.contact_messages.view;
   const canNewsletter = isSuperAdmin || permissions.newsletter.view;
   const canTeam = isSuperAdmin || permissions.team_management.view;
+  const canAccessResearch = canAccessAdminPath(
+    ADMIN_RESEARCH_PATH,
+    permissions,
+    isSuperAdmin
+  );
 
   if (canOrders) allowedModules.push("Commandes COD");
   else restrictedModules.push("Commandes COD");
@@ -84,6 +93,16 @@ async function buildRbacScopedStoreContext(
 
   if (canTeam) allowedModules.push("Équipe & Accès");
   else restrictedModules.push("Équipe & Accès");
+
+  if (canAccessResearch) {
+    allowedModules.push(
+      "Brand Lab — Business & Market Research & Product Hunter (Lecture seule)"
+    );
+  } else {
+    restrictedModules.push(
+      "Brand Lab — Business & Market Research & Product Hunter"
+    );
+  }
 
   const tasks: Promise<void>[] = [];
   const todayStartIso = getMoroccoTodayStartIso();
@@ -328,8 +347,19 @@ async function buildRbacScopedStoreContext(
     );
   }
 
+  // Strictly read-only access to Project 2 Research & Scraping data (only if authorized)
+  if (canAccessResearch) {
+    tasks.push(
+      (async () => {
+        data.research_and_hunter_readonly = await readOnlyResearchContext(
+          queryText
+        );
+      })()
+    );
+  }
+
   await Promise.allSettled(tasks);
-  return { allowedModules, restrictedModules, data };
+  return { allowedModules, restrictedModules, canAccessResearch, data };
 }
 
 export async function POST(req: NextRequest) {
@@ -397,8 +427,16 @@ export async function POST(req: NextRequest) {
       parts: [{ text: m.content.trim() }],
     }));
 
-    const { allowedModules, restrictedModules, data } =
-      await buildRbacScopedStoreContext(auth.isSuperAdmin, auth.permissions);
+    const {
+      allowedModules,
+      restrictedModules,
+      canAccessResearch,
+      data,
+    } = await buildRbacScopedStoreContext(
+      auth.isSuperAdmin,
+      auth.permissions,
+      lastMsg.content.trim()
+    );
 
     const userName =
       auth.fullName && auth.fullName.trim().length > 0
@@ -423,8 +461,11 @@ export async function POST(req: NextRequest) {
       `- AUTHORIZED modules for this user: ${allowedModules.join(", ") || "None"}.`,
       `- RESTRICTED modules (FORBIDDEN): ${restrictedModules.join(", ") || "None"}.`,
       "- If the user asks about ANY restricted module, refuse concisely in their language and state that their role does not have permission to access that section.",
+      canAccessResearch
+        ? "READ-ONLY RESEARCH & SCRAPING RULE: You have READ-ONLY visibility into TefLook's Market Research and Product Hunter scraping database when the current user is authorized. Answer questions, compare competitors, summarize trends, calculate margins, and recommend products based on this data, but NEVER attempt to modify, add, update, or delete any research or scraping records."
+        : "BRAND LAB ACCESS DENIED: This user does NOT have permission to access Business & Market Research or Product Hunter data. If they ask about trends, competitors, sourcing, or research data, politely refuse and explain they need Brand Lab / Market Research permissions.",
       "",
-      `LIVE AUTHORIZED STORE DATA (JSON):\n${JSON.stringify(data)}`,
+      `LIVE AUTHORIZED STORE & RESEARCH DATA (JSON):\n${JSON.stringify(data)}`,
     ].join("\n");
 
     const ai = new GoogleGenAI({ apiKey });

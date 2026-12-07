@@ -57,6 +57,14 @@ export function AdminAiAssistant() {
   if (isSuperAdmin || permissions.reviews.view) {
     quickPrompts.push("Note moyenne des avis ?");
   }
+  if (
+    isSuperAdmin ||
+    permissions.products.view ||
+    permissions.categories.view ||
+    permissions.overview.view
+  ) {
+    quickPrompts.push("Top produits Hunter & Research ?");
+  }
 
   async function sendMessage(text: string) {
     const trimmed = text.trim();
