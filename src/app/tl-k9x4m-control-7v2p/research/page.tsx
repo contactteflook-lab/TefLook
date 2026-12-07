@@ -1,16 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Copy,
   Database,
-  Edit2,
   ExternalLink,
+  FileText,
   FlaskConical,
+  Image as ImageIcon,
   Lightbulb,
+  Link2,
   LoaderCircle,
   PackageCheck,
   Plus,
@@ -20,72 +24,21 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  getDocumentCoverImage,
+  MARKET_TAGS,
+  PIPELINE_STAGES,
+  PRIORITY_BADGES,
+  RESEARCH_MIGRATION_SQL,
+  stripHtmlToText,
+  type BrandResearchItem,
+  type PipelineStage,
+  type PriorityLevel,
+  type ResearchTab,
+} from "@/lib/research-doc-utils";
 import { cn } from "@/lib/utils";
 
-type ResearchTab = "market_research" | "product_development";
-type PipelineStage = "idee" | "prototype" | "packaging" | "pret_lancement";
-type PriorityLevel = "high" | "medium" | "low";
-
-interface BrandResearchItem {
-  id: string;
-  tab_type: ResearchTab;
-  title: string;
-  category_tag: string;
-  pipeline_stage: PipelineStage;
-  priority: PriorityLevel;
-  target_cogs_mad: number;
-  target_price_mad: number;
-  supplier_notes: string;
-  content_notes: string;
-  source_url: string;
-  created_at: string;
-}
-
-const PIPELINE_STAGES: {
-  key: PipelineStage;
-  label: string;
-  badgeCls: string;
-}[] = [
-  {
-    key: "idee",
-    label: "1. Idée",
-    badgeCls: "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30",
-  },
-  {
-    key: "prototype",
-    label: "2. Prototype",
-    badgeCls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-  },
-  {
-    key: "packaging",
-    label: "3. Packaging",
-    badgeCls: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
-  },
-  {
-    key: "pret_lancement",
-    label: "4. Prêt au lancement",
-    badgeCls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-  },
-];
-
-const MARKET_TAGS = ["Concurrent", "Insight Parents", "Idée Demande", "Tendances Maroc"];
-
-const PRIORITY_BADGES: Record<PriorityLevel, { label: string; cls: string }> = {
-  high: {
-    label: "Priorité Haute",
-    cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  },
-  medium: {
-    label: "Priorité Moyenne",
-    cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-  },
-  low: {
-    label: "Veille / Basse",
-    cls: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
-  },
-};
-
-const RESEARCH_SQL = `CREATE TABLE IF NOT EXISTS public.brand_research_items (
+const BASE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS public.brand_research_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tab_type TEXT NOT NULL DEFAULT 'market_research' CHECK (tab_type IN ('market_research', 'product_development')),
   title TEXT NOT NULL,
@@ -96,16 +49,23 @@ const RESEARCH_SQL = `CREATE TABLE IF NOT EXISTS public.brand_research_items (
   target_price_mad NUMERIC(10, 2) NOT NULL DEFAULT 0,
   supplier_notes TEXT NOT NULL DEFAULT '',
   content_notes TEXT NOT NULL DEFAULT '',
+  content_html TEXT NOT NULL DEFAULT '',
+  image_urls TEXT[] NOT NULL DEFAULT '{}'::text[],
+  cover_image_url TEXT NOT NULL DEFAULT '',
+  references_json JSONB NOT NULL DEFAULT '[]'::jsonb,
   source_url TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );`;
 
 export default function AdminResearchPage() {
+  const router = useRouter();
+
   const [activeTab, setActiveTab] = useState<ResearchTab>("market_research");
   const [items, setItems] = useState<BrandResearchItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
+  const [needsColumnsMigration, setNeedsColumnsMigration] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -114,8 +74,9 @@ export default function AdminResearchPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [editingItem, setEditingItem] = useState<BrandResearchItem | null>(null);
-  const [itemToDelete, setItemToDelete] = useState<BrandResearchItem | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<BrandResearchItem | null>(
+    null
+  );
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -160,6 +121,7 @@ export default function AdminResearchPage() {
       const json = await res.json().catch(() => ({}));
       setItems(Array.isArray(json?.items) ? json.items : []);
       setNeedsMigration(Boolean(json?.needsMigration));
+      setNeedsColumnsMigration(Boolean(json?.needsColumnsMigration));
     } catch {
       showToast("Erreur lors du chargement Brand Lab Research.", "error");
     } finally {
@@ -172,7 +134,6 @@ export default function AdminResearchPage() {
   }, [loadItems]);
 
   function openCreateModal() {
-    setEditingItem(null);
     setForm({
       tab_type: activeTab,
       title: "",
@@ -189,34 +150,18 @@ export default function AdminResearchPage() {
     setModalOpen(true);
   }
 
-  function openEditModal(item: BrandResearchItem) {
-    setEditingItem(item);
-    setForm({
-      tab_type: item.tab_type,
-      title: item.title,
-      category_tag: item.category_tag || "",
-      pipeline_stage: item.pipeline_stage || "idee",
-      priority: item.priority || "medium",
-      target_cogs_mad: String(item.target_cogs_mad ?? 0),
-      target_price_mad: String(item.target_price_mad ?? 0),
-      supplier_notes: item.supplier_notes || "",
-      content_notes: item.content_notes || "",
-      source_url: item.source_url || "",
-    });
-    setModalOpen(true);
-  }
-
-  async function handleSave(e: React.FormEvent) {
+  async function handleCreateAndOpen(
+    e: React.FormEvent,
+    openEditorAfterCreate = true
+  ) {
     e.preventDefault();
     if (!form.title.trim() || saving) return;
     setSaving(true);
     try {
-      const method = editingItem ? "PATCH" : "POST";
       const res = await fetch("/api/admin/research", {
-        method,
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(editingItem ? { id: editingItem.id } : {}),
           tab_type: form.tab_type,
           title: form.title.trim(),
           category_tag: form.category_tag.trim(),
@@ -234,16 +179,19 @@ export default function AdminResearchPage() {
         if (json?.needsMigration) setNeedsMigration(true);
         throw new Error(json?.error || "Erreur sauvegarde.");
       }
+
       setModalOpen(false);
-      showToast(
-        editingItem
-          ? "Fiche mise à jour avec succès."
-          : "Nouvelle fiche ajoutée au Brand Lab !"
-      );
+      const createdId = json?.item?.id;
+      if (openEditorAfterCreate && createdId) {
+        router.push(`/tl-k9x4m-control-7v2p/research/${createdId}`);
+        return;
+      }
+
+      showToast("Nouveau document ajouté au Brand Lab !");
       await loadItems();
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Erreur lors de l'enregistrement.",
+        err instanceof Error ? err.message : "Erreur lors de la création.",
         "error"
       );
     } finally {
@@ -251,14 +199,20 @@ export default function AdminResearchPage() {
     }
   }
 
-  async function handleAdvanceStage(item: BrandResearchItem) {
+  async function handleAdvanceStage(
+    e: React.MouseEvent,
+    item: BrandResearchItem
+  ) {
+    e.preventDefault();
+    e.stopPropagation();
     const order: PipelineStage[] = [
       "idee",
       "prototype",
       "packaging",
       "pret_lancement",
     ];
-    const nextStage = order[Math.min(order.length - 1, order.indexOf(item.pipeline_stage) + 1)];
+    const nextStage =
+      order[Math.min(order.length - 1, order.indexOf(item.pipeline_stage) + 1)];
     if (nextStage === item.pipeline_stage) return;
     try {
       const res = await fetch("/api/admin/research", {
@@ -282,12 +236,20 @@ export default function AdminResearchPage() {
         `/api/admin/research?id=${encodeURIComponent(itemToDelete.id)}`,
         { method: "DELETE" }
       );
-      if (!res.ok) throw new Error("Échec suppression.");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || "Échec suppression.");
+      const removedImgs = Array.isArray(json?.deletedStoragePaths)
+        ? json.deletedStoragePaths.length
+        : 0;
       setItemToDelete(null);
-      showToast("Fiche supprimée.");
+      showToast(
+        removedImgs > 0
+          ? `Document supprimé (${removedImgs} image(s) effacée(s) du Storage).`
+          : "Document supprimé."
+      );
       await loadItems();
     } catch {
-      showToast("Impossible de supprimer la fiche.", "error");
+      showToast("Impossible de supprimer le document.", "error");
     } finally {
       setDeleting(false);
     }
@@ -312,17 +274,22 @@ export default function AdminResearchPage() {
         return false;
       }
       if (!q) return true;
+      const plainExcerpt = stripHtmlToText(
+        it.content_html || it.content_notes
+      ).toLowerCase();
       return (
         it.title.toLowerCase().includes(q) ||
         it.category_tag.toLowerCase().includes(q) ||
-        it.content_notes.toLowerCase().includes(q) ||
+        plainExcerpt.includes(q) ||
         it.supplier_notes.toLowerCase().includes(q)
       );
     });
   }, [items, activeTab, stageFilter, tagFilter, searchTerm]);
 
   const marketCount = items.filter((i) => i.tab_type === "market_research").length;
-  const devCount = items.filter((i) => i.tab_type === "product_development").length;
+  const devCount = items.filter(
+    (i) => i.tab_type === "product_development"
+  ).length;
 
   return (
     <div className="space-y-6 max-w-6xl">
@@ -347,38 +314,55 @@ export default function AdminResearchPage() {
               <span>Business &amp; Market Research</span>
             </h1>
             <span className="rounded-full bg-amber-400/20 text-amber-700 dark:text-amber-300 px-2.5 py-0.5 text-[10px] font-extrabold">
-              Brand Lab R&amp;D
+              Rich Docs Hub
             </span>
           </div>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Centralisez votre veille concurrentielle au Maroc, insights parents et pipeline de création des nouveaux kits TefLook.
+            Ouvrez n&apos;importe quelle fiche en plein écran style Notion / Google Docs pour rédiger, insérer des visuels compressés, lier des sources et exporter en PDF/Word.
           </p>
         </div>
 
         <Button
           type="button"
           onClick={openCreateModal}
-          className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer"
+          className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs"
         >
           <Plus size={15} className="mr-1.5" />
           {activeTab === "market_research"
-            ? "Nouvelle Analyse / Insight"
+            ? "Nouveau Document Marché"
             : "Nouveau Kit en R&D"}
         </Button>
       </div>
 
-      {needsMigration && (
+      {(needsMigration || needsColumnsMigration) && (
         <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
             <Database size={16} />
             <span>
-              Exécutez <code className="font-mono font-bold">20261207020000_create_brand_lab_tables.sql</code> dans Supabase pour activer la persistance.
+              {needsMigration ? (
+                <>
+                  Exécutez{" "}
+                  <code className="font-mono font-bold">
+                    20261207020000_create_brand_lab_tables.sql
+                  </code>{" "}
+                  +{" "}
+                </>
+              ) : (
+                "Exécutez la migration "
+              )}
+              <code className="font-mono font-bold">
+                20261207030000_research_rich_docs_and_storage.sql
+              </code>{" "}
+              dans Supabase pour activer les colonnes rich-doc et le bucket{" "}
+              <code className="font-mono font-bold">research-assets</code>.
             </span>
           </div>
           <button
             type="button"
             onClick={async () => {
-              await navigator.clipboard.writeText(RESEARCH_SQL);
+              await navigator.clipboard.writeText(
+                needsMigration ? BASE_TABLE_SQL : RESEARCH_MIGRATION_SQL
+              );
               setCopiedSql(true);
               setTimeout(() => setCopiedSql(false), 2500);
             }}
@@ -434,7 +418,7 @@ export default function AdminResearchPage() {
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={
               activeTab === "market_research"
-                ? "Rechercher un concurrent, besoin parental, idée..."
+                ? "Rechercher un concurrent, besoin parental, document..."
                 : "Rechercher un kit R&D, fournisseur, matière..."
             }
             className="w-full h-10 pl-10 pr-4 rounded-xl border border-border bg-card text-xs sm:text-sm outline-none focus:border-[#2A7B7B]"
@@ -492,7 +476,7 @@ export default function AdminResearchPage() {
         )}
       </div>
 
-      {/* Content Grid */}
+      {/* Compact Preview Cards Grid */}
       {loading ? (
         <div className="py-16 grid place-items-center">
           <LoaderCircle size={28} className="animate-spin text-[#2A7B7B]" />
@@ -502,7 +486,7 @@ export default function AdminResearchPage() {
           <Sparkles size={30} className="mx-auto text-[#2A7B7B]/60" />
           <p className="font-bold text-sm text-foreground">
             {activeTab === "market_research"
-              ? "Aucune note d'étude de marché enregistrée"
+              ? "Aucun document d'étude de marché enregistré"
               : "Aucun kit dans votre pipeline R&D"}
           </p>
           <Button
@@ -511,16 +495,31 @@ export default function AdminResearchPage() {
             className="bg-[#2A7B7B] hover:bg-[#226666] text-white text-xs font-bold rounded-xl cursor-pointer"
           >
             <Plus size={14} className="mr-1.5" />
-            Ajouter la première fiche
+            Créer le premier document
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.map((item) => {
             const stageCfg =
               PIPELINE_STAGES.find((s) => s.key === item.pipeline_stage) ||
               PIPELINE_STAGES[0];
-            const prioCfg = PRIORITY_BADGES[item.priority] || PRIORITY_BADGES.medium;
+            const prioCfg =
+              PRIORITY_BADGES[item.priority] || PRIORITY_BADGES.medium;
+            const coverImg = getDocumentCoverImage(item);
+            const excerpt = stripHtmlToText(
+              item.content_html || item.content_notes
+            );
+            const imageCount = Array.isArray(item.image_urls)
+              ? item.image_urls.length
+              : coverImg
+              ? 1
+              : 0;
+            const refCount =
+              (Array.isArray(item.references_json)
+                ? item.references_json.length
+                : 0) + (item.source_url ? 1 : 0);
+
             const marginMad = Math.max(
               0,
               (Number(item.target_price_mad) || 0) -
@@ -534,132 +533,168 @@ export default function AdminResearchPage() {
             return (
               <div
                 key={item.id}
-                className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between gap-4 hover:border-[#2A7B7B]/40 transition"
+                onClick={() =>
+                  router.push(`/tl-k9x4m-control-7v2p/research/${item.id}`)
+                }
+                className="group rounded-2xl border border-border bg-card overflow-hidden shadow-xs hover:border-[#2A7B7B]/60 hover:shadow-md transition-all flex flex-col justify-between cursor-pointer"
               >
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {item.tab_type === "product_development" ? (
+                <div>
+                  {/* Cover Thumbnail Preview */}
+                  {coverImg ? (
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted/40 border-b border-border/60">
+                      <img
+                        src={coverImg}
+                        alt={item.title}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      />
+                      {imageCount > 1 && (
+                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-xs text-white px-2 py-0.5 text-[10px] font-bold">
+                          <ImageIcon size={10} />
+                          {imageCount}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="h-2 bg-gradient-to-r from-[#2A7B7B]/70 via-[#2A7B7B]/30 to-amber-300/60" />
+                  )}
+
+                  <div className="p-4 space-y-2.5">
+                    {/* Badges + Delete Action */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.tab_type === "product_development" ? (
+                          <span
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-[10px] font-extrabold",
+                              stageCfg.badgeCls
+                            )}
+                          >
+                            {stageCfg.label}
+                          </span>
+                        ) : (
+                          item.category_tag && (
+                            <span className="rounded-full bg-[#2A7B7B]/12 text-[#2A7B7B] px-2 py-0.5 text-[10px] font-extrabold">
+                              {item.category_tag}
+                            </span>
+                          )
+                        )}
                         <span
                           className={cn(
-                            "rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold",
-                            stageCfg.badgeCls
+                            "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                            prioCfg.cls
                           )}
                         >
-                          {stageCfg.label}
+                          {prioCfg.label}
                         </span>
-                      ) : (
-                        item.category_tag && (
-                          <span className="rounded-full bg-[#2A7B7B]/12 text-[#2A7B7B] px-2.5 py-0.5 text-[10px] font-extrabold">
-                            {item.category_tag}
-                          </span>
-                        )
-                      )}
-                      <span
-                        className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-                          prioCfg.cls
-                        )}
-                      >
-                        {prioCfg.label}
-                      </span>
-                    </div>
+                      </div>
 
-                    <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => openEditModal(item)}
-                        className="size-8 rounded-lg border border-border grid place-items-center hover:border-[#2A7B7B] cursor-pointer"
-                        title="Modifier"
-                      >
-                        <Edit2 size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setItemToDelete(item)}
-                        className="size-8 rounded-lg border border-rose-500/30 text-rose-600 grid place-items-center hover:bg-rose-500/10 cursor-pointer"
-                        title="Supprimer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setItemToDelete(item);
+                        }}
+                        className="size-7 rounded-lg border border-transparent hover:border-rose-300 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 grid place-items-center transition cursor-pointer shrink-0"
+                        title="Supprimer ce document"
                       >
                         <Trash2 size={13} />
                       </button>
                     </div>
-                  </div>
 
-                  <div>
-                    <h3 className="font-display text-base font-bold text-foreground">
-                      {item.title}
-                    </h3>
-                    {item.tab_type === "product_development" &&
-                      item.category_tag && (
-                        <p className="text-[11px] font-semibold text-[#2A7B7B] mt-0.5">
-                          Pilier visé : {item.category_tag}
-                        </p>
-                      )}
-                  </div>
+                    {/* Title */}
+                    <div>
+                      <h3 className="font-display text-base font-bold text-foreground group-hover:text-[#2A7B7B] transition-colors line-clamp-2">
+                        {item.title}
+                      </h3>
+                      {item.tab_type === "product_development" &&
+                        item.category_tag && (
+                          <p className="text-[11px] font-semibold text-[#2A7B7B] mt-0.5">
+                            Pilier : {item.category_tag}
+                          </p>
+                        )}
+                    </div>
 
-                  {item.content_notes && (
-                    <p className="text-xs text-muted-foreground whitespace-pre-line leading-relaxed">
-                      {item.content_notes}
-                    </p>
-                  )}
+                    {/* Strict 3-line stripped excerpt */}
+                    {excerpt ? (
+                      <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
+                        {excerpt}
+                      </p>
+                    ) : (
+                      <p className="text-xs italic text-muted-foreground/60 line-clamp-3">
+                        Document vide — cliquez pour commencer à rédiger.
+                      </p>
+                    )}
 
-                  {item.tab_type === "product_development" && (
-                    <div className="rounded-xl border border-border bg-muted/25 p-3 space-y-2 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    {/* Compact COGS / Price Pill Strip for Product Development */}
+                    {item.tab_type === "product_development" && (
+                      <div className="rounded-xl border border-border bg-muted/30 px-2.5 py-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
                         <span>
-                          COGS cible :{" "}
-                          <strong className="text-foreground">
-                            {item.target_cogs_mad} MAD
-                          </strong>
+                          COGS <strong>{item.target_cogs_mad}</strong>
                         </span>
                         <span>
-                          Prix vente :{" "}
+                          Prix{" "}
                           <strong className="text-[#2A7B7B]">
                             {item.target_price_mad} MAD
                           </strong>
                         </span>
                         <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                          Marge est. : +{marginMad} MAD ({marginPct}%)
+                          +{marginMad} ({marginPct}%)
                         </span>
                       </div>
-                      {item.supplier_notes && (
-                        <p className="text-[11px] text-muted-foreground border-t border-border/60 pt-1.5">
-                          <strong>Fournisseur / Matériaux :</strong>{" "}
-                          {item.supplier_notes}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
 
-                <div className="pt-2 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  {item.source_url ? (
-                    <a
-                      href={item.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-bold text-[#2A7B7B] hover:underline"
-                    >
-                      <span>Lien référence</span>
-                      <ExternalLink size={12} />
-                    </a>
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground">
-                      {item.created_at ? item.created_at.slice(0, 10) : ""}
+                {/* Card Footer with "Lire la suite →" */}
+                <div className="px-4 py-2.5 border-t border-border/70 bg-muted/15 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                    <span>
+                      {(item.updated_at || item.created_at || "").slice(0, 10)}
                     </span>
-                  )}
-
-                  {item.tab_type === "product_development" &&
-                    item.pipeline_stage !== "pret_lancement" && (
-                      <button
-                        type="button"
-                        onClick={() => void handleAdvanceStage(item)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#2A7B7B]/12 text-[#2A7B7B] hover:bg-[#2A7B7B] hover:text-white px-2.5 py-1 text-[11px] font-bold transition cursor-pointer"
+                    {refCount > 0 && (
+                      <span
+                        className="inline-flex items-center gap-0.5 text-[#2A7B7B] font-semibold"
+                        title={`${refCount} lien(s) source`}
                       >
-                        <span>Étape suivante</span>
-                        <ArrowRight size={12} />
-                      </button>
+                        <Link2 size={11} />
+                        {refCount}
+                      </span>
                     )}
+                    {item.source_url && (
+                      <a
+                        href={item.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center text-muted-foreground hover:text-[#2A7B7B]"
+                        title="Ouvrir la source principale"
+                      >
+                        <ExternalLink size={11} />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {item.tab_type === "product_development" &&
+                      item.pipeline_stage !== "pret_lancement" && (
+                        <button
+                          type="button"
+                          onClick={(e) => void handleAdvanceStage(e, item)}
+                          className="rounded-lg bg-[#2A7B7B]/12 text-[#2A7B7B] hover:bg-[#2A7B7B] hover:text-white px-2 py-1 text-[10px] font-bold transition cursor-pointer"
+                          title="Passer à l'étape suivante"
+                        >
+                          Étape +1
+                        </button>
+                      )}
+                    <Link
+                      href={`/tl-k9x4m-control-7v2p/research/${item.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 font-bold text-[#2A7B7B] hover:underline text-xs"
+                    >
+                      <span>Lire la suite</span>
+                      <ArrowRight size={13} />
+                    </Link>
+                  </div>
                 </div>
               </div>
             );
@@ -667,18 +702,19 @@ export default function AdminResearchPage() {
         </div>
       )}
 
-      {/* Create / Edit Modal */}
+      {/* Create New Research Document Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
-              <h2 className="font-display text-lg font-bold">
-                {editingItem
-                  ? "Modifier la fiche R&D"
-                  : form.tab_type === "market_research"
-                  ? "Nouvelle Analyse Marché / Insight"
-                  : "Nouveau Kit en Développement"}
-              </h2>
+              <div className="flex items-center gap-2">
+                <FileText size={18} className="text-[#2A7B7B]" />
+                <h2 className="font-display text-lg font-bold">
+                  {form.tab_type === "market_research"
+                    ? "Nouveau Document Market Research"
+                    : "Nouveau Kit Product Development"}
+                </h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -688,7 +724,10 @@ export default function AdminResearchPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-4 text-xs">
+            <form
+              onSubmit={(e) => void handleCreateAndOpen(e, true)}
+              className="space-y-4 text-xs"
+            >
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
@@ -715,9 +754,10 @@ export default function AdminResearchPage() {
               </div>
 
               <div>
-                <label className="block font-bold mb-1">Titre *</label>
+                <label className="block font-bold mb-1">Titre du document *</label>
                 <input
                   required
+                  autoFocus
                   type="text"
                   value={form.title}
                   onChange={(e) =>
@@ -725,7 +765,7 @@ export default function AdminResearchPage() {
                   }
                   placeholder={
                     form.tab_type === "market_research"
-                      ? "Ex: Analyse concurrent Montessori Casablanca / Besoin routines matin..."
+                      ? "Ex: Étude concurrents Montessori Casablanca 2026"
                       : "Ex: Coffret Routine Islamique & Discipline 5-8 ans"
                   }
                   className="w-full h-10 px-3 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
@@ -736,7 +776,7 @@ export default function AdminResearchPage() {
                 <div>
                   <label className="block font-bold mb-1">
                     {form.tab_type === "market_research"
-                      ? "Type d'analyse"
+                      ? "Catégorie"
                       : "Pilier visé"}
                   </label>
                   <input
@@ -839,7 +879,7 @@ export default function AdminResearchPage() {
                           supplier_notes: e.target.value,
                         }))
                       }
-                      placeholder="Ex: Atelier bois Salé, MOQ 100 unités, carton rigide 350g..."
+                      placeholder="Ex: Atelier bois Salé, MOQ 100 unités..."
                       className="w-full h-10 px-3 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
                     />
                   </div>
@@ -848,10 +888,10 @@ export default function AdminResearchPage() {
 
               <div>
                 <label className="block font-bold mb-1">
-                  Analyse détaillée / Notes produit
+                  Introduction rapide (vous pourrez enrichir en plein écran ensuite)
                 </label>
                 <textarea
-                  rows={4}
+                  rows={3}
                   value={form.content_notes}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -859,14 +899,14 @@ export default function AdminResearchPage() {
                       content_notes: e.target.value,
                     }))
                   }
-                  placeholder="Points forts, retours parents marocains, contenu du coffret, différenciation..."
+                  placeholder="Résumé initial..."
                   className="w-full p-3 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
                 />
               </div>
 
               <div>
                 <label className="block font-bold mb-1">
-                  Lien concurrent / Référence (Optionnel)
+                  Source / Lien principal (Optionnel)
                 </label>
                 <input
                   type="url"
@@ -879,7 +919,7 @@ export default function AdminResearchPage() {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+              <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-border">
                 <Button
                   type="button"
                   variant="outline"
@@ -891,10 +931,14 @@ export default function AdminResearchPage() {
                 <Button
                   type="submit"
                   disabled={saving}
-                  className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer"
+                  className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs gap-1.5 cursor-pointer"
                 >
-                  {saving && <LoaderCircle size={13} className="animate-spin mr-1.5" />}
-                  Enregistrer
+                  {saving ? (
+                    <LoaderCircle size={13} className="animate-spin" />
+                  ) : (
+                    <ArrowRight size={13} />
+                  )}
+                  Créer &amp; Ouvrir l&apos;éditeur
                 </Button>
               </div>
             </form>
@@ -912,10 +956,11 @@ export default function AdminResearchPage() {
               </div>
               <div>
                 <h3 className="font-bold text-base text-foreground">
-                  Supprimer cette fiche R&amp;D ?
+                  Supprimer ce document R&amp;D ?
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  {itemToDelete.title}
+                  {itemToDelete.title} — Toutes les images associées dans{" "}
+                  <code>research-assets</code> seront aussi supprimées.
                 </p>
               </div>
             </div>
@@ -934,7 +979,7 @@ export default function AdminResearchPage() {
                 onClick={() => void handleConfirmDelete()}
                 className="bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer"
               >
-                {deleting ? "Suppression..." : "Oui, supprimer"}
+                {deleting ? "Suppression..." : "Oui, tout supprimer"}
               </Button>
             </div>
           </div>
