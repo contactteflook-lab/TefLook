@@ -57,13 +57,6 @@ export async function POST(req: NextRequest) {
           .filter(Boolean)
       : [];
 
-    if (rawKeywords.length === 0) {
-      return NextResponse.json(
-        { error: "Ajoutez entre 1 et 5 mots-clés pour lancer le scraping." },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-
     const scanResult = await runProductHunterScan({
       country,
       timeframe,
@@ -179,6 +172,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(
       {
+        ok: true,
         success: true,
         needsMigration,
         savedCounts,
@@ -190,6 +184,7 @@ export async function POST(req: NextRequest) {
     console.error("POST /api/hunter/scrape error:", err);
     return NextResponse.json(
       {
+        ok: false,
         success: false,
         error:
           err instanceof Error

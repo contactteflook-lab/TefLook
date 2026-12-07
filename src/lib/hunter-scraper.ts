@@ -18,9 +18,18 @@ export interface HunterScanDeepLink {
   googleTrendsUrl: string;
 }
 
+export interface DiscoveredTrendKeyword {
+  keyword: string;
+  source: "google_trends_now" | "gemini_grounding" | "user_seed" | "fallback";
+  traffic?: string;
+  reason?: string;
+}
+
 export interface HunterScrapeOutput {
   country: string;
   timeframe: HunterTimeframe;
+  autonomousMode: boolean;
+  discoveredTrends: DiscoveredTrendKeyword[];
   keywordsScanned: string[];
   serpapiUsed: boolean;
   serpapiKeysCount: number;
@@ -181,7 +190,7 @@ function extractJsonBlock(text: string): any {
 export async function runProductHunterScan(params: {
   country: string;
   timeframe: HunterTimeframe;
-  keywords: string[];
+  keywords?: string[];
   nicheMode?: HunterNicheMode;
 }): Promise<HunterScrapeOutput> {
   const country = normalizeCountryCode(params.country);
@@ -191,23 +200,14 @@ export async function runProductHunterScan(params: {
       : "7j";
   const nicheMode: HunterNicheMode = params.nicheMode || "mixed";
 
-  const cleanKeywords = Array.from(
-    new Set(params.keywords.map((k) => k.trim()).filter(Boolean))
+  const userKeywords = Array.from(
+    new Set((params.keywords || []).map((k) => k.trim()).filter(Boolean))
   ).slice(0, 5);
-
-  if (cleanKeywords.length === 0) {
-    throw new Error("Saisissez au moins un mot-clé ou une niche (max 5).");
-  }
+  const autonomousMode = userKeywords.length === 0;
 
   const serpKeys = getSerpApiKeys();
   const geminiKey = getGeminiResearchKey();
   const notices: string[] = [];
-
-  if (!geminiKey && serpKeys.length === 0) {
-    throw new Error(
-      "Aucune clé IA/Scraping configurée : ajoutez RESEARCH_GEMINI_API_KEY (ou GEMINI_API_KEY) et/ou SERPAPI_KEYS."
-    );
-  }
 
   const gl = country.toLowerCase() === "uk" ? "gb" : country.toLowerCase();
   const trendsGeo = country === "UK" ? "GB" : country;
@@ -215,21 +215,72 @@ export async function runProductHunterScan(params: {
   const googleTbs = mapTimeframeToTbs(timeframe);
   const defaultCities = getDefaultCitiesForCountry(country);
 
-  const deepLinks: HunterScanDeepLink[] = cleanKeywords.map((kw) => ({
+  let serpapiUsed = false;
+  let serpapiStatus = serpKeys.length > 0 ? "En attente" : "Non configurée";
+
+  const discoveredTrends: DiscoveredTrendKeyword[] = userKeywords.map((kw) => ({
     keyword: kw,
-    country,
-    fbAdLibraryUrl: buildFbAdLibraryUrl(kw, country),
-    tiktokCreativeUrl: buildTikTokCreativeCenterUrl(kw, country),
-    semrushUrl: `https://www.semrush.com/analytics/keywordoverview/?q=${encodeURIComponent(
-      kw
-    )}&db=${encodeURIComponent(gl)}`,
-    googleTrendsUrl: `https://trends.google.com/trends/explore?date=${encodeURIComponent(
-      trendsDate
-    )}&geo=${encodeURIComponent(trendsGeo)}&q=${encodeURIComponent(kw)}`,
+    source: "user_seed",
+    reason: "Mot-clé saisi manuellement",
   }));
 
-  let serpapiUsed = false;
-  let serpapiStatus = "Non configurée";
+  // Stage 1: Autonomous Google Trends Trending Now discovery (8000ms timeout)
+  if (autonomousMode && serpKeys.length > 0) {
+    try {
+      const trendingHours = timeframe === "24h" ? "24" : "168";
+      const trendingRes = await fetchSerpApiWithKeyRotation(serpKeys, 0, {
+        engine: "google_trends_trending_now",
+        geo: trendsGeo,
+        hours: trendingHours,
+        hl: "fr",
+      });
+
+      if (trendingRes.data) {
+        serpapiUsed = true;
+        const rawTrending = Array.isArray(trendingRes.data.trending_searches)
+          ? trendingRes.data.trending_searches
+          : [];
+        for (const item of rawTrending.slice(0, 5)) {
+          const kw = String(item?.query || "").trim();
+          if (!kw) continue;
+          if (!discoveredTrends.some((d) => d.keyword.toLowerCase() === kw.toLowerCase())) {
+            discoveredTrends.push({
+              keyword: kw,
+              source: "google_trends_now",
+              traffic:
+                typeof item?.search_volume === "number"
+                  ? `${item.search_volume.toLocaleString("fr-FR")}+ rech.`
+                  : typeof item?.increase_percentage === "number"
+                  ? `+${item.increase_percentage}%`
+                  : undefined,
+              reason: `Tendance live Google Trends (${trendsGeo})`,
+            });
+          }
+        }
+        if (rawTrending.length === 0) {
+          notices.push(
+            `Google Trends Trending Now (${trendsGeo}) n'a retourné aucune requête directe : Gemini Grounding prend le relais.`
+          );
+        }
+      } else if (trendingRes.timedOut) {
+        notices.push(
+          `SerpApi google_trends_trending_now (${trendsGeo}) timeout (8s) : bascule vers Gemini Grounding.`
+        );
+      }
+    } catch (err) {
+      notices.push(
+        `Découverte Google Trends Trending Now ignorée (${
+          err instanceof Error ? err.message : "erreur réseau"
+        }).`
+      );
+    }
+  } else if (serpKeys.length === 0) {
+    notices.push(
+      autonomousMode
+        ? "SERPAPI_KEYS non configurée : Gemini Search Grounding auto-découvre les tendances Google Trends en direct."
+        : "SERPAPI_KEYS non configurée : Gemini alimente directement le pipeline 8 étapes."
+    );
+  }
 
   const serpContextByKw: Record<
     string,
@@ -241,11 +292,13 @@ export async function runProductHunterScan(params: {
     }
   > = {};
 
-  if (serpKeys.length > 0) {
+  const serpSeedSlice = discoveredTrends.map((d) => d.keyword).slice(0, 3);
+
+  if (serpKeys.length > 0 && serpSeedSlice.length > 0) {
     let serpTimeouts = 0;
     try {
       const kwSettled = await Promise.allSettled(
-        cleanKeywords.map(async (kw, kwIdx) => {
+        serpSeedSlice.map(async (kw, kwIdx) => {
           const baseKeyIdx = kwIdx % serpKeys.length;
           const [searchResSettled, trendsResSettled, geoResSettled, relatedResSettled] =
             await Promise.allSettled([
@@ -385,10 +438,8 @@ export async function runProductHunterScan(params: {
       })`;
       notices.push(`SerpApi indisponible (${serpapiStatus}).`);
     }
-  } else {
-    notices.push(
-      "SERPAPI_KEYS non configurée : Gemini alimente directement le pipeline 8 étapes."
-    );
+  } else if (serpKeys.length > 0 && serpapiUsed) {
+    serpapiStatus = "OK (Google Trends Trending Now)";
   }
 
   let geminiUsed = false;
@@ -410,13 +461,23 @@ export async function runProductHunterScan(params: {
         "Tu es un Head of Product Research e-commerce COD senior (pipeline Excel 8 étapes).",
         `Marché cible : pays "${country}" (villes principales suggérées : ${defaultCities.join(", ")}), période "${timeframe}".`,
         nicheInstruction,
-        `Mots-clés / niches de départ : ${JSON.stringify(cleanKeywords)}`,
+        discoveredTrends.length > 0
+          ? `Mots-clés / tendances Google Trends détectés : ${JSON.stringify(
+              discoveredTrends.map((d) => d.keyword)
+            )}`
+          : `MODE DÉCOUVERTE AUTONOME : L'utilisateur n'a pas fourni de mots-clés. Identifie d'abord 3 à 5 recherches e-commerce / produits actuellement en forte hausse sur Google Trends dans le pays "${country}" sur "${timeframe}" adaptées à la niche demandée.`,
         Object.keys(serpContextByKw).length > 0
           ? `Signaux SerpApi collectés en amont : ${JSON.stringify(serpContextByKw)}`
-          : "Utilise Google Search Grounding pour identifier des tendances réelles, requêtes locales, boutiques concurrentes et fourchettes de prix réalistes.",
+          : "Utilise Google Search Grounding pour extraire des tendances réelles en hausse, questions consommateurs, boutiques concurrentes et idées de nouveaux produits.",
         "",
         "Retourne STRICTEMENT un objet JSON valide (sans texte ni markdown autour) respectant cette structure exacte :",
         `{
+  "discovered_trends": [
+    {
+      "keyword": "mot-clé tendance découvert",
+      "reason": "Pourquoi ce mot-clé explose actuellement"
+    }
+  ],
   "trends": [
     {
       "keyword_official": "mot-clé principal 24h/7j",
@@ -554,7 +615,7 @@ export async function runProductHunterScan(params: {
       let usedModelLabel = "";
       let usedGrounding = false;
 
-      // Attempt 1: Google Search Grounding (bounded 12s timeout per attempt)
+      // Attempt 1: Google Search Grounding (bounded 9000ms timeout)
       for (const modelName of modelCandidates) {
         try {
           response = await withTimeout(
@@ -566,7 +627,7 @@ export async function runProductHunterScan(params: {
                 temperature: 0.35,
               },
             }),
-            12000,
+            9000,
             `Gemini Grounding (${modelName})`
           );
           usedModelLabel = modelName;
@@ -589,7 +650,7 @@ export async function runProductHunterScan(params: {
         }
       }
 
-      // Attempt 2: Fast non-tool synthesis fallback (bounded 12s timeout)
+      // Attempt 2: Fast non-tool synthesis fallback (9000ms timeout)
       if (!response) {
         for (const modelName of modelCandidates) {
           try {
@@ -599,7 +660,7 @@ export async function runProductHunterScan(params: {
                 contents: prompt,
                 config: { temperature: 0.35 },
               }),
-              12000,
+              9000,
               `Gemini Synthèse (${modelName})`
             );
             usedModelLabel = modelName;
@@ -653,6 +714,67 @@ export async function runProductHunterScan(params: {
     }
   }
 
+  // Merge any auto-discovered trends from Gemini Search Grounding
+  if (aiData && Array.isArray(aiData.discovered_trends)) {
+    for (const item of aiData.discovered_trends) {
+      const kw = String(item?.keyword || "").trim();
+      if (!kw) continue;
+      if (!discoveredTrends.some((d) => d.keyword.toLowerCase() === kw.toLowerCase())) {
+        discoveredTrends.push({
+          keyword: kw,
+          source: "gemini_grounding",
+          reason: typeof item?.reason === "string" ? item.reason.trim() : undefined,
+        });
+      }
+    }
+  }
+  if (aiData && Array.isArray(aiData.trends)) {
+    for (const item of aiData.trends) {
+      const kw = String(item?.keyword_official || "").trim();
+      if (!kw) continue;
+      if (!discoveredTrends.some((d) => d.keyword.toLowerCase() === kw.toLowerCase())) {
+        discoveredTrends.push({
+          keyword: kw,
+          source: "gemini_grounding",
+          reason: "Tendance extraite pour l'étape 1",
+        });
+      }
+    }
+  }
+
+  // Fallback discovery pool when external APIs are unconfigured or timed out
+  if (discoveredTrends.length === 0) {
+    const fallbackSeeds =
+      nicheMode === "teflook"
+        ? ["tableau routine enfant", "jouet montessori bois", "jeu calme sans écran"]
+        : nicheMode === "winning_ecom"
+        ? ["mini imprimante thermique", "correcteur posture dos", "organiseur bureau magnétique"]
+        : ["tableau routine enfant", "jouet montessori bois", "correcteur posture enfant"];
+    for (const kw of fallbackSeeds) {
+      discoveredTrends.push({
+        keyword: kw,
+        source: "fallback",
+        reason: `Suggestion ${country} (fallback local)`,
+      });
+    }
+  }
+
+  const finalDiscoveredTrends = discoveredTrends.slice(0, 5);
+  const activeKeywords = finalDiscoveredTrends.map((d) => d.keyword);
+
+  const deepLinks: HunterScanDeepLink[] = activeKeywords.map((kw) => ({
+    keyword: kw,
+    country,
+    fbAdLibraryUrl: buildFbAdLibraryUrl(kw, country),
+    tiktokCreativeUrl: buildTikTokCreativeCenterUrl(kw, country),
+    semrushUrl: `https://www.semrush.com/analytics/keywordoverview/?q=${encodeURIComponent(
+      kw
+    )}&db=${encodeURIComponent(gl)}`,
+    googleTrendsUrl: `https://trends.google.com/trends/explore?date=${encodeURIComponent(
+      trendsDate
+    )}&geo=${encodeURIComponent(trendsGeo)}&q=${encodeURIComponent(kw)}`,
+  }));
+
   // Build normalized rows ready for Project 2 insertion
   const trendsRows: Array<Record<string, any>> = [];
   const cityRows: Array<Record<string, any>> = [];
@@ -665,7 +787,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.trends)) {
     for (const item of aiData.trends) {
-      const kw = String(item?.keyword_official || cleanKeywords[0]).trim();
+      const kw = String(item?.keyword_official || activeKeywords[0]).trim();
       if (!kw) continue;
       trendsRows.push({
         timeframe,
@@ -682,7 +804,7 @@ export async function runProductHunterScan(params: {
     }
   }
   if (trendsRows.length === 0) {
-    for (const kw of cleanKeywords) {
+    for (const kw of activeKeywords) {
       const s = serpContextByKw[kw];
       trendsRows.push({
         timeframe,
@@ -699,7 +821,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.cities)) {
     for (const item of aiData.cities) {
-      const kw = String(item?.keyword_official || cleanKeywords[0]).trim();
+      const kw = String(item?.keyword_official || activeKeywords[0]).trim();
       const city = String(item?.city || defaultCities[0]).trim();
       if (!kw || !city) continue;
       cityRows.push({
@@ -720,7 +842,7 @@ export async function runProductHunterScan(params: {
     }
   }
   if (cityRows.length === 0) {
-    for (const kw of cleanKeywords.slice(0, 2)) {
+    for (const kw of activeKeywords.slice(0, 2)) {
       const cities = serpContextByKw[kw]?.topCities || defaultCities.slice(0, 3);
       for (const city of cities.slice(0, 3)) {
         cityRows.push({
@@ -740,7 +862,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.semrush)) {
     for (const item of aiData.semrush) {
-      const kw = String(item?.keyword_official || cleanKeywords[0]).trim();
+      const kw = String(item?.keyword_official || activeKeywords[0]).trim();
       if (!kw) continue;
       semrushRows.push({
         timeframe: "1m",
@@ -765,7 +887,7 @@ export async function runProductHunterScan(params: {
     }
   }
   if (semrushRows.length === 0) {
-    for (const kw of cleanKeywords) {
+    for (const kw of activeKeywords) {
       const s = serpContextByKw[kw];
       semrushRows.push({
         timeframe: "1m",
@@ -785,7 +907,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.tiktok_ads)) {
     for (const item of aiData.tiktok_ads) {
-      const kw = String(item?.keyword || cleanKeywords[0]).trim();
+      const kw = String(item?.keyword || activeKeywords[0]).trim();
       const platform =
         item?.platform === "TikTok Product" || item?.platform === "TikTok Keyword"
           ? item.platform
@@ -816,7 +938,7 @@ export async function runProductHunterScan(params: {
     }
   }
   if (tiktokAds.length === 0) {
-    for (const kw of cleanKeywords.slice(0, 3)) {
+    for (const kw of activeKeywords.slice(0, 3)) {
       tiktokAds.push({
         platform: "TikTok Ads",
         timeframe: timeframe === "24h" ? "24h" : "7j",
@@ -845,7 +967,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.facebook_ads)) {
     for (const item of aiData.facebook_ads) {
-      const kw = String(item?.keyword || cleanKeywords[0]).trim();
+      const kw = String(item?.keyword || activeKeywords[0]).trim();
       const platform =
         item?.platform === "4 Win Countries" ? "4 Win Countries" : "Facebook Library";
       const lpFallback =
@@ -870,7 +992,7 @@ export async function runProductHunterScan(params: {
     }
   }
   if (facebookAds.length === 0) {
-    for (const kw of cleanKeywords.slice(0, 3)) {
+    for (const kw of activeKeywords.slice(0, 3)) {
       const firstOrg = serpContextByKw[kw]?.organic[0];
       facebookAds.push({
         platform: "Facebook Library",
@@ -889,7 +1011,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.competitors)) {
     for (const item of aiData.competitors) {
-      const kw = cleanKeywords[0];
+      const kw = activeKeywords[0];
       const orgUrl = serpContextByKw[kw]?.organic[0]?.url || "";
       competitorRows.push({
         competitor_name: String(item?.competitor_name || "Concurrent E-com").trim(),
@@ -921,7 +1043,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.sourcing)) {
     for (const item of aiData.sourcing) {
-      const name = String(item?.noted_product || cleanKeywords[0]).trim();
+      const name = String(item?.noted_product || activeKeywords[0]).trim();
       sourcingRows.push({
         noted_product: name,
         source_of_product: String(item?.source_of_product || "Scan IA / SerpApi").trim(),
@@ -940,7 +1062,7 @@ export async function runProductHunterScan(params: {
 
   if (aiData && Array.isArray(aiData.filtrage)) {
     for (const item of aiData.filtrage) {
-      const name = String(item?.product_name || cleanKeywords[0]).trim();
+      const name = String(item?.product_name || activeKeywords[0]).trim();
       filtrageRows.push({
         product_name: name,
         alibaba_link: buildAlibabaSearchUrl(name),
@@ -967,7 +1089,9 @@ export async function runProductHunterScan(params: {
   return {
     country,
     timeframe,
-    keywordsScanned: cleanKeywords,
+    autonomousMode,
+    discoveredTrends: finalDiscoveredTrends,
+    keywordsScanned: activeKeywords,
     serpapiUsed,
     serpapiKeysCount: serpKeys.length,
     geminiUsed,

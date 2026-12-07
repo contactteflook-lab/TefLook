@@ -23,7 +23,10 @@ import { HunterStageTables } from "@/components/admin/hunter/HunterStageTables";
 import { HunterTabToolbar } from "@/components/admin/hunter/HunterTablePrimitives";
 import { Button } from "@/components/ui/button";
 import { exportRowsToCsv, parseCsvText } from "@/lib/data-transfer";
-import type { HunterScanDeepLink } from "@/lib/hunter-scraper";
+import type {
+  DiscoveredTrendKeyword,
+  HunterScanDeepLink,
+} from "@/lib/hunter-scraper";
 import {
   buildAlibabaSearchUrl,
   buildFbAdLibraryUrl,
@@ -80,9 +83,10 @@ export default function ProductHunterPage() {
 
   const [timeframe, setTimeframe] = useState<HunterTimeframe>("7j");
   const [nicheMode, setNicheMode] = useState<HunterNicheMode>("mixed");
-  const [seedKeywords, setSeedKeywords] = useState(
-    "tableau routine enfant, jouet montessori bois, activité calme sans écran"
-  );
+  const [seedKeywords, setSeedKeywords] = useState("");
+  const [discoveredTrends, setDiscoveredTrends] = useState<
+    DiscoveredTrendKeyword[]
+  >([]);
   const [scraping, setScraping] = useState(false);
   const [scrapeProgressText, setScrapeProgressText] = useState(
     "Scraping Google Trends & Gemini..."
@@ -312,24 +316,25 @@ export default function ProductHunterPage() {
     filtrage: filtrageRows.length,
   };
 
-  // Multi-Engine Scrape Handler
-  const handleRunScrape = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Multi-Engine Scrape Handler (Keywords optional: autonomous Google Trends discovery when empty)
+  const executeScrape = async (overrideKeywords?: string[]) => {
     if (!canEdit || scraping) return;
 
-    const kws = seedKeywords
-      .split(/[\n,;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 5);
+    const kws = Array.isArray(overrideKeywords)
+      ? overrideKeywords.map((s) => s.trim()).filter(Boolean).slice(0, 5)
+      : seedKeywords
+          .split(/[\n,;]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 5);
 
-    if (kws.length === 0) {
-      showToast("error", "Saisissez entre 1 et 5 mots-clés ou niches.");
-      return;
-    }
-
+    const isAutonomous = kws.length === 0;
     setScraping(true);
-    setScrapeProgressText("Scraping Google Trends & SerpApi...");
+    setScrapeProgressText(
+      isAutonomous
+        ? `Découverte auto Google Trends (${activeCountry})...`
+        : "Scraping Google Trends & SerpApi..."
+    );
     setScrapeBanner(null);
 
     const stepTimer1 = setTimeout(() => {
@@ -373,7 +378,7 @@ export default function ProductHunterPage() {
         const exactError =
           data?.error ||
           (res.status === 504
-            ? "Délai serveur dépassé (HTTP 504) — essayez 1 à 2 mots-clés à la fois."
+            ? "Délai serveur dépassé (HTTP 504) — relancez en mode autonome ou 1–2 mots-clés."
             : snippet
             ? `Erreur serveur (HTTP ${res.status}) : ${snippet}`
             : `Erreur serveur (HTTP ${res.status}) lors du scraping.`);
@@ -393,7 +398,7 @@ export default function ProductHunterPage() {
         return;
       }
 
-      if (!data.success) {
+      if (!data.success && !data.ok) {
         setScrapeBanner({
           type: "error",
           message: data.error || "Échec du scraping Product Hunter.",
@@ -405,18 +410,23 @@ export default function ProductHunterPage() {
         setNeedsMigration(true);
       }
 
+      if (Array.isArray(data.discoveredTrends)) {
+        setDiscoveredTrends(data.discoveredTrends);
+      }
+
       const saved = data.savedCounts || {};
+      const trendList = Array.isArray(data.keywordsScanned)
+        ? data.keywordsScanned.join(", ")
+        : "";
       setScrapeBanner({
         type: "success",
-        message: `Scan ${activeCountry} (${timeframe}) terminé via ${
-          data.serpapiUsed ? "SerpApi + " : ""
-        }${data.geminiUsed ? "Gemini Grounding" : "Moteur local"} — Enregistré dans Project 2 : ${
-          saved.keywords ?? 0
-        } mots-clés, ${saved.ads ?? 0} pubs, ${
-          saved.competitors ?? 0
-        } concurrents, ${saved.sourcing ?? 0} sourcing, ${
-          saved.filtrage ?? 0
-        } filtrage.`,
+        message: `Scan ${isAutonomous ? "autonome " : ""}${activeCountry} (${timeframe}) terminé${
+          trendList ? ` [${trendList}]` : ""
+        } — Enregistré dans Project 2 : ${saved.keywords ?? 0} mots-clés, ${
+          saved.ads ?? 0
+        } pubs, ${saved.competitors ?? 0} concurrents, ${
+          saved.sourcing ?? 0
+        } sourcing, ${saved.filtrage ?? 0} filtrage.`,
         engineStatus: data.engineStatus,
         notices: data.notices || [],
         deepLinks: data.deepLinks || [],
@@ -429,7 +439,7 @@ export default function ProductHunterPage() {
         err instanceof Error &&
         (err.name === "AbortError" || /abort/i.test(err.message));
       const detail = isAbort
-        ? "Le scan a dépassé le délai maximum client (58s). Essayez 1 à 2 mots-clés à la fois."
+        ? "Le scan a dépassé le délai maximum client (58s). Essayez avec moins de mots-clés."
         : err instanceof Error && err.message
         ? `Erreur de connexion (${err.message})`
         : "Impossible de joindre /api/hunter/scrape.";
@@ -443,6 +453,11 @@ export default function ProductHunterPage() {
       clearTimeout(fetchTimeout);
       setScraping(false);
     }
+  };
+
+  const handleRunScrape = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeScrape();
   };
 
   // Inline Edit
@@ -1199,9 +1214,16 @@ export default function ProductHunterPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <Radar size={14} className="text-[#F47B56]" />
-                  Mots-clés &amp; Niches de Scraping (1 à 5 max)
+                  Mots-clés &amp; Niches (Optionnel — Autonome si vide)
                 </label>
                 <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSeedKeywords("")}
+                    className="rounded-lg bg-teal-500/15 px-2 py-0.5 text-[11px] font-semibold text-teal-700 hover:bg-teal-500/25 dark:text-teal-300"
+                  >
+                    Mode Autonome (Vider)
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
@@ -1231,7 +1253,7 @@ export default function ProductHunterPage() {
                 rows={2}
                 value={seedKeywords}
                 onChange={(e) => setSeedKeywords(e.target.value)}
-                placeholder="Ex: tableau routine enfant, jouet montessori maroc, organiseur bureau..."
+                placeholder="Optionnel : laissez vide pour auto-découvrir les mots-clés en tendance sur Google Trends (MA / FR)..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-500 focus:bg-white dark:border-white/15 dark:bg-slate-900 dark:text-white"
               />
             </div>
@@ -1374,6 +1396,64 @@ export default function ProductHunterPage() {
           </div>
         )}
       </form>
+
+      {/* Auto-Discovered Google Trends Keywords Bar */}
+      {discoveredTrends.length > 0 && (
+        <div className="rounded-2xl border border-teal-500/25 bg-gradient-to-r from-teal-500/5 via-white to-amber-500/5 p-4 shadow-sm dark:from-teal-500/10 dark:via-[#0F172A]/90 dark:to-amber-500/10">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+              <TrendingUp size={15} />
+              Tendances Google Trends détectées ({activeCountry} • {timeframe})
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Cliquez sur un mot-clé pour lancer un scan approfondi en 1 clic
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {discoveredTrends.map((trend) => {
+              const sourceLabel =
+                trend.source === "google_trends_now"
+                  ? "Google Trends Live"
+                  : trend.source === "gemini_grounding"
+                  ? "Gemini Grounding"
+                  : trend.source === "user_seed"
+                  ? "Manuel"
+                  : "Suggestion";
+              return (
+                <button
+                  key={`${trend.source}-${trend.keyword}`}
+                  type="button"
+                  disabled={!canEdit || scraping}
+                  title={
+                    trend.reason
+                      ? `${trend.reason} — Cliquer pour scanner en détail`
+                      : "Cliquer pour lancer un scan approfondi sur ce mot-clé"
+                  }
+                  onClick={() => {
+                    setSeedKeywords(trend.keyword);
+                    void executeScrape([trend.keyword]);
+                  }}
+                  className="group inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-xs transition hover:border-teal-500 hover:bg-teal-50/70 disabled:opacity-50 dark:border-white/15 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-teal-400 dark:hover:bg-teal-500/10"
+                >
+                  <Search
+                    size={12}
+                    className="text-teal-600 transition group-hover:scale-110 dark:text-teal-400"
+                  />
+                  <span>{trend.keyword}</span>
+                  {trend.traffic && (
+                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      {trend.traffic}
+                    </span>
+                  )}
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-white/10 dark:text-slate-400">
+                    {sourceLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 8 Structured Pipeline Tabs */}
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-[#0F172A]/90 overflow-hidden">
