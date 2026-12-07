@@ -11,6 +11,12 @@ import {
   type WhatsAppPosition,
 } from "@/lib/site-settings";
 
+import {
+  DEFAULT_TRACKING_PIXELS,
+  normalizeTrackingPixelsConfig,
+  type TrackingPixelsConfig,
+} from "@/lib/tracking-pixels";
+
 export const CACHE_TAGS = {
   products: "products",
   categories: "categories",
@@ -18,6 +24,7 @@ export const CACHE_TAGS = {
   settings: "settings",
   reviews: "reviews",
   upsells: "upsells",
+  pixels: "pixels",
 } as const;
 
 export const STOREFRONT_REVALIDATE_SECONDS = 300; // 5 minutes
@@ -420,5 +427,33 @@ export const getCachedPublicReviewsData = unstable_cache(
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.reviews],
+  }
+);
+
+export const getCachedTrackingPixelsData = unstable_cache(
+  async (): Promise<TrackingPixelsConfig> => {
+    const client = getStatelessSupabaseClient();
+    const { data, error } = await client
+      .from("site_settings")
+      .select("tracking_pixels, updated_at")
+      .eq("id", "default")
+      .maybeSingle();
+
+    if (error || !data || !data.tracking_pixels) {
+      return DEFAULT_TRACKING_PIXELS;
+    }
+
+    return normalizeTrackingPixelsConfig(
+      {
+        ...(data.tracking_pixels as Record<string, unknown>),
+        updated_at: data.updated_at,
+      },
+      { stripSecrets: true }
+    );
+  },
+  ["public-tracking-pixels-v1"],
+  {
+    revalidate: STOREFRONT_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.pixels],
   }
 );

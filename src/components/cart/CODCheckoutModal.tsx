@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trackAnalyticsEvent } from "@/lib/analytics";
+import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import {
   CheckoutFieldAddonIcon,
   DEFAULT_SHIPPING_FEE_MAD,
@@ -211,6 +212,17 @@ export function CODCheckoutModal({
             items_count: checkoutMetaRef.current.count,
             subtotal_mad: checkoutMetaRef.current.subtotal,
           },
+        });
+        trackEcommerceEvent("InitiateCheckout", {
+          value: subtotalAfterDiscount,
+          currency: "MAD",
+          numItems: checkoutItems.reduce((acc, i) => acc + (i.quantity || 1), 0),
+          items: checkoutItems.map((i) => ({
+            id: i.productId,
+            name: i.title,
+            price: i.price,
+            quantity: i.quantity || 1,
+          })),
         });
       }
     } else {
@@ -483,6 +495,20 @@ export function CODCheckoutModal({
             ? { email: orderEmailEntry[1].trim().toLowerCase() }
             : {}),
         },
+      });
+
+      trackEcommerceEvent("Purchase", {
+        orderId,
+        eventId: orderId,
+        value: totalWithShipping,
+        currency: "MAD",
+        numItems: checkoutItems.reduce((acc, i) => acc + (i.quantity || 1), 0),
+        items: checkoutItems.map((i) => ({
+          id: i.productId,
+          name: i.title,
+          price: i.price,
+          quantity: i.quantity || 1,
+        })),
       });
 
       if (!directItem) {

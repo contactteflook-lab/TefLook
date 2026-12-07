@@ -52,6 +52,7 @@ import { ProductCard } from "@/components/product/ProductCard";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
 import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
 import { formatAgeBracketLabel, normalizeProductAgeRanges } from "@/lib/cod-service";
+import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import { cn } from "@/lib/utils";
 
 interface ProductDetailViewProps {
@@ -130,6 +131,27 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   const currentPrice = currentVariant
     ? Number(currentVariant.price.amount)
     : Number(product.priceRange.minVariantPrice.amount);
+
+  useEffect(() => {
+    trackEcommerceEvent("ViewContent", {
+      contentId: product.id,
+      contentIds: [product.id],
+      contentName: product.title,
+      category: product.productType,
+      value: currentPrice,
+      currency: "MAD",
+      numItems: 1,
+      items: [
+        {
+          id: product.id,
+          name: product.title,
+          price: currentPrice,
+          quantity: 1,
+          category: product.productType,
+        },
+      ],
+    });
+  }, [product.id, product.title, product.productType, currentPrice]);
 
   const comparePrice = currentVariant?.compareAtPrice
     ? Number(currentVariant.compareAtPrice.amount)

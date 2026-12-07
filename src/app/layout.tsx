@@ -11,7 +11,10 @@ import { BackToTopButton } from "@/components/ui/BackToTopButton";
 import { CookieConsentProvider } from "@/lib/cookies";
 import { ConsentScriptLoader } from "@/components/cookies/ConsentScriptLoader";
 import { StorefrontTracker } from "@/components/analytics/StorefrontTracker";
+import { TrackingScripts } from "@/components/analytics/TrackingScripts";
 import { StorageResetter } from "@/components/system/StorageResetter";
+import { getCachedTrackingPixelsData } from "@/lib/storefront-cache";
+import { extractMetaTagsFromHtml } from "@/lib/tracking-pixels";
 
 const bricolageGrotesque = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -78,11 +81,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const pixelsConfig = await getCachedTrackingPixelsData();
+  const customMetaTags = extractMetaTagsFromHtml(
+    pixelsConfig.custom_head_scripts || ""
+  );
+
   return (
     <html
       lang="fr"
@@ -91,11 +99,23 @@ export default function RootLayout({
     >
       <head>
         <link rel="icon" href="/images/Untitled Design.png" />
+        {customMetaTags.map((m, idx) =>
+          m.name ? (
+            <meta key={`pixel-meta-${idx}`} name={m.name} content={m.content} />
+          ) : m.property ? (
+            <meta
+              key={`pixel-meta-${idx}`}
+              property={m.property}
+              content={m.content}
+            />
+          ) : null
+        )}
       </head>
       <body className="min-h-full flex flex-col bg-[#F7FAFA] text-[#1A3C34] antialiased selection:bg-[#F67D56] selection:text-white">
         <CookieConsentProvider>
           <StorageResetter />
           <StorefrontTracker />
+          <TrackingScripts config={pixelsConfig} />
           {children}
           {/* Floating WhatsApp Contact Button (Active across all pages) */}
           <WhatsAppButton />

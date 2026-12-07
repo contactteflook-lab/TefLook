@@ -17,3 +17,4 @@ export const ADMIN_COUPONS_PATH = `${ADMIN_BASE_PATH}/coupons`;
 export const ADMIN_FINANCE_PATH = `${ADMIN_BASE_PATH}/finance`;
 export const ADMIN_SHIPPING_PATH = `${ADMIN_BASE_PATH}/shipping`;
 export const ADMIN_UPSELLS_PATH = `${ADMIN_BASE_PATH}/upsells`;
+export const ADMIN_PIXELS_PATH = `${ADMIN_BASE_PATH}/pixels`;

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Check, LoaderCircle, Plus, Sparkles, Tag, Zap } from "lucide-react";
 import { useCartStore } from "@/lib/shopify-cart";
+import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import {
   buildUpsellCartLineItem,
   computeUpsellPricing,
@@ -497,6 +498,23 @@ export function PostPurchaseCodUpsellCard({
         addedTitle,
         Number(data.addedPriceMad) || 0
       );
+
+      trackEcommerceEvent("AddToCart", {
+        contentId: offer.offered_product_id,
+        contentIds: [offer.offered_product_id],
+        contentName: addedTitle,
+        value: Number(data.addedPriceMad) || 0,
+        currency: "MAD",
+        numItems: 1,
+        items: [
+          {
+            id: offer.offered_product_id,
+            name: addedTitle,
+            price: Number(data.addedPriceMad) || 0,
+            quantity: 1,
+          },
+        ],
+      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error

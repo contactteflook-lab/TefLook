@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ShopifyProduct, ShopifyPrice, ShopifySelectedOption } from "./shopify-storefront";
 import { trackAnalyticsEvent } from "@/lib/analytics";
+import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 
 export interface CartLineItem {
   product: ShopifyProduct;
@@ -82,6 +83,27 @@ export const useCartStore = create<CartStoreState>()(
               quantity: newItem.quantity,
               price_mad: Number(newItem.price.amount),
             },
+          });
+
+          const unitPrice = Number(newItem.price.amount) || 0;
+          const qty = Math.max(1, Number(newItem.quantity) || 1);
+          trackEcommerceEvent("AddToCart", {
+            contentId: newItem.product.id,
+            contentIds: [newItem.product.id],
+            contentName: newItem.product.title,
+            category: newItem.product.productType,
+            value: unitPrice * qty,
+            currency: newItem.price.currencyCode || "MAD",
+            numItems: qty,
+            items: [
+              {
+                id: newItem.product.id,
+                name: newItem.product.title,
+                price: unitPrice,
+                quantity: qty,
+                category: newItem.product.productType,
+              },
+            ],
           });
         } catch (err) {
           set({

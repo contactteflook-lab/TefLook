@@ -11,6 +11,7 @@ import {
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
+  ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
@@ -248,6 +249,14 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_UPSELLS_PATH)) {
     return permissions.products.view || permissions.orders.view || permissions.overview.view;
+  }
+  if (pathname.startsWith(ADMIN_PIXELS_PATH)) {
+    return (
+      permissions.funnel_analytics.view ||
+      permissions.whatsapp_support.view ||
+      permissions.orders.view ||
+      permissions.overview.view
+    );
   }
   if (pathname.startsWith(ADMIN_TEAM_PATH)) {
     return permissions.team_management.view;
