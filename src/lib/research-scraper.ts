@@ -322,14 +322,81 @@ export async function runMarketResearchScan(params: {
         }`,
       ].join("\n");
 
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-          tools: [{ googleSearch: {} }],
-          temperature: 0.35,
-        },
-      });
+      const customModel = process.env.RESEARCH_GEMINI_MODEL?.trim();
+      const modelCandidates = Array.from(
+        new Set(
+          [
+            customModel,
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.6-flash",
+            "gemini-3.7-flash",
+            "gemini-3.1-flash-lite",
+          ].filter((m): m is string => Boolean(m))
+        )
+      );
+
+      let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
+        null;
+      let lastGeminiErr: unknown = null;
+
+      // Attempt 1: With Google Search Grounding enabled
+      for (const modelName of modelCandidates) {
+        try {
+          response = await ai.models.generateContent({
+            model: modelName,
+            contents: prompt,
+            config: {
+              tools: [{ googleSearch: {} }],
+              temperature: 0.35,
+            },
+          });
+          break;
+        } catch (err) {
+          lastGeminiErr = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          const status = (err as { status?: number })?.status;
+          // Retry next candidate on 404 (deprecated/unavailable) or 429 (model/grounding quota)
+          if (
+            status === 404 ||
+            status === 429 ||
+            /not found|no longer available|404|429|quota|resource_exhausted/i.test(
+              msg
+            )
+          ) {
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      // Attempt 2: If Search Grounding tool hit quota (429), synthesize using live SerpApi data without tool
+      if (!response) {
+        for (const modelName of modelCandidates) {
+          try {
+            response = await ai.models.generateContent({
+              model: modelName,
+              contents: prompt,
+              config: {
+                temperature: 0.35,
+              },
+            });
+            notices.push(
+              `Synthèse Gemini effectuée via ${modelName} (quota Google Search Grounding indisponible sur cette clé, appui sur SerpApi en direct).`
+            );
+            break;
+          } catch (err) {
+            lastGeminiErr = err;
+            continue;
+          }
+        }
+      }
+
+      if (!response) {
+        throw lastGeminiErr instanceof Error
+          ? lastGeminiErr
+          : new Error("Aucun modèle Gemini disponible pour répondre.");
+      }
 
       const candidate = response.candidates?.[0] as Record<string, any> | undefined;
       const chunks = candidate?.groundingMetadata?.groundingChunks;
