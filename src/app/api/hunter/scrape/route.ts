@@ -82,71 +82,99 @@ export async function POST(req: NextRequest) {
 
     const autoSave = body?.autoSave !== false;
     if (autoSave && isResearchSupabaseConfigured()) {
-      const db = getSupabaseResearchClient();
+      try {
+        const db = getSupabaseResearchClient();
 
-      const allKeywords = [
-        ...scanResult.generated.trends,
-        ...scanResult.generated.cities,
-        ...scanResult.generated.semrush,
-      ];
-      const allAds = [
-        ...scanResult.generated.tiktokAds,
-        ...scanResult.generated.facebookAds,
-      ];
+        const allKeywords = [
+          ...scanResult.generated.trends,
+          ...scanResult.generated.cities,
+          ...scanResult.generated.semrush,
+        ];
+        const allAds = [
+          ...scanResult.generated.tiktokAds,
+          ...scanResult.generated.facebookAds,
+        ];
 
-      const [kwIns, adsIns, compIns, srcIns, filtIns] = await Promise.all([
-        allKeywords.length > 0
-          ? db.from("hunter_keywords").insert(allKeywords).select("id")
-          : Promise.resolve({ data: [], error: null }),
-        allAds.length > 0
-          ? db.from("hunter_ads").insert(allAds).select("id")
-          : Promise.resolve({ data: [], error: null }),
-        scanResult.generated.competitors.length > 0
-          ? db
-              .from("hunter_competitors")
-              .insert(scanResult.generated.competitors)
-              .select("id")
-          : Promise.resolve({ data: [], error: null }),
-        scanResult.generated.sourcing.length > 0
-          ? db
-              .from("hunter_final_sourcing")
-              .insert(scanResult.generated.sourcing)
-              .select("id")
-          : Promise.resolve({ data: [], error: null }),
-        scanResult.generated.filtrage.length > 0
-          ? db
-              .from("hunter_filtrage_system")
-              .insert(scanResult.generated.filtrage)
-              .select("id")
-          : Promise.resolve({ data: [], error: null }),
-      ]);
+        const settled = await Promise.allSettled([
+          allKeywords.length > 0
+            ? db.from("hunter_keywords").insert(allKeywords).select("id")
+            : Promise.resolve({ data: [], error: null }),
+          allAds.length > 0
+            ? db.from("hunter_ads").insert(allAds).select("id")
+            : Promise.resolve({ data: [], error: null }),
+          scanResult.generated.competitors.length > 0
+            ? db
+                .from("hunter_competitors")
+                .insert(scanResult.generated.competitors)
+                .select("id")
+            : Promise.resolve({ data: [], error: null }),
+          scanResult.generated.sourcing.length > 0
+            ? db
+                .from("hunter_final_sourcing")
+                .insert(scanResult.generated.sourcing)
+                .select("id")
+            : Promise.resolve({ data: [], error: null }),
+          scanResult.generated.filtrage.length > 0
+            ? db
+                .from("hunter_filtrage_system")
+                .insert(scanResult.generated.filtrage)
+                .select("id")
+            : Promise.resolve({ data: [], error: null }),
+        ]);
 
-      const errs = [
-        kwIns.error,
-        adsIns.error,
-        compIns.error,
-        srcIns.error,
-        filtIns.error,
-      ].filter(Boolean);
+        const pickRes = (
+          s: PromiseSettledResult<{ data: any[] | null; error: any }>
+        ) =>
+          s.status === "fulfilled"
+            ? s.value
+            : { data: [], error: { message: String(s.reason) } };
 
-      if (
-        errs.some(
-          (e) =>
-            e?.code === "42P01" ||
-            e?.code === "PGRST205" ||
-            (e?.message || "").toLowerCase().includes("does not exist")
-        )
-      ) {
-        needsMigration = true;
-      } else {
-        savedCounts = {
-          keywords: Array.isArray(kwIns.data) ? kwIns.data.length : 0,
-          ads: Array.isArray(adsIns.data) ? adsIns.data.length : 0,
-          competitors: Array.isArray(compIns.data) ? compIns.data.length : 0,
-          sourcing: Array.isArray(srcIns.data) ? srcIns.data.length : 0,
-          filtrage: Array.isArray(filtIns.data) ? filtIns.data.length : 0,
-        };
+        const [kwIns, adsIns, compIns, srcIns, filtIns] = settled.map(pickRes);
+        const errs = [
+          kwIns.error,
+          adsIns.error,
+          compIns.error,
+          srcIns.error,
+          filtIns.error,
+        ].filter(Boolean);
+
+        if (
+          errs.some(
+            (e) =>
+              e?.code === "42P01" ||
+              e?.code === "PGRST205" ||
+              (e?.message || "").toLowerCase().includes("does not exist")
+          )
+        ) {
+          needsMigration = true;
+          scanResult.notices.push(
+            "Tables Product Hunter manquantes sur Supabase Project 2 : exécutez supabase/product_hunter_setup.sql."
+          );
+        } else {
+          if (errs.length > 0) {
+            scanResult.notices.push(
+              `Sauvegarde partielle Project 2 : ${errs[0]?.message || "erreur insert"}`
+            );
+          }
+          savedCounts = {
+            keywords: Array.isArray(kwIns.data) ? kwIns.data.length : 0,
+            ads: Array.isArray(adsIns.data) ? adsIns.data.length : 0,
+            competitors: Array.isArray(compIns.data) ? compIns.data.length : 0,
+            sourcing: Array.isArray(srcIns.data) ? srcIns.data.length : 0,
+            filtrage: Array.isArray(filtIns.data) ? filtIns.data.length : 0,
+          };
+        }
+      } catch (dbErr) {
+        scanResult.notices.push(
+          `Sauvegarde Project 2 ignorée (${
+            dbErr instanceof Error ? dbErr.message : "erreur DB"
+          }).`
+        );
       }
+    } else if (autoSave && !isResearchSupabaseConfigured()) {
+      scanResult.notices.push(
+        "Supabase Project 2 non configuré : résultats non persistés en base."
+      );
     }
 
     return NextResponse.json(

@@ -25,6 +25,10 @@ export interface HunterScrapeOutput {
   serpapiUsed: boolean;
   serpapiKeysCount: number;
   geminiUsed: boolean;
+  engineStatus: {
+    serpapi: string;
+    gemini: string;
+  };
   groundingSources: Array<{ title: string; url: string }>;
   deepLinks: HunterScanDeepLink[];
   notices: string[];
@@ -85,14 +89,33 @@ function mapTimeframeToTbs(tf: HunterTimeframe): string {
   }
 }
 
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${label} : délai dépassé (${Math.round(timeoutMs / 1000)}s)`));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function fetchSerpApiWithKeyRotation(
   keys: string[],
   startIndex: number,
   queryParams: Record<string, string>
-): Promise<{ data: any | null; nextKeyIndex: number }> {
+): Promise<{ data: any | null; nextKeyIndex: number; timedOut?: boolean }> {
   if (keys.length === 0) return { data: null, nextKeyIndex: 0 };
 
-  for (let attempt = 0; attempt < keys.length; attempt++) {
+  const maxAttempts = Math.min(keys.length, 2);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const idx = (startIndex + attempt) % keys.length;
     const apiKey = keys[idx];
     const params = new URLSearchParams({
@@ -100,13 +123,13 @@ async function fetchSerpApiWithKeyRotation(
       api_key: apiKey,
     });
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 9000);
       const res = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
         signal: controller.signal,
+        cache: "no-store",
       });
-      clearTimeout(timer);
 
       if (res.status === 401 || res.status === 403 || res.status === 429) {
         continue;
@@ -118,8 +141,16 @@ async function fetchSerpApiWithKeyRotation(
         continue;
       }
       return { data: json, nextKeyIndex: (idx + 1) % keys.length };
-    } catch {
+    } catch (err) {
+      const isAbort =
+        err instanceof Error &&
+        (err.name === "AbortError" || /abort/i.test(err.message));
+      if (attempt === maxAttempts - 1 && isAbort) {
+        return { data: null, nextKeyIndex: (idx + 1) % keys.length, timedOut: true };
+      }
       continue;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -197,8 +228,8 @@ export async function runProductHunterScan(params: {
     )}&geo=${encodeURIComponent(trendsGeo)}&q=${encodeURIComponent(kw)}`,
   }));
 
-  let serpKeyIdx = 0;
   let serpapiUsed = false;
+  let serpapiStatus = "Non configurée";
 
   const serpContextByKw: Record<
     string,
@@ -211,111 +242,157 @@ export async function runProductHunterScan(params: {
   > = {};
 
   if (serpKeys.length > 0) {
-    for (const kw of cleanKeywords) {
-      const searchRes = await fetchSerpApiWithKeyRotation(serpKeys, serpKeyIdx, {
-        engine: "google",
-        q: `${kw} ${country === "MA" ? "maroc prix" : country === "FR" ? "france prix" : country}`,
-        gl,
-        hl: "fr",
-        tbs: googleTbs,
-        num: "6",
-      });
-      serpKeyIdx = searchRes.nextKeyIndex;
+    let serpTimeouts = 0;
+    try {
+      const kwSettled = await Promise.allSettled(
+        cleanKeywords.map(async (kw, kwIdx) => {
+          const baseKeyIdx = kwIdx % serpKeys.length;
+          const [searchResSettled, trendsResSettled, geoResSettled, relatedResSettled] =
+            await Promise.allSettled([
+              fetchSerpApiWithKeyRotation(serpKeys, baseKeyIdx, {
+                engine: "google",
+                q: `${kw} ${country === "MA" ? "maroc prix" : country === "FR" ? "france prix" : country}`,
+                gl,
+                hl: "fr",
+                tbs: googleTbs,
+                num: "6",
+              }),
+              fetchSerpApiWithKeyRotation(serpKeys, baseKeyIdx + 1, {
+                engine: "google_trends",
+                q: kw,
+                geo: trendsGeo,
+                date: trendsDate,
+                data_type: "TIMESERIES",
+              }),
+              fetchSerpApiWithKeyRotation(serpKeys, baseKeyIdx, {
+                engine: "google_trends",
+                q: kw,
+                geo: trendsGeo,
+                date: trendsDate,
+                data_type: "GEO_MAP_DATA",
+              }),
+              fetchSerpApiWithKeyRotation(serpKeys, baseKeyIdx + 1, {
+                engine: "google_trends",
+                q: kw,
+                geo: trendsGeo,
+                date: trendsDate,
+                data_type: "RELATED_QUERIES",
+              }),
+            ]);
 
-      const organic: Array<{ title: string; url: string; snippet: string }> = [];
-      if (searchRes.data) {
-        serpapiUsed = true;
-        const results = Array.isArray(searchRes.data.organic_results)
-          ? searchRes.data.organic_results
-          : [];
-        for (const r of results.slice(0, 5)) {
-          if (r?.link) {
-            organic.push({
-              title: String(r.title || r.displayed_link || kw),
-              url: String(r.link),
-              snippet: String(r.snippet || ""),
-            });
+          const organic: Array<{ title: string; url: string; snippet: string }> = [];
+          if (searchResSettled.status === "fulfilled") {
+            if (searchResSettled.value.timedOut) serpTimeouts += 1;
+            const sd = searchResSettled.value.data;
+            if (sd) {
+              serpapiUsed = true;
+              const results = Array.isArray(sd.organic_results)
+                ? sd.organic_results
+                : [];
+              for (const r of results.slice(0, 5)) {
+                if (r?.link) {
+                  organic.push({
+                    title: String(r.title || r.displayed_link || kw),
+                    url: String(r.link),
+                    snippet: String(r.snippet || ""),
+                  });
+                }
+              }
+            }
           }
+
+          let trendsPeak: number | undefined;
+          if (trendsResSettled.status === "fulfilled") {
+            if (trendsResSettled.value.timedOut) serpTimeouts += 1;
+            const td = trendsResSettled.value.data;
+            const timeline = td?.interest_over_time?.timeline_data;
+            if (Array.isArray(timeline) && timeline.length > 0) {
+              serpapiUsed = true;
+              const vals = timeline
+                .map((pt: any) => Number(pt?.values?.[0]?.extracted_value ?? 0))
+                .filter((n: number) => Number.isFinite(n));
+              if (vals.length > 0) trendsPeak = Math.max(...vals);
+            }
+          }
+
+          const topCities: string[] = [];
+          if (geoResSettled.status === "fulfilled") {
+            if (geoResSettled.value.timedOut) serpTimeouts += 1;
+            const gd = geoResSettled.value.data;
+            const regionData = gd?.interest_by_region;
+            if (Array.isArray(regionData) && regionData.length > 0) {
+              serpapiUsed = true;
+              for (const item of regionData.slice(0, 5)) {
+                const name = String(item?.location || "").trim();
+                if (name) topCities.push(name);
+              }
+            }
+          }
+
+          const relatedQueries: string[] = [];
+          if (relatedResSettled.status === "fulfilled") {
+            if (relatedResSettled.value.timedOut) serpTimeouts += 1;
+            const rd = relatedResSettled.value.data;
+            const rising = rd?.related_queries?.rising;
+            const topQ = rd?.related_queries?.top;
+            if (Array.isArray(rising)) {
+              serpapiUsed = true;
+              for (const r of rising.slice(0, 4)) {
+                if (r?.query) relatedQueries.push(String(r.query));
+              }
+            }
+            if (Array.isArray(topQ)) {
+              serpapiUsed = true;
+              for (const r of topQ.slice(0, 4)) {
+                if (r?.query) relatedQueries.push(String(r.query));
+              }
+            }
+          }
+
+          return {
+            kw,
+            context: {
+              organic,
+              relatedQueries: Array.from(new Set(relatedQueries)),
+              topCities: topCities.length > 0 ? topCities : defaultCities.slice(0, 4),
+              trendsPeak,
+            },
+          };
+        })
+      );
+
+      for (const item of kwSettled) {
+        if (item.status === "fulfilled") {
+          serpContextByKw[item.value.kw] = item.value.context;
         }
       }
 
-      const trendsRes = await fetchSerpApiWithKeyRotation(serpKeys, serpKeyIdx, {
-        engine: "google_trends",
-        q: kw,
-        geo: trendsGeo,
-        date: trendsDate,
-        data_type: "TIMESERIES",
-      });
-      serpKeyIdx = trendsRes.nextKeyIndex;
-
-      let trendsPeak: number | undefined;
-      const timeline = trendsRes.data?.interest_over_time?.timeline_data;
-      if (Array.isArray(timeline) && timeline.length > 0) {
-        serpapiUsed = true;
-        const vals = timeline
-          .map((pt: any) => Number(pt?.values?.[0]?.extracted_value ?? 0))
-          .filter((n: number) => Number.isFinite(n));
-        if (vals.length > 0) trendsPeak = Math.max(...vals);
+      if (serpapiUsed) {
+        serpapiStatus =
+          serpTimeouts > 0
+            ? `OK partiel (${serpTimeouts} timeout(s) ignoré(s))`
+            : "OK (Google Search + Trends parallèles)";
+      } else {
+        serpapiStatus =
+          serpTimeouts > 0
+            ? "Timeout réseau (basculé sur Gemini + Deep Links)"
+            : "Aucune donnée retournée (quota ou clé invalide)";
+        notices.push(`SerpApi : ${serpapiStatus}.`);
       }
-
-      const geoRes = await fetchSerpApiWithKeyRotation(serpKeys, serpKeyIdx, {
-        engine: "google_trends",
-        q: kw,
-        geo: trendsGeo,
-        date: trendsDate,
-        data_type: "GEO_MAP_DATA",
-      });
-      serpKeyIdx = geoRes.nextKeyIndex;
-
-      const topCities: string[] = [];
-      const regionData = geoRes.data?.interest_by_region;
-      if (Array.isArray(regionData) && regionData.length > 0) {
-        serpapiUsed = true;
-        for (const item of regionData.slice(0, 5)) {
-          const name = String(item?.location || "").trim();
-          if (name) topCities.push(name);
-        }
-      }
-
-      const relatedRes = await fetchSerpApiWithKeyRotation(serpKeys, serpKeyIdx, {
-        engine: "google_trends",
-        q: kw,
-        geo: trendsGeo,
-        date: trendsDate,
-        data_type: "RELATED_QUERIES",
-      });
-      serpKeyIdx = relatedRes.nextKeyIndex;
-
-      const relatedQueries: string[] = [];
-      const rising = relatedRes.data?.related_queries?.rising;
-      const topQ = relatedRes.data?.related_queries?.top;
-      if (Array.isArray(rising)) {
-        serpapiUsed = true;
-        for (const r of rising.slice(0, 4)) {
-          if (r?.query) relatedQueries.push(String(r.query));
-        }
-      }
-      if (Array.isArray(topQ)) {
-        serpapiUsed = true;
-        for (const r of topQ.slice(0, 4)) {
-          if (r?.query) relatedQueries.push(String(r.query));
-        }
-      }
-
-      serpContextByKw[kw] = {
-        organic,
-        relatedQueries: Array.from(new Set(relatedQueries)),
-        topCities: topCities.length > 0 ? topCities : defaultCities.slice(0, 4),
-        trendsPeak,
-      };
+    } catch (serpErr) {
+      serpapiStatus = `Erreur ignorée (${
+        serpErr instanceof Error ? serpErr.message : "réseau"
+      })`;
+      notices.push(`SerpApi indisponible (${serpapiStatus}).`);
     }
   } else {
     notices.push(
-      "SERPAPI_KEYS non configurée : Gemini Search Grounding alimente directement le pipeline 8 étapes."
+      "SERPAPI_KEYS non configurée : Gemini alimente directement le pipeline 8 étapes."
     );
   }
 
   let geminiUsed = false;
+  let geminiStatus = geminiKey ? "En attente" : "Clé API manquante";
   const groundingSources: Array<{ title: string; url: string }> = [];
   let aiData: Record<string, any> | null = null;
 
@@ -467,9 +544,6 @@ export async function runProductHunterScan(params: {
             customModel,
             "gemini-3.5-flash",
             "gemini-3.5-flash-lite",
-            "gemini-3.6-flash",
-            "gemini-3.7-flash",
-            "gemini-3.1-flash-lite",
           ].filter((m): m is string => Boolean(m))
         )
       );
@@ -477,17 +551,26 @@ export async function runProductHunterScan(params: {
       let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
         null;
       let lastErr: unknown = null;
+      let usedModelLabel = "";
+      let usedGrounding = false;
 
+      // Attempt 1: Google Search Grounding (bounded 12s timeout per attempt)
       for (const modelName of modelCandidates) {
         try {
-          response = await ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: {
-              tools: [{ googleSearch: {} }],
-              temperature: 0.35,
-            },
-          });
+          response = await withTimeout(
+            ai.models.generateContent({
+              model: modelName,
+              contents: prompt,
+              config: {
+                tools: [{ googleSearch: {} }],
+                temperature: 0.35,
+              },
+            }),
+            12000,
+            `Gemini Grounding (${modelName})`
+          );
+          usedModelLabel = modelName;
+          usedGrounding = true;
           break;
         } catch (err) {
           lastErr = err;
@@ -496,26 +579,32 @@ export async function runProductHunterScan(params: {
           if (
             status === 404 ||
             status === 429 ||
-            /not found|no longer available|404|429|quota|resource_exhausted/i.test(
+            /not found|no longer available|404|429|quota|resource_exhausted|délai dépassé|timeout|fetch/i.test(
               msg
             )
           ) {
             continue;
           }
-          throw err;
+          break;
         }
       }
 
+      // Attempt 2: Fast non-tool synthesis fallback (bounded 12s timeout)
       if (!response) {
         for (const modelName of modelCandidates) {
           try {
-            response = await ai.models.generateContent({
-              model: modelName,
-              contents: prompt,
-              config: { temperature: 0.35 },
-            });
+            response = await withTimeout(
+              ai.models.generateContent({
+                model: modelName,
+                contents: prompt,
+                config: { temperature: 0.35 },
+              }),
+              12000,
+              `Gemini Synthèse (${modelName})`
+            );
+            usedModelLabel = modelName;
             notices.push(
-              `Synthèse Product Hunter générée via ${modelName} (quota Google Search Grounding dépassé sur la clé, appui sur SerpApi + connaissances marché).`
+              `Synthèse Product Hunter générée via ${modelName} (Google Search Grounding indisponible/quota 429 — appui sur SerpApi + connaissances marché).`
             );
             break;
           } catch (err) {
@@ -526,29 +615,36 @@ export async function runProductHunterScan(params: {
       }
 
       if (!response) {
-        throw lastErr instanceof Error
-          ? lastErr
-          : new Error("Aucun modèle Gemini actif disponible.");
-      }
-
-      const candidate = response.candidates?.[0] as Record<string, any> | undefined;
-      const chunks = candidate?.groundingMetadata?.groundingChunks;
-      if (Array.isArray(chunks)) {
-        for (const ch of chunks) {
-          const uri = ch?.web?.uri;
-          const title = ch?.web?.title;
-          if (typeof uri === "string" && uri.startsWith("http")) {
-            groundingSources.push({
-              title: typeof title === "string" && title ? title : uri,
-              url: uri,
-            });
+        const errMsg =
+          lastErr instanceof Error ? lastErr.message : "Aucun modèle Gemini disponible";
+        geminiStatus = `Fallback local (${errMsg})`;
+        notices.push(
+          `Gemini indisponible (${errMsg}) — génération structurée depuis SerpApi + Deep Links.`
+        );
+      } else {
+        const candidate = response.candidates?.[0] as Record<string, any> | undefined;
+        const chunks = candidate?.groundingMetadata?.groundingChunks;
+        if (Array.isArray(chunks)) {
+          for (const ch of chunks) {
+            const uri = ch?.web?.uri;
+            const title = ch?.web?.title;
+            if (typeof uri === "string" && uri.startsWith("http")) {
+              groundingSources.push({
+                title: typeof title === "string" && title ? title : uri,
+                url: uri,
+              });
+            }
           }
         }
-      }
 
-      aiData = extractJsonBlock(response.text || "");
-      geminiUsed = Boolean(aiData);
+        aiData = extractJsonBlock(response.text || "");
+        geminiUsed = Boolean(aiData);
+        geminiStatus = geminiUsed
+          ? `OK (${usedModelLabel}${usedGrounding ? " + Search Grounding" : " sans Grounding"})`
+          : `Réponse non JSON (${usedModelLabel}) — fallback utilisé`;
+      }
     } catch (err) {
+      geminiStatus = `Erreur (${err instanceof Error ? err.message : "inconnue"})`;
       notices.push(
         `Gemini indisponible (${
           err instanceof Error ? err.message : "erreur inconnue"
@@ -875,6 +971,10 @@ export async function runProductHunterScan(params: {
     serpapiUsed,
     serpapiKeysCount: serpKeys.length,
     geminiUsed,
+    engineStatus: {
+      serpapi: serpapiStatus,
+      gemini: geminiStatus,
+    },
     groundingSources,
     deepLinks,
     notices,

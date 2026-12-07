@@ -84,9 +84,13 @@ export default function ProductHunterPage() {
     "tableau routine enfant, jouet montessori bois, activité calme sans écran"
   );
   const [scraping, setScraping] = useState(false);
+  const [scrapeProgressText, setScrapeProgressText] = useState(
+    "Scraping Google Trends & Gemini..."
+  );
   const [scrapeBanner, setScrapeBanner] = useState<{
     type: "success" | "error";
     message: string;
+    engineStatus?: { serpapi: string; gemini: string };
     notices?: string[];
     deepLinks?: HunterScanDeepLink[];
     groundingSources?: Array<{ title: string; url: string }>;
@@ -325,12 +329,24 @@ export default function ProductHunterPage() {
     }
 
     setScraping(true);
+    setScrapeProgressText("Scraping Google Trends & SerpApi...");
     setScrapeBanner(null);
+
+    const stepTimer1 = setTimeout(() => {
+      setScrapeProgressText("Analyse IA Gemini Search Grounding...");
+    }, 3500);
+    const stepTimer2 = setTimeout(() => {
+      setScrapeProgressText("Structuration 8 étapes & sauvegarde Project 2...");
+    }, 8500);
+
+    const controller = new AbortController();
+    const fetchTimeout = setTimeout(() => controller.abort(), 58000);
 
     try {
       const res = await fetch("/api/hunter/scrape", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           country: activeCountry,
           timeframe,
@@ -339,12 +355,48 @@ export default function ProductHunterPage() {
           autoSave: true,
         }),
       });
-      const data = await res.json();
 
-      if (!res.ok || !data?.success) {
+      const rawText = await res.text();
+      let data: Record<string, any> | null = null;
+      try {
+        data = rawText ? (JSON.parse(rawText) as Record<string, any>) : null;
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok) {
+        const snippet = rawText
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 220);
+        const exactError =
+          data?.error ||
+          (res.status === 504
+            ? "Délai serveur dépassé (HTTP 504) — essayez 1 à 2 mots-clés à la fois."
+            : snippet
+            ? `Erreur serveur (HTTP ${res.status}) : ${snippet}`
+            : `Erreur serveur (HTTP ${res.status}) lors du scraping.`);
         setScrapeBanner({
           type: "error",
-          message: data?.error || "Échec du scraping Product Hunter.",
+          message: exactError,
+        });
+        return;
+      }
+
+      if (!data) {
+        setScrapeBanner({
+          type: "error",
+          message:
+            "Réponse invalide du serveur (JSON attendu mais contenu vide ou non structuré).",
+        });
+        return;
+      }
+
+      if (!data.success) {
+        setScrapeBanner({
+          type: "error",
+          message: data.error || "Échec du scraping Product Hunter.",
         });
         return;
       }
@@ -365,18 +417,30 @@ export default function ProductHunterPage() {
         } concurrents, ${saved.sourcing ?? 0} sourcing, ${
           saved.filtrage ?? 0
         } filtrage.`,
+        engineStatus: data.engineStatus,
         notices: data.notices || [],
         deepLinks: data.deepLinks || [],
         groundingSources: data.groundingSources || [],
       });
 
       await fetchPipelineData();
-    } catch {
+    } catch (err) {
+      const isAbort =
+        err instanceof Error &&
+        (err.name === "AbortError" || /abort/i.test(err.message));
+      const detail = isAbort
+        ? "Le scan a dépassé le délai maximum client (58s). Essayez 1 à 2 mots-clés à la fois."
+        : err instanceof Error && err.message
+        ? `Erreur de connexion (${err.message})`
+        : "Impossible de joindre /api/hunter/scrape.";
       setScrapeBanner({
         type: "error",
-        message: "Erreur réseau pendant le scraping multi-moteurs.",
+        message: detail,
       });
     } finally {
+      clearTimeout(stepTimer1);
+      clearTimeout(stepTimer2);
+      clearTimeout(fetchTimeout);
       setScraping(false);
     }
   };
@@ -1230,7 +1294,7 @@ export default function ProductHunterPage() {
                 {scraping ? (
                   <>
                     <LoaderCircle size={16} className="animate-spin" />
-                    Scraping Multi-Moteurs en cours...
+                    <span>{scrapeProgressText}</span>
                   </>
                 ) : (
                   <>
@@ -1254,6 +1318,16 @@ export default function ProductHunterPage() {
             )}
           >
             <p className="font-bold">{scrapeBanner.message}</p>
+            {scrapeBanner.engineStatus && (
+              <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                <span className="rounded-lg border border-current/20 bg-white/50 px-2 py-0.5 font-semibold dark:bg-black/20">
+                  SerpApi : {scrapeBanner.engineStatus.serpapi}
+                </span>
+                <span className="rounded-lg border border-current/20 bg-white/50 px-2 py-0.5 font-semibold dark:bg-black/20">
+                  Gemini : {scrapeBanner.engineStatus.gemini}
+                </span>
+              </div>
+            )}
             {scrapeBanner.notices && scrapeBanner.notices.length > 0 && (
               <ul className="mt-1.5 list-disc pl-5 opacity-85 space-y-0.5">
                 {scrapeBanner.notices.map((n, idx) => (
