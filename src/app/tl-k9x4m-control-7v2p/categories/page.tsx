@@ -31,6 +31,7 @@ import { compressImage } from "@/utils/compressImage";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
 import {
   ArabicFieldInput,
   useArabicKeyboard,
@@ -49,6 +50,7 @@ function slugifyText(value: string): string {
 export default function AdminCategoriesPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const { requestReset } = useResetConfirm();
   const arabicKbd = useArabicKeyboard();
   const canEditCategories = isSuperAdmin || permissions.categories.edit;
   const canDeleteCategories = isSuperAdmin || permissions.categories.delete;
@@ -294,40 +296,38 @@ export default function AdminCategoriesPage() {
     }
   }
 
-  async function handleSyncOfficialPillars() {
-    if (
-      !window.confirm(
-        "Synchroniser / restaurer les 6 piliers officiels TefLook dans Supabase ?"
-      )
-    ) {
-      return;
-    }
+  function handleSyncOfficialPillars() {
+    requestReset({
+      message:
+        "Voulez-vous vraiment réinitialiser / synchroniser les 6 piliers officiels TefLook par défaut dans Supabase ?",
+      confirmLabel: "Oui, réinitialiser",
+      successMessage: "Paramètres réinitialisés par défaut",
+      onConfirm: async () => {
+        setIsSyncingDefaults(true);
+        try {
+          const res = await fetch("/api/categories", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "sync_official_pillars" }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || json?.error) {
+            throw new Error(
+              json?.error || "Impossible de synchroniser les piliers."
+            );
+          }
 
-    setIsSyncingDefaults(true);
-    try {
-      const res = await fetch("/api/categories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "sync_official_pillars" }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json?.error) {
-        showToast(json?.error || "Impossible de synchroniser les piliers.", "error");
-        return;
-      }
-
-      if (Array.isArray(json?.categories)) {
-        persistAndBroadcast(json.categories);
-      } else {
-        await loadCategories();
-      }
-      showToast("Les 6 piliers officiels sont synchronisés avec Supabase !");
-      router.refresh();
-    } catch {
-      showToast("Erreur réseau lors de la synchronisation.", "error");
-    } finally {
-      setIsSyncingDefaults(false);
-    }
+          if (Array.isArray(json?.categories)) {
+            persistAndBroadcast(json.categories);
+          } else {
+            await loadCategories();
+          }
+          router.refresh();
+        } finally {
+          setIsSyncingDefaults(false);
+        }
+      },
+    });
   }
 
   const previewTheme = resolvePillarColorTheme(formData.badgeColor);

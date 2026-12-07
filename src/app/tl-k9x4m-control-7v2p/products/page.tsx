@@ -40,6 +40,7 @@ import {
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
 import {
   ArabicFieldInput,
   ArabicFieldTextarea,
@@ -51,6 +52,7 @@ import { compressImages, formatBytes } from "@/utils/compressImage";
 export default function AdminProductsPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const { requestReset } = useResetConfirm();
   const arabicKbd = useArabicKeyboard();
   const canEditProducts = isSuperAdmin || permissions.products.edit;
   const canDeleteProducts = isSuperAdmin || permissions.products.delete;
@@ -847,32 +849,28 @@ export default function AdminProductsPage() {
   }
 
   // Restore 24 seeded products
-  async function handleResetToDefaults() {
-    if (
-      window.confirm(
-        "Voulez-vous restaurer les 24 produits officiels de démonstration ? Cela rechargera le catalogue complet dans Supabase."
-      )
-    ) {
-      try {
+  function handleResetToDefaults() {
+    requestReset({
+      message:
+        "Voulez-vous vraiment restaurer les 24 produits officiels de démonstration ? Vos modifications actuelles du catalogue seront remplacées.",
+      confirmLabel: "Oui, réinitialiser",
+      successMessage: "Paramètres réinitialisés par défaut",
+      onConfirm: async () => {
         const res = await fetch("/api/products?reset=true", { method: "DELETE" });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || json?.error) {
-          console.error("Reset API error:", { status: res.status, json });
-          showToast(json?.error || "Erreur lors de la restauration du catalogue.", "error");
-          return;
+          throw new Error(
+            json?.error || "Erreur lors de la restauration du catalogue."
+          );
         }
         if (Array.isArray(json?.products)) {
           persistAndBroadcastProducts(json.products);
         } else {
           await syncProductsFromServer();
         }
-        showToast("Catalogue restauré avec les produits de base.");
         router.refresh();
-      } catch (e) {
-        console.error("Reset API error:", e);
-        showToast("Erreur réseau lors de la restauration du catalogue.", "error");
-      }
-    }
+      },
+    });
   }
 
   const filtered = products.filter((p) => {

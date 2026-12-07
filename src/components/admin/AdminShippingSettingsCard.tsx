@@ -23,6 +23,7 @@ import {
   type ShippingSettings,
 } from "@/lib/site-settings";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
 import { cn } from "@/lib/utils";
 
 const CITY_AUTOCOMPLETE_SUGGESTIONS = Array.from(
@@ -68,6 +69,7 @@ function formatCustomCityName(raw: string): string {
 
 export function AdminShippingSettingsCard() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const { requestReset } = useResetConfirm();
   const canEdit = isSuperAdmin || permissions.whatsapp_support.edit || permissions.orders.edit;
 
   const [shipping, setShipping] = useState<ShippingSettings>(DEFAULT_SHIPPING_SETTINGS);
@@ -459,7 +461,27 @@ export function AdminShippingSettingsCard() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setShipping(DEFAULT_SHIPPING_SETTINGS)}
+                onClick={() =>
+                  requestReset({
+                    message:
+                      "Voulez-vous vraiment réinitialiser les tarifs de livraison par défaut ? Vos réglages actuels seront remplacés.",
+                    successMessage: "Paramètres réinitialisés par défaut",
+                    onConfirm: async () => {
+                      setShipping(DEFAULT_SHIPPING_SETTINGS);
+                      const res = await saveSiteSettings({
+                        shipping_settings: DEFAULT_SHIPPING_SETTINGS,
+                      });
+                      if (!res.success) {
+                        throw new Error(
+                          res.error || "Erreur lors de la réinitialisation de la livraison."
+                        );
+                      }
+                      if (res.data?.shipping_settings) {
+                        setShipping(res.data.shipping_settings);
+                      }
+                    },
+                  })
+                }
                 className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <RotateCcw size={14} className="mr-1.5" />

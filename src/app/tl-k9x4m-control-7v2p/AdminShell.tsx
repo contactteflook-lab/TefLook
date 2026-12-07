@@ -69,6 +69,7 @@ import { AdminPwaInstallProvider } from "@/components/admin/AdminPwaInstallConte
 import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
 import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
 import { ArabicKeyboardProvider } from "@/components/admin/ArabicVirtualKeyboard";
+import { ResetConfirmProvider } from "@/components/admin/ResetConfirmBanner";
 
 interface AdminNavItem {
   label: string;
@@ -526,6 +527,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       }}
     >
       <ArabicKeyboardProvider>
+      <ResetConfirmProvider>
       <div
         className={`min-h-screen flex transition-colors duration-200 admin-theme-root ${
           theme === "dark"
@@ -669,6 +671,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
         <AdminAiAssistant />
       </div>
+      </ResetConfirmProvider>
       </ArabicKeyboardProvider>
       </AdminPermissionsProvider>
     </AdminPwaInstallProvider>

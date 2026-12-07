@@ -45,6 +45,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
 
 const FIELD_TYPE_OPTIONS: { value: CheckoutFieldType; label: string }[] = [
   { value: "text", label: "Texte court (text)" },
@@ -82,6 +83,7 @@ export default function AdminCheckoutFieldsPage() {
     message: string;
     type: "success" | "error";
   } | null>(null);
+  const { requestReset } = useResetConfirm();
 
   // Delete confirmation modal state
   const [fieldToDelete, setFieldToDelete] = useState<CheckoutFieldConfig | null>(null);
@@ -442,20 +444,20 @@ export default function AdminCheckoutFieldsPage() {
   }
 
   function handleResetDefaults() {
-    if (
-      !window.confirm(
-        "Réinitialiser tous les champs du formulaire aux valeurs par défaut ?"
-      )
-    ) {
-      return;
-    }
-    setOptionsDrafts({});
-    setDirtyFieldIds({});
-    const next = applyFieldsChange(() => DEFAULT_CHECKOUT_FIELDS);
-    void persistFields(next, {
-      force: true,
-      successMessage:
-        "Valeurs par défaut restaurées et enregistrées dans Supabase !",
+    requestReset({
+      message:
+        "Voulez-vous vraiment réinitialiser cette section par défaut ? Vos champs actuels du formulaire checkout seront remplacés.",
+      successMessage: "Paramètres réinitialisés par défaut",
+      onConfirm: async () => {
+        setOptionsDrafts({});
+        setDirtyFieldIds({});
+        const next = applyFieldsChange(() => DEFAULT_CHECKOUT_FIELDS);
+        await persistFields(next, {
+          force: true,
+          successMessage:
+            "Valeurs par défaut restaurées et enregistrées dans Supabase !",
+        });
+      },
     });
   }
 

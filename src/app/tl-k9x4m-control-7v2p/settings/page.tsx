@@ -29,9 +29,11 @@ import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { AdminPushNotificationSettings } from "@/components/admin/AdminPushNotificationSettings";
 import { AdminPwaInstallSettings } from "@/components/admin/AdminPwaInstallSettings";
 import { AdminShippingSettingsCard } from "@/components/admin/AdminShippingSettingsCard";
+import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
 
 export default function AdminSettingsPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
+  const { requestReset } = useResetConfirm();
   const canEditSettings = isSuperAdmin || permissions.whatsapp_support.edit;
 
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
@@ -336,7 +338,25 @@ export default function AdminSettingsPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setSettings(DEFAULT_SITE_SETTINGS)}
+                  onClick={() =>
+                    requestReset({
+                      message:
+                        "Voulez-vous vraiment réinitialiser cette section par défaut ? Vos réglages WhatsApp et Instagram actuels seront remplacés.",
+                      successMessage: "Paramètres réinitialisés par défaut",
+                      onConfirm: async () => {
+                        setSettings(DEFAULT_SITE_SETTINGS);
+                        const res = await saveSiteSettings(DEFAULT_SITE_SETTINGS);
+                        if (!res.success) {
+                          throw new Error(
+                            res.error || "Erreur lors de la réinitialisation des paramètres."
+                          );
+                        }
+                        if (res.data) {
+                          setSettings(res.data);
+                        }
+                      },
+                    })
+                  }
                   className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <RotateCcw size={14} className="mr-1.5" />
