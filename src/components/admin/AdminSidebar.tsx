@@ -24,6 +24,8 @@ import {
   MessageSquare,
   Package,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   ShoppingBag,
@@ -413,6 +415,8 @@ export interface AdminSidebarProps {
   isSuperAdmin: boolean;
   isLoggingOut: boolean;
   pendingOrdersCount?: number;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onOpenCommandPalette: () => void;
   onCloseMobileSidebar: () => void;
   onLogout: () => void;
@@ -424,11 +428,19 @@ export function AdminSidebar({
   isSuperAdmin,
   isLoggingOut,
   pendingOrdersCount = 0,
+  collapsed = false,
+  onToggleCollapse,
   onOpenCommandPalette,
   onCloseMobileSidebar,
   onLogout,
 }: AdminSidebarProps) {
   const [searchSection, setSearchSection] = useState<string | null>(null);
+  const [hoveredTooltip, setHoveredTooltip] = useState<{
+    label: string;
+    badge?: string;
+    top: number;
+    left: number;
+  } | null>(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     sales: true,
     growth: false,
@@ -437,6 +449,30 @@ export function AdminSidebar({
     brand_lab: false,
     settings: false,
   });
+
+  // Clear floating collapsed tooltip whenever sidebar expands or route changes
+  useEffect(() => {
+    setHoveredTooltip(null);
+  }, [collapsed, pathname]);
+
+  const showCollapsedTooltip = (
+    e: React.MouseEvent<HTMLElement>,
+    label: string,
+    badge?: string
+  ) => {
+    if (!collapsed) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setHoveredTooltip({
+      label,
+      badge,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 12,
+    });
+  };
+
+  const hideCollapsedTooltip = () => {
+    setHoveredTooltip(null);
+  };
 
   // Track query param for WhatsApp Support vs General Settings active state
   useEffect(() => {
@@ -501,6 +537,63 @@ export function AdminSidebar({
     const hasActiveChild = visibleItems.some((item) =>
       isHrefActive(pathname, searchSection, item)
     );
+
+    // Compact centered icon-only layout when desktop sidebar is collapsed (`w-20`)
+    if (collapsed) {
+      return (
+        <div
+          key={group.id}
+          className="space-y-1.5 pt-2 border-t border-white/15 first:border-t-0 first:pt-0"
+        >
+          {visibleItems.map((item) => {
+            const active = isHrefActive(pathname, searchSection, item);
+            const Icon = item.icon;
+            const isPendingOrders =
+              item.href === ADMIN_ORDERS_PATH && pendingOrdersCount > 0;
+            const displayBadge = isPendingOrders
+              ? `${pendingOrdersCount} en attente`
+              : item.badge;
+
+            return (
+              <Link
+                key={`${item.href}-${item.label}`}
+                href={item.href}
+                onClick={onCloseMobileSidebar}
+                onMouseEnter={(e) =>
+                  showCollapsedTooltip(e, item.label, displayBadge)
+                }
+                onMouseLeave={hideCollapsedTooltip}
+                aria-label={item.label}
+                className={cn(
+                  "relative mx-auto flex size-10 items-center justify-center rounded-xl transition-all duration-150",
+                  active
+                    ? "bg-[#F47B56] text-white shadow-sm shadow-black/20"
+                    : "text-white/85 hover:bg-[#3D998A]/70 hover:text-white"
+                )}
+              >
+                <Icon size={18} />
+                {isPendingOrders ? (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#F67D56] text-white border border-[#2B7A6E] text-[9px] font-extrabold grid place-items-center">
+                    {pendingOrdersCount > 99 ? "99+" : pendingOrdersCount}
+                  </span>
+                ) : item.badge ? (
+                  <span
+                    className={cn(
+                      "absolute top-1 right-1 size-2 rounded-full ring-2 ring-[#2B7A6E]",
+                      item.badgeTone === "orange"
+                        ? "bg-[#F67D56]"
+                        : item.badgeTone === "amber"
+                        ? "bg-amber-400"
+                        : "bg-emerald-300"
+                    )}
+                  />
+                ) : null}
+              </Link>
+            );
+          })}
+        </div>
+      );
+    }
 
     return (
       <div key={group.id} className="space-y-1">
@@ -598,98 +691,224 @@ export function AdminSidebar({
   };
 
   return (
-    <div className="flex h-full flex-col justify-between p-4 bg-[#2B7A6E] text-white overflow-y-auto">
-      <div className="space-y-4">
-        {/* Brand Header */}
-        <div className="flex items-center justify-between pb-3.5 border-b border-white/15">
-          <BrandLogo
-            size="md"
-            variant="dark"
-            href={ADMIN_BASE_PATH}
-            subtitle="Admin Console"
-          />
-          <button
-            type="button"
-            onClick={onCloseMobileSidebar}
-            className="md:hidden text-white/80 hover:text-white cursor-pointer"
-            aria-label="Fermer le menu"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Compact Quick Command Search Bar Trigger */}
+    <div className="relative flex h-full flex-col bg-[#2B7A6E] text-white">
+      {/* Desktop Top-Right Edge Collapse / Expand Toggle Button */}
+      {onToggleCollapse && (
         <button
           type="button"
-          onClick={() => {
-            onCloseMobileSidebar();
-            onOpenCommandPalette();
-          }}
-          className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-white/85 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
-          title="Recherche rapide (Ctrl+K)"
+          onClick={onToggleCollapse}
+          aria-label={
+            collapsed
+              ? "Déployer le menu latéral (Ctrl+B)"
+              : "Réduire le menu latéral (Ctrl+B)"
+          }
+          title={
+            collapsed
+              ? "Déployer le menu (Ctrl+B)"
+              : "Réduire le menu (Ctrl+B)"
+          }
+          className="hidden lg:grid place-items-center absolute -right-3.5 top-5 z-40 size-7 rounded-full border border-white/30 bg-[#2B7A6E] text-white shadow-md hover:bg-[#F47B56] hover:border-white transition-all duration-200 cursor-pointer"
         >
-          <span className="flex items-center gap-2">
-            <Search size={14} className="opacity-80" />
-            <span className="font-medium">Rechercher...</span>
-          </span>
-          <kbd className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white/90 border border-white/15">
-            ⌘K
-          </kbd>
+          {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
         </button>
+      )}
 
-        {/* Direct Overview Link */}
-        {canViewOverview && (
-          <Link
-            href={ADMIN_BASE_PATH}
-            onClick={onCloseMobileSidebar}
-            className={cn(
-              "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-150",
-              pathname === ADMIN_BASE_PATH
-                ? "bg-[#F47B56] text-white shadow-sm shadow-black/15"
-                : "text-white/95 hover:bg-[#3D998A]/65"
-            )}
-          >
-            <LayoutDashboard size={17} />
-            <span>Vue d&apos;ensemble</span>
-          </Link>
-        )}
-
-        {/* Collapsible Grouped Sections */}
-        <nav className="space-y-2.5" aria-label="Menu administration">
-          {topGroups.map(renderGroup)}
-        </nav>
-      </div>
-
-      {/* Pinned Paramètres Group + Bottom Utilities */}
-      <div className="pt-4 mt-4 border-t border-white/15 space-y-3">
-        <div className="space-y-1.5">{pinnedGroups.map(renderGroup)}</div>
-
-        <div className="pt-2 border-t border-white/10 space-y-1.5">
-          <Link
-            href="/"
-            target="_blank"
-            className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-white/90 hover:bg-[#3D998A]/65 hover:text-white transition-colors"
-          >
-            <span className="flex items-center gap-2.5">
-              <Store size={15} />
-              <span>Voir la boutique</span>
+      {/* Floating Fixed Tooltip on Hover when Collapsed */}
+      {collapsed && hoveredTooltip && (
+        <div
+          role="tooltip"
+          style={{ top: hoveredTooltip.top, left: hoveredTooltip.left }}
+          className="fixed z-50 -translate-y-1/2 pointer-events-none hidden lg:flex items-center gap-2 rounded-xl bg-slate-900/95 text-white px-3 py-1.5 text-xs font-bold shadow-xl border border-white/15 whitespace-nowrap animate-in fade-in duration-100"
+        >
+          <span>{hoveredTooltip.label}</span>
+          {hoveredTooltip.badge && (
+            <span className="rounded-full bg-[#F47B56] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+              {hoveredTooltip.badge}
             </span>
-            <ExternalLink size={12} className="text-white/70" />
-          </Link>
+          )}
+        </div>
+      )}
 
-          <button
-            type="button"
-            disabled={isLoggingOut}
-            onClick={onLogout}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F47B56]/20 text-white hover:bg-[#F47B56] transition-colors cursor-pointer disabled:opacity-60"
-          >
-            {isLoggingOut ? (
-              <LoaderCircle size={15} className="animate-spin" />
-            ) : (
-              <LogOut size={15} />
+      <div
+        className={cn(
+          "flex h-full flex-col justify-between overflow-y-auto overflow-x-hidden transition-all duration-300",
+          collapsed ? "p-2.5" : "p-4"
+        )}
+      >
+        <div className="space-y-4">
+          {/* Brand Header */}
+          <div
+            className={cn(
+              "flex items-center pb-3.5 border-b border-white/15",
+              collapsed ? "justify-center" : "justify-between"
             )}
-            <span>Déconnexion</span>
-          </button>
+          >
+            <BrandLogo
+              size={collapsed ? "sm" : "md"}
+              variant="dark"
+              href={ADMIN_BASE_PATH}
+              showText={!collapsed}
+              subtitle={collapsed ? undefined : "Admin Console"}
+            />
+            <button
+              type="button"
+              onClick={onCloseMobileSidebar}
+              className="lg:hidden text-white/80 hover:text-white cursor-pointer"
+              aria-label="Fermer le menu"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* Compact Quick Command Search Bar Trigger */}
+          {collapsed ? (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobileSidebar();
+                onOpenCommandPalette();
+              }}
+              onMouseEnter={(e) =>
+                showCollapsedTooltip(e, "Recherche rapide", "Ctrl+K")
+              }
+              onMouseLeave={hideCollapsedTooltip}
+              aria-label="Recherche rapide (Ctrl+K)"
+              className="mx-auto flex size-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white/90 hover:bg-white/20 hover:text-white transition-colors cursor-pointer"
+            >
+              <Search size={17} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobileSidebar();
+                onOpenCommandPalette();
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-white/85 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
+              title="Recherche rapide (Ctrl+K)"
+            >
+              <span className="flex items-center gap-2">
+                <Search size={14} className="opacity-80" />
+                <span className="font-medium">Rechercher...</span>
+              </span>
+              <kbd className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white/90 border border-white/15">
+                ⌘K
+              </kbd>
+            </button>
+          )}
+
+          {/* Direct Overview Link */}
+          {canViewOverview &&
+            (collapsed ? (
+              <Link
+                href={ADMIN_BASE_PATH}
+                onClick={onCloseMobileSidebar}
+                onMouseEnter={(e) =>
+                  showCollapsedTooltip(e, "Vue d'ensemble")
+                }
+                onMouseLeave={hideCollapsedTooltip}
+                aria-label="Vue d'ensemble"
+                className={cn(
+                  "mx-auto flex size-10 items-center justify-center rounded-xl transition-all duration-150",
+                  pathname === ADMIN_BASE_PATH
+                    ? "bg-[#F47B56] text-white shadow-sm shadow-black/20"
+                    : "text-white/90 hover:bg-[#3D998A]/65 hover:text-white"
+                )}
+              >
+                <LayoutDashboard size={18} />
+              </Link>
+            ) : (
+              <Link
+                href={ADMIN_BASE_PATH}
+                onClick={onCloseMobileSidebar}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-150",
+                  pathname === ADMIN_BASE_PATH
+                    ? "bg-[#F47B56] text-white shadow-sm shadow-black/15"
+                    : "text-white/95 hover:bg-[#3D998A]/65"
+                )}
+              >
+                <LayoutDashboard size={17} />
+                <span>Vue d&apos;ensemble</span>
+              </Link>
+            ))}
+
+          {/* Collapsible Grouped Sections */}
+          <nav
+            className={cn(collapsed ? "space-y-2" : "space-y-2.5")}
+            aria-label="Menu administration"
+          >
+            {topGroups.map(renderGroup)}
+          </nav>
+        </div>
+
+        {/* Pinned Paramètres Group + Bottom Utilities */}
+        <div className="pt-4 mt-4 border-t border-white/15 space-y-3">
+          <div className={cn(collapsed ? "space-y-2" : "space-y-1.5")}>
+            {pinnedGroups.map(renderGroup)}
+          </div>
+
+          <div className="pt-2 border-t border-white/10 space-y-1.5">
+            {collapsed ? (
+              <>
+                <Link
+                  href="/"
+                  target="_blank"
+                  onMouseEnter={(e) =>
+                    showCollapsedTooltip(e, "Voir la boutique")
+                  }
+                  onMouseLeave={hideCollapsedTooltip}
+                  aria-label="Voir la boutique"
+                  className="mx-auto flex size-10 items-center justify-center rounded-xl text-white/90 hover:bg-[#3D998A]/65 hover:text-white transition-colors"
+                >
+                  <Store size={17} />
+                </Link>
+                <button
+                  type="button"
+                  disabled={isLoggingOut}
+                  onClick={onLogout}
+                  onMouseEnter={(e) => showCollapsedTooltip(e, "Déconnexion")}
+                  onMouseLeave={hideCollapsedTooltip}
+                  aria-label="Déconnexion"
+                  className="mx-auto flex size-10 items-center justify-center rounded-xl bg-[#F47B56]/20 text-white hover:bg-[#F47B56] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {isLoggingOut ? (
+                    <LoaderCircle size={17} className="animate-spin" />
+                  ) : (
+                    <LogOut size={17} />
+                  )}
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/"
+                  target="_blank"
+                  className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-white/90 hover:bg-[#3D998A]/65 hover:text-white transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Store size={15} />
+                    <span>Voir la boutique</span>
+                  </span>
+                  <ExternalLink size={12} className="text-white/70" />
+                </Link>
+
+                <button
+                  type="button"
+                  disabled={isLoggingOut}
+                  onClick={onLogout}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F47B56]/20 text-white hover:bg-[#F47B56] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {isLoggingOut ? (
+                    <LoaderCircle size={15} className="animate-spin" />
+                  ) : (
+                    <LogOut size={15} />
+                  )}
+                  <span>Déconnexion</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

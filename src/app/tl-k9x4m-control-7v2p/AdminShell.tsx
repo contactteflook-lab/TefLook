@@ -9,6 +9,8 @@ import {
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   ShieldCheck,
   Sun,
@@ -57,22 +59,62 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   });
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+
+  const toggleSidebarCollapsed = React.useCallback(() => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("isSidebarCollapsed", String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  // Restore saved desktop sidebar collapse preference on mount
+  useEffect(() => {
+    try {
+      const savedCollapse = window.localStorage.getItem("isSidebarCollapsed");
+      if (savedCollapse === "true") {
+        setIsSidebarCollapsed(true);
+      }
+    } catch {}
+  }, []);
+
+  // Auto-close mobile/tablet drawer whenever route changes
+  useEffect(() => {
+    setMobileSidebarOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdkOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        // Ignore Ctrl+B when actively typing inside a rich editor or input
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.isContentEditable ||
+            target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA")
+        ) {
+          return;
+        }
+        e.preventDefault();
+        toggleSidebarCollapsed();
       } else if (e.key === "Escape") {
         setCmdkOpen(false);
+        setMobileSidebarOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [toggleSidebarCollapsed]);
 
   useEffect(() => {
     try {
@@ -225,55 +267,93 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   : "bg-[#F3EFE6]/55 text-[#1A3C34]"
               }`}
             >
-              {/* Desktop Collapsible Grouped Sidebar */}
-              <aside className="hidden md:block w-68 shrink-0 border-r border-[#4B9393]/15 h-screen sticky top-0">
+              {/* Desktop Collapsible / Expandable Sidebar (`w-64` ↔ `w-20`) */}
+              <aside
+                className={`hidden lg:block shrink-0 border-r border-[#4B9393]/15 h-screen sticky top-0 z-30 transition-all duration-300 ease-in-out ${
+                  isSidebarCollapsed ? "w-20" : "w-64"
+                }`}
+              >
                 <AdminSidebar
                   pathname={pathname}
                   permissions={sessionState.permissions}
                   isSuperAdmin={sessionState.isSuperAdmin}
                   isLoggingOut={isLoggingOut}
                   pendingOrdersCount={pendingOrdersCount}
+                  collapsed={isSidebarCollapsed}
+                  onToggleCollapse={toggleSidebarCollapsed}
                   onOpenCommandPalette={() => setCmdkOpen(true)}
                   onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
                   onLogout={() => void handleLogout()}
                 />
               </aside>
 
-              {/* Mobile Drawer */}
-              {mobileSidebarOpen && (
-                <div className="fixed inset-0 z-50 md:hidden flex">
-                  <div
-                    className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-                    onClick={() => setMobileSidebarOpen(false)}
+              {/* Mobile & Tablet Smooth Slide-Over Drawer (`< lg`) */}
+              <div
+                aria-hidden={!mobileSidebarOpen}
+                className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-300 ${
+                  mobileSidebarOpen
+                    ? "opacity-100 pointer-events-auto"
+                    : "opacity-0 pointer-events-none"
+                }`}
+              >
+                <div
+                  className={`fixed inset-0 bg-black/55 backdrop-blur-xs transition-opacity duration-300 ${
+                    mobileSidebarOpen ? "opacity-100" : "opacity-0"
+                  }`}
+                  onClick={() => setMobileSidebarOpen(false)}
+                />
+                <div
+                  className={`relative z-10 w-72 h-full shadow-2xl transform transition-transform duration-300 ease-in-out ${
+                    mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
+                  }`}
+                >
+                  <AdminSidebar
+                    pathname={pathname}
+                    permissions={sessionState.permissions}
+                    isSuperAdmin={sessionState.isSuperAdmin}
+                    isLoggingOut={isLoggingOut}
+                    pendingOrdersCount={pendingOrdersCount}
+                    onOpenCommandPalette={() => setCmdkOpen(true)}
+                    onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+                    onLogout={() => void handleLogout()}
                   />
-                  <div className="relative z-10 w-72 h-full shadow-2xl">
-                    <AdminSidebar
-                      pathname={pathname}
-                      permissions={sessionState.permissions}
-                      isSuperAdmin={sessionState.isSuperAdmin}
-                      isLoggingOut={isLoggingOut}
-                      pendingOrdersCount={pendingOrdersCount}
-                      onOpenCommandPalette={() => setCmdkOpen(true)}
-                      onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
-                      onLogout={() => void handleLogout()}
-                    />
-                  </div>
                 </div>
-              )}
+              </div>
 
-              {/* Main Content Area */}
-              <div className="flex-1 flex flex-col min-w-0">
+              {/* Main Content Area (expands automatically to fill freed workspace) */}
+              <div className="flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out">
                 <header className="sticky top-0 z-20 h-16 border-b border-[#4B9393]/15 bg-white/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="md:hidden"
+                      className="lg:hidden cursor-pointer"
                       onClick={() => setMobileSidebarOpen(true)}
                       aria-label="Ouvrir le menu"
                     >
                       <Menu size={20} />
                     </Button>
+                    <button
+                      type="button"
+                      onClick={toggleSidebarCollapsed}
+                      className="hidden lg:inline-flex size-8 items-center justify-center rounded-xl border border-[#3D998A]/25 bg-[#F3EFE6]/70 text-[#1A3C34]/80 hover:border-[#3D998A] hover:text-[#3D998A] transition-colors cursor-pointer shrink-0"
+                      title={
+                        isSidebarCollapsed
+                          ? "Déployer la barre latérale (Ctrl+B)"
+                          : "Réduire la barre latérale (Ctrl+B)"
+                      }
+                      aria-label={
+                        isSidebarCollapsed
+                          ? "Déployer la barre latérale"
+                          : "Réduire la barre latérale"
+                      }
+                    >
+                      {isSidebarCollapsed ? (
+                        <PanelLeftOpen size={15} />
+                      ) : (
+                        <PanelLeftClose size={15} />
+                      )}
+                    </button>
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="size-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
                       <span className="text-xs font-bold text-[#1A3C34] truncate">
