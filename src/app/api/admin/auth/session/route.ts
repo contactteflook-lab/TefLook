@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
               role: identity.role,
               isSuperAdmin: identity.isSuperAdmin,
               permissions: identity.permissions,
+              canUseModeSwitcher: identity.canUseModeSwitcher,
             },
             { status: 200, headers: NO_STORE_HEADERS }
           )

@@ -20,6 +20,7 @@ export interface AdminSessionStatus {
   role?: AdminRole;
   isSuperAdmin?: boolean;
   permissions?: AdminPermissions;
+  canUseModeSwitcher?: boolean;
   error?: string;
 }
 
@@ -51,6 +52,7 @@ export async function checkAdminSession(): Promise<AdminSessionStatus> {
         role,
         isSuperAdmin: Boolean(data.isSuperAdmin),
         permissions: normalizePermissions(data.permissions, role),
+        canUseModeSwitcher: Boolean(data.isSuperAdmin || data.canUseModeSwitcher),
       };
     }
 

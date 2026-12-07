@@ -65,6 +65,7 @@ import {
   ADMIN_UPSELLS_PATH,
 } from "@/lib/admin-config";
 import type { AdminPermissions } from "@/lib/admin-rbac";
+import { isHrefAllowedInMode, type WorkspaceMode } from "@/lib/csuite-modes";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { cn } from "@/lib/utils";
 
@@ -426,6 +427,7 @@ export interface AdminSidebarProps {
   isSuperAdmin: boolean;
   isLoggingOut: boolean;
   pendingOrdersCount?: number;
+  workspaceMode?: WorkspaceMode;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   onOpenCommandPalette: () => void;
@@ -439,6 +441,7 @@ export function AdminSidebar({
   isSuperAdmin,
   isLoggingOut,
   pendingOrdersCount = 0,
+  workspaceMode = "admin",
   collapsed = false,
   onToggleCollapse,
   onOpenCommandPalette,
@@ -538,13 +541,27 @@ export function AdminSidebar({
   const pinnedGroups = ADMIN_SIDEBAR_GROUPS.filter((g) => g.pinnedBottom);
 
   const renderGroup = (group: AdminNavGroup) => {
-    const visibleItems = group.items.filter((item) =>
-      item.isVisible(permissions, isSuperAdmin)
-    );
+    const visibleItems = group.items
+      .filter(
+        (item) =>
+          item.isVisible(permissions, isSuperAdmin) &&
+          isHrefAllowedInMode(item.href, workspaceMode)
+      )
+      .map((item) => {
+        if (workspaceMode === "cpo" && item.href === ADMIN_RESEARCH_PATH) {
+          return {
+            ...item,
+            label: "Product Development",
+            href: `${ADMIN_RESEARCH_PATH}?tab=product_development`,
+          };
+        }
+        return item;
+      });
     if (visibleItems.length === 0) return null;
 
     const GroupIcon = group.icon;
-    const isExpanded = Boolean(expandedGroups[group.id]);
+    const isExpanded =
+      workspaceMode !== "admin" ? true : Boolean(expandedGroups[group.id]);
     const hasActiveChild = visibleItems.some((item) =>
       isHrefActive(pathname, searchSection, item)
     );
@@ -934,11 +951,13 @@ export function AdminCommandPalette({
   onClose,
   permissions,
   isSuperAdmin,
+  workspaceMode = "admin",
 }: {
   open: boolean;
   onClose: () => void;
   permissions: AdminPermissions;
   isSuperAdmin: boolean;
+  workspaceMode?: WorkspaceMode;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -947,7 +966,11 @@ export function AdminCommandPalette({
   const allEntries = useMemo(() => {
     const groupItems: CommandPaletteAction[] = ADMIN_SIDEBAR_GROUPS.flatMap((grp) =>
       grp.items
-        .filter((item) => item.isVisible(permissions, isSuperAdmin))
+        .filter(
+          (item) =>
+            item.isVisible(permissions, isSuperAdmin) &&
+            isHrefAllowedInMode(item.href, workspaceMode)
+        )
         .map((item) => ({
           label: item.label,
           href: item.href,
@@ -959,8 +982,10 @@ export function AdminCommandPalette({
         }))
     );
 
-    const extras = EXTRA_COMMAND_PALETTE_ACTIONS.filter((a) =>
-      a.isVisible(permissions, isSuperAdmin)
+    const extras = EXTRA_COMMAND_PALETTE_ACTIONS.filter(
+      (a) =>
+        a.isVisible(permissions, isSuperAdmin) &&
+        isHrefAllowedInMode(a.href, workspaceMode)
     );
 
     const combined = [...extras, ...groupItems];
@@ -972,7 +997,7 @@ export function AdminCommandPalette({
         entry.group.toLowerCase().includes(q) ||
         entry.keywords.toLowerCase().includes(q)
     );
-  }, [query, permissions, isSuperAdmin]);
+  }, [query, permissions, isSuperAdmin, workspaceMode]);
 
   useEffect(() => {
     if (open) {

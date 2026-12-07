@@ -12,6 +12,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserCheck,
   UserPlus,
@@ -36,6 +37,7 @@ interface StaffMember {
   role: StaffRole;
   permissions: AdminPermissions;
   is_active: boolean;
+  can_use_mode_switcher: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -179,6 +181,7 @@ export default function AdminTeamPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<StaffRole>("viewer");
+  const [canUseModeSwitcher, setCanUseModeSwitcher] = useState(false);
   const [formPermissions, setFormPermissions] = useState<AdminPermissions>(() =>
     getPresetPermissions("viewer")
   );
@@ -232,6 +235,7 @@ export default function AdminTeamPage() {
     setPassword("");
     setShowPassword(false);
     setRole("viewer");
+    setCanUseModeSwitcher(false);
     setFormPermissions(getPresetPermissions("viewer"));
     setFormError("");
     setModalOpen(true);
@@ -244,6 +248,7 @@ export default function AdminTeamPage() {
     setPassword("");
     setShowPassword(false);
     setRole(member.role);
+    setCanUseModeSwitcher(Boolean(member.can_use_mode_switcher));
     setFormPermissions(
       JSON.parse(JSON.stringify(member.permissions)) as AdminPermissions
     );
@@ -315,6 +320,7 @@ export default function AdminTeamPage() {
                 full_name: fullName.trim(),
                 role,
                 permissions: formPermissions,
+                can_use_mode_switcher: canUseModeSwitcher,
                 ...(password ? { password } : {}),
               }
             : {
@@ -323,6 +329,7 @@ export default function AdminTeamPage() {
                 password,
                 role,
                 permissions: formPermissions,
+                can_use_mode_switcher: canUseModeSwitcher,
               }
         ),
       });
@@ -601,6 +608,12 @@ export default function AdminTeamPage() {
                         >
                           {member.is_active ? "Actif" : "Suspendu"}
                         </span>
+                        {member.can_use_mode_switcher && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 text-violet-800 px-2 py-0.5 text-[10px] font-bold">
+                            <Sparkles size={10} />
+                            Modes C-Suite
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-[#1A3C34]/65 truncate mt-0.5">
                         {member.email} · {permCount} permission{permCount > 1 ? "s" : ""} activée{permCount > 1 ? "s" : ""}
@@ -823,6 +836,36 @@ export default function AdminTeamPage() {
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* C-Suite Mode Switcher Permission Toggle */}
+              <div className="rounded-2xl border border-[#4B9393]/25 bg-[#F3EFE6]/45 p-4 flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1A3C34]">
+                    <Sparkles size={14} className="text-[#4B9393]" />
+                    <span>
+                      Autoriser le sélecteur de modes C-Suite (CEO, CMO, CFO...)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#1A3C34]/65">
+                    Désactivé par défaut pour les Managers &amp; Viewers. Lorsqu&apos;il est activé, le membre peut filtrer son espace par vue métier (CEO, CPO, CMO, COO, CFO, CTO) dans les limites de ses permissions.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={canUseModeSwitcher}
+                  onClick={() => setCanUseModeSwitcher((v) => !v)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    canUseModeSwitcher ? "bg-[#4B9393]" : "bg-gray-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                      canUseModeSwitcher ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
               </div>
 
               {/* Granular Permission Matrix */}

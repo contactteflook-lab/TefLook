@@ -13,6 +13,7 @@ export interface AdminPermissionsContextValue {
   role: AdminRole;
   isSuperAdmin: boolean;
   permissions: AdminPermissions;
+  canUseModeSwitcher: boolean;
 }
 
 const AdminPermissionsContext = createContext<AdminPermissionsContextValue>({
@@ -21,6 +22,7 @@ const AdminPermissionsContext = createContext<AdminPermissionsContextValue>({
   role: "viewer",
   isSuperAdmin: false,
   permissions: DEFAULT_VIEWER_PERMISSIONS,
+  canUseModeSwitcher: false,
 });
 
 export function AdminPermissionsProvider({

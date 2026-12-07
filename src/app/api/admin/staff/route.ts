@@ -43,20 +43,33 @@ export async function GET(req: NextRequest) {
 
   try {
     const supabaseAdmin = createServiceRoleSupabaseClient();
-    const { data, error } = await supabaseAdmin
+    let res = await supabaseAdmin
       .from("admin_staff_roles")
-      .select("id, user_id, email, full_name, role, permissions, is_active, created_at, updated_at")
+      .select("id, user_id, email, full_name, role, permissions, is_active, can_use_mode_switcher, created_at, updated_at")
       .order("created_at", { ascending: false });
 
-    if (error) {
+    if (
+      res.error &&
+      (res.error.code === "42703" ||
+        res.error.code === "PGRST204" ||
+        (res.error.message || "").toLowerCase().includes("can_use_mode_switcher"))
+    ) {
+      res = (await supabaseAdmin
+        .from("admin_staff_roles")
+        .select("id, user_id, email, full_name, role, permissions, is_active, created_at, updated_at")
+        .order("created_at", { ascending: false })) as typeof res;
+    }
+
+    if (res.error) {
       return NextResponse.json(
-        { error: error.message || "Erreur lors de la récupération de l'équipe." },
+        { error: res.error.message || "Erreur lors de la récupération de l'équipe." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
     }
 
-    const staff = (data || []).map((row) => ({
+    const staff = (res.data || []).map((row: Record<string, any>) => ({
       ...row,
+      can_use_mode_switcher: Boolean(row.can_use_mode_switcher),
       permissions: normalizePermissions(row.permissions, row.role),
     }));
 
@@ -95,6 +108,7 @@ export async function POST(req: NextRequest) {
     const password = typeof body?.password === "string" ? body.password : "";
     const role: StaffRole = body?.role === "manager" ? "manager" : "viewer";
     const permissions = normalizePermissions(body?.permissions, role);
+    const canUseModeSwitcher = Boolean(body?.can_use_mode_switcher);
 
     if (!fullName) {
       return NextResponse.json(
@@ -145,7 +159,7 @@ export async function POST(req: NextRequest) {
 
     const userId = createdAuth.user.id;
 
-    const { data: insertedRow, error: insertError } = await supabaseAdmin
+    let insertRes = await supabaseAdmin
       .from("admin_staff_roles")
       .insert([
         {
@@ -155,18 +169,42 @@ export async function POST(req: NextRequest) {
           role,
           permissions: permissions as unknown as Json,
           is_active: true,
+          can_use_mode_switcher: canUseModeSwitcher,
         },
       ])
-      .select("id, user_id, email, full_name, role, permissions, is_active, created_at, updated_at")
+      .select("id, user_id, email, full_name, role, permissions, is_active, can_use_mode_switcher, created_at, updated_at")
       .single();
 
-    if (insertError || !insertedRow) {
+    if (
+      insertRes.error &&
+      (insertRes.error.code === "42703" ||
+        insertRes.error.code === "PGRST204" ||
+        (insertRes.error.message || "").toLowerCase().includes("can_use_mode_switcher"))
+    ) {
+      insertRes = (await supabaseAdmin
+        .from("admin_staff_roles")
+        .insert([
+          {
+            user_id: userId,
+            email,
+            full_name: fullName,
+            role,
+            permissions: permissions as unknown as Json,
+            is_active: true,
+          },
+        ])
+        .select("id, user_id, email, full_name, role, permissions, is_active, created_at, updated_at")
+        .single()) as typeof insertRes;
+    }
+
+    const insertedRow = insertRes.data as Record<string, any> | null;
+    if (insertRes.error || !insertedRow) {
       // Rollback auth user on DB insert failure
       await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
       return NextResponse.json(
         {
           error:
-            insertError?.message ||
+            insertRes.error?.message ||
             "Erreur lors de l'enregistrement du rôle dans admin_staff_roles.",
         },
         { status: 500, headers: NO_STORE_HEADERS }
@@ -177,6 +215,7 @@ export async function POST(req: NextRequest) {
       {
         member: {
           ...insertedRow,
+          can_use_mode_switcher: Boolean(insertedRow.can_use_mode_switcher),
           permissions: normalizePermissions(insertedRow.permissions, insertedRow.role),
         },
       },
@@ -248,6 +287,7 @@ export async function PATCH(req: NextRequest) {
       role?: StaffRole;
       permissions?: Json;
       is_active?: boolean;
+      can_use_mode_switcher?: boolean;
       updated_at: string;
     } = {
       updated_at: new Date().toISOString(),
@@ -267,6 +307,9 @@ export async function PATCH(req: NextRequest) {
     }
     if (typeof body?.is_active === "boolean") {
       updates.is_active = body.is_active;
+    }
+    if (typeof body?.can_use_mode_switcher === "boolean") {
+      updates.can_use_mode_switcher = body.can_use_mode_switcher;
     }
 
     if (typeof body?.password === "string" && body.password.length > 0) {
@@ -290,16 +333,32 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    const { data: updatedRow, error: updateError } = await supabaseAdmin
+    let updateRes = await supabaseAdmin
       .from("admin_staff_roles")
       .update(updates)
       .eq("id", existing.id)
-      .select("id, user_id, email, full_name, role, permissions, is_active, created_at, updated_at")
+      .select("id, user_id, email, full_name, role, permissions, is_active, can_use_mode_switcher, created_at, updated_at")
       .single();
 
-    if (updateError || !updatedRow) {
+    if (
+      updateRes.error &&
+      (updateRes.error.code === "42703" ||
+        updateRes.error.code === "PGRST204" ||
+        (updateRes.error.message || "").toLowerCase().includes("can_use_mode_switcher"))
+    ) {
+      const { can_use_mode_switcher: _ignored, ...compatUpdates } = updates;
+      updateRes = (await supabaseAdmin
+        .from("admin_staff_roles")
+        .update(compatUpdates)
+        .eq("id", existing.id)
+        .select("id, user_id, email, full_name, role, permissions, is_active, created_at, updated_at")
+        .single()) as typeof updateRes;
+    }
+
+    const updatedRow = updateRes.data as Record<string, any> | null;
+    if (updateRes.error || !updatedRow) {
       return NextResponse.json(
-        { error: updateError?.message || "Erreur lors de la mise à jour du membre." },
+        { error: updateRes.error?.message || "Erreur lors de la mise à jour du membre." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
     }
@@ -308,6 +367,7 @@ export async function PATCH(req: NextRequest) {
       {
         member: {
           ...updatedRow,
+          can_use_mode_switcher: Boolean(updatedRow.can_use_mode_switcher),
           permissions: normalizePermissions(updatedRow.permissions, updatedRow.role),
         },
       },

@@ -32,6 +32,7 @@ export interface ResolvedAdminIdentity {
   role: AdminRole;
   fullName: string;
   permissions: AdminPermissions;
+  canUseModeSwitcher: boolean;
 }
 
 export function getConfiguredAdminEmail(): string | null {
@@ -75,18 +76,33 @@ export async function resolveAdminRoleAndPermissions(
       role: "admin",
       fullName: "Admin TefLook",
       permissions: FULL_ADMIN_PERMISSIONS,
+      canUseModeSwitcher: true,
     };
   }
 
   try {
     const supabaseAdmin = createServiceRoleSupabaseClient();
-    const { data: staffRow, error } = await supabaseAdmin
+    let res = await supabaseAdmin
       .from("admin_staff_roles")
-      .select("id, user_id, email, full_name, role, permissions, is_active")
+      .select("id, user_id, email, full_name, role, permissions, is_active, can_use_mode_switcher")
       .eq("user_id", userId)
       .maybeSingle();
 
-    if (error || !staffRow || !staffRow.is_active) {
+    if (
+      res.error &&
+      (res.error.code === "42703" ||
+        res.error.code === "PGRST204" ||
+        (res.error.message || "").toLowerCase().includes("can_use_mode_switcher"))
+    ) {
+      res = (await supabaseAdmin
+        .from("admin_staff_roles")
+        .select("id, user_id, email, full_name, role, permissions, is_active")
+        .eq("user_id", userId)
+        .maybeSingle()) as typeof res;
+    }
+
+    const staffRow = res.data as Record<string, any> | null;
+    if (res.error || !staffRow || !staffRow.is_active) {
       return null;
     }
 
@@ -103,6 +119,8 @@ export async function resolveAdminRoleAndPermissions(
       role: staffRole,
       fullName: staffRow.full_name || email,
       permissions: normalizePermissions(staffRow.permissions, staffRole),
+      canUseModeSwitcher:
+        staffRole === "admin" || Boolean(staffRow.can_use_mode_switcher),
     };
   } catch (err) {
     console.error("resolveAdminRoleAndPermissions error:", err);

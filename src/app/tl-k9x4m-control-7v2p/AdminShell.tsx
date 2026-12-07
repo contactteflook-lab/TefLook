@@ -1,12 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Check,
+  ChevronDown,
+  Cpu,
+  Crown,
   ExternalLink,
+  Layers,
   LoaderCircle,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   PanelLeftClose,
@@ -14,6 +20,8 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  Truck,
+  Wallet,
 } from "lucide-react";
 import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
 import { ADMIN_LOGIN_PATH } from "@/lib/admin-config";
@@ -24,6 +32,15 @@ import {
   DEFAULT_VIEWER_PERMISSIONS,
   getFirstPermittedAdminPath,
 } from "@/lib/admin-rbac";
+import {
+  getLandingPathForMode,
+  getWorkspaceModeDefinition,
+  isPathnameAllowedInMode,
+  isValidWorkspaceMode,
+  WORKSPACE_MODE_STORAGE_KEY,
+  WORKSPACE_MODES,
+  type WorkspaceMode,
+} from "@/lib/csuite-modes";
 import { Button } from "@/components/ui/button";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
@@ -48,6 +65,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     role: AdminRole;
     isSuperAdmin: boolean;
     permissions: AdminPermissions;
+    canUseModeSwitcher: boolean;
   }>({
     checked: false,
     authenticated: false,
@@ -56,10 +74,14 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     role: "viewer",
     isSuperAdmin: false,
     permissions: DEFAULT_VIEWER_PERMISSIONS,
+    canUseModeSwitcher: false,
   });
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("admin");
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const modeMenuRef = useRef<HTMLDivElement | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
@@ -84,10 +106,26 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     } catch {}
   }, []);
 
-  // Auto-close mobile/tablet drawer whenever route changes
+  // Auto-close mobile/tablet drawer and mode menu whenever route changes
   useEffect(() => {
     setMobileSidebarOpen(false);
+    setModeMenuOpen(false);
   }, [pathname]);
+
+  // Close mode dropdown on outside click
+  useEffect(() => {
+    if (!modeMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (
+        modeMenuRef.current &&
+        !modeMenuRef.current.contains(e.target as Node)
+      ) {
+        setModeMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [modeMenuOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -110,6 +148,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       } else if (e.key === "Escape") {
         setCmdkOpen(false);
         setMobileSidebarOpen(false);
+        setModeMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -163,6 +202,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       const role: AdminRole = status.role ?? "viewer";
       const isSuperAdmin = Boolean(status.isSuperAdmin);
       const permissions = status.permissions ?? DEFAULT_VIEWER_PERMISSIONS;
+      const canUseModeSwitcher = Boolean(
+        isSuperAdmin || status.canUseModeSwitcher
+      );
 
       setSessionState({
         checked: true,
@@ -172,6 +214,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         role,
         isSuperAdmin,
         permissions,
+        canUseModeSwitcher,
       });
 
       if (!canAccessAdminPath(pathname, permissions, isSuperAdmin)) {
@@ -179,6 +222,37 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         if (fallback !== pathname) {
           router.replace(fallback);
         }
+        return;
+      }
+
+      if (canUseModeSwitcher) {
+        try {
+          const savedMode = window.localStorage.getItem(
+            WORKSPACE_MODE_STORAGE_KEY
+          );
+          if (isValidWorkspaceMode(savedMode)) {
+            setWorkspaceMode(savedMode);
+            const searchSection =
+              typeof window !== "undefined"
+                ? new URLSearchParams(window.location.search).get("section")
+                : null;
+            if (
+              savedMode !== "admin" &&
+              !isPathnameAllowedInMode(pathname, savedMode, searchSection)
+            ) {
+              const target = getLandingPathForMode(
+                savedMode,
+                permissions,
+                isSuperAdmin
+              );
+              if (target && target !== pathname) {
+                router.replace(target);
+              }
+            }
+          }
+        } catch {}
+      } else {
+        setWorkspaceMode("admin");
       }
     };
 
@@ -236,6 +310,52 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     );
   }
 
+  const canUseModeSwitcher =
+    sessionState.isSuperAdmin || sessionState.canUseModeSwitcher;
+  const effectiveWorkspaceMode: WorkspaceMode = canUseModeSwitcher
+    ? workspaceMode
+    : "admin";
+  const activeModeDef = getWorkspaceModeDefinition(effectiveWorkspaceMode);
+
+  const MODE_ICONS: Record<
+    WorkspaceMode,
+    React.ComponentType<{ size?: number; className?: string }>
+  > = {
+    admin: ShieldCheck,
+    ceo: Crown,
+    cpo: Layers,
+    cmo: Megaphone,
+    coo: Truck,
+    cfo: Wallet,
+    cto: Cpu,
+  };
+  const ActiveModeIcon = MODE_ICONS[effectiveWorkspaceMode];
+
+  function handleSelectWorkspaceMode(nextMode: WorkspaceMode) {
+    setModeMenuOpen(false);
+    if (!canUseModeSwitcher) return;
+    setWorkspaceMode(nextMode);
+    try {
+      window.localStorage.setItem(WORKSPACE_MODE_STORAGE_KEY, nextMode);
+    } catch {}
+
+    const searchSection =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("section")
+        : null;
+    if (
+      nextMode !== "admin" &&
+      !isPathnameAllowedInMode(pathname, nextMode, searchSection)
+    ) {
+      const target = getLandingPathForMode(
+        nextMode,
+        sessionState.permissions,
+        sessionState.isSuperAdmin
+      );
+      router.replace(target);
+    }
+  }
+
   const adminInitial = (
     sessionState.fullName?.[0] ||
     sessionState.email?.[0] ||
@@ -256,6 +376,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           role: sessionState.role,
           isSuperAdmin: sessionState.isSuperAdmin,
           permissions: sessionState.permissions,
+          canUseModeSwitcher,
         }}
       >
         <ArabicKeyboardProvider>
@@ -279,6 +400,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   isSuperAdmin={sessionState.isSuperAdmin}
                   isLoggingOut={isLoggingOut}
                   pendingOrdersCount={pendingOrdersCount}
+                  workspaceMode={effectiveWorkspaceMode}
                   collapsed={isSidebarCollapsed}
                   onToggleCollapse={toggleSidebarCollapsed}
                   onOpenCommandPalette={() => setCmdkOpen(true)}
@@ -313,6 +435,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     isSuperAdmin={sessionState.isSuperAdmin}
                     isLoggingOut={isLoggingOut}
                     pendingOrdersCount={pendingOrdersCount}
+                    workspaceMode={effectiveWorkspaceMode}
                     onOpenCommandPalette={() => setCmdkOpen(true)}
                     onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
                     onLogout={() => void handleLogout()}
@@ -387,6 +510,98 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                       <ExternalLink size={13} />
                     </Link>
                     <AdminNotificationsBell />
+
+                    {/* C-Suite Workspace Mode Switcher (Admin/SuperAdmin or RBAC-permitted staff) */}
+                    {canUseModeSwitcher && (
+                      <div ref={modeMenuRef} className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setModeMenuOpen((v) => !v)}
+                          aria-expanded={modeMenuOpen}
+                          aria-haspopup="listbox"
+                          title="Changer de mode espace de travail C-Suite"
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#3D998A]/30 bg-[#F3EFE6]/85 px-2.5 sm:px-3 text-xs font-bold text-[#1A3C34] hover:border-[#3D998A] transition-all cursor-pointer shadow-2xs"
+                        >
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${activeModeDef.pillColorClass}`}
+                          >
+                            <ActiveModeIcon size={11} />
+                            <span>{activeModeDef.badge}</span>
+                          </span>
+                          <span className="hidden md:inline max-w-[130px] truncate text-[11px] font-bold text-[#1A3C34]">
+                            {activeModeDef.id === "admin"
+                              ? "Tout"
+                              : activeModeDef.label.split("(")[1]?.replace(")", "") ||
+                                activeModeDef.shortLabel}
+                          </span>
+                          <ChevronDown
+                            size={13}
+                            className={`text-[#1A3C34]/70 transition-transform duration-150 ${
+                              modeMenuOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+
+                        {modeMenuOpen && (
+                          <div
+                            role="listbox"
+                            aria-label="Modes C-Suite"
+                            className="absolute right-0 top-11 z-50 w-72 rounded-2xl border border-[#4B9393]/20 bg-white p-1.5 shadow-2xl space-y-1 text-[#1A3C34] animate-in fade-in zoom-in-95 duration-150"
+                          >
+                            <div className="px-2.5 py-1.5 border-b border-[#4B9393]/10 flex items-center justify-between">
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4B9393]">
+                                Mode Espace de Travail
+                              </span>
+                              <span className="text-[10px] font-semibold text-[#1A3C34]/55">
+                                Filtre Sidebar + ⌘K
+                              </span>
+                            </div>
+                            {WORKSPACE_MODES.map((m) => {
+                              const MIcon = MODE_ICONS[m.id];
+                              const selected = effectiveWorkspaceMode === m.id;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={selected}
+                                  onClick={() => handleSelectWorkspaceMode(m.id)}
+                                  className={`w-full flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition cursor-pointer ${
+                                    selected
+                                      ? "bg-[#2B7A6E]/10 ring-1 ring-[#2B7A6E]/30"
+                                      : "hover:bg-[#F3EFE6]/70"
+                                  }`}
+                                >
+                                  <span
+                                    className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold shrink-0 ${m.pillColorClass}`}
+                                  >
+                                    <MIcon size={11} />
+                                    {m.badge}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="text-xs font-bold text-[#1A3C34] truncate">
+                                        {m.label}
+                                      </span>
+                                      {selected && (
+                                        <Check
+                                          size={13}
+                                          className="text-[#2B7A6E] shrink-0"
+                                        />
+                                      )}
+                                    </div>
+                                    <p className="text-[10px] text-[#1A3C34]/65 leading-snug mt-0.5">
+                                      {m.description}
+                                    </p>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       onClick={toggleTheme}
@@ -456,6 +671,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 onClose={() => setCmdkOpen(false)}
                 permissions={sessionState.permissions}
                 isSuperAdmin={sessionState.isSuperAdmin}
+                workspaceMode={effectiveWorkspaceMode}
               />
             </div>
           </ResetConfirmProvider>
