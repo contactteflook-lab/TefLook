@@ -9,6 +9,7 @@ import {
   Camera,
   ChevronDown,
   ClipboardList,
+  Crosshair,
   Database,
   ExternalLink,
   FlaskConical,
@@ -57,6 +58,7 @@ import {
   ADMIN_ORDERS_PATH,
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
+  ADMIN_HUNTER_PATH,
   ADMIN_RESEARCH_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
@@ -275,6 +277,16 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     label: "Brand Lab & R&D",
     icon: FlaskConical,
     items: [
+      {
+        label: "Product Hunter & Scraping",
+        href: ADMIN_HUNTER_PATH,
+        icon: Crosshair,
+        badge: "8 Étapes",
+        badgeTone: "teal",
+        keywords:
+          "product hunter scraping google trends semrush tiktok facebook ad library sourcing elmahdi filtrage",
+        isVisible: (p, sa) => sa || p.products.view || p.categories.view || p.overview.view,
+      },
       {
         label: "Business & Market Research",
         href: ADMIN_RESEARCH_PATH,
