@@ -5,6 +5,7 @@ import {
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
+  ADMIN_DESIGN_HUB_PATH,
   ADMIN_FAQS_PATH,
   ADMIN_FINANCE_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
@@ -13,6 +14,7 @@ import {
   ADMIN_ORDERS_PATH,
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
+  ADMIN_RESEARCH_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
   ADMIN_SHIPPING_PATH,
@@ -255,6 +257,16 @@ export function canAccessAdminPath(
       permissions.funnel_analytics.view ||
       permissions.whatsapp_support.view ||
       permissions.orders.view ||
+      permissions.overview.view
+    );
+  }
+  if (
+    pathname.startsWith(ADMIN_RESEARCH_PATH) ||
+    pathname.startsWith(ADMIN_DESIGN_HUB_PATH)
+  ) {
+    return (
+      permissions.products.view ||
+      permissions.categories.view ||
       permissions.overview.view
     );
   }

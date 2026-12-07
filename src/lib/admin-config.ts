@@ -18,3 +18,5 @@ export const ADMIN_FINANCE_PATH = `${ADMIN_BASE_PATH}/finance`;
 export const ADMIN_SHIPPING_PATH = `${ADMIN_BASE_PATH}/shipping`;
 export const ADMIN_UPSELLS_PATH = `${ADMIN_BASE_PATH}/upsells`;
 export const ADMIN_PIXELS_PATH = `${ADMIN_BASE_PATH}/pixels`;
+export const ADMIN_RESEARCH_PATH = `${ADMIN_BASE_PATH}/research`;
+export const ADMIN_DESIGN_HUB_PATH = `${ADMIN_BASE_PATH}/design-hub`;
