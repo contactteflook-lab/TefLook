@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   Edit2,
+  FileUp,
   Globe,
   HelpCircle,
   LoaderCircle,
@@ -17,6 +19,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { DataImportModal } from "@/components/admin/DataImportModal";
+import { exportRowsToCsv } from "@/lib/data-transfer";
 import {
   ArabicFieldInput,
   ArabicFieldTextarea,
@@ -53,6 +57,7 @@ export default function AdminFaqsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeScope, setActiveScope] = useState<"home" | "product">("home");
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string>("");
   const [needsMigration, setNeedsMigration] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
@@ -123,6 +128,34 @@ export default function AdminFaqsPage() {
     for (const p of products) map.set(p.id, p.title);
     return map;
   }, [products]);
+
+  function handleExportFaqsCsv() {
+    if (faqs.length === 0) {
+      showToast("Aucune FAQ à exporter.", "error");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    exportRowsToCsv(
+      `teflook-faqs-${stamp}.csv`,
+      [
+        { key: "id", header: "ID", accessor: (f) => f.id },
+        { key: "scope", header: "Scope", accessor: (f) => f.scope },
+        { key: "product_id", header: "Produit ID", accessor: (f) => f.product_id || "" },
+        { key: "question_fr", header: "Question FR", accessor: (f) => f.question_fr },
+        { key: "answer_fr", header: "Réponse FR", accessor: (f) => f.answer_fr },
+        { key: "question_ar", header: "Question AR", accessor: (f) => f.question_ar },
+        { key: "answer_ar", header: "Réponse AR", accessor: (f) => f.answer_ar },
+        { key: "display_order", header: "Ordre", accessor: (f) => f.display_order },
+        {
+          key: "is_active",
+          header: "Actif",
+          accessor: (f) => (f.is_active === false ? "Non" : "Oui"),
+        },
+      ],
+      faqs
+    );
+    showToast(`${faqs.length} FAQ(s) exportée(s) en CSV UTF-8.`);
+  }
 
   function openCreateModal() {
     setEditingFaq(null);
@@ -293,16 +326,39 @@ export default function AdminFaqsPage() {
           </p>
         </div>
 
-        {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            onClick={openCreateModal}
-            className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl cursor-pointer"
+            variant="outline"
+            disabled={faqs.length === 0}
+            onClick={handleExportFaqsCsv}
+            className="rounded-xl text-xs sm:text-sm gap-1.5 cursor-pointer"
           >
-            <Plus size={16} className="mr-1.5" />
-            Nouvelle FAQ
+            <Download size={15} />
+            Exporter CSV ({faqs.length})
           </Button>
-        )}
+          {canEdit && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportModalOpen(true)}
+              className="rounded-xl text-xs sm:text-sm gap-1.5 border-[#2A7B7B]/35 text-[#2A7B7B] hover:bg-[#2A7B7B]/10 cursor-pointer"
+            >
+              <FileUp size={15} />
+              Importer CSV
+            </Button>
+          )}
+          {canEdit && (
+            <Button
+              type="button"
+              onClick={openCreateModal}
+              className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl cursor-pointer"
+            >
+              <Plus size={16} className="mr-1.5" />
+              Nouvelle FAQ
+            </Button>
+          )}
+        </div>
       </div>
 
       {!canEdit && <AdminReadOnlyBanner />}
@@ -736,6 +792,18 @@ export default function AdminFaqsPage() {
           </div>
         </div>
       )}
+
+      <DataImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        lockedEntity="faqs"
+        onImported={(summary) => {
+          void loadData();
+          showToast(
+            `FAQs : ${summary.insertedCount} ajoutée(s), ${summary.updatedCount} mise(s) à jour.`
+          );
+        }}
+      />
     </div>
   );
 }

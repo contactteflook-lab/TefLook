@@ -7,6 +7,7 @@ import {
   Copy,
   Database,
   Download,
+  FileUp,
   LoaderCircle,
   Mail,
   MessageSquare,
@@ -28,6 +29,7 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { DataImportModal } from "@/components/admin/DataImportModal";
 
 type DatePreset = "all" | "today" | "7d" | "30d" | "this_month" | "custom";
 type SourceFilter = "all" | NewsletterSource;
@@ -63,6 +65,7 @@ export default function AdminNewsletterPage() {
   const [needsMigration, setNeedsMigration] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const [copiedEmails, setCopiedEmails] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   // Combined Filters
   const [statusFilter, setStatusFilter] = useState<"all" | NewsletterStatus>("all");
@@ -370,6 +373,17 @@ export default function AdminNewsletterPage() {
             <Copy size={14} className="me-1.5" />
             {copiedEmails ? "E-mails copiés !" : "Copier la liste"}
           </Button>
+          {canEditNewsletter && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportModalOpen(true)}
+              className="rounded-2xl border-[#2A7B7B]/35 bg-white text-[#2A7B7B] hover:bg-[#2A7B7B]/10 text-xs font-semibold cursor-pointer"
+            >
+              <FileUp size={14} className="me-1.5" />
+              Importer CSV
+            </Button>
+          )}
           <Button
             type="button"
             disabled={filtered.length === 0}
@@ -740,6 +754,18 @@ export default function AdminNewsletterPage() {
           </table>
         </div>
       </div>
+
+      <DataImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        lockedEntity="newsletter"
+        onImported={(summary) => {
+          void loadSubscribers();
+          showToast(
+            `Newsletter : ${summary.insertedCount} ajouté(s), ${summary.updatedCount} mis à jour.`
+          );
+        }}
+      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   Calendar,
   CheckCircle2,
   Download,
+  FileUp,
   Filter,
   LoaderCircle,
   MapPin,
@@ -35,6 +36,8 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { DataImportModal } from "@/components/admin/DataImportModal";
+import { exportRowsToCsv } from "@/lib/data-transfer";
 import { cn } from "@/lib/utils";
 
 type DatePreset = "all" | "today" | "yesterday" | "7d" | "30d" | "month" | "custom";
@@ -118,6 +121,7 @@ export default function AdminOrdersPage() {
   const [bulkStatusValue, setBulkStatusValue] = useState<string>("");
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
   const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   const masterCheckboxRef = useRef<HTMLInputElement>(null);
@@ -546,6 +550,51 @@ export default function AdminOrdersPage() {
     }
   }
 
+  function handleExportFilteredCsv() {
+    if (filteredOrders.length === 0) {
+      showToast("Aucune commande à exporter pour ces filtres.", "error");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    exportRowsToCsv(
+      `teflook-commandes-cod-${stamp}.csv`,
+      [
+        { key: "id", header: "ID", accessor: (o) => o.id },
+        {
+          key: "code",
+          header: "Code",
+          accessor: (o) => String(o.id).slice(-6).toUpperCase(),
+        },
+        {
+          key: "date",
+          header: "Date",
+          accessor: (o) => new Date(o.createdAt).toLocaleString("fr-FR"),
+        },
+        { key: "customer", header: "Client", accessor: (o) => o.customerName },
+        { key: "phone", header: "Téléphone", accessor: (o) => o.customerPhone },
+        { key: "city", header: "Ville", accessor: (o) => o.customerCity },
+        { key: "address", header: "Adresse", accessor: (o) => o.customerAddress },
+        {
+          key: "items",
+          header: "Articles",
+          accessor: (o) => o.items.map((i) => `${i.quantity}x ${i.title}`).join(" | "),
+        },
+        { key: "total", header: "Total MAD", accessor: (o) => o.totalMad },
+        { key: "coupon", header: "Code Promo", accessor: (o) => o.couponCode || "" },
+        { key: "discount", header: "Remise MAD", accessor: (o) => o.discountMad || 0 },
+        {
+          key: "status",
+          header: "Statut",
+          accessor: (o) =>
+            STATUS_OPTIONS.find((s) => s.value === o.status)?.label || o.status,
+        },
+        { key: "notes", header: "Notes", accessor: (o) => o.notes || "" },
+      ],
+      filteredOrders
+    );
+    showToast(`${filteredOrders.length} commande(s) exportée(s) en CSV UTF-8.`);
+  }
+
   function handleBulkExportCsv() {
     const selectedOrders = filteredOrders.filter((o) => selectedSet.has(o.id));
     if (selectedOrders.length === 0) return;
@@ -643,7 +692,7 @@ export default function AdminOrdersPage() {
             Filtrage multi-critères, tri dynamique, actions groupées et export transporteur en direct.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <Button
             type="button"
             variant="outline"
@@ -654,6 +703,29 @@ export default function AdminOrdersPage() {
             <SlidersHorizontal size={14} />
             <span>Filtres {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}</span>
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={filteredOrders.length === 0}
+            onClick={handleExportFilteredCsv}
+            className="rounded-xl text-xs gap-1.5 cursor-pointer"
+          >
+            <Download size={14} />
+            <span>Exporter CSV ({filteredOrders.length})</span>
+          </Button>
+          {canEditOrders && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setImportModalOpen(true)}
+              className="rounded-xl text-xs gap-1.5 border-[#2A7B7B]/35 text-[#2A7B7B] hover:bg-[#2A7B7B]/10 cursor-pointer"
+            >
+              <FileUp size={14} />
+              <span>Importer CSV</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -1608,6 +1680,18 @@ export default function AdminOrdersPage() {
           </div>
         </div>
       )}
+
+      <DataImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        lockedEntity="orders"
+        onImported={(summary) => {
+          void loadOrders();
+          showToast(
+            `Commandes : ${summary.updatedCount} mise(s) à jour, ${summary.insertedCount} ajoutée(s).`
+          );
+        }}
+      />
     </div>
   );
 }

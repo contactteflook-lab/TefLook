@@ -8,9 +8,11 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Download,
   Edit2,
   Eye,
   EyeOff,
+  FileUp,
   FolderTree,
   Image as ImageIcon,
   Link as LinkIcon,
@@ -40,7 +42,9 @@ import {
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { DataImportModal } from "@/components/admin/DataImportModal";
 import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
+import { exportRowsToCsv } from "@/lib/data-transfer";
 import {
   ArabicFieldInput,
   ArabicFieldTextarea,
@@ -73,6 +77,7 @@ export default function AdminProductsPage() {
 
   // Modals & Dialogs
   const [modalOpen, setModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
 
@@ -276,6 +281,44 @@ export default function AdminProductsPage() {
       }
     });
   }, []);
+
+  function handleExportProductsCsv() {
+    if (products.length === 0) {
+      showToast("Aucun produit à exporter.", "error");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    exportRowsToCsv(
+      `teflook-produits-${stamp}.csv`,
+      [
+        { key: "id", header: "ID", accessor: (p) => p.id },
+        { key: "sku", header: "SKU", accessor: (p) => p.sku || "" },
+        { key: "title", header: "Nom FR", accessor: (p) => p.title },
+        { key: "title_ar", header: "Nom AR", accessor: (p) => p.title_ar || "" },
+        { key: "priceMad", header: "Prix MAD", accessor: (p) => p.priceMad },
+        { key: "oldPriceMad", header: "Prix Barré MAD", accessor: (p) => p.oldPriceMad ?? "" },
+        { key: "costPrice", header: "Coût COGS MAD", accessor: (p) => p.costPrice ?? 0 },
+        { key: "stockQuantity", header: "Stock", accessor: (p) => p.stockQuantity ?? 0 },
+        {
+          key: "ageRange",
+          header: "Âge",
+          accessor: (p) => normalizeProductAgeRanges(p).join(" | ") || p.ageRange || "",
+        },
+        {
+          key: "categories",
+          header: "Catégories",
+          accessor: (p) => normalizeProductCategorySlugs(p).join(" | "),
+        },
+        {
+          key: "isActive",
+          header: "Actif",
+          accessor: (p) => (p.isActive === false ? "Non" : "Oui"),
+        },
+      ],
+      products
+    );
+    showToast(`${products.length} produit(s) exporté(s) en CSV UTF-8.`);
+  }
 
   function openCreateModal() {
     setEditingProduct(null);
@@ -950,6 +993,29 @@ export default function AdminProductsPage() {
             >
               <RotateCcw size={14} />
               Restaurer démo
+            </Button>
+          )}
+
+          {/* Export & Import CSV */}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={products.length === 0}
+            onClick={handleExportProductsCsv}
+            className="gap-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
+          >
+            <Download size={14} />
+            Exporter CSV ({products.length})
+          </Button>
+          {canEditProducts && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportModalOpen(true)}
+              className="gap-2 rounded-xl text-[#2A7B7B] border-[#2A7B7B]/35 hover:bg-[#2A7B7B]/10 text-xs sm:text-sm font-semibold cursor-pointer"
+            >
+              <FileUp size={14} />
+              Importer CSV
             </Button>
           )}
 
@@ -1940,6 +2006,18 @@ export default function AdminProductsPage() {
           </div>
         </div>
       )}
+
+      <DataImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        lockedEntity="products"
+        onImported={(summary) => {
+          void syncProductsFromServer();
+          showToast(
+            `Catalogue : ${summary.insertedCount} ajouté(s), ${summary.updatedCount} mis à jour.`
+          );
+        }}
+      />
     </div>
   );
 }

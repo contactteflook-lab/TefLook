@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   BadgeCheck,
   CheckCircle2,
+  Download,
   Edit2,
   Eye,
   EyeOff,
+  FileUp,
   LoaderCircle,
   MessageSquare,
   Plus,
@@ -22,6 +24,8 @@ import { getReviewImages, type ProductReview } from "@/lib/reviews-service";
 import type { AdminProduct } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { DataImportModal } from "@/components/admin/DataImportModal";
+import { exportRowsToCsv } from "@/lib/data-transfer";
 
 export default function AdminReviewsPage() {
   const router = useRouter();
@@ -41,6 +45,7 @@ export default function AdminReviewsPage() {
 
   // Modal State (Create & Edit)
   const [modalOpen, setModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [editingReview, setEditingReview] = useState<ProductReview | null>(null);
   const [lightboxState, setLightboxState] = useState<{
     images: string[];
@@ -101,6 +106,39 @@ export default function AdminReviewsPage() {
   useEffect(() => {
     void loadData();
   }, []);
+
+  function handleExportReviewsCsv() {
+    if (filtered.length === 0) {
+      showToast("Aucun avis à exporter.", "error");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    exportRowsToCsv(
+      `teflook-avis-${stamp}.csv`,
+      [
+        { key: "id", header: "ID", accessor: (r) => r.id },
+        { key: "product_id", header: "Produit ID", accessor: (r) => r.product_id || "" },
+        { key: "product_handle", header: "Handle Produit", accessor: (r) => r.product_handle || "" },
+        { key: "author_name", header: "Auteur", accessor: (r) => r.author_name },
+        { key: "author_role", header: "Rôle / Ville", accessor: (r) => r.author_role || "" },
+        { key: "rating", header: "Note", accessor: (r) => r.rating },
+        { key: "comment", header: "Commentaire", accessor: (r) => r.comment },
+        {
+          key: "is_verified",
+          header: "Vérifié",
+          accessor: (r) => (r.is_verified === false ? "Non" : "Oui"),
+        },
+        {
+          key: "is_active",
+          header: "Visible",
+          accessor: (r) => (r.is_active === false ? "Masqué" : "Visible"),
+        },
+        { key: "created_at", header: "Date", accessor: (r) => r.created_at || "" },
+      ],
+      filtered
+    );
+    showToast(`${filtered.length} avis exporté(s) en CSV UTF-8.`);
+  }
 
   function openCreateModal() {
     setEditingReview(null);
@@ -372,15 +410,38 @@ export default function AdminReviewsPage() {
           </p>
         </div>
 
-        {canEditReviews && (
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <Button
-            onClick={openCreateModal}
-            className="bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl shadow-xs self-start sm:self-auto cursor-pointer"
+            type="button"
+            variant="outline"
+            disabled={filtered.length === 0}
+            onClick={handleExportReviewsCsv}
+            className="rounded-xl text-xs sm:text-sm gap-1.5 cursor-pointer"
           >
-            <Plus size={16} className="mr-1.5" />
-            Ajouter un avis
+            <Download size={15} />
+            Exporter CSV ({filtered.length})
           </Button>
-        )}
+          {canEditReviews && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportModalOpen(true)}
+              className="rounded-xl text-xs sm:text-sm gap-1.5 border-[#2A7B7B]/35 text-[#2A7B7B] hover:bg-[#2A7B7B]/10 cursor-pointer"
+            >
+              <FileUp size={15} />
+              Importer CSV
+            </Button>
+          )}
+          {canEditReviews && (
+            <Button
+              onClick={openCreateModal}
+              className="bg-brand-teal hover:bg-[#3d7d7d] text-white rounded-xl shadow-xs cursor-pointer"
+            >
+              <Plus size={16} className="mr-1.5" />
+              Ajouter un avis
+            </Button>
+          )}
+        </div>
       </div>
 
       {!canEditReviews && <AdminReadOnlyBanner />}
@@ -987,6 +1048,18 @@ export default function AdminReviewsPage() {
           </div>
         </div>
       )}
+
+      <DataImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        lockedEntity="reviews"
+        onImported={(summary) => {
+          void loadData();
+          showToast(
+            `Avis : ${summary.insertedCount} ajouté(s), ${summary.updatedCount} mis à jour.`
+          );
+        }}
+      />
     </div>
   );
 }

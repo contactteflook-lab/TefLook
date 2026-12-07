@@ -9,6 +9,7 @@ import {
   Camera,
   ChevronDown,
   ClipboardList,
+  Database,
   ExternalLink,
   FlaskConical,
   FolderTree,
@@ -42,6 +43,7 @@ import {
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
+  ADMIN_DATA_BACKUP_PATH,
   ADMIN_DESIGN_HUB_PATH,
   ADMIN_FAQS_PATH,
   ADMIN_FINANCE_PATH,
@@ -293,6 +295,17 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         badge: "RBAC",
         keywords: "equipe staff roles permissions rbac",
         isVisible: (p, sa) => sa || p.team_management.view,
+      },
+      {
+        label: "Import / Export & Backup",
+        href: ADMIN_DATA_BACKUP_PATH,
+        icon: Database,
+        badge: "CSV/JSON",
+        badgeTone: "teal",
+        keywords:
+          "import export csv json backup sauvegarde transporteur ozone sendit",
+        isVisible: (p, sa) =>
+          sa || p.orders.view || p.products.view || p.overview.view,
       },
       {
         label: "Paramètres Généraux",

@@ -5,6 +5,7 @@ import {
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
+  ADMIN_DATA_BACKUP_PATH,
   ADMIN_DESIGN_HUB_PATH,
   ADMIN_FAQS_PATH,
   ADMIN_FINANCE_PATH,
@@ -272,6 +273,14 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_TEAM_PATH)) {
     return permissions.team_management.view;
+  }
+  if (pathname.startsWith(ADMIN_DATA_BACKUP_PATH)) {
+    return (
+      permissions.orders.view ||
+      permissions.products.view ||
+      permissions.team_management.view ||
+      permissions.overview.view
+    );
   }
   if (
     pathname.startsWith(ADMIN_FUNNEL_ANALYTICS_PATH) ||
