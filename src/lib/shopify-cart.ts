@@ -4,6 +4,14 @@ import type { ShopifyProduct, ShopifyPrice, ShopifySelectedOption } from "./shop
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 
+export interface CartBundleComponent {
+  productId: string;
+  title: string;
+  title_ar?: string;
+  quantity: number;
+  imageUrl?: string;
+}
+
 export interface CartLineItem {
   product: ShopifyProduct;
   variantId: string;
@@ -11,6 +19,11 @@ export interface CartLineItem {
   price: ShopifyPrice;
   quantity: number;
   selectedOptions?: ShopifySelectedOption[];
+  isBundle?: boolean;
+  bundleId?: string;
+  compareAtPriceMad?: number;
+  savingsBadge?: string;
+  bundleComponents?: CartBundleComponent[];
 }
 
 interface CartStoreState {

@@ -7,6 +7,8 @@ import {
 } from "@/lib/admin-auth-server";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import type { OrderStatus } from "@/lib/cod-service";
+import { applyOrderStockAdjustment } from "@/lib/order-bundle-sync";
+import { CACHE_TAGS, revalidateStorefrontTag } from "@/lib/storefront-cache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -71,10 +73,10 @@ export async function PATCH(req: NextRequest) {
 
     const db = getOrdersWriteClient(req);
 
-    // Fetch existing statuses & items before update for safe stock adjustment
+    // Fetch existing statuses, items, and custom_fields before update for safe bundle-aware stock adjustment
     const { data: beforeRows } = await db
       .from("orders")
-      .select("id, status, items")
+      .select("id, status, items, custom_fields")
       .in("id", orderIds);
 
     const { data: updatedRows, error } = await db
@@ -97,50 +99,52 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    // Adjust product stock quantities when orders transition into/out of 'delivered'
+    // Adjust underlying product + bundle component stocks idempotently
     if (Array.isArray(beforeRows) && beforeRows.length > 0) {
       try {
-        const qtyDeltas = new Map<string, number>();
+        let anyStockChanged = false;
         for (const row of beforeRows) {
           const prevStatus = String(row.status || "");
           if (prevStatus === status) continue;
 
-          let direction = 0;
-          if (status === "delivered" && prevStatus !== "delivered") {
-            direction = -1; // Deduct stock on delivery
-          } else if (
-            prevStatus === "delivered" &&
-            (status === "cancelled" || status === "returned")
-          ) {
-            direction = 1; // Restore stock on return/RTO/cancel
-          }
-          if (direction === 0) continue;
-
+          const cf =
+            row.custom_fields && typeof row.custom_fields === "object"
+              ? (row.custom_fields as Record<string, unknown>)
+              : {};
+          const wasDeducted = cf.__stock_deducted === true;
           const items = Array.isArray(row.items) ? row.items : [];
-          for (const item of items) {
-            const pid = String(item?.productId || "").trim();
-            const qty = Math.max(1, Number(item?.quantity || 1));
-            if (pid) {
-              qtyDeltas.set(pid, (qtyDeltas.get(pid) || 0) + direction * qty);
-            }
+
+          if (
+            (status === "cancelled" || status === "returned") &&
+            (wasDeducted || prevStatus === "delivered")
+          ) {
+            await applyOrderStockAdjustment({ items, db, direction: 1 });
+            await db
+              .from("orders")
+              .update({ custom_fields: { ...cf, __stock_deducted: false } })
+              .eq("id", row.id);
+            anyStockChanged = true;
+          } else if (
+            (status === "confirmed" ||
+              status === "preparing" ||
+              status === "shipped" ||
+              status === "delivered") &&
+            !wasDeducted &&
+            (prevStatus === "cancelled" ||
+              prevStatus === "returned" ||
+              status === "delivered")
+          ) {
+            await applyOrderStockAdjustment({ items, db, direction: -1 });
+            await db
+              .from("orders")
+              .update({ custom_fields: { ...cf, __stock_deducted: true } })
+              .eq("id", row.id);
+            anyStockChanged = true;
           }
         }
-
-        if (qtyDeltas.size > 0) {
-          const { data: prodRows } = await db
-            .from("products")
-            .select("id, stock_quantity")
-            .in("id", Array.from(qtyDeltas.keys()));
-          for (const p of prodRows || []) {
-            const delta = qtyDeltas.get(String(p.id)) || 0;
-            if (delta === 0) continue;
-            const currentQty = p.stock_quantity != null ? Number(p.stock_quantity) : 25;
-            const nextQty = Math.max(0, currentQty + delta);
-            await db
-              .from("products")
-              .update({ stock_quantity: nextQty, in_stock: nextQty > 0 })
-              .eq("id", p.id);
-          }
+        if (anyStockChanged) {
+          revalidateStorefrontTag(CACHE_TAGS.products);
+          revalidateStorefrontTag(CACHE_TAGS.bundles);
         }
       } catch (stockErr) {
         console.warn("Bulk order stock sync note:", stockErr);

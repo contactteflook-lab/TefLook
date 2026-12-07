@@ -18,6 +18,7 @@ import {
 } from "@/lib/site-settings";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { CartDrawerUpsell } from "@/components/upsell/StorefrontUpsells";
+import { CartBundleLineMeta } from "@/components/bundles/BundleShowcaseSection";
 
 export interface StoreCartSheetProps {
   open: boolean;
@@ -111,6 +112,7 @@ export function StoreCartSheet({
                         <p className="line-clamp-2 text-[13px] font-semibold leading-5">
                           {item.product.title}
                         </p>
+                        <CartBundleLineMeta item={item} isAr={isAr} />
                         <p className="mt-1.5 text-sm font-bold text-brand-orange-deep">
                           {formatCartPrice(item.price)}
                         </p>

@@ -16,6 +16,7 @@ import {
   HelpCircle,
   Inbox,
   LayoutDashboard,
+  Layers,
   Lightbulb,
   LoaderCircle,
   LogOut,
@@ -41,6 +42,7 @@ import {
 import {
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
+  ADMIN_BUNDLES_PATH,
   ADMIN_CATEGORIES_PATH,
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
@@ -118,6 +120,15 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         href: ADMIN_PRODUCTS_PATH,
         icon: Package,
         keywords: "products catalogue kits stock cogs storage",
+        isVisible: (p, sa) => sa || p.products.view,
+      },
+      {
+        label: "Bundles & Packs",
+        href: ADMIN_BUNDLES_PATH,
+        icon: Layers,
+        badge: "Pack",
+        badgeTone: "orange",
+        keywords: "bundles packs coffrets lot remise economie cogs",
         isVisible: (p, sa) => sa || p.products.view,
       },
       {

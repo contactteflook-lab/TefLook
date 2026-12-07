@@ -1,6 +1,7 @@
 import {
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
+  ADMIN_BUNDLES_PATH,
   ADMIN_CATEGORIES_PATH,
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
@@ -218,6 +219,9 @@ export function canAccessAdminPath(
     return permissions.checkout_builder.view;
   }
   if (pathname.startsWith(ADMIN_PRODUCTS_PATH)) {
+    return permissions.products.view;
+  }
+  if (pathname.startsWith(ADMIN_BUNDLES_PATH)) {
     return permissions.products.view;
   }
   if (pathname.startsWith(ADMIN_CATEGORIES_PATH)) {

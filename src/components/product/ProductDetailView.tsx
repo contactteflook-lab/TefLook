@@ -29,6 +29,10 @@ import {
   ProductPageUpsellCards,
 } from "@/components/upsell/StorefrontUpsells";
 import {
+  CartBundleLineMeta,
+  ProductBundleOffersCard,
+} from "@/components/bundles/BundleShowcaseSection";
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -545,6 +549,16 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   </button>
                 </div>
 
+                {/* Product Page Bundle Offers ("Disponible aussi dans ce Pack") */}
+                <ProductBundleOffersCard
+                  productId={product.id}
+                  locale={locale}
+                  onBundleAdded={(bundleTitle) => {
+                    showNotice(`${t("product.addedPrefix")}${bundleTitle}`);
+                    setIsCartOpen(true);
+                  }}
+                />
+
                 {/* Product Page Upsell / Bundle Offers */}
                 <ProductPageUpsellCards
                   productId={product.id}
@@ -801,9 +815,10 @@ function CartSheet({
                         <p className="line-clamp-2 text-[13px] font-semibold leading-5">
                           {item.product.title}
                         </p>
-                        {item.variantTitle !== "Default Title" && (
+                        {item.variantTitle !== "Default Title" && !item.isBundle && (
                           <p className="mt-1 text-xs text-muted-foreground">{item.variantTitle}</p>
                         )}
+                        <CartBundleLineMeta item={item} isAr={locale === "ar"} />
                         <p className="mt-1.5 text-sm font-bold text-brand-orange-deep">
                           {Number(item.price.amount)} {item.price.currencyCode}
                         </p>

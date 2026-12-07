@@ -4,6 +4,8 @@ import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
+import { applyOrderStockAdjustment } from "@/lib/order-bundle-sync";
+import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
 import {
   isMissingOrderColumnError,
   mapRowToCODOrder,
@@ -70,13 +72,18 @@ export async function POST(req: NextRequest) {
       payment_method: "COD",
     };
 
+    const customFieldsObj =
+      body.customFields && typeof body.customFields === "object"
+        ? { ...body.customFields, __stock_deducted: true }
+        : { __stock_deducted: true };
+
     const fullPayload = {
       ...corePayload,
       shipping_fee: Number(body.shippingFee || 0),
       total_amount: Number(body.totalMad || 0),
       coupon_code: body.couponCode ? String(body.couponCode).trim().toUpperCase() : null,
       discount_mad: Number(body.discountMad || 0),
-      custom_fields: body.customFields || {},
+      custom_fields: customFieldsObj,
       custom_fields_summary: body.customFieldsSummary || [],
     };
 
@@ -105,6 +112,22 @@ export async function POST(req: NextRequest) {
     }
 
     const mappedOrder = mapRowToCODOrder(data);
+
+    // Automatically decrement constituent product stock (including bundles -> items[].product_id * quantity)
+    try {
+      const updatedStockCount = await applyOrderStockAdjustment({
+        items: mappedOrder.items,
+        db: supabase,
+        direction: -1,
+      });
+      if (updatedStockCount > 0) {
+        revalidateStorefrontTag(CACHE_TAGS.products);
+        revalidateStorefrontTag(CACHE_TAGS.bundles);
+        revalidateAllCatalogPaths();
+      }
+    } catch (stockErr) {
+      console.warn("POST /api/orders stock deduction note:", stockErr);
+    }
 
     // Capture checkout customer email if provided on the order / custom checkout fields
     const bodyRecord = body as Record<string, unknown>;
@@ -198,6 +221,12 @@ export async function PATCH(req: NextRequest) {
       );
     }
     const supabase = getSupabaseAdmin();
+    const { data: beforeRow } = await supabase
+      .from("orders")
+      .select("id, status, items, custom_fields")
+      .eq("id", body.id)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("orders")
       .update({ status: body.status })
@@ -209,6 +238,52 @@ export async function PATCH(req: NextRequest) {
         { success: false, error: error.message },
         { status: 500, headers: NO_STORE_HEADERS }
       );
+    }
+
+    // Keep bundle/product stock synchronized on cancel/return or restore/confirm transitions
+    if (beforeRow && beforeRow.status !== body.status) {
+      try {
+        const cf =
+          beforeRow.custom_fields && typeof beforeRow.custom_fields === "object"
+            ? (beforeRow.custom_fields as Record<string, unknown>)
+            : {};
+        const wasDeducted = cf.__stock_deducted === true;
+        const nextStatus = String(body.status);
+        const prevStatus = String(beforeRow.status || "");
+        const items = Array.isArray(beforeRow.items) ? beforeRow.items : [];
+
+        if (
+          (nextStatus === "cancelled" || nextStatus === "returned") &&
+          (wasDeducted || prevStatus === "delivered")
+        ) {
+          await applyOrderStockAdjustment({ items, db: supabase, direction: 1 });
+          await supabase
+            .from("orders")
+            .update({ custom_fields: { ...cf, __stock_deducted: false } })
+            .eq("id", body.id);
+          revalidateStorefrontTag(CACHE_TAGS.products);
+          revalidateStorefrontTag(CACHE_TAGS.bundles);
+        } else if (
+          (nextStatus === "confirmed" ||
+            nextStatus === "preparing" ||
+            nextStatus === "shipped" ||
+            nextStatus === "delivered") &&
+          !wasDeducted &&
+          (prevStatus === "cancelled" ||
+            prevStatus === "returned" ||
+            nextStatus === "delivered")
+        ) {
+          await applyOrderStockAdjustment({ items, db: supabase, direction: -1 });
+          await supabase
+            .from("orders")
+            .update({ custom_fields: { ...cf, __stock_deducted: true } })
+            .eq("id", body.id);
+          revalidateStorefrontTag(CACHE_TAGS.products);
+          revalidateStorefrontTag(CACHE_TAGS.bundles);
+        }
+      } catch (stockErr) {
+        console.warn("PATCH /api/orders stock sync note:", stockErr);
+      }
     }
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
   } catch {

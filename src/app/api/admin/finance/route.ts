@@ -95,9 +95,47 @@ function resolveDateRange(
 function lookupUnitCost(
   item: Record<string, any>,
   costById: Map<string, number>,
-  costByTitle: Map<string, number>
+  costByTitle: Map<string, number>,
+  bundleCostById?: Map<string, number>,
+  bundleCostByTitle?: Map<string, number>
 ): { cost: number; found: boolean } {
+  // 1. Bundle line items: compute exact combined COGS from constituent components first
+  if (
+    item?.isBundle &&
+    Array.isArray(item.bundleComponents) &&
+    item.bundleComponents.length > 0
+  ) {
+    let combined = 0;
+    let allFound = true;
+    for (const comp of item.bundleComponents) {
+      const cid = String(comp?.productId || comp?.product_id || "").trim();
+      const cqty = Math.max(1, Number(comp?.quantity || 1));
+      const ctitle = String(comp?.title || "").trim().toLowerCase();
+      let unitC = 0;
+      if (cid && costById.has(cid)) {
+        unitC = costById.get(cid) ?? 0;
+      } else if (ctitle && costByTitle.has(ctitle)) {
+        unitC = costByTitle.get(ctitle) ?? 0;
+      }
+      if (unitC <= 0) allFound = false;
+      combined += unitC * cqty;
+    }
+    if (combined > 0 || allFound) {
+      return { cost: combined, found: combined > 0 };
+    }
+  }
+
+  const rawBundleId = String(item?.bundleId || "").trim();
   const pid = String(item?.productId || item?.id || "").trim();
+  const normalizedBundleId =
+    rawBundleId ||
+    (pid.startsWith("bundle:") ? pid.slice("bundle:".length).trim() : "");
+
+  if (normalizedBundleId && bundleCostById?.has(normalizedBundleId)) {
+    const bc = bundleCostById.get(normalizedBundleId) ?? 0;
+    return { cost: bc, found: bc > 0 };
+  }
+
   if (pid && costById.has(pid)) {
     const c = costById.get(pid) ?? 0;
     return { cost: c, found: c > 0 };
@@ -105,6 +143,10 @@ function lookupUnitCost(
   const titleKey = String(item?.title || item?.name || "")
     .trim()
     .toLowerCase();
+  if (titleKey && bundleCostByTitle?.has(titleKey)) {
+    const bc = bundleCostByTitle.get(titleKey) ?? 0;
+    return { cost: bc, found: bc > 0 };
+  }
   if (titleKey && costByTitle.has(titleKey)) {
     const c = costByTitle.get(titleKey) ?? 0;
     return { cost: c, found: c > 0 };
@@ -118,7 +160,9 @@ function computePeriodKpis(
   costById: Map<string, number>,
   costByTitle: Map<string, number>,
   courierFeePerOrder: number,
-  rtoFeePerOrder: number
+  rtoFeePerOrder: number,
+  bundleCostById?: Map<string, number>,
+  bundleCostByTitle?: Map<string, number>
 ) {
   let grossRevenueMad = 0; // Non-cancelled gross pipeline
   let deliveredRevenueMad = 0; // Strictly delivered collected revenue
@@ -170,7 +214,13 @@ function computePeriodKpis(
       const items = Array.isArray(order.items) ? order.items : [];
       for (const item of items) {
         const qty = Math.max(1, Number(item?.quantity || 1));
-        const { cost, found } = lookupUnitCost(item, costById, costByTitle);
+        const { cost, found } = lookupUnitCost(
+          item,
+          costById,
+          costByTitle,
+          bundleCostById,
+          bundleCostByTitle
+        );
         cogsMad += cost * qty;
         if (!found) {
           const itemTitle = String(item?.title || item?.name || "").trim();
@@ -322,10 +372,11 @@ export async function GET(req: NextRequest) {
         .lte("expense_date", endDay);
     }
 
-    const [firstOrdersRes, productsRes, expensesRes] = await Promise.all([
+    const [firstOrdersRes, productsRes, expensesRes, bundlesRes] = await Promise.all([
       ordersQuery,
       db.from("products").select("*"),
       expensesQuery,
+      db.from("product_bundles").select("id, title_fr, title_ar, slug, items"),
     ]);
 
     let ordersRes = firstOrdersRes;
@@ -373,6 +424,29 @@ export async function GET(req: NextRequest) {
       if (handle) costById.set(handle, costPrice);
       costByTitle.set(title.trim().toLowerCase(), costPrice);
       productMetaMap.set(id, { id, title, priceMad, costPrice });
+    }
+
+    const bundleCostById = new Map<string, number>();
+    const bundleCostByTitle = new Map<string, number>();
+    if (!bundlesRes.error && Array.isArray(bundlesRes.data)) {
+      for (const b of bundlesRes.data) {
+        const bid = String(b.id);
+        const itemsArr = Array.isArray(b.items) ? b.items : [];
+        let combinedCost = 0;
+        for (const it of itemsArr) {
+          const cid = String(it?.product_id ?? it?.productId ?? "").trim();
+          const qty = Math.max(1, Number(it?.quantity ?? 1) || 1);
+          combinedCost += (costById.get(cid) ?? 0) * qty;
+        }
+        bundleCostById.set(bid, combinedCost);
+        if (b.slug) bundleCostById.set(String(b.slug), combinedCost);
+        if (b.title_fr) {
+          bundleCostByTitle.set(String(b.title_fr).trim().toLowerCase(), combinedCost);
+        }
+        if (b.title_ar) {
+          bundleCostByTitle.set(String(b.title_ar).trim().toLowerCase(), combinedCost);
+        }
+      }
     }
 
     const startMs = start.getTime();
@@ -426,7 +500,9 @@ export async function GET(req: NextRequest) {
       costById,
       costByTitle,
       courierFeePerOrder,
-      rtoFeePerOrder
+      rtoFeePerOrder,
+      bundleCostById,
+      bundleCostByTitle
     );
     const previousKpis =
       !isAll && prevStart && prevEnd
@@ -436,7 +512,9 @@ export async function GET(req: NextRequest) {
             costById,
             costByTitle,
             courierFeePerOrder,
-            rtoFeePerOrder
+            rtoFeePerOrder,
+            bundleCostById,
+            bundleCostByTitle
           )
         : null;
 
@@ -519,7 +597,13 @@ export async function GET(req: NextRequest) {
         const items = Array.isArray(o.items) ? o.items : [];
         for (const item of items) {
           const qty = Math.max(1, Number(item?.quantity || 1));
-          const { cost } = lookupUnitCost(item, costById, costByTitle);
+          const { cost } = lookupUnitCost(
+            item,
+            costById,
+            costByTitle,
+            bundleCostById,
+            bundleCostByTitle
+          );
           bucket.expenses += cost * qty;
         }
         if (kpis.loggedShippingMad === 0) {
@@ -605,7 +689,13 @@ export async function GET(req: NextRequest) {
         const qty = Math.max(1, Number(item?.quantity || 1));
         const unitPrice = Number(item?.price || 0);
         const meta = productMetaMap.get(pid);
-        const { cost: unitCost } = lookupUnitCost(item, costById, costByTitle);
+        const { cost: unitCost } = lookupUnitCost(
+          item,
+          costById,
+          costByTitle,
+          bundleCostById,
+          bundleCostByTitle
+        );
         const curr = prodStatsMap.get(pid) || {
           id: pid,
           title: meta?.title || String(item?.title || pid),
@@ -659,7 +749,13 @@ export async function GET(req: NextRequest) {
           const title = String(item?.title || item?.name || "Kit");
           itemLabels.push(`${qty}× ${title}`);
           if (status === "delivered") {
-            const { cost } = lookupUnitCost(item, costById, costByTitle);
+            const { cost } = lookupUnitCost(
+            item,
+            costById,
+            costByTitle,
+            bundleCostById,
+            bundleCostByTitle
+          );
             orderCogs += cost * qty;
           }
         }

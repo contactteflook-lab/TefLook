@@ -1,6 +1,14 @@
 import { PRODUCTS, CATEGORIES, REVIEWS } from "@/data/teflookData";
 import { supabase } from "@/lib/supabase";
 
+export interface CODOrderBundleComponent {
+  productId: string;
+  title: string;
+  title_ar?: string;
+  quantity: number;
+  imageUrl?: string;
+}
+
 export interface CODOrderItem {
   productId: string;
   title: string;
@@ -8,6 +16,11 @@ export interface CODOrderItem {
   price: number;
   quantity: number;
   imageUrl?: string;
+  isBundle?: boolean;
+  bundleId?: string;
+  compareAtPriceMad?: number;
+  savingsBadge?: string;
+  bundleComponents?: CODOrderBundleComponent[];
 }
 
 export type OrderStatus =
