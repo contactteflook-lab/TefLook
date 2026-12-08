@@ -4,6 +4,7 @@ import {
   buildAlibabaSearchUrl,
   buildFbAdLibraryUrl,
   normalizeCountryCode,
+  normalizeHunterNicheCategory,
   splitListInput,
   type HunterAdPlatform,
   type HunterElMahdiValidation,
@@ -176,6 +177,12 @@ function sanitizeRowForTable(
     if (has("similar_product_c")) out.similar_product_c = asStr(raw.similar_product_c);
     if (has("similar_product_d")) out.similar_product_d = asStr(raw.similar_product_d);
     if (has("reviews_for_usp")) out.reviews_for_usp = asStr(raw.reviews_for_usp);
+    if (has("niche_category")) {
+      out.niche_category = normalizeHunterNicheCategory(
+        raw.niche_category,
+        `${asStr(raw.product_categories)} ${asStr(raw.product_name)}`
+      );
+    }
     return out;
   }
 
@@ -200,6 +207,12 @@ function sanitizeRowForTable(
     if (has("supplier_b")) out.supplier_b = asStr(raw.supplier_b);
     if (has("supplier_c")) out.supplier_c = asStr(raw.supplier_c);
     if (has("supplier_d")) out.supplier_d = asStr(raw.supplier_d);
+    if (has("niche_category")) {
+      out.niche_category = normalizeHunterNicheCategory(
+        raw.niche_category,
+        `${asStr(raw.noted_product)} ${asStr(raw.source_of_product)}`
+      );
+    }
     return out;
   }
 
@@ -229,6 +242,12 @@ function sanitizeRowForTable(
   if (has("product_audience_volume")) out.product_audience_volume = asStr(raw.product_audience_volume);
   if (has("final_result")) out.final_result = asStr(raw.final_result);
   if (has("test_case_notes")) out.test_case_notes = asStr(raw.test_case_notes);
+  if (has("niche_category")) {
+    out.niche_category = normalizeHunterNicheCategory(
+      raw.niche_category,
+      `${asStr(raw.product_name)} ${asStr(raw.niche_validation)}`
+    );
+  }
   return out;
 }
 
@@ -483,7 +502,18 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const { data, error } = await db.from(tableName).insert(payloads).select("*");
+      let { data, error } = await db.from(tableName).insert(payloads).select("*");
+      if (
+        error &&
+        (error.code === "42703" ||
+          error.code === "PGRST204" ||
+          (error.message || "").toLowerCase().includes("niche_category"))
+      ) {
+        const stripped = payloads.map(
+          ({ niche_category: _ignored, ...rest }: Record<string, any>) => rest
+        );
+        ({ data, error } = await db.from(tableName).insert(stripped).select("*"));
+      }
       if (error) {
         return NextResponse.json(
           { error: error.message, needsMigration: isMissingProject2Table(error) },
@@ -501,11 +531,21 @@ export async function POST(req: NextRequest) {
       body?.row && typeof body.row === "object" ? body.row : body || {};
     const payload = sanitizeRowForTable(tableKey, rowInput, false);
 
-    const { data, error } = await db
+    let { data, error } = await db
       .from(tableName)
       .insert([payload])
       .select("*")
       .single();
+
+    if (
+      error &&
+      (error.code === "42703" ||
+        error.code === "PGRST204" ||
+        (error.message || "").toLowerCase().includes("niche_category"))
+    ) {
+      const { niche_category: _ignored, ...rest } = payload;
+      ({ data, error } = await db.from(tableName).insert([rest]).select("*").single());
+    }
 
     if (error) {
       return NextResponse.json(
@@ -563,12 +603,35 @@ export async function PATCH(req: NextRequest) {
     }
 
     const db = getSupabaseResearchClient();
-    const { data, error } = await db
+    let { data, error } = await db
       .from(tableName)
       .update(sanitized)
       .eq("id", id)
       .select("*")
       .single();
+
+    if (
+      error &&
+      (error.code === "42703" ||
+        error.code === "PGRST204" ||
+        (error.message || "").toLowerCase().includes("niche_category"))
+    ) {
+      const { niche_category: _ignored, ...rest } = sanitized;
+      if (Object.keys(rest).length > 0) {
+        ({ data, error } = await db
+          .from(tableName)
+          .update(rest)
+          .eq("id", id)
+          .select("*")
+          .single());
+      } else {
+        ({ data, error } = await db
+          .from(tableName)
+          .select("*")
+          .eq("id", id)
+          .single());
+      }
+    }
 
     if (error) {
       return NextResponse.json(

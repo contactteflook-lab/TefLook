@@ -30,6 +30,56 @@ export type HunterTabId =
 
 export type HunterNicheMode = "teflook" | "winning_ecom" | "mixed";
 
+export type HunterNicheCategory = "TefLook" | "Autres Niches E-commerce";
+
+export const HUNTER_NICHE_CATEGORIES: HunterNicheCategory[] = [
+  "TefLook",
+  "Autres Niches E-commerce",
+];
+
+const TEFLOOK_DETECTION_RE =
+  /teflook|montessori|enfant|kids|éveil|eveil|jouet|éducatif|educatif|routine|sans écran|sans ecran|scolaire|parent|baby|bébé|bebe|toddler/i;
+
+export function normalizeHunterNicheCategory(
+  raw: unknown,
+  fallbackText = ""
+): HunterNicheCategory {
+  const s = String(raw || "").trim();
+  if (s === "TefLook") return "TefLook";
+  if (s === "Autres Niches E-commerce") return "Autres Niches E-commerce";
+  if (/teflook/i.test(s)) return "TefLook";
+  if (s && /autres|ecom|general/i.test(s)) return "Autres Niches E-commerce";
+  return TEFLOOK_DETECTION_RE.test(fallbackText)
+    ? "TefLook"
+    : "Autres Niches E-commerce";
+}
+
+export function inferHunterNicheCategory(
+  row: Record<string, any> | null | undefined
+): HunterNicheCategory {
+  if (!row) return "Autres Niches E-commerce";
+  if (row.niche_category === "TefLook") return "TefLook";
+  if (row.niche_category === "Autres Niches E-commerce") {
+    return "Autres Niches E-commerce";
+  }
+  const combined = [
+    row.product_categories,
+    row.niche_validation,
+    row.source_of_product,
+    row.product_name,
+    row.noted_product,
+    row.primary_keywords,
+    row.hashtags,
+  ]
+    .map((v) => String(v || ""))
+    .join(" ");
+  if (/\[teflook\]/i.test(combined)) return "TefLook";
+  if (/\[autres\s+niches/i.test(combined)) return "Autres Niches E-commerce";
+  return TEFLOOK_DETECTION_RE.test(combined)
+    ? "TefLook"
+    : "Autres Niches E-commerce";
+}
+
 export interface HunterKeywordRow {
   id: string;
   timeframe: HunterTimeframe;
@@ -102,6 +152,7 @@ export interface HunterCompetitorRow {
   similar_product_c: string;
   similar_product_d: string;
   reviews_for_usp: string;
+  niche_category?: HunterNicheCategory;
   created_at: string;
 }
 
@@ -127,6 +178,7 @@ export interface HunterFinalSourcingRow {
   supplier_b: string;
   supplier_c: string;
   supplier_d: string;
+  niche_category?: HunterNicheCategory;
   created_at: string;
 }
 
@@ -151,6 +203,7 @@ export interface HunterFiltrageRow {
   product_audience_volume: string;
   final_result: string;
   test_case_notes: string;
+  niche_category?: HunterNicheCategory;
   created_at: string;
 }
 
@@ -655,6 +708,10 @@ export function mapImportedRecordForTab(
           similar_product_c: pick("similar_product_c", "Similar Product C"),
           similar_product_d: pick("similar_product_d", "Similar Product D"),
           reviews_for_usp: pick("reviews_for_usp", "Reviews for USP"),
+          niche_category: normalizeHunterNicheCategory(
+            pick("niche_category", "Niche Category"),
+            `${pick("product_categories", "Product Categories")} ${pick("product_name", "Product Name")}`
+          ),
         },
       };
     case "sourcing":
@@ -684,6 +741,10 @@ export function mapImportedRecordForTab(
           cost_d: pickNum("cost_d", "Product Cost D"),
           price_selling_d: pickNum("price_selling_d", "Price Selling D"),
           supplier_d: pick("supplier_d", "Supplier D"),
+          niche_category: normalizeHunterNicheCategory(
+            pick("niche_category", "Niche Category"),
+            `${pick("noted_product", "Noted Product")} ${pick("source_of_product", "Source of Product")}`
+          ),
         },
       };
     case "filtrage": {
@@ -730,6 +791,10 @@ export function mapImportedRecordForTab(
           ),
           final_result: pick("final_result", "Result"),
           test_case_notes: pick("test_case_notes", "Test Case"),
+          niche_category: normalizeHunterNicheCategory(
+            pick("niche_category", "Niche Category"),
+            `${pick("product_name", "Product Name")} ${pick("niche_validation", "Niches Validation")}`
+          ),
         },
       };
     }

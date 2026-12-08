@@ -38,6 +38,7 @@ import {
   HUNTER_CUSTOM_COUNTRY_SUGGESTIONS,
   HUNTER_QUICK_COUNTRIES,
   HUNTER_TABS,
+  inferHunterNicheCategory,
   mapImportedRecordForTab,
   normalizeCountryCode,
   type HunterAdPlatform,
@@ -47,6 +48,7 @@ import {
   type HunterFiltrageRow,
   type HunterFinalSourcingRow,
   type HunterKeywordRow,
+  type HunterNicheCategory,
   type HunterNicheMode,
   type HunterPipelineDataset,
   type HunterTabId,
@@ -127,6 +129,9 @@ export default function ProductHunterPage() {
   const [filtrageStatusFilter, setFiltrageStatusFilter] = useState<
     "all" | HunterElMahdiValidation
   >("all");
+  const [nicheFilter, setNicheFilter] = useState<"all" | HunterNicheCategory>(
+    "all"
+  );
 
   const showToast = useCallback(
     (
@@ -262,6 +267,9 @@ export default function ProductHunterPage() {
   const competitorsRows = useMemo<HunterCompetitorRow[]>(() => {
     const q = tabSearch.trim().toLowerCase();
     return dataset.competitors.filter((r) => {
+      if (nicheFilter !== "all" && inferHunterNicheCategory(r) !== nicheFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         r.competitor_name.toLowerCase().includes(q) ||
@@ -271,11 +279,14 @@ export default function ProductHunterPage() {
         r.sales_countries.toLowerCase().includes(q)
       );
     });
-  }, [dataset.competitors, tabSearch]);
+  }, [dataset.competitors, nicheFilter, tabSearch]);
 
   const sourcingRows = useMemo<HunterFinalSourcingRow[]>(() => {
     const q = tabSearch.trim().toLowerCase();
     return dataset.sourcing.filter((r) => {
+      if (nicheFilter !== "all" && inferHunterNicheCategory(r) !== nicheFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         r.noted_product.toLowerCase().includes(q) ||
@@ -284,11 +295,14 @@ export default function ProductHunterPage() {
         r.similar_product_a.toLowerCase().includes(q)
       );
     });
-  }, [dataset.sourcing, tabSearch]);
+  }, [dataset.sourcing, nicheFilter, tabSearch]);
 
   const filtrageRows = useMemo<HunterFiltrageRow[]>(() => {
     const q = tabSearch.trim().toLowerCase();
     return dataset.filtrage.filter((r) => {
+      if (nicheFilter !== "all" && inferHunterNicheCategory(r) !== nicheFilter) {
+        return false;
+      }
       if (
         filtrageStatusFilter !== "all" &&
         r.elmahdi_validation !== filtrageStatusFilter
@@ -303,7 +317,7 @@ export default function ProductHunterPage() {
         r.final_result.toLowerCase().includes(q)
       );
     });
-  }, [dataset.filtrage, filtrageStatusFilter, tabSearch]);
+  }, [dataset.filtrage, filtrageStatusFilter, nicheFilter, tabSearch]);
 
   const tabCounts: Record<HunterTabId, number> = {
     trends: trendsRows.length,
@@ -789,6 +803,7 @@ export default function ProductHunterPage() {
           cost_a: 40,
           price_selling_a: 199,
           supplier_a: buildAlibabaSearchUrl(prod),
+          niche_category: inferHunterNicheCategory(sourceRow),
         };
         break;
       }
@@ -812,6 +827,7 @@ export default function ProductHunterPage() {
           product_cost_estimation: minCost,
           elmahdi_validation: "Pending",
           competitors_links: sourceRow.source_of_product || "",
+          niche_category: inferHunterNicheCategory(sourceRow),
           test_case_notes: `Variantes: ${[
             sourceRow.similar_product_a,
             sourceRow.similar_product_b,
@@ -1563,6 +1579,44 @@ export default function ProductHunterPage() {
                       )}
                     >
                       {sv.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {(activeTab === "competitors" ||
+                activeTab === "sourcing" ||
+                activeTab === "filtrage") && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-slate-400">
+                    Niche :
+                  </span>
+                  {(
+                    [
+                      { id: "all", label: "Tous" },
+                      { id: "TefLook", label: "TefLook" },
+                      {
+                        id: "Autres Niches E-commerce",
+                        label: "Autres Niches E-commerce",
+                      },
+                    ] as const
+                  ).map((nf) => (
+                    <button
+                      key={nf.id}
+                      type="button"
+                      onClick={() => setNicheFilter(nf.id)}
+                      className={cn(
+                        "rounded-lg px-2.5 py-1 text-[11px] font-bold transition",
+                        nicheFilter === nf.id
+                          ? nf.id === "TefLook"
+                            ? "bg-[#1A3C34] text-white"
+                            : nf.id === "Autres Niches E-commerce"
+                            ? "bg-orange-600 text-white"
+                            : "bg-slate-800 text-white dark:bg-white dark:text-slate-900"
+                          : "bg-white text-slate-600 border border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-white/10"
+                      )}
+                    >
+                      {nf.label}
                     </button>
                   ))}
                 </div>

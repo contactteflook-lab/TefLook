@@ -19,12 +19,14 @@ import {
 import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
 import {
   computeSourcingMargin,
+  inferHunterNicheCategory,
   type HunterAdRow,
   type HunterCompetitorRow,
   type HunterElMahdiValidation,
   type HunterFiltrageRow,
   type HunterFinalSourcingRow,
   type HunterKeywordRow,
+  type HunterNicheCategory,
   type HunterTabId,
   type HunterTableKey,
 } from "@/lib/hunter-types";
@@ -51,7 +53,9 @@ interface HunterStageTablesProps {
 }
 
 const TH_CLASS =
-  "sticky top-0 z-10 border-b border-r border-slate-200/80 bg-slate-100/95 px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600 backdrop-blur dark:border-white/10 dark:bg-slate-900/95 dark:text-slate-300";
+  "sticky top-0 z-20 border-b-2 border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-[0_1px_0_0_rgba(15,23,42,0.08)] dark:border-white/15 dark:bg-slate-900 dark:text-slate-200";
+
+const THEAD_CLASS = "sticky top-0 z-20 bg-slate-50 dark:bg-slate-900";
 
 const TD_CLASS =
   "border-b border-r border-slate-200/60 px-2 py-2 align-top dark:border-white/10";
@@ -86,9 +90,9 @@ export function HunterStageTables({
 }: HunterStageTablesProps) {
   if (activeTab === "trends") {
     return (
-      <div className="overflow-x-auto">
+      <div className="max-h-[68vh] overflow-auto">
         <table className="w-full border-collapse text-xs">
-          <thead>
+          <thead className={THEAD_CLASS}>
             <tr>
               <th className={TH_CLASS}>Timeframe</th>
               <th className={TH_CLASS}>Country</th>
@@ -205,9 +209,9 @@ export function HunterStageTables({
 
   if (activeTab === "cities") {
     return (
-      <div className="overflow-x-auto">
+      <div className="max-h-[68vh] overflow-auto">
         <table className="w-full border-collapse text-xs">
-          <thead>
+          <thead className={THEAD_CLASS}>
             <tr>
               <th className={TH_CLASS}>Country</th>
               <th className={TH_CLASS}>Keyword Officiel</th>
@@ -355,9 +359,9 @@ export function HunterStageTables({
 
   if (activeTab === "semrush") {
     return (
-      <div className="overflow-x-auto">
+      <div className="max-h-[68vh] overflow-auto">
         <table className="w-full border-collapse text-xs">
-          <thead>
+          <thead className={THEAD_CLASS}>
             <tr>
               <th className={TH_CLASS}>Keyword Overview</th>
               <th className={TH_CLASS}>Country</th>
@@ -505,9 +509,9 @@ export function HunterStageTables({
 
   if (activeTab === "tiktok") {
     return (
-      <div className="overflow-x-auto">
+      <div className="max-h-[68vh] overflow-auto">
         <table className="w-full border-collapse text-xs">
-          <thead>
+          <thead className={THEAD_CLASS}>
             <tr>
               <th className={TH_CLASS}>Type</th>
               <th className={TH_CLASS}>Period</th>
@@ -749,9 +753,9 @@ export function HunterStageTables({
 
   if (activeTab === "facebook") {
     return (
-      <div className="overflow-x-auto">
+      <div className="max-h-[68vh] overflow-auto">
         <table className="w-full border-collapse text-xs">
-          <thead>
+          <thead className={THEAD_CLASS}>
             <tr>
               <th className={TH_CLASS}>Segment</th>
               <th className={TH_CLASS}>Keyword</th>
@@ -921,11 +925,12 @@ export function HunterStageTables({
 
   if (activeTab === "competitors") {
     return (
-      <div className="overflow-x-auto">
+      <div className="max-h-[68vh] overflow-auto">
         <table className="w-full border-collapse text-xs">
-          <thead>
+          <thead className={THEAD_CLASS}>
             <tr>
               <th className={TH_CLASS}>Competitor</th>
+              <th className={TH_CLASS}>Niche</th>
               <th className={TH_CLASS}>Website URL</th>
               <th className={TH_CLASS}>Product Categories</th>
               <th className={TH_CLASS}>Product Name</th>
@@ -948,11 +953,13 @@ export function HunterStageTables({
           <tbody>
             {competitorsRows.length === 0 ? (
               <EmptyState
-                colSpan={18}
+                colSpan={19}
                 label="Aucun concurrent analysé. Envoyez une fiche depuis Facebook Library ou lancez le Scraper."
               />
             ) : (
-              competitorsRows.map((row) => (
+              competitorsRows.map((row) => {
+                const nicheCat = inferHunterNicheCategory(row);
+                return (
                 <tr
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
@@ -965,6 +972,29 @@ export function HunterStageTables({
                       onCommit={(v) =>
                         onPatchRow("competitors", row.id, {
                           competitor_name: v,
+                        })
+                      }
+                    />
+                  </td>
+                  <td className={TD_CLASS}>
+                    <EditableSelectCell
+                      value={nicheCat}
+                      disabled={!canEdit}
+                      pillClassName={cn(
+                        nicheCat === "TefLook"
+                          ? "border-teal-500/40 bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300"
+                          : "border-orange-500/40 bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300"
+                      )}
+                      options={[
+                        { value: "TefLook", label: "TefLook" },
+                        {
+                          value: "Autres Niches E-commerce",
+                          label: "Autres Niches E-commerce",
+                        },
+                      ]}
+                      onCommit={(v) =>
+                        onPatchRow("competitors", row.id, {
+                          niche_category: v as HunterNicheCategory,
                         })
                       }
                     />
@@ -1220,7 +1250,8 @@ export function HunterStageTables({
                     />
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>
@@ -1230,11 +1261,12 @@ export function HunterStageTables({
 
   if (activeTab === "sourcing") {
     return (
-      <div className="overflow-x-auto">
+      <div className="max-h-[68vh] overflow-auto">
         <table className="w-full border-collapse text-xs">
-          <thead>
+          <thead className={THEAD_CLASS}>
             <tr>
               <th className={TH_CLASS}>Noted Product</th>
+              <th className={TH_CLASS}>Niche</th>
               <th className={TH_CLASS}>Source of Product</th>
               <th className={TH_CLASS}>Old Product Name & Picture</th>
               <th className={TH_CLASS}>Option A (Produit / Coût / Vente / Marge / Fournisseur)</th>
@@ -1247,11 +1279,12 @@ export function HunterStageTables({
           <tbody>
             {sourcingRows.length === 0 ? (
               <EmptyState
-                colSpan={8}
+                colSpan={9}
                 label="Aucune fiche Sourcing A/B/C/D. Envoyez un produit depuis Competitors ou ajoutez une ligne."
               />
             ) : (
               sourcingRows.map((row) => {
+                const nicheCat = inferHunterNicheCategory(row);
                 const slots = [
                   {
                     key: "A",
@@ -1311,6 +1344,29 @@ export function HunterStageTables({
                         minWidthClass="min-w-[160px]"
                         onCommit={(v) =>
                           onPatchRow("sourcing", row.id, { noted_product: v })
+                        }
+                      />
+                    </td>
+                    <td className={TD_CLASS}>
+                      <EditableSelectCell
+                        value={nicheCat}
+                        disabled={!canEdit}
+                        pillClassName={cn(
+                          nicheCat === "TefLook"
+                            ? "border-teal-500/40 bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300"
+                            : "border-orange-500/40 bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300"
+                        )}
+                        options={[
+                          { value: "TefLook", label: "TefLook" },
+                          {
+                            value: "Autres Niches E-commerce",
+                            label: "Autres Niches E-commerce",
+                          },
+                        ]}
+                        onCommit={(v) =>
+                          onPatchRow("sourcing", row.id, {
+                            niche_category: v as HunterNicheCategory,
+                          })
                         }
                       />
                     </td>
@@ -1474,11 +1530,12 @@ export function HunterStageTables({
 
   // Tab 8: Filtrage Système
   return (
-    <div className="overflow-x-auto">
+    <div className="max-h-[68vh] overflow-auto">
       <table className="w-full border-collapse text-xs">
-        <thead>
+        <thead className={THEAD_CLASS}>
           <tr>
             <th className={TH_CLASS}>Product Name</th>
+            <th className={TH_CLASS}>Niche</th>
             <th className={TH_CLASS}>Product Image</th>
             <th className={TH_CLASS}>Alibaba Link</th>
             <th className={TH_CLASS}>Cost Est.</th>
@@ -1503,11 +1560,12 @@ export function HunterStageTables({
         <tbody>
           {filtrageRows.length === 0 ? (
             <EmptyState
-              colSpan={20}
+              colSpan={21}
               label="Aucun produit dans Filtrage Système. Envoyez un sourcing depuis l'étape 7 ou lancez le Scraper."
             />
           ) : (
             filtrageRows.map((row) => {
+              const nicheCat = inferHunterNicheCategory(row);
               const promotedEntryId = promotedMap[row.id];
               const isApproved = row.elmahdi_validation === "Approved";
               return (
@@ -1522,6 +1580,29 @@ export function HunterStageTables({
                       minWidthClass="min-w-[170px]"
                       onCommit={(v) =>
                         onPatchRow("filtrage", row.id, { product_name: v })
+                      }
+                    />
+                  </td>
+                  <td className={TD_CLASS}>
+                    <EditableSelectCell
+                      value={nicheCat}
+                      disabled={!canEdit}
+                      pillClassName={cn(
+                        nicheCat === "TefLook"
+                          ? "border-teal-500/40 bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300"
+                          : "border-orange-500/40 bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300"
+                      )}
+                      options={[
+                        { value: "TefLook", label: "TefLook" },
+                        {
+                          value: "Autres Niches E-commerce",
+                          label: "Autres Niches E-commerce",
+                        },
+                      ]}
+                      onCommit={(v) =>
+                        onPatchRow("filtrage", row.id, {
+                          niche_category: v as HunterNicheCategory,
+                        })
                       }
                     />
                   </td>

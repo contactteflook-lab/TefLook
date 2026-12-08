@@ -118,6 +118,8 @@ CREATE TABLE IF NOT EXISTS public.hunter_competitors (
   similar_product_c TEXT NOT NULL DEFAULT '',
   similar_product_d TEXT NOT NULL DEFAULT '',
   reviews_for_usp TEXT NOT NULL DEFAULT '',
+  niche_category TEXT NOT NULL DEFAULT 'Autres Niches E-commerce'
+    CHECK (niche_category IN ('TefLook', 'Autres Niches E-commerce')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -158,6 +160,8 @@ CREATE TABLE IF NOT EXISTS public.hunter_final_sourcing (
   supplier_b TEXT NOT NULL DEFAULT '',
   supplier_c TEXT NOT NULL DEFAULT '',
   supplier_d TEXT NOT NULL DEFAULT '',
+  niche_category TEXT NOT NULL DEFAULT 'Autres Niches E-commerce'
+    CHECK (niche_category IN ('TefLook', 'Autres Niches E-commerce')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -198,6 +202,8 @@ CREATE TABLE IF NOT EXISTS public.hunter_filtrage_system (
   product_audience_volume TEXT NOT NULL DEFAULT '',
   final_result TEXT NOT NULL DEFAULT '',
   test_case_notes TEXT NOT NULL DEFAULT '',
+  niche_category TEXT NOT NULL DEFAULT 'Autres Niches E-commerce'
+    CHECK (niche_category IN ('TefLook', 'Autres Niches E-commerce')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -214,3 +220,13 @@ CREATE POLICY "Service role and authenticated full access on hunter_filtrage_sys
   TO service_role, authenticated
   USING (true)
   WITH CHECK (true);
+
+-- Idempotent additive migrations for existing Project 2 deployments
+ALTER TABLE IF EXISTS public.hunter_competitors
+  ADD COLUMN IF NOT EXISTS niche_category TEXT NOT NULL DEFAULT 'Autres Niches E-commerce';
+
+ALTER TABLE IF EXISTS public.hunter_final_sourcing
+  ADD COLUMN IF NOT EXISTS niche_category TEXT NOT NULL DEFAULT 'Autres Niches E-commerce';
+
+ALTER TABLE IF EXISTS public.hunter_filtrage_system
+  ADD COLUMN IF NOT EXISTS niche_category TEXT NOT NULL DEFAULT 'Autres Niches E-commerce';

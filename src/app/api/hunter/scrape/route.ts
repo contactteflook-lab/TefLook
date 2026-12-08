@@ -78,15 +78,81 @@ export async function POST(req: NextRequest) {
       try {
         const db = getSupabaseResearchClient();
 
+        const sanitizeKeywordInsert = (r: Record<string, any>) => ({
+          timeframe: r.timeframe === "24h" || r.timeframe === "1m" ? r.timeframe : "7j",
+          country: String(r.country || country || "MA").trim(),
+          city: String(r.city ?? "").trim(),
+          keyword_official: String(r.keyword_official ?? "").trim(),
+          keyword_city: String(r.keyword_city ?? "").trim(),
+          keyword_after_research: String(r.keyword_after_research ?? "").trim(),
+          search_volume: Math.max(0, Math.round(Number(r.search_volume) || 0)),
+          global_volume: Math.max(0, Math.round(Number(r.global_volume) || 0)),
+          keyword_difficulty: Math.min(
+            100,
+            Math.max(0, Math.round(Number(r.keyword_difficulty) || 0))
+          ),
+          keyword_variations: Array.isArray(r.keyword_variations) ? r.keyword_variations : [],
+          questions: Array.isArray(r.questions) ? r.questions : [],
+          keyword_strategy: String(r.keyword_strategy ?? "").trim(),
+          noted_product: String(r.noted_product ?? "").trim(),
+          filter_status: String(r.filter_status || "Pending").trim() || "Pending",
+        });
+
+        const sanitizeAdInsert = (r: Record<string, any>) => ({
+          platform: r.platform || "TikTok Ads",
+          timeframe: r.timeframe === "24h" ? "24h" : "7j",
+          keyword: String(r.keyword ?? "").trim(),
+          region: String(r.region || country || "MA").trim(),
+          objective: String(r.objective ?? "").trim(),
+          days_running: Math.max(0, Math.round(Number(r.days_running) || 0)),
+          ad_format: String(r.ad_format ?? "").trim(),
+          likes: Math.max(0, Math.round(Number(r.likes) || 0)),
+          shares: Math.max(0, Math.round(Number(r.shares) || 0)),
+          impressions: String(r.impressions ?? "").trim(),
+          six_sec_view_rate: String(r.six_sec_view_rate ?? "").trim(),
+          ctr: String(r.ctr ?? "").trim(),
+          cpc_cost: String(r.cpc_cost ?? "").trim(),
+          rank_percent: String(r.rank_percent ?? "").trim(),
+          ad_text: String(r.ad_text ?? "").trim(),
+          brand_name: String(r.brand_name ?? "").trim(),
+          store_name: String(r.store_name ?? "").trim(),
+          fb_page: String(r.fb_page ?? "").trim(),
+          product_niche: String(r.product_niche ?? "").trim(),
+          product_name: String(r.product_name ?? "").trim(),
+          product_image_url: String(r.product_image_url ?? "").trim(),
+          product_page_link: String(r.product_page_link ?? "").trim(),
+          ad_link: String(r.ad_link ?? "").trim(),
+          duplication_count: Math.max(0, Math.round(Number(r.duplication_count) || 1)),
+        });
+
+        const insertWithOptionalNiche = async (
+          tableName: string,
+          rows: Array<Record<string, any>>
+        ) => {
+          if (rows.length === 0) return { data: [], error: null };
+          const first = await db.from(tableName).insert(rows).select("id");
+          if (
+            first.error &&
+            (first.error.code === "42703" ||
+              first.error.code === "PGRST204" ||
+              (first.error.message || "").toLowerCase().includes("niche_category"))
+          ) {
+            const stripped = rows.map(({ niche_category: _ignored, ...rest }) => rest);
+            return await db.from(tableName).insert(stripped).select("id");
+          }
+          return first;
+        };
+
         const allKeywords = [
           ...scanResult.generated.trends,
           ...scanResult.generated.cities,
           ...scanResult.generated.semrush,
-        ];
+        ].map(sanitizeKeywordInsert);
+
         const allAds = [
           ...scanResult.generated.tiktokAds,
           ...scanResult.generated.facebookAds,
-        ];
+        ].map(sanitizeAdInsert);
 
         const settled = await Promise.allSettled([
           allKeywords.length > 0
@@ -95,24 +161,18 @@ export async function POST(req: NextRequest) {
           allAds.length > 0
             ? db.from("hunter_ads").insert(allAds).select("id")
             : Promise.resolve({ data: [], error: null }),
-          scanResult.generated.competitors.length > 0
-            ? db
-                .from("hunter_competitors")
-                .insert(scanResult.generated.competitors)
-                .select("id")
-            : Promise.resolve({ data: [], error: null }),
-          scanResult.generated.sourcing.length > 0
-            ? db
-                .from("hunter_final_sourcing")
-                .insert(scanResult.generated.sourcing)
-                .select("id")
-            : Promise.resolve({ data: [], error: null }),
-          scanResult.generated.filtrage.length > 0
-            ? db
-                .from("hunter_filtrage_system")
-                .insert(scanResult.generated.filtrage)
-                .select("id")
-            : Promise.resolve({ data: [], error: null }),
+          insertWithOptionalNiche(
+            "hunter_competitors",
+            scanResult.generated.competitors
+          ),
+          insertWithOptionalNiche(
+            "hunter_final_sourcing",
+            scanResult.generated.sourcing
+          ),
+          insertWithOptionalNiche(
+            "hunter_filtrage_system",
+            scanResult.generated.filtrage
+          ),
         ]);
 
         const pickRes = (
