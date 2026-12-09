@@ -30,6 +30,7 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
@@ -41,6 +42,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  ADMIN_AI_ACCESS_PATH,
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_BUNDLES_PATH,
@@ -321,6 +323,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         badge: "RBAC",
         keywords: "equipe staff roles permissions rbac",
         isVisible: (p, sa) => sa || p.team_management.view,
+      },
+      {
+        label: "Accès IA",
+        href: ADMIN_AI_ACCESS_PATH,
+        icon: ShieldCheck,
+        keywords: "ai data bridge experts hub acces partage permissions",
+        isVisible: (_, isSuperAdmin) => isSuperAdmin,
       },
       {
         label: "Import / Export & Backup",

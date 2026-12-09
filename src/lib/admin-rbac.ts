@@ -1,4 +1,5 @@
 import {
+  ADMIN_AI_ACCESS_PATH,
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_BUNDLES_PATH,
@@ -209,6 +210,7 @@ export function canAccessAdminPath(
   isSuperAdmin: boolean
 ): boolean {
   if (isSuperAdmin) return true;
+  if (pathname === ADMIN_AI_ACCESS_PATH) return false;
 
   if (pathname === ADMIN_BASE_PATH) {
     return permissions.overview.view;

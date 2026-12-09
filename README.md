@@ -20,6 +20,15 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## AI Data Bridge
+
+1. Apply `supabase/ai_bridge.sql` to the storefront Supabase project after its existing migrations.
+2. Set `AI_BRIDGE_SECRET` to a long, randomly generated token in the TefLook server environment. Use the same token in the AI Experts Hub server environment.
+3. Open `/admin/ai-access` or **Paramètres → Accès IA** as a super admin. Enable the scopes you approve and select **Preview Snapshot JSON** to inspect the response.
+4. From the Hub server, call `GET /api/ai-bridge/snapshot` on TefLook over HTTPS with `Authorization: Bearer <token>`.
+
+All scopes start disabled. The response is `{}` until a scope is enabled, and disabled scopes are omitted. Orders and traffic use rolling 7-day and 30-day windows. COD confirmation counts confirmed, preparing, shipped and delivered orders against all COD orders. Delivery compares delivered orders against shipped, delivered and returned orders. AOV uses delivered orders. Product metrics rank catalog items by delivered line revenue over 30 days, with margin estimated from current catalog costs before order-level discounts and shipping.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

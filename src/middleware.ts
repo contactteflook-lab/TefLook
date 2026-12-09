@@ -18,6 +18,11 @@ export async function middleware(req: NextRequest) {
   const isAdminPage = pathname.startsWith(ADMIN_BASE_PATH);
   const isLoginPage = pathname === ADMIN_LOGIN_PATH;
 
+  // This endpoint validates the bridge bearer token in its own route handler.
+  if (pathname === "/api/ai-bridge/snapshot") {
+    return NextResponse.next();
+  }
+
   if (isApiRoute && isPublicApiRequest(pathname, req.method)) {
     return NextResponse.next();
   }

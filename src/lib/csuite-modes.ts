@@ -1,4 +1,5 @@
 import {
+  ADMIN_AI_ACCESS_PATH,
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_BUNDLES_PATH,
@@ -72,6 +73,7 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
       ADMIN_HUNTER_PATH,
       ADMIN_RESEARCH_PATH,
       ADMIN_TEAM_PATH,
+      ADMIN_AI_ACCESS_PATH,
     ],
   },
   {
@@ -163,6 +165,7 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
       ADMIN_DATA_BACKUP_PATH,
       ADMIN_TEAM_PATH,
       ADMIN_SETTINGS_PATH,
+      ADMIN_AI_ACCESS_PATH,
     ],
   },
 ];
