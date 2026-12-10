@@ -27,10 +27,6 @@ import {
 import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
 import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import { CartDrawerUpsell } from "@/components/upsell/StorefrontUpsells";
-import {
-  CartBundleLineMeta,
-  HomeBundlesSection,
-} from "@/components/bundles/BundleShowcaseSection";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
 import {
   Sheet,
@@ -502,15 +498,6 @@ function TefLookStorefront() {
         </div>
       </section>
 
-      {/* Educational Product Bundles Section ("Nos Packs & Coffrets Éducatifs") */}
-      <HomeBundlesSection
-        locale={locale}
-        onBundleAdded={(bundleTitle) => {
-          showNotice(`${t("product.addedPrefix")}${bundleTitle}`);
-          setIsCartOpen(true);
-        }}
-      />
-
       {/* 5. Collapsible Storefront FAQ Section */}
       <FAQAccordion />
 
@@ -620,10 +607,9 @@ function CartSheet({
                         <p className="line-clamp-2 text-[13px] font-semibold leading-5">
                           {item.product.title}
                         </p>
-                        {item.variantTitle !== "Default Title" && !item.isBundle && (
+                        {item.variantTitle !== "Default Title" && (
                           <p className="mt-1 text-xs text-muted-foreground">{item.variantTitle}</p>
                         )}
-                        <CartBundleLineMeta item={item} isAr={locale === "ar"} />
                         <p className="mt-1.5 text-sm font-bold text-brand-orange-deep">
                           {formatPrice(item.price)}
                         </p>

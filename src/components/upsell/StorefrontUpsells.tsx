@@ -83,7 +83,7 @@ async function trackUpsellAdd(offerId: string, revenueMad: number) {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
- * 1. Product Page Bundle / Upsell Cards (shown near "Ajouter au panier")
+ * 1. Product Page Upsell Cards (shown near "Ajouter au panier")
  * ────────────────────────────────────────────────────────────────────────── */
 export interface ProductPageUpsellCardsProps {
   productId: string;

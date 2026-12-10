@@ -1,13 +1,6 @@
 import { PRODUCTS, CATEGORIES, REVIEWS } from "@/data/teflookData";
 import { supabase } from "@/lib/supabase";
-
-export interface CODOrderBundleComponent {
-  productId: string;
-  title: string;
-  title_ar?: string;
-  quantity: number;
-  imageUrl?: string;
-}
+import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 
 export interface CODOrderItem {
   productId: string;
@@ -16,11 +9,6 @@ export interface CODOrderItem {
   price: number;
   quantity: number;
   imageUrl?: string;
-  isBundle?: boolean;
-  bundleId?: string;
-  compareAtPriceMad?: number;
-  savingsBadge?: string;
-  bundleComponents?: CODOrderBundleComponent[];
 }
 
 export type OrderStatus =
@@ -460,7 +448,20 @@ export function mapRowToCODOrder(row: Record<string, any>): CODOrder {
     customFieldsSummary: Array.isArray(row.custom_fields_summary)
       ? row.custom_fields_summary
       : undefined,
-    items: Array.isArray(row.items) ? row.items : [],
+    items: Array.isArray(row.items)
+      ? row.items.filter(Boolean).map((item) => {
+          if (!isLegacyBundleLine(item)) return item;
+          // Historical lines display their saved order data without a catalog lookup.
+          return {
+            productId: String(item.productId || item.id || ""),
+            title: String(item.title || item.name || "Article archivé"),
+            variantTitle: item.variantTitle,
+            price: Number(item.price) || 0,
+            quantity: Number(item.quantity) || 1,
+            imageUrl: item.imageUrl,
+          };
+        })
+      : [],
     totalMad: Number(row.total_mad ?? row.total_price ?? row.totalMad ?? 0) || 0,
     status: (row.status || "pending") as OrderStatus,
     paymentMethod: "COD",

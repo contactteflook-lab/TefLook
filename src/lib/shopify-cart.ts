@@ -1,16 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ShopifyProduct, ShopifyPrice, ShopifySelectedOption } from "./shopify-storefront";
+import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
-
-export interface CartBundleComponent {
-  productId: string;
-  title: string;
-  title_ar?: string;
-  quantity: number;
-  imageUrl?: string;
-}
 
 export interface CartLineItem {
   product: ShopifyProduct;
@@ -19,11 +12,6 @@ export interface CartLineItem {
   price: ShopifyPrice;
   quantity: number;
   selectedOptions?: ShopifySelectedOption[];
-  isBundle?: boolean;
-  bundleId?: string;
-  compareAtPriceMad?: number;
-  savingsBadge?: string;
-  bundleComponents?: CartBundleComponent[];
 }
 
 interface CartStoreState {
@@ -158,6 +146,21 @@ export const useCartStore = create<CartStoreState>()(
     {
       name: "teflook-shopify-cart",
       skipHydration: true,
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<CartStoreState> | undefined;
+        const items = Array.isArray(persisted?.items) ? persisted.items : currentState.items;
+        const activeItems = items.filter(
+          (item) => !isLegacyBundleLine(item) && !isLegacyBundleLine(item.product, item.variantId)
+        );
+        return {
+          ...currentState,
+          ...persisted,
+          items: activeItems,
+          checkoutUrl: activeItems.length === items.length
+            ? persisted?.checkoutUrl ?? currentState.checkoutUrl
+            : currentState.checkoutUrl,
+        };
+      },
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },

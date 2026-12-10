@@ -7,7 +7,7 @@ import {
 } from "@/lib/admin-auth-server";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import type { OrderStatus } from "@/lib/cod-service";
-import { applyOrderStockAdjustment } from "@/lib/order-bundle-sync";
+import { applyOrderStockAdjustment } from "@/lib/order-stock";
 import { CACHE_TAGS, revalidateStorefrontTag } from "@/lib/storefront-cache";
 
 export const runtime = "nodejs";
@@ -73,7 +73,7 @@ export async function PATCH(req: NextRequest) {
 
     const db = getOrdersWriteClient(req);
 
-    // Fetch existing statuses, items, and custom_fields before update for safe bundle-aware stock adjustment
+    // Fetch existing statuses, items, and custom_fields before update for stock adjustment
     const { data: beforeRows } = await db
       .from("orders")
       .select("id, status, items, custom_fields")
@@ -99,7 +99,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    // Adjust underlying product + bundle component stocks idempotently
+    // Adjust product stock idempotently
     if (Array.isArray(beforeRows) && beforeRows.length > 0) {
       try {
         let anyStockChanged = false;
@@ -144,7 +144,6 @@ export async function PATCH(req: NextRequest) {
         }
         if (anyStockChanged) {
           revalidateStorefrontTag(CACHE_TAGS.products);
-          revalidateStorefrontTag(CACHE_TAGS.bundles);
         }
       } catch (stockErr) {
         console.warn("Bulk order stock sync note:", stockErr);

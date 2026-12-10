@@ -16,7 +16,6 @@ import {
   normalizeTrackingPixelsConfig,
   type TrackingPixelsConfig,
 } from "@/lib/tracking-pixels";
-import { hydrateBundleRow, type ProductBundle } from "@/lib/bundles";
 
 export const CACHE_TAGS = {
   products: "products",
@@ -25,7 +24,6 @@ export const CACHE_TAGS = {
   settings: "settings",
   reviews: "reviews",
   upsells: "upsells",
-  bundles: "bundles",
   pixels: "pixels",
 } as const;
 
@@ -72,8 +70,6 @@ export function revalidateAllCatalogPaths() {
     revalidatePath("/nos-collections");
     revalidatePath("/collections/[slug]", "page");
     revalidatePath("/product/[handle]", "page");
-    revalidatePath("/bundles");
-    revalidatePath("/bundles/[slug]", "page");
   } catch {
     // ignore path invalidation errors
   }
@@ -459,38 +455,5 @@ export const getCachedTrackingPixelsData = unstable_cache(
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.pixels],
-  }
-);
-
-export const getCachedPublicBundlesData = unstable_cache(
-  async (): Promise<ProductBundle[]> => {
-    const client = getStatelessSupabaseClient();
-    const [{ data, error }, products] = await Promise.all([
-      client
-        .from("product_bundles")
-        .select("*")
-        .eq("is_active", true)
-        .order("display_order", { ascending: true })
-        .order("created_at", { ascending: false }),
-      getCachedPublicProductsData(),
-    ]);
-
-    if (error || !Array.isArray(data)) {
-      return [];
-    }
-
-    const productsById = new Map<string, AdminProduct>();
-    for (const p of products) {
-      productsById.set(String(p.id), p);
-    }
-
-    return data.map((row) =>
-      hydrateBundleRow(row, productsById, { stripCogs: true })
-    );
-  },
-  ["public-bundles-v1"],
-  {
-    revalidate: STOREFRONT_REVALIDATE_SECONDS,
-    tags: [CACHE_TAGS.bundles, CACHE_TAGS.products],
   }
 );

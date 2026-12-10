@@ -50,7 +50,7 @@ const OFFER_TYPE_OPTIONS: {
 }[] = [
   {
     value: "product_bundle",
-    label: "Page Produit (Pack / Bundle)",
+    label: "Page Produit (Upsell)",
     desc: "Au-dessus du bouton Ajouter au panier",
     badgeClass: "bg-[#4B9393]/15 text-[#2E7D70] border-[#4B9393]/30",
   },
@@ -794,7 +794,7 @@ export default function AdminUpsellsPage() {
                     type="text"
                     value={form.title}
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    placeholder="Ex: Pack Duo Découverte"
+                    placeholder="Ex: Offre Duo"
                     className="w-full h-10 rounded-xl border border-border bg-background px-3 text-xs outline-none focus:border-[#3D998A]"
                   />
                 </div>

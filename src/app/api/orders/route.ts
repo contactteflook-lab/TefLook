@@ -4,7 +4,8 @@ import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
-import { applyOrderStockAdjustment } from "@/lib/order-bundle-sync";
+import { isLegacyBundleLine } from "@/lib/legacy-order-items";
+import { applyOrderStockAdjustment } from "@/lib/order-stock";
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
 import {
   isMissingOrderColumnError,
@@ -56,6 +57,12 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Partial<CODOrder>;
+    if (Array.isArray(body.items) && body.items.some((item) => isLegacyBundleLine(item))) {
+      return NextResponse.json(
+        { error: "Un article de votre panier est indisponible. Veuillez actualiser la page." },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
     const supabase = getSupabaseAdmin();
 
     const corePayload = {
@@ -113,7 +120,7 @@ export async function POST(req: NextRequest) {
 
     const mappedOrder = mapRowToCODOrder(data);
 
-    // Automatically decrement constituent product stock (including bundles -> items[].product_id * quantity)
+    // Decrement stock for the ordered products.
     try {
       const updatedStockCount = await applyOrderStockAdjustment({
         items: mappedOrder.items,
@@ -122,7 +129,6 @@ export async function POST(req: NextRequest) {
       });
       if (updatedStockCount > 0) {
         revalidateStorefrontTag(CACHE_TAGS.products);
-        revalidateStorefrontTag(CACHE_TAGS.bundles);
         revalidateAllCatalogPaths();
       }
     } catch (stockErr) {
@@ -240,7 +246,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    // Keep bundle/product stock synchronized on cancel/return or restore/confirm transitions
+    // Adjust stock when an order is cancelled, returned or restored.
     if (beforeRow && beforeRow.status !== body.status) {
       try {
         const cf =
@@ -262,7 +268,6 @@ export async function PATCH(req: NextRequest) {
             .update({ custom_fields: { ...cf, __stock_deducted: false } })
             .eq("id", body.id);
           revalidateStorefrontTag(CACHE_TAGS.products);
-          revalidateStorefrontTag(CACHE_TAGS.bundles);
         } else if (
           (nextStatus === "confirmed" ||
             nextStatus === "preparing" ||
@@ -279,7 +284,6 @@ export async function PATCH(req: NextRequest) {
             .update({ custom_fields: { ...cf, __stock_deducted: true } })
             .eq("id", body.id);
           revalidateStorefrontTag(CACHE_TAGS.products);
-          revalidateStorefrontTag(CACHE_TAGS.bundles);
         }
       } catch (stockErr) {
         console.warn("PATCH /api/orders stock sync note:", stockErr);

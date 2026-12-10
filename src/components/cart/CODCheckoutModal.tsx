@@ -105,15 +105,6 @@ export function CODCheckoutModal({
         price: Number(i.price.amount),
         quantity: i.quantity,
         imageUrl: i.product.images.edges[0]?.node?.url,
-        ...(i.isBundle
-          ? {
-              isBundle: true,
-              bundleId: i.bundleId,
-              compareAtPriceMad: i.compareAtPriceMad,
-              savingsBadge: i.savingsBadge,
-              bundleComponents: i.bundleComponents,
-            }
-          : {}),
       }));
 
   const subtotalMad = checkoutItems.reduce(
@@ -847,29 +838,10 @@ export function CODCheckoutModal({
                         <p className="text-sm font-bold text-[#1A3C34] line-clamp-2 leading-snug">
                           {item.title}
                         </p>
-                        {item.isBundle && Array.isArray(item.bundleComponents) && item.bundleComponents.length > 0 ? (
-                          <div className="mt-1 space-y-0.5">
-                            {item.savingsBadge && (
-                              <span className="inline-block rounded-full bg-[#F67D56]/15 text-[#F67D56] px-2 py-0.5 text-[10px] font-bold">
-                                {item.savingsBadge}
-                              </span>
-                            )}
-                            <p className="text-[11px] text-[#1A3C34]/70 truncate">
-                              {item.bundleComponents
-                                .map(
-                                  (c) =>
-                                    `${c.quantity}× ${isAr && c.title_ar ? c.title_ar : c.title}`
-                                )
-                                .join(" · ")}
-                            </p>
-                          </div>
-                        ) : (
-                          item.variantTitle &&
-                          item.variantTitle !== "Default Title" && (
-                            <p className="text-[11px] text-[#1A3C34]/65 truncate mt-0.5">
-                              {item.variantTitle}
-                            </p>
-                          )
+                        {item.variantTitle && item.variantTitle !== "Default Title" && (
+                          <p className="text-[11px] text-[#1A3C34]/65 truncate mt-0.5">
+                            {item.variantTitle}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -878,11 +850,6 @@ export function CODCheckoutModal({
                       <span className="text-sm font-extrabold text-[#1A3C34] whitespace-nowrap tabular-nums block">
                         {item.price * item.quantity} {isAr ? "درهم" : "MAD"}
                       </span>
-                      {item.compareAtPriceMad && item.compareAtPriceMad > item.price && (
-                        <span className="text-[11px] line-through text-[#1A3C34]/45 whitespace-nowrap tabular-nums">
-                          {item.compareAtPriceMad * item.quantity} {isAr ? "درهم" : "MAD"}
-                        </span>
-                      )}
                     </div>
                   </div>
                 ))}
