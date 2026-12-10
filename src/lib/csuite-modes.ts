@@ -1,5 +1,6 @@
 import {
   ADMIN_AI_ACCESS_PATH,
+  ADMIN_AI_EXPERTS_PATH,
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_BUNDLES_PATH,
@@ -202,7 +203,7 @@ export function isHrefAllowedInMode(
   href: string,
   mode: WorkspaceMode
 ): boolean {
-  if (mode === "admin") return true;
+  if (mode === "admin" || href === ADMIN_AI_EXPERTS_PATH) return true;
   const def = getWorkspaceModeDefinition(mode);
 
   // Special case: WhatsApp Support link vs General Settings link
@@ -231,7 +232,7 @@ export function isPathnameAllowedInMode(
   searchSection?: string | null
 ): boolean {
   if (mode === "admin") return true;
-  if (pathname === ADMIN_BASE_PATH) return true;
+  if (pathname === ADMIN_BASE_PATH || pathname === ADMIN_AI_EXPERTS_PATH) return true;
 
   const def = getWorkspaceModeDefinition(mode);
 
@@ -290,5 +291,6 @@ export function getLandingPathForMode(
     if (matched?.ok) return href;
   }
 
+  if (permissions.ai_experts.view) return ADMIN_AI_EXPERTS_PATH;
   return ADMIN_BASE_PATH;
 }

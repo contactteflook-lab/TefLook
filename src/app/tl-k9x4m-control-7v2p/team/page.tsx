@@ -57,6 +57,12 @@ const PERMISSION_MODULES: ModuleConfig[] = [
     actions: [{ key: "view", label: "Voir" }],
   },
   {
+    key: "ai_experts",
+    label: "AI Experts Team",
+    description: "Accès à l’espace de travail des experts IA",
+    actions: [{ key: "view", label: "Voir" }],
+  },
+  {
     key: "orders",
     label: "Commandes COD",
     description: "Gestion des commandes Cash on Delivery",

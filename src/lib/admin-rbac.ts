@@ -1,5 +1,6 @@
 import {
   ADMIN_AI_ACCESS_PATH,
+  ADMIN_AI_EXPERTS_PATH,
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_BUNDLES_PATH,
@@ -31,6 +32,7 @@ export type StaffRole = "manager" | "viewer";
 
 export interface AdminPermissions {
   overview: { view: boolean };
+  ai_experts: { view: boolean };
   orders: { view: boolean; edit: boolean; delete: boolean };
   checkout_builder: { view: boolean; edit: boolean };
   products: { view: boolean; edit: boolean; delete: boolean };
@@ -48,6 +50,7 @@ export type PermissionModuleKey = keyof AdminPermissions;
 
 export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
   overview: { view: true },
+  ai_experts: { view: true },
   orders: { view: true, edit: true, delete: true },
   checkout_builder: { view: true, edit: true },
   products: { view: true, edit: true, delete: true },
@@ -63,6 +66,7 @@ export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
 
 export const DEFAULT_MANAGER_PERMISSIONS: AdminPermissions = {
   overview: { view: true },
+  ai_experts: { view: false },
   orders: { view: true, edit: true, delete: false },
   checkout_builder: { view: true, edit: false },
   products: { view: true, edit: true, delete: false },
@@ -78,6 +82,7 @@ export const DEFAULT_MANAGER_PERMISSIONS: AdminPermissions = {
 
 export const DEFAULT_VIEWER_PERMISSIONS: AdminPermissions = {
   overview: { view: true },
+  ai_experts: { view: false },
   orders: { view: true, edit: false, delete: false },
   checkout_builder: { view: true, edit: false },
   products: { view: true, edit: false, delete: false },
@@ -139,6 +144,9 @@ export function normalizePermissions(
   return {
     overview: {
       view: pickBool("overview", "view", base.overview.view),
+    },
+    ai_experts: {
+      view: pickBool("ai_experts", "view", base.ai_experts.view),
     },
     orders: {
       view: pickBool("orders", "view", base.orders.view),
@@ -211,6 +219,9 @@ export function canAccessAdminPath(
 ): boolean {
   if (isSuperAdmin) return true;
   if (pathname === ADMIN_AI_ACCESS_PATH) return false;
+  if (pathname === ADMIN_AI_EXPERTS_PATH || pathname.startsWith(`${ADMIN_AI_EXPERTS_PATH}/`)) {
+    return permissions.ai_experts.view;
+  }
 
   if (pathname === ADMIN_BASE_PATH) {
     return permissions.overview.view;
@@ -316,5 +327,6 @@ export function getFirstPermittedAdminPath(
   if (permissions.instagram_preview.view) return ADMIN_INSTAGRAM_PREVIEW_PATH;
   if (permissions.team_management.view) return ADMIN_TEAM_PATH;
   if (permissions.funnel_analytics.view) return ADMIN_FUNNEL_ANALYTICS_PATH;
+  if (permissions.ai_experts.view) return ADMIN_AI_EXPERTS_PATH;
   return ADMIN_BASE_PATH;
 }

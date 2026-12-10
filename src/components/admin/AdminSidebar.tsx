@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import {
   ADMIN_AI_ACCESS_PATH,
+  ADMIN_AI_EXPERTS_PATH,
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_BUNDLES_PATH,
@@ -68,7 +69,7 @@ import {
   ADMIN_TEAM_PATH,
   ADMIN_UPSELLS_PATH,
 } from "@/lib/admin-config";
-import type { AdminPermissions } from "@/lib/admin-rbac";
+import { canAccessAdminPath, type AdminPermissions } from "@/lib/admin-rbac";
 import { isHrefAllowedInMode, type WorkspaceMode } from "@/lib/csuite-modes";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { cn } from "@/lib/utils";
@@ -279,6 +280,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     label: "Brand Lab & R&D",
     icon: FlaskConical,
     items: [
+      {
+        label: "AI Experts Team",
+        href: ADMIN_AI_EXPERTS_PATH,
+        icon: Sparkles,
+        keywords: "ai experts team hub chat intelligence artificielle",
+        isVisible: (p, sa) => canAccessAdminPath(ADMIN_AI_EXPERTS_PATH, p, sa),
+      },
       {
         label: "Product Hunter & Scraping",
         href: ADMIN_HUNTER_PATH,
