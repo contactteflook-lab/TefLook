@@ -149,6 +149,11 @@ export function isValidAdminRedirectPath(
 export function isPublicApiRequest(pathname: string, method: string): boolean {
   const upperMethod = method.toUpperCase();
 
+  // These integration endpoints validate their own signatures or bearer token.
+  if (pathname === "/api/webhooks/whatsapp" && ["GET", "POST"].includes(upperMethod)) return true;
+  if (pathname === "/api/cron/whatsapp-followups" && upperMethod === "GET") return true;
+  if (/^\/api\/orders\/[^/]+\/whatsapp-image$/.test(pathname) && ["GET", "HEAD"].includes(upperMethod)) return true;
+
   // Public storefront catalog read
   if (pathname === "/api/products" && upperMethod === "GET") {
     return true;

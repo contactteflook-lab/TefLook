@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, ShoppingBag, Star, X } from "lucide-react";
+import { Bell, CheckCheck, MessageCircle, ShoppingBag, Star, X } from "lucide-react";
 import {
   fetchRecentAdminNotifications,
   formatRelativeTimeFr,
@@ -24,6 +24,7 @@ export function AdminNotificationsBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [liveToast, setLiveToast] = useState<AdminNotificationItem | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [whatsappUnread, setWhatsappUnread] = useState(0);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const knownIdsRef = useRef<Set<string>>(new Set());
@@ -47,7 +48,7 @@ export function AdminNotificationsBell() {
 
       setNotifications((prev) => {
         const filtered = prev.filter((item) => item.id !== incoming.id);
-        return [incoming, ...filtered].slice(0, 18);
+        return [incoming, ...filtered].slice(0, 36);
       });
 
       if (isBrandNew && !incoming.isRead) {
@@ -59,7 +60,15 @@ export function AdminNotificationsBell() {
 
   const syncNotifications = useCallback(async () => {
     try {
-      const latest = await fetchRecentAdminNotifications();
+      const [local, whatsapp] = await Promise.all([
+        fetchRecentAdminNotifications(),
+        fetch("/api/admin/whatsapp-notifications", { cache: "no-store" })
+          .then(async (res) => res.ok ? await res.json() as { items: AdminNotificationItem[]; unread: number } : null)
+          .catch(() => null),
+      ]);
+      const latest = [...local, ...(whatsapp?.items ?? [])].sort((a, b) =>
+        Number(a.isRead) - Number(b.isRead) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      setWhatsappUnread(whatsapp?.unread ?? 0);
       const firstNewUnread = isInitializedRef.current
         ? latest.find((item) => !knownIdsRef.current.has(item.id) && !item.isRead)
         : undefined;
@@ -100,7 +109,7 @@ export function AdminNotificationsBell() {
     const syncReadFromStorage = () => {
       const readSet = new Set(getReadNotificationIds());
       setNotifications((prev) =>
-        prev.map((item) => ({ ...item, isRead: readSet.has(item.id) }))
+        prev.map((item) => item.type === "whatsapp" ? item : { ...item, isRead: readSet.has(item.id) })
       );
     };
 
@@ -210,19 +219,32 @@ export function AdminNotificationsBell() {
     };
   }, [isOpen]);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const unreadCount = whatsappUnread + notifications.filter((n) => n.type !== "whatsapp" && !n.isRead).length;
+
+  function acknowledgeWhatsApp(id?: string) {
+    void fetch("/api/admin/whatsapp-notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(id ? { id: id.slice("whatsapp:".length) } : {}),
+    }).then(() => syncNotifications()).catch(() => {});
+  }
 
   function handleMarkAllRead() {
     if (unreadCount === 0) return;
-    const allIds = notifications.map((n) => n.id);
+    const allIds = notifications.filter((n) => n.type !== "whatsapp").map((n) => n.id);
     const updatedReadSet = new Set(markAllNotificationsRead(allIds));
     setNotifications((prev) =>
-      prev.map((item) => ({ ...item, isRead: updatedReadSet.has(item.id) }))
+      prev.map((item) => item.type === "whatsapp" ? item : { ...item, isRead: updatedReadSet.has(item.id) })
     );
+    if (whatsappUnread) acknowledgeWhatsApp();
   }
 
   function handleNotificationClick(item: AdminNotificationItem) {
-    markNotificationRead(item.id);
+    if (item.type === "whatsapp") {
+      if (!item.isRead) acknowledgeWhatsApp(item.id);
+    } else {
+      markNotificationRead(item.id);
+    }
     setNotifications((prev) =>
       prev.map((entry) =>
         entry.id === item.id ? { ...entry, isRead: true } : entry
@@ -329,6 +351,8 @@ export function AdminNotificationsBell() {
                       >
                         {isOrder ? (
                           <ShoppingBag size={16} />
+                        ) : item.type === "whatsapp" ? (
+                          <MessageCircle size={16} />
                         ) : (
                           <Star size={16} />
                         )}

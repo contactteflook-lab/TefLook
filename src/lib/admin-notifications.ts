@@ -2,7 +2,7 @@ import { ADMIN_ORDERS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
 import { fetchSyncedCODOrders, type CODOrder } from "@/lib/cod-service";
 import type { ProductReview } from "@/lib/reviews-service";
 
-export type AdminNotificationType = "order" | "review";
+export type AdminNotificationType = "order" | "review" | "whatsapp";
 
 export interface AdminNotificationItem {
   id: string;

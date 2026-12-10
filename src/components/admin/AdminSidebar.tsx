@@ -57,6 +57,7 @@ import {
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
+  ADMIN_WHATSAPP_INBOX_PATH,
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
   ADMIN_HUNTER_PATH,
@@ -253,6 +254,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         icon: HelpCircle,
         keywords: "faqs questions reponses",
         isVisible: (p, sa) => sa || p.products.view,
+      },
+      {
+        label: "WhatsApp Inbox",
+        href: ADMIN_WHATSAPP_INBOX_PATH,
+        icon: MessageCircle,
+        keywords: "whatsapp inbox messages conversations support",
+        isVisible: (p, sa) => sa || p.whatsapp_support.view,
       },
       {
         label: "Support WhatsApp",

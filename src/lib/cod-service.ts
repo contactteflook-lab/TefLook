@@ -1,6 +1,7 @@
 import { PRODUCTS, CATEGORIES, REVIEWS } from "@/data/teflookData";
 import { supabase } from "@/lib/supabase";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
+import type { WhatsAppLocale, WhatsAppStatus } from "@/lib/whatsapp-types";
 
 export interface CODOrderItem {
   productId: string;
@@ -44,6 +45,10 @@ export interface CODOrder {
   discountMad?: number;
   status: OrderStatus;
   paymentMethod: "COD";
+  checkoutLocale?: WhatsAppLocale;
+  whatsappStatus?: WhatsAppStatus;
+  wasModifiedByCustomer?: boolean;
+  modifiedFields?: Record<string, { before: unknown; after: unknown }>;
 }
 
 export const MAX_PRODUCT_IMAGES = 6;
@@ -463,6 +468,13 @@ export function mapRowToCODOrder(row: Record<string, any>): CODOrder {
         })
       : [],
     totalMad: Number(row.total_mad ?? row.total_price ?? row.totalMad ?? 0) || 0,
+    shippingFee: Number(row.shipping_fee ?? row.shippingFee ?? 0),
+    discountMad: Number(row.discount_mad ?? row.discountMad ?? 0),
+    couponCode: row.coupon_code ?? row.couponCode ?? undefined,
+    checkoutLocale: row.checkout_locale ?? row.checkoutLocale,
+    whatsappStatus: row.whatsapp_status ?? row.whatsappStatus,
+    wasModifiedByCustomer: row.was_modified_by_customer ?? row.wasModifiedByCustomer ?? false,
+    modifiedFields: row.modified_fields_json ?? row.modifiedFields,
     status: (row.status || "pending") as OrderStatus,
     paymentMethod: "COD",
   };
@@ -509,8 +521,7 @@ export async function updateCODOrderStatus(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: orderId, status: newStatus }),
       });
-      if (res.status === 401 || res.status === 403) return false;
-      if (res.ok) return true;
+      return res.ok;
     } catch {}
   }
 

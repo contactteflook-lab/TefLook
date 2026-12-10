@@ -432,6 +432,7 @@ export function CODCheckoutModal({
         body: JSON.stringify({
           id: orderId,
           createdAt,
+          checkoutLocale: currentLocale === "ar" ? "ar" : "fr",
           customerName,
           customerPhone,
           customerCity,
@@ -1310,6 +1311,11 @@ export function CODCheckoutModal({
                 )}
               </Button>
 
+              <p className="text-center text-[11px] font-medium text-[#1A3C34]/70">
+                {isAr
+                  ? "سنرسل تأكيد الطلب وتحديثات التوصيل عبر واتساب إلى الرقم المدخل."
+                  : "Vous recevrez la confirmation et les mises à jour de livraison sur WhatsApp au numéro indiqué."}
+              </p>
               <p className="text-center text-[11px] font-medium text-[#1A3C34]/70 flex items-center justify-center gap-1.5">
                 <Truck size={13} className="text-[#4B9393] shrink-0" />
                 <span>

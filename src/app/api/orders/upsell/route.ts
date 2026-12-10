@@ -123,26 +123,27 @@ export async function POST(req: NextRequest) {
       Math.round((currentTotal + pricing.finalPriceMad) * 100) / 100;
 
     // 4. Update public.orders
-    let { error: updateOrderErr } = await supabase
-      .from("orders")
-      .update({
+    const guardUpdate = (update: Record<string, unknown>) => {
+      const query = supabase.from("orders").update(update).eq("id", order.id)
+        .eq("status", "pending").eq("items", JSON.stringify(order.items));
+      return (order.whatsapp_status ? query.not("whatsapp_status", "in", "(awaiting_modification,awaiting_reconfirm)") : query)
+        .select("id").maybeSingle();
+    };
+    if (["awaiting_modification", "awaiting_reconfirm"].includes(order.whatsapp_status)) {
+      return NextResponse.json({ error: "Cette commande est en cours de modification." }, { status: 409, headers: NO_STORE_HEADERS });
+    }
+    let { data: updatedOrder, error: updateOrderErr } = await guardUpdate({
         items: nextItems,
         total_mad: newTotalMad,
         total_amount: newTotalMad,
-      })
-      .eq("id", order.id);
+    });
 
     if (
       updateOrderErr &&
       (updateOrderErr.code === "42703" || updateOrderErr.code === "PGRST204")
     ) {
-      const retry = await supabase
-        .from("orders")
-        .update({
-          items: nextItems,
-          total_mad: newTotalMad,
-        })
-        .eq("id", order.id);
+      const retry = await guardUpdate({ items: nextItems, total_mad: newTotalMad });
+      updatedOrder = retry.data;
       updateOrderErr = retry.error;
     }
 
@@ -151,6 +152,9 @@ export async function POST(req: NextRequest) {
         { error: `Impossible de mettre à jour la commande : ${updateOrderErr.message}` },
         { status: 500, headers: NO_STORE_HEADERS }
       );
+    }
+    if (!updatedOrder) {
+      return NextResponse.json({ error: "La commande a changé. Veuillez actualiser." }, { status: 409, headers: NO_STORE_HEADERS });
     }
 
     // 5. Increment offer conversions_count & revenue_generated_mad

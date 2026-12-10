@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowDown,
@@ -39,6 +40,7 @@ import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { DataImportModal } from "@/components/admin/DataImportModal";
 import { exportRowsToCsv } from "@/lib/data-transfer";
 import { cn } from "@/lib/utils";
+import { normalizeMoroccanPhone, type WhatsAppStatus } from "@/lib/whatsapp-types";
 
 type DatePreset = "all" | "today" | "yesterday" | "7d" | "30d" | "month" | "custom";
 type SortField = "date" | "customer" | "amount" | "status";
@@ -92,7 +94,51 @@ function normalizePhoneDigits(phone: string): string {
   return digits;
 }
 
-export default function AdminOrdersPage() {
+const WHATSAPP_BADGES: Partial<Record<WhatsAppStatus, [string, string]>> = {
+  no_whatsapp: ["No WhatsApp", "bg-rose-100 text-rose-800"],
+  needs_call: ["Needs Call", "bg-amber-100 text-amber-900"],
+  confirmed_wa: ["Confirmed WA", "bg-emerald-100 text-emerald-800"],
+  awaiting_modification: ["Modification en cours", "bg-blue-100 text-blue-900"],
+  awaiting_reconfirm: ["À reconfirmer", "bg-blue-100 text-blue-900"],
+  reminder_sent: ["Rappel envoyé", "bg-slate-100 text-slate-800"],
+  sent_fr: ["WhatsApp envoyé · FR", "bg-slate-100 text-slate-800"],
+  sent_ar: ["WhatsApp envoyé · AR", "bg-slate-100 text-slate-800"],
+  cancelled_wa: ["Annulée sur WA", "bg-rose-100 text-rose-800"],
+  failed: ["Échec WhatsApp", "bg-rose-100 text-rose-800"],
+};
+
+function callRequired(order: CODOrder) {
+  return order.status === "pending" && (order.whatsappStatus === "no_whatsapp" || order.whatsappStatus === "needs_call");
+}
+
+function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }) {
+  const status = order.whatsappStatus && WHATSAPP_BADGES[order.whatsappStatus];
+  const badgeClass = "rounded-full px-2 py-0.5 text-[10px] font-bold";
+  if (!status && !risk && !order.wasModifiedByCustomer) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {status && <span className={`${badgeClass} ${status[1]}`}>{status[0]}</span>}
+      {order.wasModifiedByCustomer && <span className={`${badgeClass} bg-violet-100 text-violet-900`}>Modified</span>}
+      {risk && <span className={`${badgeClass} bg-red-100 text-red-800`}>⚠️ Risque Retour</span>}
+    </div>
+  );
+}
+
+const CHANGE_LABELS: Record<string, string> = {
+  customer_name: "Nom", customer_phone: "Téléphone", customer_city: "Ville",
+  customer_address: "Adresse", items: "Articles", total_mad: "Total",
+};
+
+function formatChange(field: string, value: unknown) {
+  if (field === "items" && Array.isArray(value)) {
+    return value.map((item) => `${item.quantity} × ${item.title}${item.variantTitle ? ` (${item.variantTitle})` : ""}`).join(", ");
+  }
+  if (field === "total_mad" && typeof value === "number") return `${value.toFixed(2)} DH`;
+  return typeof value === "string" || typeof value === "number" ? String(value) : "—";
+}
+
+function AdminOrdersPage() {
+  const deepLinkId = useSearchParams().get("orderId");
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEditOrders = isSuperAdmin || permissions.orders.edit;
   const canDeleteOrders = isSuperAdmin || permissions.orders.delete;
@@ -101,6 +147,23 @@ export default function AdminOrdersPage() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<CODOrder | null>(null);
+  const deepLinkShown = useRef<string | null>(null);
+  const [onlyCallbacks, setOnlyCallbacks] = useState(false);
+  const priorReturns = useMemo(() => {
+    const oldest = new Map<string, number>();
+    for (const order of orders) {
+      const phone = normalizeMoroccanPhone(order.customerPhone);
+      if (phone && (order.status === "returned" || order.status === "cancelled")) {
+        const at = Date.parse(order.createdAt);
+        if (at < (oldest.get(phone) ?? Infinity)) oldest.set(phone, at);
+      }
+    }
+    return oldest;
+  }, [orders]);
+  const hasReturnRisk = (order: CODOrder) => {
+    const phone = normalizeMoroccanPhone(order.customerPhone);
+    return Boolean(phone && (priorReturns.get(phone) ?? Infinity) < Date.parse(order.createdAt));
+  };
 
   // Advanced Filters & Sort State
   const [filtersOpenMobile, setFiltersOpenMobile] = useState(false);
@@ -136,10 +199,24 @@ export default function AdminOrdersPage() {
     try {
       const synced = await fetchSyncedCODOrders();
       setOrders(synced);
+      setSelectedOrder((current) => current ? synced.find((order) => order.id === current.id) ?? null : null);
     } finally {
       setIsLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!deepLinkId) {
+      deepLinkShown.current = null;
+      return;
+    }
+    if (deepLinkShown.current === deepLinkId) return;
+    const order = orders.find((entry) => entry.id === deepLinkId);
+    if (order) {
+      deepLinkShown.current = deepLinkId;
+      setSelectedOrder(order);
+    }
+  }, [deepLinkId, orders]);
 
   useEffect(() => {
     void loadOrders();
@@ -228,8 +305,9 @@ export default function AdminOrdersPage() {
     if (searchTerm.trim()) count += 1;
     if (productFilter !== "all") count += 1;
     if (minAmount.trim() || maxAmount.trim()) count += 1;
+    if (onlyCallbacks) count += 1;
     return count;
-  }, [datePreset, selectedStatuses, searchTerm, productFilter, minAmount, maxAmount]);
+  }, [datePreset, selectedStatuses, searchTerm, productFilter, minAmount, maxAmount, onlyCallbacks]);
 
   function resetFilters() {
     setDatePreset("all");
@@ -240,6 +318,7 @@ export default function AdminOrdersPage() {
     setProductFilter("all");
     setMinAmount("");
     setMaxAmount("");
+    setOnlyCallbacks(false);
   }
 
   function toggleStatusFilter(status: OrderStatus) {
@@ -297,6 +376,7 @@ export default function AdminOrdersPage() {
     const maxVal = maxAmount.trim() !== "" ? Number(maxAmount) : null;
 
     const filtered = orders.filter((order) => {
+      if (onlyCallbacks && !callRequired(order)) return false;
       // 1. Date & Time filter
       if (rangeStartMs !== null || rangeEndMs !== null) {
         const orderTime = new Date(order.createdAt).getTime();
@@ -377,6 +457,7 @@ export default function AdminOrdersPage() {
     dateTimeStart,
     dateTimeEnd,
     selectedStatuses,
+    onlyCallbacks,
     searchTerm,
     productFilter,
     minAmount,
@@ -746,6 +827,13 @@ export default function AdminOrdersPage() {
 
       {!canEditOrders && <AdminReadOnlyBanner />}
 
+      <button type="button" aria-pressed={onlyCallbacks}
+        onClick={() => { setOnlyCallbacks(!onlyCallbacks); setCurrentPage(1); }}
+        className={cn("rounded-xl border px-3 py-2 text-sm font-semibold",
+          onlyCallbacks ? "border-rose-600 bg-rose-600 text-white" : "border-rose-300 bg-rose-50 text-rose-900")}>
+        À appeler (No WA / 2h30+) · {orders.filter(callRequired).length}
+      </button>
+
       {/* Advanced Multi-Criteria Filter & Sorting Bar */}
       <div
         className={cn(
@@ -1088,6 +1176,7 @@ export default function AdminOrdersPage() {
                       <p className="text-[11px] text-brand-teal font-semibold">
                         {order.customerCity} · {order.customerPhone}
                       </p>
+                      <OrderWhatsAppBadges order={order} risk={hasReturnRisk(order)} />
                     </div>
                   </div>
                   <div className="text-right shrink-0">
@@ -1265,6 +1354,7 @@ export default function AdminOrdersPage() {
                         <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">
                           {order.customerPhone} · {order.customerAddress}
                         </div>
+                        <OrderWhatsAppBadges order={order} risk={hasReturnRisk(order)} />
                       </td>
 
                       <td className="py-4 px-4">
@@ -1564,6 +1654,25 @@ export default function AdminOrdersPage() {
             </div>
 
             <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto text-xs">
+              <OrderWhatsAppBadges order={selectedOrder} risk={hasReturnRisk(selectedOrder)} />
+              {selectedOrder.wasModifiedByCustomer && Object.keys(selectedOrder.modifiedFields ?? {}).length > 0 && (
+                <section className="space-y-2 rounded-xl border border-violet-200 p-4">
+                  <h4 className="text-sm font-bold">Modifications du client sur WhatsApp</h4>
+                  {Object.entries(selectedOrder.modifiedFields ?? {}).map(([field, change]) => (
+                    <div key={field}>
+                      <p className="mb-1 font-semibold">{CHANGE_LABELS[field] || field}</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="break-words rounded-lg bg-rose-50 p-2 text-rose-900">
+                          <span className="block font-semibold">Avant</span>{formatChange(field, change.before)}
+                        </div>
+                        <div className="break-words rounded-lg bg-emerald-50 p-2 text-emerald-900">
+                          <span className="block font-semibold">Après</span>{formatChange(field, change.after)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              )}
               <div className="rounded-xl border border-border bg-secondary/30 p-4 space-y-2">
                 <h4 className="font-bold text-foreground text-sm flex items-center gap-2">
                   <User size={15} className="text-brand-teal" />
@@ -1694,4 +1803,8 @@ export default function AdminOrdersPage() {
       />
     </div>
   );
+}
+
+export default function OrdersPage() {
+  return <Suspense fallback={<p role="status">Chargement des commandes…</p>}><AdminOrdersPage /></Suspense>;
 }

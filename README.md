@@ -29,6 +29,16 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 All scopes start disabled. The response is `{}` until a scope is enabled, and disabled scopes are omitted. Orders and traffic use rolling 7-day and 30-day windows. COD confirmation counts confirmed, preparing, shipped and delivered orders against all COD orders. Delivery compares delivered orders against shipped, delivered and returned orders. AOV uses delivered orders. Product metrics rank catalog items by delivered line revenue over 30 days, with margin estimated from current catalog costs before order-level discounts and shipping.
 
+## WhatsApp COD and support
+
+1. Apply `supabase/whatsapp_system.sql` to the storefront Supabase project after the existing migrations. Configure the service-role key, WhatsApp settings, Gemini key, and cron secret from `.env.example`.
+2. In Meta WhatsApp Manager, approve French (`fr`) and Arabic (`ar`) utility templates for confirmation and reminder. Each template needs an image header, four positional body variables in order (products with quantities, total with DH, city, address), and quick replies at indices 0, 1, and 2 for confirm, modify, and cancel. Approve the shipped template under the same name in both languages, with one positional body variable for the order reference.
+3. Set `WHATSAPP_PUBLIC_ORIGIN` to the public HTTPS storefront and allow any additional public product image hosts with `WHATSAPP_IMAGE_HOSTS`. Subscribe the Meta app to the WhatsApp `messages` webhook at `/api/webhooks/whatsapp` and use the configured verify token. POST requests are authenticated with the Meta app secret.
+4. Use the every-minute Vercel cron on a plan that supports it, or schedule the same endpoint externally with `Authorization: Bearer <CRON_SECRET>`. The 90- and 150-minute thresholds start when Meta accepts the first template.
+5. Use the existing **Support WhatsApp** staff permissions to grant inbox viewing and editing. Agents with edit permission can take over and reply within the 24-hour WhatsApp customer-service window.
+
+Gemini handles contact corrections and quantity changes to existing order lines. The server recalculates shipping and totals and verifies stock. New products, variant changes, and price adjustments are routed to an advisor.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

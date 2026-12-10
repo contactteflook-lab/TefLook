@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import {
   createRouteSupabaseClient,
@@ -8,6 +8,7 @@ import {
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import type { OrderStatus } from "@/lib/cod-service";
 import { applyOrderStockAdjustment } from "@/lib/order-stock";
+import { sendShippingNotifications } from "@/lib/whatsapp-server";
 import { CACHE_TAGS, revalidateStorefrontTag } from "@/lib/storefront-cache";
 
 export const runtime = "nodejs";
@@ -153,6 +154,12 @@ export async function PATCH(req: NextRequest) {
     try {
       revalidatePath(ADMIN_ORDERS_PATH);
     } catch {}
+
+    if (status === "shipped") {
+      const updatedIds = new Set(updatedRows?.map((row) => row.id));
+      after(() => sendShippingNotifications((beforeRows ?? [])
+        .filter((row) => row.status !== "shipped" && updatedIds.has(row.id)).map((row) => String(row.id))));
+    }
 
     return NextResponse.json(
       {

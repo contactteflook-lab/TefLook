@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from "@/lib/review-server";
 import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import { applyOrderStockAdjustment } from "@/lib/order-stock";
+import { sendCheckoutConfirmation, sendShippingNotifications } from "@/lib/whatsapp-server";
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
 import {
   isMissingOrderColumnError,
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
       notes: body.notes || null,
       items: body.items || [],
       total_mad: Number(body.totalMad || 0),
-      status: body.status || "pending",
+      status: "pending",
       payment_method: "COD",
     };
 
@@ -96,10 +97,18 @@ export async function POST(req: NextRequest) {
 
     let { data, error } = await supabase
       .from("orders")
-      .insert([fullPayload])
+      .insert([{
+        ...fullPayload, checkout_locale: body.checkoutLocale === "ar" ? "ar" : "fr",
+        whatsapp_queued_at: process.env.WHATSAPP_PHONE_NUMBER_ID ? new Date().toISOString() : null,
+      }])
       .select("*")
       .single();
 
+    if (error && isMissingOrderColumnError(error) && /checkout_locale|whatsapp_queued_at/.test(error.message)) {
+      const retry = await supabase.from("orders").insert([fullPayload]).select("*").single();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error && isMissingOrderColumnError(error)) {
       const retry = await supabase
         .from("orders")
@@ -134,6 +143,7 @@ export async function POST(req: NextRequest) {
     } catch (stockErr) {
       console.warn("POST /api/orders stock deduction note:", stockErr);
     }
+    after(() => sendCheckoutConfirmation(mappedOrder));
 
     // Capture checkout customer email if provided on the order / custom checkout fields
     const bodyRecord = body as Record<string, unknown>;
@@ -217,6 +227,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !auth.permissions.orders.edit) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: NO_STORE_HEADERS });
+  }
 
   try {
     const body = await req.json();
@@ -233,10 +246,14 @@ export async function PATCH(req: NextRequest) {
       .eq("id", body.id)
       .maybeSingle();
 
-    const { error } = await supabase
+    if (!beforeRow) return NextResponse.json({ error: "Commande introuvable." }, { status: 404, headers: NO_STORE_HEADERS });
+    const { data: updated, error } = await supabase
       .from("orders")
       .update({ status: body.status })
-      .eq("id", body.id);
+      .eq("id", body.id)
+      .eq("status", beforeRow.status)
+      .select("id")
+      .maybeSingle();
 
     if (error) {
       console.error("PATCH /api/orders Supabase error:", error.message);
@@ -244,6 +261,9 @@ export async function PATCH(req: NextRequest) {
         { success: false, error: error.message },
         { status: 500, headers: NO_STORE_HEADERS }
       );
+    }
+    if (!updated) {
+      return NextResponse.json({ error: "Cette commande a changé. Veuillez actualiser." }, { status: 409, headers: NO_STORE_HEADERS });
     }
 
     // Adjust stock when an order is cancelled, returned or restored.
@@ -288,6 +308,9 @@ export async function PATCH(req: NextRequest) {
       } catch (stockErr) {
         console.warn("PATCH /api/orders stock sync note:", stockErr);
       }
+    }
+    if (beforeRow && beforeRow.status !== "shipped" && body.status === "shipped") {
+      after(() => sendShippingNotifications([String(body.id)]));
     }
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
   } catch {

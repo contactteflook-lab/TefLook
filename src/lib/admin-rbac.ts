@@ -15,6 +15,7 @@ import {
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
+  ADMIN_WHATSAPP_INBOX_PATH,
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
   ADMIN_HUNTER_PATH,
@@ -228,6 +229,7 @@ export function canAccessAdminPath(
   if (pathname.startsWith(ADMIN_ORDERS_PATH)) {
     return permissions.orders.view;
   }
+  if (pathname === ADMIN_WHATSAPP_INBOX_PATH) return permissions.whatsapp_support.view;
   if (pathname.startsWith(ADMIN_CHECKOUT_FIELDS_PATH)) {
     return permissions.checkout_builder.view;
   }
@@ -319,7 +321,7 @@ export function getFirstPermittedAdminPath(
   if (permissions.reviews.view) return ADMIN_REVIEWS_PATH;
   if (permissions.newsletter.view) return ADMIN_NEWSLETTER_PATH;
   if (permissions.contact_messages.view) return ADMIN_CONTACT_MESSAGES_PATH;
-  if (permissions.whatsapp_support.view) return ADMIN_SETTINGS_PATH;
+  if (permissions.whatsapp_support.view) return ADMIN_WHATSAPP_INBOX_PATH;
   if (permissions.instagram_preview.view) return ADMIN_INSTAGRAM_PREVIEW_PATH;
   if (permissions.team_management.view) return ADMIN_TEAM_PATH;
   if (permissions.funnel_analytics.view) return ADMIN_FUNNEL_ANALYTICS_PATH;
