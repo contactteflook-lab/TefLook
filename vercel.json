@@ -1,12 +1,1 @@
-{
-  "crons": [
-    {
-      "path": "/api/research/cron",
-      "schedule": "0 3 * * *"
-    },
-    {
-      "path": "/api/cron/whatsapp-followups",
-      "schedule": "* * * * *"
-    }
-  ]
-}
+﻿{"crons":[{"path":"/api/research/cron","schedule":"0 3 * * *"}]}
