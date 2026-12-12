@@ -13,7 +13,9 @@ function Validation({ prediction, remark, busy, save }: {
   const [editing, setEditing] = useState(!remark);
   const [verdict, setVerdict] = useState<Remark["verdict"] | undefined>(remark?.verdict);
   const [text, setText] = useState(remark?.remark || "");
-  if (!editing) return <button type="button" disabled={busy} onClick={() => setEditing(true)}>Modifier la validation</button>;
+  if (!editing) return <button type="button" disabled={busy} onClick={() => setEditing(true)}>
+    {remark?.verdict === "unknown" ? "Reprendre la validation" : "Modifier la validation"}
+  </button>;
   return (
     <form className="persona-form" onSubmit={async (event) => {
       event.preventDefault();
@@ -27,7 +29,8 @@ function Validation({ prediction, remark, busy, save }: {
         </label>)}
       </fieldset>
       <label>Remarque<textarea required rows={2} maxLength={1200} value={text}
-        placeholder="Quelle observation confirme ou corrige cette hypothèse ?" onChange={(event) => setText(event.target.value)} /></label>
+        placeholder={verdict === "unknown" ? "Que reste-t-il à vérifier ?" : "Quelle observation confirme ou corrige cette hypothèse ?"}
+        onChange={(event) => setText(event.target.value)} /></label>
       <div className="persona-actions">
         {remark && <button type="button" disabled={busy} onClick={() => {
           setVerdict(remark.verdict); setText(remark.remark); setEditing(false);
@@ -65,7 +68,7 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
             setQuestion("");
           }
         }}>
-          <div className="persona-panel-heading"><div><h2>Tester une hypothèse</h2><p>Choisissez un persona et une question à explorer.</p></div>
+          <div className="persona-panel-heading"><div><h2>Simuler une réaction</h2><p>Soumettez un hook, un Reel, une offre, un prix ou une question libre au persona choisi.</p></div>
             <span className="persona-engine"><Sparkles size={15} /> {board.geminiConfigured ? "Gemini" : "Mode local"}</span>
           </div>
           <label>Persona
@@ -78,7 +81,7 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
           </label>
           {board.canEdit && <>
             <label>Question<textarea required rows={3} maxLength={1000} value={question} disabled={busy}
-              placeholder="Par exemple, quel argument aiderait ce persona à choisir un jeu éducatif ?" onChange={(event) => setQuestion(event.target.value)} /></label>
+              placeholder="Par exemple, quelle serait ta réaction à ce Reel et à un prix de 249 DH ?" onChange={(event) => setQuestion(event.target.value)} /></label>
             <div className="persona-actions"><button type="submit" disabled={busy || !selected || !question.trim()} className="persona-primary">
               <Sparkles size={16} /> Générer une prédiction</button></div>
           </>}
@@ -95,7 +98,8 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
             </div>
             <h3>{prediction.question}</h3>
             <dl>
-              <dt>Hypothèse</dt><dd>{prediction.hypothesis}</dd>
+              {prediction.reaction && <><dt>Réaction simulée du persona</dt><dd>{prediction.reaction}</dd></>}
+              <dt>Prédiction de l’analyste</dt><dd>{prediction.hypothesis}</dd>
               <dt>Justification</dt><dd>{prediction.rationale}</dd>
               <dt>Test proposé</dt><dd>{prediction.test}</dd>
             </dl>
@@ -107,7 +111,7 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
       <aside className="persona-panel persona-memory" aria-label="Mémoire des Remarques">
         <details open>
           <summary><BookOpen size={18} /> Mémoire des Remarques <span>{memory.length}</span><ChevronDown size={16} /></summary>
-          <p>Gemini utilise les remarques récentes en donnant la priorité au persona choisi.</p>
+          <p>Gemini s’appuie sur les validations S7i7a et les corrections Ghalta. Les remarques « {VERDICTS.unknown} » restent en attente de validation.</p>
           {memory.length === 0 && <p className="persona-muted">Les validations enregistrées apparaîtront ici.</p>}
           <div className="persona-memory-list">
             {memory.map((remark) => {

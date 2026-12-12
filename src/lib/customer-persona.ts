@@ -31,7 +31,9 @@ export const PERIODS = {
   summer: "Été", winter: "Hiver", school: "Rentrée",
 };
 export const TIMES = { morning: "Matin", afternoon: "Après-midi", evening: "Soir" };
-export const VERDICTS = { s7i7a: "S7i7a", ghalta: "Ghalta" };
+export const VERDICTS = { s7i7a: "S7i7a", ghalta: "Ghalta", unknown: "I don't know" };
+export const RAW_DATA_CHANNELS = ["WhatsApp", "Instagram", "TikTok", "Commandes", "Terrain", "Sondage", "Autre"] as const;
+export const MAX_ENRICHMENT_ENTRIES = 100;
 
 const uuid = z.string().uuid();
 const text = (max: number) => z.string().trim().max(max);
@@ -54,8 +56,15 @@ const routineDetails = z.object({
   time_of_day: z.enum(["morning", "afternoon", "evening"]),
   title: required(100), bullets: z.array(required(400)).min(1).max(10),
 });
+const rawDataDetails = z.object({
+  title: required(160), source_channel: z.enum(RAW_DATA_CHANNELS), content: required(8000),
+  linked_persona_id: uuid.nullable(), tags: z.array(required(50)).max(20),
+});
+export const personaEnrichment = personaDetails.omit({ avatar: true }).extend({
+  routines: z.array(routineDetails).max(12),
+});
 export const predictionContent = z.object({
-  hypothesis: required(1600), rationale: required(2000), test: required(1600),
+  reaction: required(1600), hypothesis: required(1600), rationale: required(2000), test: required(1600),
 });
 
 export const personaAction = z.discriminatedUnion("action", [
@@ -69,8 +78,14 @@ export const personaAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("createRoutine"), id: uuid, persona_id: uuid, details: routineDetails }),
   z.object({ action: z.literal("editRoutine"), id: uuid, details: routineDetails }),
   z.object({ action: z.literal("deleteRoutine"), id: uuid }),
+  z.object({ action: z.literal("createRawData"), id: uuid, details: rawDataDetails }),
+  z.object({ action: z.literal("editRawData"), id: uuid, details: rawDataDetails }),
+  z.object({ action: z.literal("deleteRawData"), id: uuid }),
+  z.object({ action: z.literal("enrichPersona"), id: uuid, persona_id: uuid.nullable(),
+    raw_data_ids: z.array(uuid).min(1).max(MAX_ENRICHMENT_ENTRIES).refine((ids) => new Set(ids).size === ids.length),
+  }),
   z.object({ action: z.literal("predict"), id: uuid, persona_id: uuid, question: required(1000) }),
-  z.object({ action: z.literal("validate"), id: uuid, verdict: z.enum(["s7i7a", "ghalta"]), remark: required(1200) }),
+  z.object({ action: z.literal("validate"), id: uuid, verdict: z.enum(["s7i7a", "ghalta", "unknown"]), remark: required(1200) }),
 ]);
 
 export type PersonaAction = z.infer<typeof personaAction>;
@@ -80,12 +95,18 @@ export type Persona = PersonaDetails & Position & { id: string; is_primary: bool
 export type BoardItem = z.infer<typeof boardDetails> & Position & { id: string; kind: z.infer<typeof boardKind> };
 export type RoutineDetails = z.infer<typeof routineDetails>;
 export type Routine = RoutineDetails & { id: string; persona_id: string };
-export type Prediction = z.infer<typeof predictionContent> & {
+export type RawDataDetails = z.infer<typeof rawDataDetails>;
+export type RawData = RawDataDetails & { id: string; created_at: string };
+export type PersonaEnrichment = z.infer<typeof personaEnrichment>;
+export type EnrichmentResult = { persona: Persona; routines: Routine[]; rawData: RawData[]; source: Prediction["source"] };
+export type Prediction = Omit<z.infer<typeof predictionContent>, "reaction"> & {
+  reaction: string | null;
   id: string; persona_id: string; question: string; source: "gemini" | "fallback"; created_at: string;
 };
 export type Remark = { prediction_id: string; verdict: keyof typeof VERDICTS; remark: string; updated_at: string };
 export type PersonaBoard = {
   personas: Persona[]; items: BoardItem[]; routines: Routine[];
   predictions: Prediction[]; remarks: Remark[];
+  rawData: RawData[];
   canEdit: boolean; geminiConfigured: boolean;
 };

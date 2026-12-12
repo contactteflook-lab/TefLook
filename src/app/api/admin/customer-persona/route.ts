@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { ADMIN_CUSTOMER_PERSONA_PATH } from "@/lib/admin-config";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { canAccessAdminPath, canEditCustomerPersonas } from "@/lib/admin-rbac";
-import { personaAction, type Remark } from "@/lib/customer-persona";
-import { predictCustomerPersona } from "@/lib/customer-persona-ai";
+import { personaAction, type EnrichmentResult, type PersonaAction, type Prediction } from "@/lib/customer-persona";
+import { enrichCustomerPersona, predictCustomerPersona, type PredictionMemory } from "@/lib/customer-persona-ai";
+
+export const maxDuration = 60;
 
 type Db = ReturnType<typeof createServiceRoleSupabaseClient>;
 const tables = {
@@ -12,8 +15,16 @@ const tables = {
   routines: "customer_persona_routines",
   predictions: "customer_persona_predictions",
   remarks: "customer_persona_remarks",
+  rawData: "customer_persona_raw_data",
+  enrichments: "customer_persona_enrichments",
 } as const;
-type MemoryRow = Remark & { prediction: { question: string; hypothesis: string; persona_id: string } };
+type MemoryRow = Pick<PredictionMemory, "prediction_id" | "verdict" | "remark" | "updated_at"> & {
+  prediction: Pick<Prediction, "question" | "hypothesis" | "reaction" | "persona_id">;
+};
+const enrichmentReceipt = z.object({
+  persona_id: z.string().uuid(), requested_persona_id: z.string().uuid().nullable(),
+  raw_data_ids: z.array(z.string().uuid()), source: z.enum(["gemini", "fallback"]),
+});
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -38,6 +49,8 @@ async function withPersonaAccess(
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
     if (code === "PGRST116" || code === "PT404") return json({ error: "Élément introuvable." }, 404);
+    if (code === "PT409") return json({ error: "La sélection a changé. Actualisez le tableau et vérifiez les entrées sélectionnées." }, 409);
+    if (code === "23503") return json({ error: "Le persona associé est introuvable. Actualisez le tableau." }, 409);
     if (code === "23505") return json({ error: "Cette action a déjà été enregistrée. Actualisez le tableau." }, 409);
     if (code === "PGRST202" || code === "PGRST205" || code === "42P01") {
       return json({ error: "Le tableau sera disponible après l’application de la migration Supabase Customer Persona." }, 503);
@@ -47,33 +60,86 @@ async function withPersonaAccess(
   }
 }
 
-async function readTable(db: Db, table: (typeof tables)[keyof typeof tables]) {
+async function readPages<T>(read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
   const pageSize = 500;
-  const rows = [];
+  const rows: T[] = [];
   for (let offset = 0; ; offset += pageSize) {
-    const isRemarks = table === tables.remarks;
-    const { data, error } = await db.from(table)
-      .select(isRemarks ? "prediction_id, verdict, remark, updated_at" : "*")
-      .order(isRemarks ? "prediction_id" : "id").range(offset, offset + pageSize - 1);
+    const { data, error } = await read(offset, offset + pageSize - 1);
     if (error) throw error;
-    rows.push(...data);
-    if (data.length < pageSize) return rows;
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
   }
+}
+
+function readTable(db: Db, table: (typeof tables)[keyof typeof tables]) {
+  const isRemarks = table === tables.remarks;
+  return readPages((from, to) => db.from(table)
+    .select(isRemarks ? "prediction_id, verdict, remark, updated_at" : "*")
+    .order(isRemarks ? "prediction_id" : "id").range(from, to));
+}
+
+function readRoutines(db: Db, personaId: string) {
+  return readPages((from, to) => db.from(tables.routines).select("*")
+    .eq("persona_id", personaId).order("id").range(from, to));
 }
 
 export function GET(req: NextRequest) {
   return withPersonaAccess(req, false, async (db, _userId, canEdit) => {
     const seed = await db.rpc("seed_customer_persona_board");
     if (seed.error) throw seed.error;
-    const [personas, items, routines, predictions, remarks] = await Promise.all([
+    const [personas, items, routines, predictions, remarks, rawData] = await Promise.all([
       readTable(db, tables.personas),
       readTable(db, tables.items),
       readTable(db, tables.routines),
       readTable(db, tables.predictions),
       readTable(db, tables.remarks),
+      readTable(db, tables.rawData),
     ]);
-    return json({ personas, items, routines, predictions, remarks, canEdit, geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()) });
+    return json({ personas, items, routines, predictions, remarks, rawData, canEdit, geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()) });
   });
+}
+
+async function saveEnrichment(db: Db, input: Extract<PersonaAction, { action: "enrichPersona" }>) {
+  const entryIds = [...input.raw_data_ids].sort();
+  const existing = await db.from(tables.enrichments).select("persona_id, requested_persona_id, raw_data_ids, source")
+    .eq("id", input.id).maybeSingle();
+  if (existing.error) throw existing.error;
+  let receipt = existing.data ? enrichmentReceipt.parse(existing.data) : null;
+  if (receipt) {
+    if (receipt.requested_persona_id !== input.persona_id || receipt.raw_data_ids.join() !== entryIds.join()) {
+      throw { code: "PT409" };
+    }
+  } else {
+    const targetId = input.persona_id;
+    const [persona, routines, entries] = await Promise.all([
+      targetId ? db.from(tables.personas).select("*").eq("id", targetId).single() : null,
+      targetId ? readRoutines(db, targetId) : [],
+      db.from(tables.rawData).select("*").in("id", entryIds).order("created_at", { ascending: false }).order("id"),
+    ]);
+    if (persona?.error) throw persona.error;
+    if (entries.error) throw entries.error;
+    if (entries.data.length !== entryIds.length ||
+        entries.data.some((entry) => entry.linked_persona_id !== null && entry.linked_persona_id !== (targetId ?? input.id))) {
+      throw { code: "PT409" };
+    }
+
+    const { profile, source } = await enrichCustomerPersona(persona?.data ?? null, routines, entries.data);
+    const applied = await db.rpc("apply_customer_persona_enrichment", {
+      operation_id: input.id, target_id: targetId, entry_ids: entryIds, profile, engine: source,
+    });
+    if (applied.error) throw applied.error;
+    receipt = enrichmentReceipt.parse(applied.data);
+  }
+
+  const [persona, routines, entries] = await Promise.all([
+    db.from(tables.personas).select("*").eq("id", receipt.persona_id).single(),
+    readRoutines(db, receipt.persona_id),
+    db.from(tables.rawData).select("*").in("id", entryIds),
+  ]);
+  if (persona.error) throw persona.error;
+  if (entries.error) throw entries.error;
+  return json({ persona: persona.data, routines, rawData: entries.data, source: receipt.source } satisfies EnrichmentResult);
 }
 
 async function savePrediction(db: Db, id: string, personaId: string, question: string) {
@@ -85,31 +151,28 @@ async function savePrediction(db: Db, id: string, personaId: string, question: s
       : json({ error: "Identifiant de prédiction déjà utilisé." }, 409);
   }
 
-  const recentRemarks = (samePersona: boolean, limit: number) => {
-    const query = db.from(tables.remarks)
-      .select("prediction_id, updated_at, verdict, remark, prediction:customer_persona_predictions!inner(question, hypothesis, persona_id)")
+  const [persona, routines, remarks, rawData] = await Promise.all([
+    db.from(tables.personas).select("*").eq("id", personaId).single(),
+    readRoutines(db, personaId),
+    readPages((from, to) => db.from(tables.remarks)
+      .select("prediction_id, updated_at, verdict, remark, prediction:customer_persona_predictions!inner(question, hypothesis, reaction, persona_id)")
+      .in("verdict", ["s7i7a", "ghalta"])
       .order("updated_at", { ascending: false })
       .order("prediction_id", { ascending: false })
-      .limit(limit);
-    return (samePersona ? query.eq("prediction.persona_id", personaId) : query.neq("prediction.persona_id", personaId))
-      .overrideTypes<MemoryRow[], { merge: false }>();
-  };
-  const [persona, routines, ownRemarks, otherRemarks] = await Promise.all([
-    db.from(tables.personas).select("*").eq("id", personaId).single(),
-    db.from(tables.routines).select("*").eq("persona_id", personaId).order("id").limit(100),
-    recentRemarks(true, 16),
-    recentRemarks(false, 8),
+      .range(from, to).overrideTypes<MemoryRow[], { merge: false }>()),
+    readPages((from, to) => db.from(tables.rawData).select("*")
+      .or(`linked_persona_id.eq.${personaId},linked_persona_id.is.null`)
+      .order("linked_persona_id", { nullsFirst: false }).order("created_at", { ascending: false }).order("id").range(from, to)),
   ]);
-  for (const result of [persona, routines, ownRemarks, otherRemarks]) {
-    if (result.error) throw result.error;
-  }
-  const memory = [...(ownRemarks.data ?? []), ...(otherRemarks.data ?? [])].map(({ prediction, ...entry }) => ({
+  if (persona.error) throw persona.error;
+  const memory = remarks.map(({ prediction, ...entry }) => ({
     ...entry,
     question: prediction.question,
     hypothesis: prediction.hypothesis,
+    reaction: prediction.reaction,
     samePersona: prediction.persona_id === personaId,
-  }));
-  const content = await predictCustomerPersona(persona.data, routines.data ?? [], question, memory);
+  })).sort((a, b) => Number(b.samePersona) - Number(a.samePersona));
+  const content = await predictCustomerPersona(persona.data, routines, question, rawData, memory);
   const saved = await db.from(tables.predictions)
     .upsert({ id, persona_id: personaId, question, ...content }, { ignoreDuplicates: true })
     .select("*").maybeSingle();
@@ -129,6 +192,7 @@ export function PATCH(req: NextRequest) {
     const input = parsed.data;
     const { id } = input;
     if (input.action === "predict") return savePrediction(db, id, input.persona_id, input.question);
+    if (input.action === "enrichPersona") return saveEnrichment(db, input);
 
     switch (input.action) {
       case "setPrimary": {
@@ -154,6 +218,12 @@ export function PATCH(req: NextRequest) {
         return save(db.from(tables.routines).update(input.details).eq("id", id).select().single());
       case "deleteRoutine":
         return save(db.from(tables.routines).delete().eq("id", id).select().single());
+      case "createRawData":
+        return save(db.from(tables.rawData).insert({ id, ...input.details }).select().single());
+      case "editRawData":
+        return save(db.from(tables.rawData).update(input.details).eq("id", id).select().single());
+      case "deleteRawData":
+        return save(db.from(tables.rawData).delete().eq("id", id).select().single());
       case "validate":
         return save(db.from(tables.remarks).upsert({
           prediction_id: id, verdict: input.verdict, remark: input.remark,
