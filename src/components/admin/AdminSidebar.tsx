@@ -49,6 +49,7 @@ import {
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
+  ADMIN_CUSTOMER_PERSONA_PATH,
   ADMIN_DATA_BACKUP_PATH,
   ADMIN_DESIGN_HUB_PATH,
   ADMIN_FAQS_PATH,
@@ -303,6 +304,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         keywords:
           "research market concurrents parents developpement prototype packaging cogs",
         isVisible: (p, sa) => sa || p.products.view || p.categories.view || p.overview.view,
+      },
+      {
+        label: "Customer Persona",
+        href: ADMIN_CUSTOMER_PERSONA_PATH,
+        icon: Users,
+        keywords: "persona icp miro prédiction validation clients",
+        isVisible: (p, sa) => canAccessAdminPath(ADMIN_CUSTOMER_PERSONA_PATH, p, sa),
       },
       {
         label: "Design Hub & Assets",

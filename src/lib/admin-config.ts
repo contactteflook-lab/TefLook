@@ -24,4 +24,5 @@ export const ADMIN_PIXELS_PATH = `${ADMIN_BASE_PATH}/pixels`;
 export const ADMIN_RESEARCH_PATH = `${ADMIN_BASE_PATH}/research`;
 export const ADMIN_HUNTER_PATH = `${ADMIN_BASE_PATH}/hunter`;
 export const ADMIN_DESIGN_HUB_PATH = `${ADMIN_BASE_PATH}/design-hub`;
+export const ADMIN_CUSTOMER_PERSONA_PATH = `${ADMIN_BASE_PATH}/customer-persona`;
 export const ADMIN_DATA_BACKUP_PATH = `${ADMIN_BASE_PATH}/data-backup`;

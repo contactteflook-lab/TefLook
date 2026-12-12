@@ -7,6 +7,7 @@ import {
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
+  ADMIN_CUSTOMER_PERSONA_PATH,
   ADMIN_DATA_BACKUP_PATH,
   ADMIN_DESIGN_HUB_PATH,
   ADMIN_FAQS_PATH,
@@ -280,7 +281,8 @@ export function canAccessAdminPath(
   if (
     pathname.startsWith(ADMIN_RESEARCH_PATH) ||
     pathname.startsWith(ADMIN_HUNTER_PATH) ||
-    pathname.startsWith(ADMIN_DESIGN_HUB_PATH)
+    pathname.startsWith(ADMIN_DESIGN_HUB_PATH) ||
+    pathname === ADMIN_CUSTOMER_PERSONA_PATH
   ) {
     return (
       permissions.products.view ||
@@ -307,6 +309,10 @@ export function canAccessAdminPath(
   }
 
   return permissions.overview.view;
+}
+
+export function canEditCustomerPersonas(permissions: AdminPermissions, isSuperAdmin: boolean) {
+  return isSuperAdmin || permissions.products.edit || permissions.categories.edit;
 }
 
 export function getFirstPermittedAdminPath(
