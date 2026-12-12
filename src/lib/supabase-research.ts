@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
 import { deleteFromR2, getR2ObjectKey, r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const RESEARCH_ASSETS_BUCKET = "research-assets";
@@ -76,26 +77,6 @@ export interface ResearchScannerSettings {
   updated_at?: string;
 }
 
-function extensionFromMime(mimeType: string): string {
-  switch (mimeType.toLowerCase()) {
-    case "image/webp":
-      return ".webp";
-    case "image/jpeg":
-    case "image/jpg":
-      return ".jpg";
-    case "image/png":
-      return ".png";
-    case "image/gif":
-      return ".gif";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/avif":
-      return ".avif";
-    default:
-      return ".webp";
-  }
-}
-
 export function extractProject2StoragePath(publicUrl: string): string | null {
   if (!publicUrl || typeof publicUrl !== "string") return null;
   const trimmed = publicUrl.trim();
@@ -118,15 +99,18 @@ export function extractProject2StoragePath(publicUrl: string): string | null {
 }
 
 /**
- * Uploads a research lab image and returns its public URL.
+ * Uploads a research lab image and returns its public URL and stored metadata.
  */
 export async function uploadResearchAssetToProject2(params: {
   buffer: Buffer;
   contentType?: string;
   fileNameHint?: string;
   folder?: string;
-}): Promise<string> {
-  const contentType = params.contentType || "image/webp";
+}) {
+  const { buffer, contentType } = await compressImageForStorage(
+    params.buffer,
+    params.contentType || "image/webp"
+  );
   const ext = extensionFromMime(contentType);
   const cleanBase =
     (params.fileNameHint || "research")
@@ -137,19 +121,21 @@ export async function uploadResearchAssetToProject2(params: {
 
   const folder = (params.folder || "entries").replace(/[^a-zA-Z0-9_-]/g, "") || "entries";
   const storagePath = `${folder}/${cleanBase}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+  const size = buffer.length;
 
   if (r2Configured) {
-    return uploadToR2({
-      buffer: params.buffer,
+    const url = await uploadToR2({
+      buffer,
       key: `${R2_RESEARCH_LAB_PREFIX}/${storagePath}`,
       contentType,
     });
+    return { url, contentType, size };
   }
 
   const client = getSupabaseResearchClient();
   let { error } = await client.storage
     .from(RESEARCH_ASSETS_BUCKET)
-    .upload(storagePath, params.buffer, {
+    .upload(storagePath, buffer, {
       contentType,
       cacheControl: RESEARCH_CACHE_CONTROL,
       upsert: false,
@@ -162,7 +148,7 @@ export async function uploadResearchAssetToProject2(params: {
     });
     const retry = await client.storage
       .from(RESEARCH_ASSETS_BUCKET)
-      .upload(storagePath, params.buffer, {
+      .upload(storagePath, buffer, {
         contentType,
         cacheControl: RESEARCH_CACHE_CONTROL,
         upsert: false,
@@ -185,7 +171,7 @@ export async function uploadResearchAssetToProject2(params: {
     throw new Error("URL publique introuvable après upload dans Project 2.");
   }
 
-  return data.publicUrl;
+  return { url: data.publicUrl, contentType, size };
 }
 
 /**

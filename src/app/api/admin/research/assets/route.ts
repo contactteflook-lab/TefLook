@@ -7,7 +7,8 @@ import {
   createServiceRoleSupabaseClient,
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
-import { extensionFromMime, ONE_YEAR_CACHE_CONTROL } from "@/lib/storage-images";
+import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
+import { ONE_YEAR_CACHE_CONTROL } from "@/lib/storage-images";
 import { R2_BUCKET_NAME, R2_CACHE_CONTROL, r2Configured } from "@/lib/r2";
 import {
   deleteResearchStorageUrls,
@@ -72,14 +73,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-    const contentType = file.type || "image/webp";
+    const sourceBuffer = Buffer.from(await file.arrayBuffer());
 
     if (r2Configured || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-      const publicUrl = await uploadBufferToResearchAssetsStorage({
-        buffer,
-        contentType,
+      const { url: publicUrl, contentType, size } = await uploadBufferToResearchAssetsStorage({
+        buffer: sourceBuffer,
+        contentType: file.type,
         fileNameHint: file.name,
         folder: researchId ? `doc-${researchId.slice(0, 8)}` : "docs",
       });
@@ -119,12 +118,13 @@ export async function POST(req: NextRequest) {
         storage: r2Configured ? "r2" : "supabase",
         contentType,
         cacheControl: r2Configured ? R2_CACHE_CONTROL : ONE_YEAR_CACHE_CONTROL,
-        size: file.size,
+        size,
       });
     }
 
     // Local dev fallback when SUPABASE_SERVICE_ROLE_KEY is absent
     if (process.env.NODE_ENV !== "production") {
+      const { buffer, contentType } = await compressImageForStorage(sourceBuffer, file.type);
       const rawExt = path.extname(file.name);
       const ext = extensionFromMime(contentType, rawExt);
       const cleanBaseName =
@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
         storage: "local",
         fileName: uniqueFileName,
         contentType,
-        size: file.size,
+        size: buffer.length,
       });
     }
 

@@ -3,11 +3,11 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
 import { R2_BUCKET_NAME, R2_CACHE_CONTROL, r2Configured } from "@/lib/r2";
 import {
   ONE_YEAR_CACHE_CONTROL,
   PRODUCT_IMAGES_BUCKET,
-  extensionFromMime,
   uploadBufferToProductImagesStorage,
 } from "@/lib/storage-images";
 
@@ -62,14 +62,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-    const contentType = file.type || "image/webp";
+    const sourceBuffer = Buffer.from(await file.arrayBuffer());
 
     if (r2Configured || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-      const publicUrl = await uploadBufferToProductImagesStorage({
-        buffer,
-        contentType,
+      const { url: publicUrl, contentType, size } = await uploadBufferToProductImagesStorage({
+        buffer: sourceBuffer,
+        contentType: file.type,
         fileNameHint: file.name,
         folder,
       });
@@ -81,13 +79,14 @@ export async function POST(req: NextRequest) {
         storage: r2Configured ? "r2" : "supabase",
         contentType,
         cacheControl: r2Configured ? R2_CACHE_CONTROL : ONE_YEAR_CACHE_CONTROL,
-        size: file.size,
+        size,
       });
     }
 
     // Keep local uploads available for development without object storage credentials.
     if (process.env.NODE_ENV !== "production") {
       try {
+        const { buffer, contentType } = await compressImageForStorage(sourceBuffer, file.type);
         const rawExt = path.extname(file.name);
         const ext = extensionFromMime(contentType, rawExt);
         const cleanBaseName =
@@ -109,7 +108,7 @@ export async function POST(req: NextRequest) {
           storage: "local",
           fileName: uniqueFileName,
           contentType,
-          size: file.size,
+          size: buffer.length,
         });
       } catch (fsErr) {
         console.warn("Local upload fallback failed:", fsErr);

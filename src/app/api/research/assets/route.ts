@@ -53,9 +53,9 @@ export async function POST(req: NextRequest) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const publicUrl = await uploadResearchAssetToProject2({
+    const { url: publicUrl, contentType, size } = await uploadResearchAssetToProject2({
       buffer,
-      contentType: file.type || "image/webp",
+      contentType: file.type,
       fileNameHint: file.name,
       folder: entryId ? `entry-${entryId.slice(0, 8)}` : "entries",
     });
@@ -92,7 +92,8 @@ export async function POST(req: NextRequest) {
       url: publicUrl,
       bucket: r2Configured ? R2_BUCKET_NAME : RESEARCH_ASSETS_BUCKET,
       project: "teflook-research-lab",
-      size: file.size,
+      contentType,
+      size,
     });
   } catch (err) {
     console.error("POST /api/research/assets error:", err);

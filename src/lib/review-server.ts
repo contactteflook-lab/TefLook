@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
+import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
 import { r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const REVIEW_IMAGES_BUCKET = "review-images";
@@ -89,17 +90,20 @@ export async function uploadReviewImage(
     return { error: "Une image compressée dépasse la limite autorisée (5 Mo)." };
   }
 
-  const ext = file.type === "image/webp" ? "webp" : file.type === "image/png" ? "png" : "jpg";
+  const { buffer, contentType } = await compressImageForStorage(
+    Buffer.from(await file.arrayBuffer()),
+    file.type
+  );
+  const ext = extensionFromMime(contentType);
   const safeHandle = productHandle.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "product";
-  const storagePath = `${safeHandle}/${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const buffer = Buffer.from(await file.arrayBuffer());
+  const storagePath = `${safeHandle}/${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}${ext}`;
 
   if (r2Configured) {
     try {
       const url = await uploadToR2({
         buffer,
         key: `${REVIEW_IMAGES_BUCKET}/${storagePath}`,
-        contentType: file.type,
+        contentType,
       });
       return { url };
     } catch (error) {
@@ -111,7 +115,7 @@ export async function uploadReviewImage(
   let uploadResult = await supabase.storage
     .from(REVIEW_IMAGES_BUCKET)
     .upload(storagePath, buffer, {
-      contentType: file.type,
+      contentType,
       cacheControl: "31536000",
       upsert: false,
     });
@@ -130,7 +134,7 @@ export async function uploadReviewImage(
     uploadResult = await supabase.storage
       .from(REVIEW_IMAGES_BUCKET)
       .upload(storagePath, buffer, {
-        contentType: file.type,
+        contentType,
         cacheControl: "31536000",
         upsert: false,
       });

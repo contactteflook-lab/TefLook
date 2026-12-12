@@ -2,7 +2,8 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
-import { extensionFromMime, ONE_YEAR_CACHE_CONTROL } from "@/lib/storage-images";
+import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
+import { ONE_YEAR_CACHE_CONTROL } from "@/lib/storage-images";
 import { deleteFromR2, getR2ObjectKey, r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const RESEARCH_ASSETS_BUCKET = "research-assets";
@@ -52,15 +53,19 @@ export function extractResearchStorageObjectPath(publicUrl: string): string | nu
 }
 
 /**
- * Uploads an image buffer and returns its public URL.
+ * Uploads an image buffer and returns its public URL and stored metadata.
  */
 export async function uploadBufferToResearchAssetsStorage(params: {
   buffer: Buffer;
   contentType: string;
   fileNameHint?: string;
   folder?: string;
-}): Promise<string> {
-  const ext = extensionFromMime(params.contentType, ".webp");
+}) {
+  const { buffer, contentType } = await compressImageForStorage(
+    params.buffer,
+    params.contentType || "image/webp"
+  );
+  const ext = extensionFromMime(contentType);
   const cleanBase =
     (params.fileNameHint || "research")
       .replace(/\.[^/.]+$/, "")
@@ -71,14 +76,15 @@ export async function uploadBufferToResearchAssetsStorage(params: {
   const folder = (params.folder || "docs").replace(/[^a-zA-Z0-9_-]/g, "") || "docs";
   const uniqueName = `${cleanBase}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
   const storagePath = `${folder}/${uniqueName}`;
-  const contentType = params.contentType || "image/webp";
+  const size = buffer.length;
 
   if (r2Configured) {
-    return uploadToR2({
-      buffer: params.buffer,
+    const url = await uploadToR2({
+      buffer,
       key: `${RESEARCH_ASSETS_BUCKET}/${storagePath}`,
       contentType,
     });
+    return { url, contentType, size };
   }
 
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
@@ -89,7 +95,7 @@ export async function uploadBufferToResearchAssetsStorage(params: {
   const supabase = createServiceRoleSupabaseClient();
   let { error: uploadError } = await supabase.storage
     .from(RESEARCH_ASSETS_BUCKET)
-    .upload(storagePath, params.buffer, {
+    .upload(storagePath, buffer, {
       contentType,
       cacheControl: ONE_YEAR_CACHE_CONTROL,
       upsert: false,
@@ -102,7 +108,7 @@ export async function uploadBufferToResearchAssetsStorage(params: {
     });
     const retry = await supabase.storage
       .from(RESEARCH_ASSETS_BUCKET)
-      .upload(storagePath, params.buffer, {
+      .upload(storagePath, buffer, {
         contentType,
         cacheControl: ONE_YEAR_CACHE_CONTROL,
         upsert: false,
@@ -127,7 +133,7 @@ export async function uploadBufferToResearchAssetsStorage(params: {
     );
   }
 
-  return urlData.publicUrl;
+  return { url: urlData.publicUrl, contentType, size };
 }
 
 /**

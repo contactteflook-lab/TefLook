@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
+import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
 import { r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const PRODUCT_IMAGES_BUCKET = "product-images";
@@ -11,33 +12,17 @@ export function isBase64DataImageUrl(val: unknown): val is string {
   return typeof val === "string" && val.trim().toLowerCase().startsWith("data:image/");
 }
 
-export function extensionFromMime(mimeType: string, fallbackExt = ".webp"): string {
-  switch (mimeType.toLowerCase()) {
-    case "image/webp":
-      return ".webp";
-    case "image/jpeg":
-    case "image/jpg":
-      return ".jpg";
-    case "image/png":
-      return ".png";
-    case "image/gif":
-      return ".gif";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/avif":
-      return ".avif";
-    default:
-      return fallbackExt || ".webp";
-  }
-}
-
 export async function uploadBufferToProductImagesStorage(params: {
   buffer: Buffer;
   contentType: string;
   fileNameHint?: string;
   folder?: "products" | "categories" | "catalog";
-}): Promise<string> {
-  const ext = extensionFromMime(params.contentType, ".webp");
+}) {
+  const { buffer, contentType } = await compressImageForStorage(
+    params.buffer,
+    params.contentType || "image/webp"
+  );
+  const ext = extensionFromMime(contentType);
   const cleanBase = (params.fileNameHint || "image")
     .replace(/\.[^/.]+$/, "")
     .replace(/[^a-zA-Z0-9_-]/g, "_")
@@ -47,10 +32,11 @@ export async function uploadBufferToProductImagesStorage(params: {
   const folder = params.folder || "products";
   const uniqueName = `${cleanBase}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
   const storagePath = `${folder}/${uniqueName}`;
-  const contentType = params.contentType || "image/webp";
+  const size = buffer.length;
 
   if (r2Configured) {
-    return uploadToR2({ buffer: params.buffer, key: storagePath, contentType });
+    const url = await uploadToR2({ buffer, key: storagePath, contentType });
+    return { url, contentType, size };
   }
 
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
@@ -61,7 +47,7 @@ export async function uploadBufferToProductImagesStorage(params: {
   const supabase = createServiceRoleSupabaseClient();
   let { error: uploadError } = await supabase.storage
     .from(PRODUCT_IMAGES_BUCKET)
-    .upload(storagePath, params.buffer, {
+    .upload(storagePath, buffer, {
       contentType,
       cacheControl: ONE_YEAR_CACHE_CONTROL,
       upsert: false,
@@ -74,7 +60,7 @@ export async function uploadBufferToProductImagesStorage(params: {
     });
     const retry = await supabase.storage
       .from(PRODUCT_IMAGES_BUCKET)
-      .upload(storagePath, params.buffer, {
+      .upload(storagePath, buffer, {
         contentType,
         cacheControl: ONE_YEAR_CACHE_CONTROL,
         upsert: false,
@@ -96,7 +82,7 @@ export async function uploadBufferToProductImagesStorage(params: {
     throw new Error("URL publique Supabase Storage introuvable après upload.");
   }
 
-  return urlData.publicUrl;
+  return { url: urlData.publicUrl, contentType, size };
 }
 
 /**
@@ -121,7 +107,7 @@ export async function offloadSingleImageToStorage(
   const base64Body = match[2].replace(/\s+/g, "");
   const buffer = Buffer.from(base64Body, "base64");
 
-  const publicUrl = await uploadBufferToProductImagesStorage({
+  const { url } = await uploadBufferToProductImagesStorage({
     buffer,
     contentType,
     fileNameHint: options?.fileNameHint || "migrated",
@@ -129,7 +115,7 @@ export async function offloadSingleImageToStorage(
   });
 
   return {
-    url: publicUrl,
+    url,
     migrated: true,
     bytesFreed: trimmed.length,
   };

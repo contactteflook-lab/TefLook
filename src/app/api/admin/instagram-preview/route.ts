@@ -4,6 +4,7 @@ import {
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
 import { deleteFromR2, r2Configured, uploadToR2 } from "@/lib/r2";
+import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -143,24 +144,18 @@ async function uploadImageToStorage(
   file: File,
   folder: string
 ): Promise<{ imageUrl: string; storagePath: string | null; byteLength: number }> {
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
-
-  const ext =
-    file.type === "image/webp"
-      ? "webp"
-      : file.type === "image/png"
-        ? "png"
-        : file.type === "image/avif"
-          ? "avif"
-          : "jpg";
+  const { buffer, contentType } = await compressImageForStorage(
+    Buffer.from(await file.arrayBuffer()),
+    file.type
+  );
+  const ext = extensionFromMime(contentType);
   const storagePath = `${folder}/${Date.now()}-${Math.random()
     .toString(36)
-    .slice(2, 8)}.${ext}`;
+    .slice(2, 8)}${ext}`;
 
   if (r2Configured) {
     const key = `${BUCKET_NAME}/${storagePath}`;
-    const imageUrl = await uploadToR2({ buffer, key, contentType: file.type });
+    const imageUrl = await uploadToR2({ buffer, key, contentType });
     return { imageUrl, storagePath: `r2:${key}`, byteLength: buffer.length };
   }
 
@@ -172,7 +167,7 @@ async function uploadImageToStorage(
     const { error: uploadErr } = await supabaseAdmin.storage
       .from(BUCKET_NAME)
       .upload(storagePath, buffer, {
-        contentType: file.type,
+        contentType,
         upsert: false,
       });
 
@@ -188,7 +183,7 @@ async function uploadImageToStorage(
   }
 
   if (!imageUrl) {
-    imageUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
+    imageUrl = `data:${contentType};base64,${buffer.toString("base64")}`;
   }
 
   return { imageUrl, storagePath: savedStoragePath, byteLength: buffer.length };
