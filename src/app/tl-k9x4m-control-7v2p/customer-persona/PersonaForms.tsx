@@ -6,7 +6,6 @@ import {
   AVATARS, INCLUSIVE_FIELDS, LIFESTYLE_FIELDS, PERIODS, TIMES,
   type BoardItem, type Persona, type PersonaAction, type PersonaDetails, type Position, type Routine,
 } from "@/lib/customer-persona";
-import styles from "./persona.module.css";
 
 type Save = (action: PersonaAction) => Promise<boolean>;
 
@@ -20,14 +19,14 @@ export function Modal({ title, close, busy, error, children }: {
     return () => element?.close();
   }, []);
   return (
-    <dialog ref={ref} className={styles.modal} aria-labelledby="persona-modal-title"
+    <dialog ref={ref} className="persona-modal box-border" aria-labelledby="persona-modal-title"
       onCancel={(event) => { event.preventDefault(); if (!busy) close(); }}>
       <header><h2 id="persona-modal-title">{title}</h2>
         <button type="button" aria-label="Fermer" disabled={busy} onClick={close}><X size={20} /></button>
       </header>
-      <div className={styles.modalBody}>
-        {busy && <p className={styles.status} role="status">Enregistrement…</p>}
-        {error && <p className={styles.error} role="alert">{error}</p>}
+      <div className="persona-modal-body">
+        {busy && <p className="persona-status" role="status">Enregistrement…</p>}
+        {error && <p className="persona-error" role="alert">{error}</p>}
         {children}
       </div>
     </dialog>
@@ -44,9 +43,9 @@ export function PersonaForm({ persona, position, editable, busy, save, close }: 
   const createId = useRef<string | null>(null);
   function section(key: "inclusive" | "lifestyle", title: string, fields: Record<string, string>) {
     return (
-      <details className={styles.disclosure}>
+      <details className="persona-disclosure">
         <summary>{title}<ChevronDown size={17} /></summary>
-        <div className={styles.fieldGrid}>
+        <div className="persona-field-grid">
           {Object.entries(fields).map(([field, label]) => (
             <label key={field}>{label}
               <textarea rows={2} maxLength={600} value={draft[key][field] || ""} readOnly={!editable}
@@ -58,7 +57,7 @@ export function PersonaForm({ persona, position, editable, busy, save, close }: 
     );
   }
   return (
-    <form className={styles.form} onSubmit={async (event) => {
+    <form className="persona-form" onSubmit={async (event) => {
       event.preventDefault();
       if (!editable) return;
       const action: PersonaAction = persona
@@ -66,19 +65,19 @@ export function PersonaForm({ persona, position, editable, busy, save, close }: 
         : { action: "createPersona", id: createId.current ??= crypto.randomUUID(), details: draft, position: position! };
       if (await save(action)) close();
     }}>
-      <div className={styles.formTop}>
+      <div className="persona-form-top">
         <label>Nom du persona
           <input required maxLength={100} value={draft.name} readOnly={!editable} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
         </label>
         {persona && (
-          <div className={styles.segmentActions}>
-            {persona.is_primary ? <span className={styles.gold}><Crown size={17} /> ICP Majoritaire</span>
+          <div className="persona-segment-actions">
+            {persona.is_primary ? <span className="persona-gold"><Crown size={17} /> ICP Majoritaire</span>
               : <><span>Persona secondaire</span>{editable && <button type="button" disabled={busy}
                 onClick={() => void save({ action: "setPrimary", id: persona.id })}>Définir comme ICP</button>}</>}
           </div>
         )}
       </div>
-      <div className={styles.editorColumns}>
+      <div className="persona-editor-columns">
         {Object.entries(personaFields).map(([field, label]) => {
           const key = field as keyof typeof personaFields;
           return <label key={field}>{label}
@@ -88,7 +87,7 @@ export function PersonaForm({ persona, position, editable, busy, save, close }: 
         })}
       </div>
       {editable ? (
-        <fieldset className={styles.avatarPicker}>
+        <fieldset className="persona-avatar-picker">
           <legend>Avatar</legend>
           {AVATARS.map((avatar, index) => (
             <label key={avatar} title={`Avatar ${index + 1}`}>
@@ -97,10 +96,10 @@ export function PersonaForm({ persona, position, editable, busy, save, close }: 
             </label>
           ))}
         </fieldset>
-      ) : <span className={styles.avatar} aria-label="Avatar">{AVATARS[draft.avatar]}</span>}
+      ) : <span className="persona-avatar" aria-label="Avatar">{AVATARS[draft.avatar]}</span>}
       {section("inclusive", "Inclusive (12)", INCLUSIVE_FIELDS)}
       {section("lifestyle", "Lifestyle & Achat", LIFESTYLE_FIELDS)}
-      {editable && <div className={styles.actions}><button type="submit" className={styles.primary} disabled={busy}>Enregistrer le persona</button></div>}
+      {editable && <div className="persona-actions"><button type="submit" className="persona-primary" disabled={busy}>Enregistrer le persona</button></div>}
     </form>
   );
 }
@@ -112,7 +111,7 @@ export function ItemForm({ kind, item, position, editable, busy, save, close }: 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const createId = useRef<string | null>(null);
   return (
-    <form className={styles.form} onSubmit={async (event) => {
+    <form className="persona-form" onSubmit={async (event) => {
       event.preventDefault();
       if (!editable) return;
       const { title, body, width, height } = draft;
@@ -124,19 +123,19 @@ export function ItemForm({ kind, item, position, editable, busy, save, close }: 
     }}>
       <label>Titre<input required maxLength={100} value={draft.title} readOnly={!editable} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
       <label>{kind === "frame" ? "Description" : "Note"}<textarea rows={4} maxLength={1200} readOnly={!editable} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></label>
-      {kind === "frame" && <div className={styles.fieldGrid}>
+      {kind === "frame" && <div className="persona-field-grid">
         <label>Largeur<input type="number" required min={160} max={3000} value={draft.width || ""} readOnly={!editable}
           onChange={(event) => setDraft({ ...draft, width: Number(event.target.value) })} /></label>
         <label>Hauteur<input type="number" required min={120} max={2000} value={draft.height || ""} readOnly={!editable}
           onChange={(event) => setDraft({ ...draft, height: Number(event.target.value) })} /></label>
       </div>}
-      {editable && <div className={styles.actions}>
+      {editable && <div className="persona-actions">
         {item && (confirmDelete ? <>
           <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Annuler la suppression</button>
-          <button type="button" className={styles.danger} disabled={busy}
+          <button type="button" className="persona-danger" disabled={busy}
             onClick={async () => { if (await save({ action: "deleteItem", id: item.id })) close(); }}>Confirmer la suppression</button>
-        </> : <button type="button" className={styles.danger} disabled={busy} onClick={() => setConfirmDelete(true)}>Supprimer</button>)}
-        <button type="submit" className={styles.primary} disabled={busy}>Enregistrer</button>
+        </> : <button type="button" className="persona-danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Supprimer</button>)}
+        <button type="submit" className="persona-primary" disabled={busy}>Enregistrer</button>
       </div>}
     </form>
   );
@@ -154,8 +153,8 @@ export function RoutineForm({ persona, activities, editable, busy, save }: {
   const [confirmDelete, setConfirmDelete] = useState<string>();
   const matching = activities.filter((activity) => activity.period === period && (time === "all" || activity.time_of_day === time));
   return (
-    <div className={styles.routine}>
-      <div className={styles.filters} aria-label="Période">
+    <div className="persona-routine">
+      <div className="persona-filters" aria-label="Période">
         {Object.entries(PERIODS).map(([key, label]) => {
           const value = key as keyof typeof PERIODS;
           const Icon = periodIcons[value];
@@ -163,7 +162,7 @@ export function RoutineForm({ persona, activities, editable, busy, save }: {
             onClick={() => { setPeriod(value); setConfirmDelete(undefined); }}><Icon size={15} />{label}</button>;
         })}
       </div>
-      <div className={styles.filters} aria-label="Moment de la journée">
+      <div className="persona-filters" aria-label="Moment de la journée">
         <button type="button" aria-pressed={time === "all"} disabled={Boolean(draft) || busy} onClick={() => setTime("all")}>Toute la journée</button>
         {Object.entries(TIMES).map(([key, label]) => {
           const value = key as keyof typeof TIMES;
@@ -172,17 +171,17 @@ export function RoutineForm({ persona, activities, editable, busy, save }: {
             onClick={() => { setTime(value); setConfirmDelete(undefined); }}><Icon size={15} />{label}</button>;
         })}
       </div>
-      {matching.length === 0 && <p className={styles.muted}>Aucune activité pour cette période.</p>}
+      {matching.length === 0 && <p className="persona-muted">Aucune activité pour cette période.</p>}
       {matching.map((activity) => {
         const Icon = timeIcons[activity.time_of_day];
-        return <article className={styles.activity} key={activity.id}>
-          <span className={styles.timeLabel}><Icon size={16} /> {TIMES[activity.time_of_day]}</span>
+        return <article className="persona-activity" key={activity.id}>
+          <span className="persona-time-label"><Icon size={16} /> {TIMES[activity.time_of_day]}</span>
           <h3>{activity.title}</h3>
           <ul>{activity.bullets.map((bullet, index) => <li key={index}>{bullet}</li>)}</ul>
-          {editable && !draft && <div className={styles.actions}>
+          {editable && !draft && <div className="persona-actions">
             {confirmDelete === activity.id ? <>
               <button type="button" disabled={busy} onClick={() => setConfirmDelete(undefined)}>Annuler</button>
-              <button type="button" className={styles.danger} disabled={busy}
+              <button type="button" className="persona-danger" disabled={busy}
                 onClick={async () => { if (await save({ action: "deleteRoutine", id: activity.id })) setConfirmDelete(undefined); }}>Confirmer la suppression</button>
             </> : <>
               <button type="button" disabled={busy} onClick={() => setDraft({
@@ -194,7 +193,7 @@ export function RoutineForm({ persona, activities, editable, busy, save }: {
         </article>;
       })}
       {editable && (draft ? (
-        <form className={styles.form} onSubmit={async (event) => {
+        <form className="persona-form" onSubmit={async (event) => {
           event.preventDefault();
           const details = { title: draft.title, time_of_day: draft.slot, period, bullets: draft.lines.split("\n").map((line) => line.trim()).filter(Boolean) };
           const action: PersonaAction = draft.existing
@@ -208,10 +207,10 @@ export function RoutineForm({ persona, activities, editable, busy, save }: {
           </select></label>
           <label>Description · une puce par ligne (10 max.)<textarea required rows={4} maxLength={4000}
             value={draft.lines} onChange={(event) => setDraft({ ...draft, lines: event.target.value })} /></label>
-          <div className={styles.actions}><button type="button" disabled={busy} onClick={() => setDraft(undefined)}>Annuler</button>
-            <button type="submit" className={styles.primary} disabled={busy}>Enregistrer l’activité</button></div>
+          <div className="persona-actions"><button type="button" disabled={busy} onClick={() => setDraft(undefined)}>Annuler</button>
+            <button type="submit" className="persona-primary" disabled={busy}>Enregistrer l’activité</button></div>
         </form>
-      ) : <button type="button" className={styles.primary} disabled={busy}
+      ) : <button type="button" className="persona-primary" disabled={busy}
         onClick={() => { setConfirmDelete(undefined); setDraft({ id: crypto.randomUUID(), title: "", lines: "", slot: time === "all" ? "morning" : time, existing: false }); }}>Ajouter une activité</button>)}
     </div>
   );

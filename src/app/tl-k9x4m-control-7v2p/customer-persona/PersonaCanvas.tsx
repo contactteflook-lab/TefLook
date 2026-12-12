@@ -3,7 +3,6 @@
 import { Crown, Expand, Grip, Minus, Plus, StickyNote, UserRound, CalendarDays, PanelsTopLeft, Pencil } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { AVATARS, type BoardItem, type Persona, type Position } from "@/lib/customer-persona";
-import styles from "./persona.module.css";
 
 export const CARD_WIDTH = 520;
 const CARD_HEIGHT = 302;
@@ -143,7 +142,7 @@ export function PersonaCanvas({
   function handle(node: Node) {
     if (!editable) return null;
     return (
-      <button type="button" className={styles.dragHandle} aria-label="Déplacer avec la souris ou les flèches"
+      <button type="button" className="persona-drag-handle" aria-label="Déplacer avec la souris ou les flèches"
         title="Déplacer" onPointerDown={(event) => begin(event, node)}
         onKeyDown={(event) => {
           const offset = arrow(event);
@@ -153,7 +152,7 @@ export function PersonaCanvas({
   }
 
   return (
-    <div className={styles.board} data-dragging={dragging} ref={viewport} tabIndex={0}
+    <div className="persona-board box-border" data-dragging={dragging} ref={viewport} tabIndex={0}
       role="region" aria-label="Board Miro, utilisez les flèches pour vous déplacer"
       onPointerDown={(event) => begin(event)} onPointerMove={move} onPointerUp={(event) => end(event)}
       onPointerCancel={(event) => end(event, true)} onLostPointerCapture={(event) => end(event, true)}
@@ -164,20 +163,20 @@ export function PersonaCanvas({
       }}
       style={{ backgroundSize: `${Math.max(8, 24 * camera.zoom)}px ${Math.max(8, 24 * camera.zoom)}px`,
         backgroundPosition: `${camera.x}px ${camera.y}px` }}>
-      <div className={styles.world} style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}>
+      <div className="persona-world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}>
         {nodes.map((node) => {
           const position = { left: node.x, top: node.y, width: node.width, height: node.height };
           if (node.kind === "persona") {
             const persona = personas.find(({ id }) => id === node.id)!;
             return (
-              <article key={node.id} className={styles.personaCard} data-primary={persona.is_primary} data-card style={position}>
+              <article key={node.id} className="persona-card" data-primary={persona.is_primary} data-card style={position}>
                 <header>
-                  <span className={styles.avatar} aria-hidden="true">{AVATARS[persona.avatar]}</span>
-                  <div><span className={styles.segment}>{persona.is_primary && <Crown size={13} />}{persona.is_primary ? "ICP Majoritaire" : "Persona secondaire"}</span>
+                  <span className="persona-avatar" aria-hidden="true">{AVATARS[persona.avatar]}</span>
+                  <div><span className="persona-segment">{persona.is_primary && <Crown size={13} />}{persona.is_primary ? "ICP Majoritaire" : "Persona secondaire"}</span>
                     <h2 title={persona.name}>{persona.name}</h2></div>
                   {handle(node)}
                 </header>
-                <div className={styles.cardColumns}>
+                <div className="persona-card-columns">
                   {[["Who", persona.who], ["Goal(s)", persona.goals], ["Barrier(s)", persona.barriers]].map(([label, value]) => (
                     <div key={label}><h3>{label}</h3><p>{value || "À renseigner"}</p></div>
                   ))}
@@ -191,7 +190,7 @@ export function PersonaCanvas({
           }
           const item = items.find(({ id }) => id === node.id)!;
           return (
-            <article key={node.id} className={node.kind === "frame" ? styles.frame : styles.note} style={position}>
+            <article key={node.id} className={node.kind === "frame" ? "persona-frame" : "persona-note"} style={position}>
               <header data-card>
                 <h3 title={item.title}>{item.title}</h3>
                 <button type="button" onClick={() => onItem(item)} aria-label={`Ouvrir ${item.title}`}><Pencil size={14} /></button>
@@ -203,7 +202,7 @@ export function PersonaCanvas({
         })}
       </div>
       {editable && (
-        <div className={styles.canvasTools} data-board-ui>
+        <div className="persona-canvas-tools" data-board-ui>
           {([{ kind: "persona", label: "Persona", Icon: UserRound },
             { kind: "note", label: "Post-it", Icon: StickyNote },
             { kind: "frame", label: "Cadre", Icon: PanelsTopLeft }] as const).map(({ kind, label, Icon }) => (
@@ -214,8 +213,8 @@ export function PersonaCanvas({
           ))}
         </div>
       )}
-      <div className={styles.canvasNavigation} data-board-ui>
-        <button type="button" className={styles.minimap} aria-label="Recentrer le tableau avec la mini-carte"
+      <div className="persona-canvas-navigation" data-board-ui>
+        <button type="button" className="persona-minimap" aria-label="Recentrer le tableau avec la mini-carte"
           onClick={(event) => {
             if (!event.detail) { setCamera(fitted(board, size.width, size.height)); return; }
             const rect = event.currentTarget.getBoundingClientRect();
@@ -226,7 +225,7 @@ export function PersonaCanvas({
           {nodes.map((node) => <span key={node.id} data-kind={node.kind} style={miniBox(node)} />)}
           <span data-kind="viewport" style={miniBox(visible)} />
         </button>
-        <div className={styles.zoomTools}>
+        <div className="persona-zoom-tools">
           <button type="button" title="Zoom arrière" aria-label="Zoom arrière" onClick={() => setCamera((old) => zoomAt(old, 1 / 1.25, center))}><Minus size={16} /></button>
           <output aria-label="Niveau de zoom">{camera.zoom < 0.01 ? "< 1" : Math.round(camera.zoom * 100)} %</output>
           <button type="button" title="Zoom avant" aria-label="Zoom avant" onClick={() => setCamera((old) => zoomAt(old, 1.25, center))}><Plus size={16} /></button>

@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./tl-k9x4m-control-7v2p/customer-persona/persona.css";
+@source "./tl-k9x4m-control-7v2p/customer-persona";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {

@@ -6,7 +6,6 @@ import type { BoardItem, Persona, PersonaAction, PersonaBoard, Position, Predict
 import { PersonaCanvas } from "./PersonaCanvas";
 import { ItemForm, Modal, PersonaForm, RoutineForm } from "./PersonaForms";
 import { PersonaPredictions } from "./PersonaPredictions";
-import styles from "./persona.module.css";
 
 const endpoint = "/api/admin/customer-persona";
 type Editor =
@@ -119,12 +118,12 @@ export default function CustomerPersonaPage() {
   const busy = Boolean(pending);
 
   return (
-    <div className={styles.page}>
-      <header className={styles.heading}>
-        <div className={styles.headingIcon}><Users size={26} /></div>
+    <div className="persona-page min-w-0">
+      <header className="persona-heading">
+        <div className="persona-heading-icon"><Users size={26} /></div>
         <div><h1>Customer Persona</h1><p>Documentez vos profils clients et validez vos hypothèses pour TefLook.</p></div>
       </header>
-      <div className={styles.tabbar} role="tablist" aria-label="Customer Persona">
+      <div className="persona-tabbar" role="tablist" aria-label="Customer Persona">
         {tabs.map(({ key, label, Icon }) => <button key={key} id={`persona-tab-${key}`} type="button" role="tab"
           aria-selected={tab === key} aria-controls={`persona-panel-${key}`} tabIndex={tab === key ? 0 : -1}
           onClick={() => { setTab(key); setError(""); }}
@@ -138,18 +137,18 @@ export default function CustomerPersonaPage() {
           }}><Icon size={17} /> {label}</button>)}
       </div>
 
-      {!editor && error && <div className={styles.error} role="alert">{error}
+      {!editor && error && <div className="persona-error" role="alert">{error}
         {!board && <button type="button" onClick={() => void load()}>Réessayer</button>}</div>}
-      {!board && !error && <p className={styles.empty} role="status">Chargement du tableau…</p>}
+      {!board && !error && <p className="persona-empty" role="status">Chargement du tableau…</p>}
       {board && <section role="tabpanel" id={`persona-panel-${tab}`} aria-labelledby={`persona-tab-${tab}`}>
-        <p className={styles.status} role="status">
+        <p className="persona-status" role="status">
           {pending === "predict" ? "Génération de la prédiction…" : busy ? "Enregistrement…" : !board.canEdit ? "Lecture seule" : ""}
         </p>
         {tab === "board" ? (
           <>
-            <div className={styles.boardHeading}>
-              <div className={styles.legend}>
-                <span className={styles.gold}><Crown size={15} /> ICP Majoritaire{primary ? ` · ${primary.name}` : ""}</span>
+            <div className="persona-board-heading">
+              <div className="persona-legend">
+                <span className="persona-gold"><Crown size={15} /> ICP Majoritaire{primary ? ` · ${primary.name}` : ""}</span>
                 <span><Users size={15} /> Personas secondaires · {board.personas.filter(({ is_primary }) => !is_primary).length}</span>
               </div>
               <p>Glissez le fond pour déplacer la vue. Molette pour zoomer.</p>
