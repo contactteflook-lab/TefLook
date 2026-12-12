@@ -7,16 +7,20 @@ import {
 import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
 import { canAccessAdminPath, type AdminPermissions } from "@/lib/admin-rbac";
 import { readOnlyResearchContext } from "@/lib/research-readonly-context";
+import {
+  CHAT_QUESTION_LIMIT,
+  NO_STORE_HEADERS,
+  UUID_PATTERN,
+  chatJson,
+  conversationNotFound,
+  ownedChatMessages,
+  ownedChatSessions,
+  type SavedChatMessage,
+} from "./history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-const NO_STORE_HEADERS = {
-  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
-  Pragma: "no-cache",
-  Expires: "0",
-};
 
 interface ChatMessageInput {
   role: "user" | "assistant" | "model";
@@ -366,22 +370,16 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return Response.json(
-      {
-        error:
-          "Configuration manquante : définissez GEMINI_API_KEY dans les variables d'environnement.",
-      },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
-  }
-
   try {
     const body = await req.json().catch(() => null);
 
-    // Extract messages array (or support legacy { message, history } shape)
-    const rawMessages: ChatMessageInput[] = Array.isArray(body?.messages)
+    // Existing callers can still send messages or { message, history } without saving.
+    const persistent = body?.requestId !== undefined || body?.conversationId !== undefined;
+    const requestId = body?.requestId;
+    const conversationId = body?.conversationId ?? null;
+    const question = typeof body?.message === "string" ? body.message.trim() : "";
+    let lastMessageId: number | null = null;
+    let rawMessages: ChatMessageInput[] = Array.isArray(body?.messages)
       ? body.messages
       : [
           ...(Array.isArray(body?.history) ? body.history : []),
@@ -389,6 +387,50 @@ export async function POST(req: NextRequest) {
             ? [{ role: "user" as const, content: body.message }]
             : []),
         ];
+
+    const db = persistent ? createServiceRoleSupabaseClient() : null;
+    if (db) {
+      if (
+        typeof requestId !== "string" || !UUID_PATTERN.test(requestId) ||
+        (conversationId !== null &&
+          (typeof conversationId !== "string" || !UUID_PATTERN.test(conversationId))) ||
+        !question || question.length > CHAT_QUESTION_LIMIT
+      ) {
+        return chatJson({ error: "Message ou conversation invalide." }, 400);
+      }
+
+      const chatId = (conversationId ?? requestId).toLowerCase();
+      const { data: conversation, error } = await ownedChatSessions(db, auth.userId)
+        .eq("id", chatId)
+        .maybeSingle();
+      if (error) throw error;
+      if (conversationId && !conversation) return conversationNotFound();
+
+      let priorMessages: SavedChatMessage[] = [];
+      if (conversation) {
+        const { data: savedTurn, error: turnError } = await ownedChatMessages(db, auth.userId, chatId)
+          .eq("request_id", requestId)
+          .order("id")
+          .returns<SavedChatMessage[]>();
+        if (turnError) throw turnError;
+        if (savedTurn.length === 2) {
+          if (savedTurn[0].content !== question) {
+            return chatJson({ error: "Cette requête a déjà été utilisée." }, 409);
+          }
+          const text = savedTurn[1].content;
+          return chatJson({ conversationId: chatId, messages: savedTurn, text, reply: text });
+        }
+
+        const { data: recent, error: messagesError } = await ownedChatMessages(db, auth.userId, chatId)
+          .order("id", { ascending: false })
+          .limit(20)
+          .returns<SavedChatMessage[]>();
+        if (messagesError) throw messagesError;
+        lastMessageId = recent[0]?.id ?? null;
+        priorMessages = recent.reverse();
+      }
+      rawMessages = [...priorMessages, { role: "user", content: question }];
+    }
 
     const normalizedMessages = rawMessages
       .filter(
@@ -413,6 +455,14 @@ export async function POST(req: NextRequest) {
       return Response.json(
         { error: "Le dernier message doit provenir de l'utilisateur." },
         { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return chatJson(
+        { error: "Configuration manquante : définissez GEMINI_API_KEY dans les variables d'environnement." },
+        500
       );
     }
 
@@ -489,6 +539,37 @@ export async function POST(req: NextRequest) {
         { error: "Réponse vide reçue du modèle Gemini." },
         { status: 502, headers: NO_STORE_HEADERS }
       );
+    }
+
+    if (db) {
+      const { data: savedTurn, error } = await db.rpc("save_admin_ai_chat_turn", {
+        p_owner_id: auth.userId,
+        p_session_id: conversationId,
+        p_request_id: requestId,
+        p_last_message_id: lastMessageId,
+        p_question: question,
+        p_reply: text,
+      });
+      if (error) {
+        if (error.code === "PT404") return conversationNotFound();
+        if (error.code === "PT409") return chatJson({ error: error.message }, 409);
+        console.error("Admin AI chat save failed:", error);
+        return chatJson({ error: "Impossible d'enregistrer la conversation." }, 500);
+      }
+      if (!Array.isArray(savedTurn) || savedTurn.length !== 2) {
+        return chatJson({ error: "Impossible de confirmer l'enregistrement de la conversation." }, 500);
+      }
+
+      const messages: SavedChatMessage[] = savedTurn;
+      const savedReply = messages[1].content;
+      return chatJson({
+        conversationId: (conversationId ?? requestId).toLowerCase(),
+        messages,
+        text: savedReply,
+        reply: savedReply,
+        role: auth.isSuperAdmin ? "admin" : auth.role,
+        allowedModules,
+      });
     }
 
     return Response.json(
