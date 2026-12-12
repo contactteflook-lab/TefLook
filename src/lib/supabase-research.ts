@@ -1,8 +1,10 @@
 import crypto from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { deleteFromR2, getR2ObjectKey, r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const RESEARCH_ASSETS_BUCKET = "research-assets";
 export const RESEARCH_CACHE_CONTROL = "31536000";
+const R2_RESEARCH_LAB_PREFIX = "research-lab-assets";
 
 const researchSupabaseUrl =
   process.env.NEXT_PUBLIC_RESEARCH_SUPABASE_URL?.trim() || "";
@@ -116,7 +118,7 @@ export function extractProject2StoragePath(publicUrl: string): string | null {
 }
 
 /**
- * Uploads a compressed WebP / raster image buffer into Project 2's `research-assets` Storage bucket.
+ * Uploads a research lab image and returns its public URL.
  */
 export async function uploadResearchAssetToProject2(params: {
   buffer: Buffer;
@@ -124,7 +126,6 @@ export async function uploadResearchAssetToProject2(params: {
   fileNameHint?: string;
   folder?: string;
 }): Promise<string> {
-  const client = getSupabaseResearchClient();
   const contentType = params.contentType || "image/webp";
   const ext = extensionFromMime(contentType);
   const cleanBase =
@@ -134,9 +135,18 @@ export async function uploadResearchAssetToProject2(params: {
       .replace(/^_+|_+$/g, "")
       .slice(0, 32) || "research";
 
-  const folder = (params.folder || "entries").replace(/[^a-zA-Z0-9_-]/g, "");
+  const folder = (params.folder || "entries").replace(/[^a-zA-Z0-9_-]/g, "") || "entries";
   const storagePath = `${folder}/${cleanBase}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
 
+  if (r2Configured) {
+    return uploadToR2({
+      buffer: params.buffer,
+      key: `${R2_RESEARCH_LAB_PREFIX}/${storagePath}`,
+      contentType,
+    });
+  }
+
+  const client = getSupabaseResearchClient();
   let { error } = await client.storage
     .from(RESEARCH_ASSETS_BUCKET)
     .upload(storagePath, params.buffer, {
@@ -179,26 +189,39 @@ export async function uploadResearchAssetToProject2(params: {
 }
 
 /**
- * Removes one or more image files from Project 2's `research-assets` Storage bucket.
+ * Removes research lab images from their original storage provider.
  */
 export async function deleteResearchAssetsFromProject2(
   urls: string[]
 ): Promise<string[]> {
-  if (!supabaseResearch) return [];
-  const paths = Array.from(
-    new Set(
-      urls
-        .map((u) => extractProject2StoragePath(u))
-        .filter((p): p is string => Boolean(p))
-    )
-  );
-  if (paths.length === 0) return [];
-
-  const { error } = await supabaseResearch.storage
-    .from(RESEARCH_ASSETS_BUCKET)
-    .remove(paths);
-  if (error) {
-    console.warn("deleteResearchAssetsFromProject2 warning:", error.message);
+  const r2Keys = new Set<string>();
+  const supabasePaths = new Set<string>();
+  for (const url of urls) {
+    const r2Key = getR2ObjectKey(url, R2_RESEARCH_LAB_PREFIX);
+    if (r2Key) {
+      r2Keys.add(r2Key);
+      continue;
+    }
+    const storagePath = extractProject2StoragePath(url);
+    if (storagePath) supabasePaths.add(storagePath);
   }
-  return paths;
+
+  const removedPaths: string[] = [];
+  if (supabaseResearch && supabasePaths.size > 0) {
+    const paths = [...supabasePaths];
+    const { error } = await supabaseResearch.storage.from(RESEARCH_ASSETS_BUCKET).remove(paths);
+    if (error) {
+      console.warn("deleteResearchAssetsFromProject2 warning:", error.message);
+    }
+    removedPaths.push(...paths);
+  }
+  for (const key of r2Keys) {
+    try {
+      await deleteFromR2(key);
+      removedPaths.push(key);
+    } catch (error) {
+      console.warn("Failed to delete research lab image from R2:", error);
+    }
+  }
+  return removedPaths;
 }

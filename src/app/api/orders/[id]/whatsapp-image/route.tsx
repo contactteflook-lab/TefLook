@@ -21,16 +21,23 @@ function imageUrl(value: string) {
 }
 
 function publicAssetHosts() {
+  const r2PublicUrl = imageUrl(process.env.R2_PUBLIC_URL || "");
   return new Set([
     new URL(storeOrigin()).host, "www.teflook.com", "images.unsplash.com", "cdn.shopify.com",
     process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).host : "",
+    r2PublicUrl?.host || "", "*.r2.dev", "pub-89584fcbd2c94d70ac0e008deec66c4e.r2.dev",
     ...(process.env.WHATSAPP_IMAGE_HOSTS || "").split(",").map((host) => host.trim().toLowerCase()),
   ]);
 }
 
+function isPublicAssetHost(url: URL, hosts: Set<string>) {
+  return hosts.has(url.host) ||
+    (hosts.has("*.r2.dev") && !url.port && /^[a-z0-9-]+\.r2\.dev$/.test(url.hostname));
+}
+
 async function loadImage(url: URL, hosts: Set<string>) {
   // The renderer only fetches from public asset hosts and rejects redirects.
-  if (!hosts.has(url.host)) return null;
+  if (!isPublicAssetHost(url, hosts)) return null;
   try {
     const result = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(6_000) });
     if (!result.ok || !result.body || Number(result.headers.get("content-length")) > MAX_IMAGE_BYTES) return null;
@@ -82,7 +89,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const originals = byId.get(item.productId) ?? [];
       const original = item.imageUrl || "";
       const saved = imageUrl(original);
-      return saved && (originals.includes(original) || hosts.has(saved.host))
+      return saved && (originals.includes(original) || isPublicAssetHost(saved, hosts))
         ? saved : imageUrl(originals[0] || "") ?? logo;
     });
     if (urls.length <= 1) return Response.redirect(urls[0] ?? logo);

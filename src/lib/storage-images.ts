@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
+import { r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const PRODUCT_IMAGES_BUCKET = "product-images";
 export const ONE_YEAR_CACHE_CONTROL = "31536000";
@@ -36,13 +37,6 @@ export async function uploadBufferToProductImagesStorage(params: {
   fileNameHint?: string;
   folder?: "products" | "categories" | "catalog";
 }): Promise<string> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-    throw new Error(
-      "SUPABASE_SERVICE_ROLE_KEY manquante : impossible d'envoyer l'image vers le bucket product-images."
-    );
-  }
-
-  const supabase = createServiceRoleSupabaseClient();
   const ext = extensionFromMime(params.contentType, ".webp");
   const cleanBase = (params.fileNameHint || "image")
     .replace(/\.[^/.]+$/, "")
@@ -53,11 +47,22 @@ export async function uploadBufferToProductImagesStorage(params: {
   const folder = params.folder || "products";
   const uniqueName = `${cleanBase}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
   const storagePath = `${folder}/${uniqueName}`;
+  const contentType = params.contentType || "image/webp";
 
+  if (r2Configured) {
+    return uploadToR2({ buffer: params.buffer, key: storagePath, contentType });
+  }
+
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    throw new Error(
+      "SUPABASE_SERVICE_ROLE_KEY manquante : impossible d'envoyer l'image vers le bucket product-images."
+    );
+  }
+  const supabase = createServiceRoleSupabaseClient();
   let { error: uploadError } = await supabase.storage
     .from(PRODUCT_IMAGES_BUCKET)
     .upload(storagePath, params.buffer, {
-      contentType: params.contentType || "image/webp",
+      contentType,
       cacheControl: ONE_YEAR_CACHE_CONTROL,
       upsert: false,
     });
@@ -70,7 +75,7 @@ export async function uploadBufferToProductImagesStorage(params: {
     const retry = await supabase.storage
       .from(PRODUCT_IMAGES_BUCKET)
       .upload(storagePath, params.buffer, {
-        contentType: params.contentType || "image/webp",
+        contentType,
         cacheControl: ONE_YEAR_CACHE_CONTROL,
         upsert: false,
       });
@@ -95,7 +100,7 @@ export async function uploadBufferToProductImagesStorage(params: {
 }
 
 /**
- * Converts a `data:image/...;base64,...` URI into an uploaded public URL in `product-images`.
+ * Converts a `data:image/...;base64,...` URI into a public media URL.
  * Returns regular HTTP(S) or `/...` URLs untouched.
  */
 export async function offloadSingleImageToStorage(

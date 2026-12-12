@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
+import { r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const REVIEW_IMAGES_BUCKET = "review-images";
 export const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -92,6 +93,20 @@ export async function uploadReviewImage(
   const safeHandle = productHandle.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "product";
   const storagePath = `${safeHandle}/${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  if (r2Configured) {
+    try {
+      const url = await uploadToR2({
+        buffer,
+        key: `${REVIEW_IMAGES_BUCKET}/${storagePath}`,
+        contentType: file.type,
+      });
+      return { url };
+    } catch (error) {
+      console.error("Review image upload error:", error);
+      return { error: "Impossible de téléverser la photo de l'avis." };
+    }
+  }
 
   let uploadResult = await supabase.storage
     .from(REVIEW_IMAGES_BUCKET)

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { R2_BUCKET_NAME, r2Configured } from "@/lib/r2";
 import {
   deleteResearchAssetsFromProject2,
   getSupabaseResearchClient,
@@ -89,7 +90,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       url: publicUrl,
-      bucket: RESEARCH_ASSETS_BUCKET,
+      bucket: r2Configured ? R2_BUCKET_NAME : RESEARCH_ASSETS_BUCKET,
       project: "teflook-research-lab",
       size: file.size,
     });

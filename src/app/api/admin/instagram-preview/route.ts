@@ -3,12 +3,14 @@ import {
   createServiceRoleSupabaseClient,
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
+import { deleteFromR2, r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const BUCKET_NAME = "instagram-preview-assets";
+const R2_STORAGE_PREFIX = `r2:${BUCKET_NAME}/`;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 const NO_STORE_HEADERS = {
@@ -80,23 +82,37 @@ async function cleanupExpiredAssets(
       .map((r) => r.storage_path)
       .filter((p): p is string => typeof p === "string" && p.length > 0);
 
-    if (storagePaths.length > 0) {
-      await supabaseAdmin.storage
-        .from(BUCKET_NAME)
-        .remove(storagePaths)
-        .catch(() => {});
-    }
-
     const expiredIds = expiredRows.map((r) => r.id);
-    await supabaseAdmin
+    const { error: deleteError } = await supabaseAdmin
       .from("instagram_preview_assets")
       .delete()
       .in("id", expiredIds);
+    if (deleteError) throw deleteError;
 
+    await removeStoredImages(supabaseAdmin, storagePaths);
     return expiredIds.length;
   } catch (err) {
     console.warn("cleanupExpiredAssets warning:", err);
     return 0;
+  }
+}
+
+async function removeStoredImages(
+  supabaseAdmin: ReturnType<typeof createServiceRoleSupabaseClient>,
+  paths: string[]
+): Promise<void> {
+  const supabasePaths: string[] = [];
+  for (const storagePath of paths) {
+    if (storagePath.startsWith(R2_STORAGE_PREFIX)) {
+      await deleteFromR2(storagePath.slice("r2:".length)).catch((error) => {
+        console.warn("Failed to delete Instagram preview image from R2:", error);
+      });
+    } else {
+      supabasePaths.push(storagePath);
+    }
+  }
+  if (supabasePaths.length > 0) {
+    await supabaseAdmin.storage.from(BUCKET_NAME).remove(supabasePaths).catch(() => {});
   }
 }
 
@@ -141,6 +157,12 @@ async function uploadImageToStorage(
   const storagePath = `${folder}/${Date.now()}-${Math.random()
     .toString(36)
     .slice(2, 8)}.${ext}`;
+
+  if (r2Configured) {
+    const key = `${BUCKET_NAME}/${storagePath}`;
+    const imageUrl = await uploadToR2({ buffer, key, contentType: file.type });
+    return { imageUrl, storagePath: `r2:${key}`, byteLength: buffer.length };
+  }
 
   let imageUrl = "";
   let savedStoragePath: string | null = null;
@@ -390,10 +412,7 @@ export async function POST(req: NextRequest) {
 
     if (insertErr || !inserted) {
       if (savedStoragePath) {
-        await supabaseAdmin.storage
-          .from(BUCKET_NAME)
-          .remove([savedStoragePath])
-          .catch(() => {});
+        await removeStoredImages(supabaseAdmin, [savedStoragePath]);
       }
       if (isMissingTableError(insertErr)) {
         return NextResponse.json(
@@ -528,6 +547,7 @@ export async function PATCH(req: NextRequest) {
       updates.show_in_main_grid = String(showInMainGridRaw) !== "false";
     }
 
+    let replacement: Awaited<ReturnType<typeof uploadImageToStorage>> | undefined;
     if (file && file.size > 0) {
       const fileError = validateImageFile(file);
       if (fileError) {
@@ -540,20 +560,12 @@ export async function PATCH(req: NextRequest) {
       const originalSize = Number(formData.get("original_size") || file.size);
       const compressedSize = Number(formData.get("compressed_size") || file.size);
 
-      const { imageUrl, storagePath: newStoragePath, byteLength } =
-        await uploadImageToStorage(supabaseAdmin, file, rawType);
+      replacement = await uploadImageToStorage(supabaseAdmin, file, rawType);
 
-      updates.image_url = imageUrl;
-      updates.storage_path = newStoragePath;
+      updates.image_url = replacement.imageUrl;
+      updates.storage_path = replacement.storagePath;
       updates.original_size = Number.isFinite(originalSize) ? Math.round(originalSize) : 0;
-      updates.compressed_size = Number.isFinite(compressedSize) ? Math.round(compressedSize) : byteLength;
-
-      if (existing.storage_path) {
-        await supabaseAdmin.storage
-          .from(BUCKET_NAME)
-          .remove([existing.storage_path])
-          .catch(() => {});
-      }
+      updates.compressed_size = Number.isFinite(compressedSize) ? Math.round(compressedSize) : replacement.byteLength;
     }
 
     const { data: updated, error: updateErr } = await supabaseAdmin
@@ -566,10 +578,17 @@ export async function PATCH(req: NextRequest) {
       .single();
 
     if (updateErr || !updated) {
+      if (replacement?.storagePath) {
+        await removeStoredImages(supabaseAdmin, [replacement.storagePath]);
+      }
       return NextResponse.json(
         { error: updateErr?.message || "Erreur lors de la mise à jour du visuel." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
+    }
+
+    if (replacement && existing.storage_path) {
+      await removeStoredImages(supabaseAdmin, [existing.storage_path]);
     }
 
     return NextResponse.json(
@@ -620,15 +639,10 @@ export async function PUT(req: NextRequest) {
       .maybeSingle();
 
     let nextAvatarUrl: string | null = existingProfile?.avatar_url || null;
-    let nextAvatarStoragePath: string | null = existingProfile?.avatar_storage_path || null;
+    const previousAvatarStoragePath: string | null = existingProfile?.avatar_storage_path || null;
+    let nextAvatarStoragePath = previousAvatarStoragePath;
 
     if (removeAvatar) {
-      if (nextAvatarStoragePath) {
-        await supabaseAdmin.storage
-          .from(BUCKET_NAME)
-          .remove([nextAvatarStoragePath])
-          .catch(() => {});
-      }
       nextAvatarUrl = null;
       nextAvatarStoragePath = null;
     } else if (avatarFile && avatarFile.size > 0) {
@@ -638,13 +652,6 @@ export async function PUT(req: NextRequest) {
           { error: fileError },
           { status: 400, headers: NO_STORE_HEADERS }
         );
-      }
-
-      if (nextAvatarStoragePath) {
-        await supabaseAdmin.storage
-          .from(BUCKET_NAME)
-          .remove([nextAvatarStoragePath])
-          .catch(() => {});
       }
 
       const uploaded = await uploadImageToStorage(supabaseAdmin, avatarFile, "avatar");
@@ -676,6 +683,9 @@ export async function PUT(req: NextRequest) {
       .single();
 
     if (upsertErr || !savedProfile) {
+      if (nextAvatarStoragePath && nextAvatarStoragePath !== previousAvatarStoragePath) {
+        await removeStoredImages(supabaseAdmin, [nextAvatarStoragePath]);
+      }
       if (isMissingTableError(upsertErr)) {
         return NextResponse.json(
           {
@@ -690,6 +700,10 @@ export async function PUT(req: NextRequest) {
         { error: upsertErr?.message || "Erreur lors de l'enregistrement du profil." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
+    }
+
+    if (previousAvatarStoragePath && previousAvatarStoragePath !== nextAvatarStoragePath) {
+      await removeStoredImages(supabaseAdmin, [previousAvatarStoragePath]);
     }
 
     return NextResponse.json(
@@ -728,14 +742,7 @@ export async function DELETE(req: NextRequest) {
         .eq("id", "default")
         .maybeSingle();
 
-      if (existingProfile?.avatar_storage_path) {
-        await supabaseAdmin.storage
-          .from(BUCKET_NAME)
-          .remove([existingProfile.avatar_storage_path])
-          .catch(() => {});
-      }
-
-      await supabaseAdmin
+      const { error: updateError } = await supabaseAdmin
         .from("instagram_preview_profile")
         .update({
           avatar_url: null,
@@ -743,6 +750,11 @@ export async function DELETE(req: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq("id", "default");
+      if (updateError) throw updateError;
+
+      if (existingProfile?.avatar_storage_path) {
+        await removeStoredImages(supabaseAdmin, [existingProfile.avatar_storage_path]);
+      }
 
       return NextResponse.json({ success: true }, { status: 200, headers: NO_STORE_HEADERS });
     }
@@ -768,13 +780,6 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    if (existing.storage_path) {
-      await supabaseAdmin.storage
-        .from(BUCKET_NAME)
-        .remove([existing.storage_path])
-        .catch(() => {});
-    }
-
     const { error: delErr } = await supabaseAdmin
       .from("instagram_preview_assets")
       .delete()
@@ -785,6 +790,10 @@ export async function DELETE(req: NextRequest) {
         { error: delErr.message || "Erreur lors de la suppression." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
+    }
+
+    if (existing.storage_path) {
+      await removeStoredImages(supabaseAdmin, [existing.storage_path]);
     }
 
     return NextResponse.json({ success: true }, { status: 200, headers: NO_STORE_HEADERS });

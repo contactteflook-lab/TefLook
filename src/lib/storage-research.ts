@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
 import { extensionFromMime, ONE_YEAR_CACHE_CONTROL } from "@/lib/storage-images";
+import { deleteFromR2, getR2ObjectKey, r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const RESEARCH_ASSETS_BUCKET = "research-assets";
 
@@ -51,7 +52,7 @@ export function extractResearchStorageObjectPath(publicUrl: string): string | nu
 }
 
 /**
- * Uploads an image buffer directly into the public `research-assets` Supabase Storage bucket.
+ * Uploads an image buffer and returns its public URL.
  */
 export async function uploadBufferToResearchAssetsStorage(params: {
   buffer: Buffer;
@@ -59,13 +60,6 @@ export async function uploadBufferToResearchAssetsStorage(params: {
   fileNameHint?: string;
   folder?: string;
 }): Promise<string> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-    throw new Error(
-      "SUPABASE_SERVICE_ROLE_KEY manquante : impossible d'envoyer l'image vers research-assets."
-    );
-  }
-
-  const supabase = createServiceRoleSupabaseClient();
   const ext = extensionFromMime(params.contentType, ".webp");
   const cleanBase =
     (params.fileNameHint || "research")
@@ -74,14 +68,29 @@ export async function uploadBufferToResearchAssetsStorage(params: {
       .replace(/^_+|_+$/g, "")
       .slice(0, 32) || "research";
 
-  const folder = (params.folder || "docs").replace(/[^a-zA-Z0-9_-]/g, "");
+  const folder = (params.folder || "docs").replace(/[^a-zA-Z0-9_-]/g, "") || "docs";
   const uniqueName = `${cleanBase}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
   const storagePath = `${folder}/${uniqueName}`;
+  const contentType = params.contentType || "image/webp";
 
+  if (r2Configured) {
+    return uploadToR2({
+      buffer: params.buffer,
+      key: `${RESEARCH_ASSETS_BUCKET}/${storagePath}`,
+      contentType,
+    });
+  }
+
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    throw new Error(
+      "SUPABASE_SERVICE_ROLE_KEY manquante : impossible d'envoyer l'image vers research-assets."
+    );
+  }
+  const supabase = createServiceRoleSupabaseClient();
   let { error: uploadError } = await supabase.storage
     .from(RESEARCH_ASSETS_BUCKET)
     .upload(storagePath, params.buffer, {
-      contentType: params.contentType || "image/webp",
+      contentType,
       cacheControl: ONE_YEAR_CACHE_CONTROL,
       upsert: false,
     });
@@ -94,7 +103,7 @@ export async function uploadBufferToResearchAssetsStorage(params: {
     const retry = await supabase.storage
       .from(RESEARCH_ASSETS_BUCKET)
       .upload(storagePath, params.buffer, {
-        contentType: params.contentType || "image/webp",
+        contentType,
         cacheControl: ONE_YEAR_CACHE_CONTROL,
         upsert: false,
       });
@@ -122,7 +131,7 @@ export async function uploadBufferToResearchAssetsStorage(params: {
 }
 
 /**
- * Deletes one or more image URLs from `research-assets` Supabase Storage (or local `/uploads/` in dev).
+ * Deletes research images from their original storage provider.
  */
 export async function deleteResearchStorageUrls(
   urls: string[]
@@ -135,9 +144,15 @@ export async function deleteResearchStorageUrls(
   }
 
   const storagePaths: string[] = [];
+  const r2Keys = new Set<string>();
   let localRemoved = 0;
 
   for (const url of uniqueUrls) {
+    const r2Key = getR2ObjectKey(url, RESEARCH_ASSETS_BUCKET);
+    if (r2Key) {
+      r2Keys.add(r2Key);
+      continue;
+    }
     const objectPath = extractResearchStorageObjectPath(url);
     if (objectPath) {
       storagePaths.push(objectPath);
@@ -168,6 +183,15 @@ export async function deleteResearchStorageUrls(
       }
     } catch (err) {
       console.warn("deleteResearchStorageUrls unexpected error:", err);
+    }
+  }
+
+  for (const key of r2Keys) {
+    try {
+      await deleteFromR2(key);
+      storagePaths.push(key);
+    } catch (error) {
+      console.warn("Failed to delete research image from R2:", error);
     }
   }
 

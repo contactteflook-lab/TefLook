@@ -8,6 +8,7 @@ import {
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
 import { extensionFromMime, ONE_YEAR_CACHE_CONTROL } from "@/lib/storage-images";
+import { R2_BUCKET_NAME, R2_CACHE_CONTROL, r2Configured } from "@/lib/r2";
 import {
   deleteResearchStorageUrls,
   RESEARCH_ASSETS_BUCKET,
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
     const buffer = Buffer.from(bytes);
     const contentType = file.type || "image/webp";
 
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    if (r2Configured || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
       const publicUrl = await uploadBufferToResearchAssetsStorage({
         buffer,
         contentType,
@@ -114,10 +115,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         url: publicUrl,
-        bucket: RESEARCH_ASSETS_BUCKET,
-        storage: "supabase",
+        bucket: r2Configured ? R2_BUCKET_NAME : RESEARCH_ASSETS_BUCKET,
+        storage: r2Configured ? "r2" : "supabase",
         contentType,
-        cacheControl: ONE_YEAR_CACHE_CONTROL,
+        cacheControl: r2Configured ? R2_CACHE_CONTROL : ONE_YEAR_CACHE_CONTROL,
         size: file.size,
       });
     }

@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { R2_BUCKET_NAME, R2_CACHE_CONTROL, r2Configured } from "@/lib/r2";
 import {
   ONE_YEAR_CACHE_CONTROL,
   PRODUCT_IMAGES_BUCKET,
@@ -65,8 +66,7 @@ export async function POST(req: NextRequest) {
     const buffer = Buffer.from(bytes);
     const contentType = file.type || "image/webp";
 
-    // 1. Primary path: Direct upload to Supabase Storage bucket ("product-images")
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    if (r2Configured || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
       const publicUrl = await uploadBufferToProductImagesStorage({
         buffer,
         contentType,
@@ -77,15 +77,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         url: publicUrl,
-        bucket: PRODUCT_IMAGES_BUCKET,
-        storage: "supabase",
+        bucket: r2Configured ? R2_BUCKET_NAME : PRODUCT_IMAGES_BUCKET,
+        storage: r2Configured ? "r2" : "supabase",
         contentType,
-        cacheControl: ONE_YEAR_CACHE_CONTROL,
+        cacheControl: r2Configured ? R2_CACHE_CONTROL : ONE_YEAR_CACHE_CONTROL,
         size: file.size,
       });
     }
 
-    // 2. Local dev fallback only when SUPABASE_SERVICE_ROLE_KEY is absent locally (never Base64 in PostgreSQL)
+    // Keep local uploads available for development without object storage credentials.
     if (process.env.NODE_ENV !== "production") {
       try {
         const rawExt = path.extname(file.name);
