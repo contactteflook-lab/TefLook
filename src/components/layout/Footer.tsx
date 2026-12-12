@@ -408,6 +408,15 @@ export function Footer() {
               <span aria-hidden="true" className="text-white/60">
                 •
               </span>
+              <Link
+                href="/privacy"
+                className="underline underline-offset-4 decoration-white/70 hover:decoration-white hover:text-white transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded"
+              >
+                {messages["footer.privacy"]}
+              </Link>
+              <span aria-hidden="true" className="text-white/60">
+                •
+              </span>
               <button
                 type="button"
                 onClick={openSettingsModal}
