@@ -3,7 +3,8 @@ import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import { calculateShippingFee, normalizeShippingSettings } from "@/lib/site-settings";
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
 import { answerSupport, extractCheckoutChanges, HANDOFF } from "@/lib/whatsapp-ai";
-import { fullRecap, normalizeMoroccanPhone, orderLocale, sendReconfirmation } from "@/lib/whatsapp-cloud";
+import { transcribeCustomerAudio } from "@/lib/customer-persona-ingestion";
+import { downloadWhatsAppAudio, fullRecap, normalizeMoroccanPhone, orderLocale, sendReconfirmation } from "@/lib/whatsapp-cloud";
 import {
   checkDb, findWhatsAppOrder, flagUnreachable, getConversation, logOutbound,
   replyToConversation, type WhatsAppDb,
@@ -16,6 +17,7 @@ type MetaMessage = {
   timestamp?: string;
   type?: string;
   text?: { body?: string };
+  audio?: { id?: string };
   button?: { payload?: string; text?: string };
   interactive?: { button_reply?: { id?: string; title?: string } };
   context?: { id?: string };
@@ -30,6 +32,20 @@ type MetaStatus = {
 
 const ACTIVE = ["pending", "confirmed"];
 const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+const AUDIO_FALLBACK = "Message vocal WhatsApp · transcription indisponible";
+
+async function transcribeWhatsAppAudio(mediaId?: string) {
+  if (!mediaId || !process.env.GEMINI_API_KEY?.trim()) return null;
+  try {
+    const media = await downloadWhatsAppAudio(mediaId);
+    if (!media) return null;
+    const result = await transcribeCustomerAudio(media.bytes, media.mimeType);
+    return result?.transcript || null;
+  } catch (error) {
+    console.warn("WhatsApp audio transcription failed", error instanceof Error ? error.name : "unknown");
+    return null;
+  }
+}
 
 const textFor = (locale: WhatsAppLocale, fr: string, ar: string) => locale === "ar" ? ar : fr;
 
@@ -284,7 +300,9 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
   const phone = normalizeMoroccanPhone(event.from ?? "");
   if (!phone || !event.id) return;
   const payload = event.button?.payload || event.interactive?.button_reply?.id;
-  const body = event.text?.body || event.button?.text || event.interactive?.button_reply?.title || payload || `[${event.type || "message"}]`;
+  const isAudio = event.type === "audio";
+  const body = isAudio ? AUDIO_FALLBACK
+    : event.text?.body || event.button?.text || event.interactive?.button_reply?.title || payload || `[${event.type || "message"}]`;
   const locale = hasArabicScript(body) ? "ar" : "fr";
   const conversation = await getConversation(db, phone, locale);
   const epoch = Number(event.timestamp) * 1000;
@@ -293,6 +311,7 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
   const { error: recordError } = await db.from("whatsapp_messages").upsert({
     conversation_id: conversation.id, direction: "inbound", sender_type: "customer",
     body, meta_message_id: event.id, created_at: receivedAt,
+    persona_source: isAudio ? "audio_unavailable" : event.text?.body ? "text" : "other",
   }, { onConflict: "meta_message_id", ignoreDuplicates: true });
   checkDb(recordError);
 
@@ -300,11 +319,18 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
   const { data: claim, error: claimError } = await db.from("whatsapp_messages")
     .update({ processing_until: new Date(Date.now() + 60_000).toISOString() })
     .eq("meta_message_id", event.id).is("processed_at", null)
-    .or(`processing_until.is.null,processing_until.lt.${now}`).select("id").maybeSingle();
+    .or(`processing_until.is.null,processing_until.lt.${now}`).select("id, persona_source").maybeSingle();
   checkDb(claimError);
   if (!claim) return;
 
   try {
+    if (isAudio && claim.persona_source !== "audio") {
+      const transcript = await transcribeWhatsAppAudio(event.audio?.id);
+      if (transcript) {
+        checkDb((await db.from("whatsapp_messages").update({ body: transcript, persona_source: "audio" })
+          .eq("id", claim.id)).error);
+      }
+    }
     const action = payload && /^(CONFIRM|MODIFY|CANCEL):(.+)$/.exec(payload);
     if (action) {
       await handleOrderButton(db, conversation, action[1], action[2], event.context?.id);

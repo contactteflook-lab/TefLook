@@ -34,6 +34,19 @@ export const TIMES = { morning: "Matin", afternoon: "Après-midi", evening: "Soi
 export const VERDICTS = { s7i7a: "S7i7a", ghalta: "Ghalta", unknown: "I don't know" };
 export const RAW_DATA_CHANNELS = ["WhatsApp", "Instagram", "TikTok", "Commandes", "Terrain", "Sondage", "Autre"] as const;
 export const MAX_ENRICHMENT_ENTRIES = 100;
+export const PRIORITY_TIERS = [
+  { value: 1, label: "ICP Principal" },
+  { value: 2, label: "Fort Potentiel" },
+  { value: 3, label: "Secondaire" },
+  { value: 4, label: "Faible Priorité / Difficile à convertir" },
+] as const;
+export type PriorityTier = (typeof PRIORITY_TIERS)[number]["value"];
+export const PERSONA_TYPES = ["Parents", "Famille / Cadeau", "Éducatif / École", "Sensible au prix"] as const;
+export const priorityLabel = (tier: PriorityTier) => PRIORITY_TIERS[tier - 1].label;
+export const comparePersonaPriority = (a: Persona, b: Persona) =>
+  a.priority_tier - b.priority_tier || a.name.localeCompare(b.name, "fr");
+export const PERSONA_AUDIO_MAX_BYTES = 4 * 1024 * 1024;
+export const PERSONA_AUDIO_EXTENSIONS = [".mp3", ".ogg", ".opus", ".m4a", ".wav", ".webm"] as const;
 
 const uuid = z.string().uuid();
 const text = (max: number) => z.string().trim().max(max);
@@ -41,10 +54,15 @@ const required = (max: number) => text(max).min(1);
 const fields = (labels: Record<string, string>) =>
   z.object(Object.fromEntries(Object.keys(labels).map((key) => [key, text(600).optional()])));
 const position = z.object({ x: z.number().finite(), y: z.number().finite() });
-const personaDetails = z.object({
+const profileDetails = z.object({
   name: required(100), avatar: z.number().int().min(0).max(AVATARS.length - 1),
   who: text(1500), goals: text(1500), barriers: text(1500),
   inclusive: fields(INCLUSIVE_FIELDS), lifestyle: fields(LIFESTYLE_FIELDS),
+});
+const personaDetails = profileDetails.extend({
+  priority_tier: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  persona_type: text(100),
+  conversion_difficulty_note: text(1200),
 });
 const boardKind = z.enum(["note", "frame"]);
 const boardDetails = z.object({
@@ -60,7 +78,7 @@ const rawDataDetails = z.object({
   title: required(160), source_channel: z.enum(RAW_DATA_CHANNELS), content: required(8000),
   linked_persona_id: uuid.nullable(), tags: z.array(required(50)).max(20),
 });
-export const personaEnrichment = personaDetails.omit({ avatar: true }).extend({
+export const personaEnrichment = profileDetails.omit({ avatar: true }).extend({
   routines: z.array(routineDetails).max(12),
 });
 export const predictionContent = z.object({
@@ -70,7 +88,6 @@ export const predictionContent = z.object({
 export const personaAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("createPersona"), id: uuid, details: personaDetails, position }),
   z.object({ action: z.literal("editPersona"), id: uuid, details: personaDetails }),
-  z.object({ action: z.literal("setPrimary"), id: uuid }),
   z.object({ action: z.literal("move"), id: uuid, kind: z.enum(["persona", "note", "frame"]), position }),
   z.object({ action: z.literal("createItem"), id: uuid, kind: boardKind, details: boardDetails, position }),
   z.object({ action: z.literal("editItem"), id: uuid, details: boardDetails }),
@@ -91,7 +108,7 @@ export const personaAction = z.discriminatedUnion("action", [
 export type PersonaAction = z.infer<typeof personaAction>;
 export type Position = z.infer<typeof position>;
 export type PersonaDetails = z.infer<typeof personaDetails>;
-export type Persona = PersonaDetails & Position & { id: string; is_primary: boolean };
+export type Persona = PersonaDetails & Position & { id: string };
 export type BoardItem = z.infer<typeof boardDetails> & Position & { id: string; kind: z.infer<typeof boardKind> };
 export type RoutineDetails = z.infer<typeof routineDetails>;
 export type Routine = RoutineDetails & { id: string; persona_id: string };

@@ -2,7 +2,8 @@
 
 import { BookOpen, Check, ChevronDown, FlaskConical, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
-import { AVATARS, VERDICTS, type PersonaAction, type PersonaBoard, type Prediction, type Remark } from "@/lib/customer-persona";
+import { AVATARS, comparePersonaPriority, priorityLabel, VERDICTS, type PersonaAction, type PersonaBoard, type Prediction, type PriorityTier, type Remark } from "@/lib/customer-persona";
+import { PriorityBadge, PriorityFilter } from "./PersonaPriority";
 
 type Save = (action: PersonaAction) => Promise<boolean>;
 const dateFormat = new Intl.DateTimeFormat("fr-MA", { dateStyle: "medium", timeZone: "Africa/Casablanca" });
@@ -42,7 +43,11 @@ function Validation({ prediction, remark, busy, save }: {
 }
 
 export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard; busy: boolean; save: Save }) {
-  const [selected, setSelected] = useState(board.personas.find((persona) => persona.is_primary)?.id || board.personas[0]?.id || "");
+  const [tier, setTier] = useState<PriorityTier>();
+  const [selection, setSelected] = useState("");
+  const visiblePersonas = board.personas.filter((persona) => !tier || persona.priority_tier === tier).sort(comparePersonaPriority);
+  const activePersona = visiblePersonas.find(({ id }) => id === selection) ?? visiblePersonas[0];
+  const selected = activePersona?.id ?? "";
   const [question, setQuestion] = useState("");
   const attempt = useRef<{ id: string; persona: string; question: string } | null>(null);
   const history = board.predictions.filter((entry) => entry.persona_id === selected)
@@ -50,7 +55,10 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
   const remarks = new Map(board.remarks.map((entry) => [entry.prediction_id, entry]));
   const predictions = new Map(board.predictions.map((entry) => [entry.id, entry]));
   const personas = new Map(board.personas.map((entry) => [entry.id, entry]));
-  const memory = [...board.remarks].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const remarkPersona = (remark: Remark) => personas.get(predictions.get(remark.prediction_id)?.persona_id ?? "");
+  const memory = board.remarks.filter((remark) => !tier || remarkPersona(remark)?.priority_tier === tier)
+    .sort((a, b) => (remarkPersona(a)?.priority_tier ?? 5) - (remarkPersona(b)?.priority_tier ?? 5)
+      || b.updated_at.localeCompare(a.updated_at));
 
   return (
     <div className="persona-prediction-layout min-w-0">
@@ -71,14 +79,21 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
           <div className="persona-panel-heading"><div><h2>Simuler une réaction</h2><p>Soumettez un hook, un Reel, une offre, un prix ou une question libre au persona choisi.</p></div>
             <span className="persona-engine"><Sparkles size={15} /> {board.geminiConfigured ? "Gemini" : "Mode local"}</span>
           </div>
-          <label>Persona
-            <select required value={selected} onChange={(event) => setSelected(event.target.value)} disabled={busy || !board.personas.length}>
-              {!board.personas.length && <option value="">Aucun persona</option>}
-              {board.personas.map((persona) => <option key={persona.id} value={persona.id}>
-                {AVATARS[persona.avatar]} {persona.name}{persona.is_primary ? " · ICP Majoritaire" : ""}
-              </option>)}
-            </select>
-          </label>
+          <div className="persona-form-top">
+            <PriorityFilter tier={tier} onChange={setTier} disabled={busy} />
+            <label>Persona
+              <select required value={selected} onChange={(event) => setSelected(event.target.value)} disabled={busy || !visiblePersonas.length}>
+                {!visiblePersonas.length && <option value="">Aucun persona</option>}
+                {visiblePersonas.map((persona) => <option key={persona.id} value={persona.id}>
+                  {AVATARS[persona.avatar]} {persona.name} · {priorityLabel(persona.priority_tier)}
+                </option>)}
+              </select>
+            </label>
+          </div>
+          {activePersona && <div className="persona-prediction-meta">
+            <PriorityBadge tier={activePersona.priority_tier} />
+            {activePersona.persona_type && <span>{activePersona.persona_type}</span>}
+          </div>}
           {board.canEdit && <>
             <label>Question<textarea required rows={3} maxLength={1000} value={question} disabled={busy}
               placeholder="Par exemple, quelle serait ta réaction à ce Reel et à un prix de 249 DH ?" onChange={(event) => setQuestion(event.target.value)} /></label>
@@ -87,7 +102,9 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
           </>}
         </form>
         <h2 className="persona-history-heading">Historique des prédictions <span>{history.length}</span></h2>
-        {history.length === 0 && <div className="persona-empty"><FlaskConical size={21} /> Aucune prédiction pour ce persona.</div>}
+        {history.length === 0 && <div className="persona-empty"><FlaskConical size={21} />
+          {activePersona ? "Aucune prédiction pour ce persona." : "Aucun persona pour cette priorité."}
+        </div>}
         {history.map((prediction) => {
           const remark = remarks.get(prediction.id);
           return <article className="persona-panel persona-prediction" key={prediction.id}>
@@ -116,11 +133,12 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
           <div className="persona-memory-list">
             {memory.map((remark) => {
               const prediction = predictions.get(remark.prediction_id);
+              const persona = remarkPersona(remark);
               if (!prediction) return null;
               return <article key={remark.prediction_id}>
                 <div className="persona-prediction-meta">
                   <strong className="persona-verdict" data-verdict={remark.verdict}>{VERDICTS[remark.verdict]}</strong>
-                  <span>{personas.get(prediction.persona_id)?.name}</span>
+                  {persona && <><span>{persona.name}</span><PriorityBadge tier={persona.priority_tier} /></>}
                 </div>
                 <h3>{prediction.question}</h3><p>{remark.remark}</p>
               </article>;

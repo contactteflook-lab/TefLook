@@ -125,3 +125,47 @@ export function sendReconfirmation(phone: string, order: CODOrder, locale: Whats
 }
 
 export { normalizeMoroccanPhone };
+export async function downloadWhatsAppAudio(mediaId: string) {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  if (!token || !/^\d+$/.test(mediaId)) return null;
+  const version = process.env.WHATSAPP_GRAPH_VERSION || "v25.0";
+  const metadataUrl = new URL(`https://graph.facebook.com/${version}/${mediaId}`);
+  if (process.env.WHATSAPP_PHONE_NUMBER_ID) {
+    metadataUrl.searchParams.set("phone_number_id", process.env.WHATSAPP_PHONE_NUMBER_ID);
+  }
+  const options = {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(8000),
+    redirect: "error",
+    cache: "no-store",
+  } satisfies RequestInit;
+  const metadata = await fetch(metadataUrl, options);
+  if (!metadata.ok) return null;
+  const { url, mime_type: mime, file_size: fileSize } = await metadata.json();
+  const maxBytes = 16 * 1024 * 1024;
+  if (typeof url !== "string" || Number(fileSize) > maxBytes) return null;
+  const mediaUrl = new URL(url);
+  if (mediaUrl.protocol !== "https:" || !/(^|\.)(facebook\.com|fbcdn\.net|fbsbx\.com)$/.test(mediaUrl.hostname)) {
+    return null;
+  }
+
+  const response = await fetch(mediaUrl, options);
+  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > maxBytes) return null;
+  const mimeType = (typeof mime === "string" ? mime : response.headers.get("content-type"))?.split(";")[0].trim();
+  const audioMime = mimeType === "audio/mp4" ? "audio/m4a" : mimeType === "audio/mpeg" ? "audio/mp3" : mimeType;
+  if (!audioMime || !["audio/ogg", "audio/mp3", "audio/m4a", "audio/aac", "audio/amr", "audio/wav", "audio/opus"].includes(audioMime)) return null;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return size ? { bytes: Buffer.concat(chunks, size), mimeType: audioMime } : null;
+}

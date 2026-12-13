@@ -1,11 +1,12 @@
 "use client";
 
-import { CalendarDays, ChevronDown, CloudSun, Crown, Moon, Snowflake, Sun, Sunrise, X } from "lucide-react";
+import { CalendarDays, ChevronDown, CloudSun, Moon, Snowflake, Sun, Sunrise, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  AVATARS, INCLUSIVE_FIELDS, LIFESTYLE_FIELDS, PERIODS, TIMES,
+  AVATARS, INCLUSIVE_FIELDS, LIFESTYLE_FIELDS, PERIODS, PERSONA_TYPES, PRIORITY_TIERS, TIMES,
   type BoardItem, type Persona, type PersonaAction, type PersonaDetails, type Position, type Routine,
 } from "@/lib/customer-persona";
+import { PriorityBadge } from "./PersonaPriority";
 
 type Save = (action: PersonaAction) => Promise<boolean>;
 
@@ -33,7 +34,10 @@ export function Modal({ title, close, busy, error, children }: {
   );
 }
 
-const blank: PersonaDetails = { name: "", avatar: 0, who: "", goals: "", barriers: "", inclusive: {}, lifestyle: {} };
+const blank: PersonaDetails = {
+  name: "", avatar: 0, who: "", goals: "", barriers: "", inclusive: {}, lifestyle: {},
+  priority_tier: 3, persona_type: "", conversion_difficulty_note: "",
+};
 const personaFields = { who: "Who", goals: "Goal(s)", barriers: "Barrier(s)" } as const;
 
 export function PersonaForm({ persona, position, editable, busy, save, close }: {
@@ -69,14 +73,27 @@ export function PersonaForm({ persona, position, editable, busy, save, close }: 
         <label>Nom du persona
           <input required maxLength={100} value={draft.name} readOnly={!editable} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
         </label>
-        {persona && (
-          <div className="persona-segment-actions">
-            {persona.is_primary ? <span className="persona-gold"><Crown size={17} /> ICP Majoritaire</span>
-              : <><span>Persona secondaire</span>{editable && <button type="button" disabled={busy}
-                onClick={() => void save({ action: "setPrimary", id: persona.id })}>Définir comme ICP</button>}</>}
-          </div>
-        )}
+        <div className="persona-segment-actions"><PriorityBadge tier={draft.priority_tier} /></div>
+        <label>Priorité
+          <select value={draft.priority_tier} disabled={!editable || busy} onChange={(event) => {
+            const tier = PRIORITY_TIERS.find(({ value }) => String(value) === event.target.value);
+            if (tier) setDraft({ ...draft, priority_tier: tier.value });
+          }}>
+            {PRIORITY_TIERS.map(({ value, label }) => <option key={value} value={value}>{value} · {label}</option>)}
+          </select>
+        </label>
+        <label>Type de persona
+          <input list="persona-type-options" maxLength={100} value={draft.persona_type} readOnly={!editable}
+            onChange={(event) => setDraft({ ...draft, persona_type: event.target.value })} />
+          <datalist id="persona-type-options">
+            {PERSONA_TYPES.map((type) => <option key={type} value={type} />)}
+          </datalist>
+        </label>
       </div>
+      <label>Difficulté de conversion
+        <textarea rows={2} maxLength={1200} readOnly={!editable} value={draft.conversion_difficulty_note}
+          onChange={(event) => setDraft({ ...draft, conversion_difficulty_note: event.target.value })} />
+      </label>
       <div className="persona-editor-columns">
         {Object.entries(personaFields).map(([field, label]) => {
           const key = field as keyof typeof personaFields;

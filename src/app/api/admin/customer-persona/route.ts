@@ -1,14 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { z } from "zod";
-import { ADMIN_CUSTOMER_PERSONA_PATH } from "@/lib/admin-config";
-import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
-import { canAccessAdminPath, canEditCustomerPersonas } from "@/lib/admin-rbac";
+import { json, withPersonaAccess, type PersonaDb as Db } from "@/lib/customer-persona-server";
 import { personaAction, type EnrichmentResult, type PersonaAction, type Prediction } from "@/lib/customer-persona";
 import { enrichCustomerPersona, predictCustomerPersona, type PredictionMemory } from "@/lib/customer-persona-ai";
 
 export const maxDuration = 60;
 
-type Db = ReturnType<typeof createServiceRoleSupabaseClient>;
 const tables = {
   personas: "customer_personas",
   items: "customer_persona_board_items",
@@ -25,40 +22,6 @@ const enrichmentReceipt = z.object({
   persona_id: z.string().uuid(), requested_persona_id: z.string().uuid().nullable(),
   raw_data_ids: z.array(z.string().uuid()), source: z.enum(["gemini", "fallback"]),
 });
-
-function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-async function withPersonaAccess(
-  req: NextRequest,
-  write: boolean,
-  handler: (db: Db, userId: string, canEdit: boolean) => Promise<NextResponse>,
-) {
-  const auth = await requireAdminApiAuth(req);
-  if (!auth.authorized) return auth.response;
-  const canEdit = canEditCustomerPersonas(auth.permissions, auth.isSuperAdmin);
-  if (!canAccessAdminPath(ADMIN_CUSTOMER_PERSONA_PATH, auth.permissions, auth.isSuperAdmin) || (write && !canEdit)) {
-    return json({ error: "Vous n’avez pas les droits nécessaires pour cette action." }, 403);
-  }
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-    return json({ error: "La connexion Supabase du tableau n’est pas configurée." }, 503);
-  }
-  try {
-    return await handler(createServiceRoleSupabaseClient(), auth.userId, canEdit);
-  } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
-    if (code === "PGRST116" || code === "PT404") return json({ error: "Élément introuvable." }, 404);
-    if (code === "PT409") return json({ error: "La sélection a changé. Actualisez le tableau et vérifiez les entrées sélectionnées." }, 409);
-    if (code === "23503") return json({ error: "Le persona associé est introuvable. Actualisez le tableau." }, 409);
-    if (code === "23505") return json({ error: "Cette action a déjà été enregistrée. Actualisez le tableau." }, 409);
-    if (code === "PGRST202" || code === "PGRST205" || code === "42P01") {
-      return json({ error: "Le tableau sera disponible après l’application de la migration Supabase Customer Persona." }, 503);
-    }
-    console.error("Customer Persona database operation failed", code ?? error);
-    return json({ error: "Le tableau n’a pas pu terminer cette opération. Réessayez." }, 500);
-  }
-}
 
 async function readPages<T>(read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
   const pageSize = 500;
@@ -195,11 +158,6 @@ export function PATCH(req: NextRequest) {
     if (input.action === "enrichPersona") return saveEnrichment(db, input);
 
     switch (input.action) {
-      case "setPrimary": {
-        const { error } = await db.rpc("set_primary_customer_persona", { persona: id });
-        if (error) throw error;
-        return json({ id });
-      }
       case "createPersona":
         return save(db.from(tables.personas).insert({ id, ...input.position, ...input.details }).select().single());
       case "editPersona":

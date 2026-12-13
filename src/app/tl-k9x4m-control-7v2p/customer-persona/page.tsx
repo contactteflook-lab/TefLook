@@ -1,12 +1,14 @@
 "use client";
 
-import { Crown, Database, LayoutGrid, Sparkles, Users } from "lucide-react";
+import { Database, LayoutGrid, Sparkles, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { BoardItem, EnrichmentResult, Persona, PersonaAction, PersonaBoard, Position, Prediction, RawData, Remark, Routine } from "@/lib/customer-persona";
+import { comparePersonaPriority, PRIORITY_TIERS, type BoardItem, type EnrichmentResult, type Persona, type PersonaAction, type PersonaBoard, type Position, type Prediction, type PriorityTier, type RawData, type Remark, type Routine } from "@/lib/customer-persona";
+import { PersonaAudioCollection } from "./PersonaAudioCollection";
 import { PersonaCanvas } from "./PersonaCanvas";
 import { ItemForm, Modal, PersonaForm, RoutineForm } from "./PersonaForms";
 import { PersonaPredictions } from "./PersonaPredictions";
 import { PersonaRawData, RawDataForm } from "./PersonaRawData";
+import { PriorityBadge, PriorityFilter } from "./PersonaPriority";
 
 const endpoint = "/api/admin/customer-persona";
 type Editor =
@@ -41,8 +43,6 @@ function applyUpdate(board: PersonaBoard, action: PersonaAction, result: unknown
       return action.kind === "persona"
         ? { ...board, personas: replaceById(board.personas, result as Persona) }
         : { ...board, items: replaceById(board.items, result as BoardItem) };
-    case "setPrimary":
-      return { ...board, personas: board.personas.map((persona) => ({ ...persona, is_primary: persona.id === action.id })) };
     case "createItem":
     case "editItem":
       return { ...board, items: replaceById(board.items, result as BoardItem) };
@@ -79,7 +79,9 @@ export default function CustomerPersonaPage() {
   const [board, setBoard] = useState<PersonaBoard>();
   const [tab, setTab] = useState<Tab>("collection");
   const [editor, setEditor] = useState<Editor>();
-  const [pending, setPending] = useState<PersonaAction["action"]>();
+  const [pending, setPending] = useState<PersonaAction["action"] | "audio" | "whatsapp">();
+  const [tier, setTier] = useState<PriorityTier>();
+  const [collectionStatus, setCollectionStatus] = useState("");
   const [error, setError] = useState("");
   const [enrichment, setEnrichment] = useState<{ result: EnrichmentResult; existing: boolean }>();
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -117,6 +119,33 @@ export default function CustomerPersonaPage() {
     }
   }
 
+  async function ingest(source: "audio" | "whatsapp", file?: File) {
+    if (locked.current) return false;
+    locked.current = true;
+    setPending(source);
+    setError("");
+    setCollectionStatus("");
+    try {
+      const body = file ? new FormData() : undefined;
+      if (body && file) body.append("audio", file);
+      const result: { entry: RawData | null; analyzed?: number } =
+        await request(`${endpoint}/${source}`, { method: "POST", body });
+      const entry = result.entry;
+      if (entry) setBoard((old) => old && { ...old, rawData: replaceById(old.rawData, entry) });
+      setCollectionStatus(source === "audio" ? "Transcription enregistrée dans les observations." : entry
+        ? `${result.analyzed} messages analysés. Observation anonymisée enregistrée.`
+        : result.analyzed ? `${result.analyzed} messages analysés. Aucune observation client à enregistrer.`
+        : "Aucun nouveau message WhatsApp à analyser sur les 30 derniers jours.");
+      return true;
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Impossible de terminer cette analyse.");
+      return false;
+    } finally {
+      locked.current = false;
+      setPending(undefined);
+    }
+  }
+
   function openEditor(next: Editor) {
     if (locked.current) return;
     setError("");
@@ -131,7 +160,7 @@ export default function CustomerPersonaPage() {
   const persona = board?.personas.find(({ id }) => id === editor?.id);
   const item = board?.items.find(({ id }) => id === editor?.id);
   const rawEntry = board?.rawData.find(({ id }) => id === editor?.id);
-  const primary = board?.personas.find(({ is_primary }) => is_primary);
+  const visiblePersonas = board?.personas.filter((entry) => !tier || entry.priority_tier === tier).sort(comparePersonaPriority) ?? [];
   const busy = Boolean(pending);
 
   return (
@@ -162,9 +191,14 @@ export default function CustomerPersonaPage() {
       {board && <section role="tabpanel" id={`persona-panel-${tab}`} aria-labelledby={`persona-tab-${tab}`}>
         <p className="persona-status" role="status">
           {pending === "predict" ? "Simulation et analyse en cours…" : pending === "enrichPersona" ? "Génération du profil…"
+            : pending === "audio" ? "Transcription et analyse de l’audio en cours…"
+            : pending === "whatsapp" ? "Analyse des messages WhatsApp en cours…"
             : busy ? "Enregistrement…" : !board.canEdit ? "Lecture seule" : ""}
         </p>
         {tab === "collection" && <>
+          {board.canEdit && <PersonaAudioCollection busy={busy} onAudio={(file) => ingest("audio", file)}
+            onWhatsApp={async () => { await ingest("whatsapp"); }} />}
+          {collectionStatus && <p className="persona-remark persona-enrichment-result" role="status">{collectionStatus}</p>}
           {enrichment && <p className="persona-remark persona-enrichment-result" role="status">
             {enrichment.result.source === "gemini"
               ? `${enrichment.result.persona.name} · ${enrichment.existing ? "Profil mis à jour" : "Persona créé"} avec Gemini.`
@@ -177,12 +211,15 @@ export default function CustomerPersonaPage() {
           <>
             <div className="persona-board-heading">
               <div className="persona-legend">
-                <span className="persona-gold"><Crown size={15} /> ICP Majoritaire{primary ? ` · ${primary.name}` : ""}</span>
-                <span><Users size={15} /> Personas secondaires · {board.personas.filter(({ is_primary }) => !is_primary).length}</span>
+                {PRIORITY_TIERS.map(({ value }) => <PriorityBadge tier={value} key={value} />)}
               </div>
               <p>Glissez le fond pour déplacer la vue. Molette pour zoomer.</p>
             </div>
-            <PersonaCanvas personas={board.personas} items={board.items} editable={board.canEdit}
+            <div className="persona-form persona-board-filter">
+              <PriorityFilter tier={tier} onChange={setTier} disabled={busy} />
+            </div>
+            {tier && !visiblePersonas.length && <p className="persona-muted">Aucun persona pour cette priorité.</p>}
+            <PersonaCanvas personas={visiblePersonas} items={board.items} editable={board.canEdit}
               onMove={(id, kind, position) => save({ action: "move", id, kind, position })}
               onPersona={(entry) => openEditor({ type: "persona", id: entry.id })}
               onRoutine={(entry) => openEditor({ type: "routine", id: entry.id })}

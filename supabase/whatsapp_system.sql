@@ -59,6 +59,10 @@ create table if not exists public.admin_notifications (
   conversation_id uuid references public.whatsapp_conversations(id) on delete set null
 );
 
+alter table public.whatsapp_messages
+  add column if not exists persona_source text check (persona_source in ('text', 'audio', 'audio_unavailable', 'other')),
+  add column if not exists persona_analyzed_at timestamptz;
+
 create index if not exists orders_whatsapp_due_idx on public.orders(whatsapp_status, whatsapp_first_sent_at)
   where status = 'pending' and whatsapp_responded_at is null;
 create index if not exists orders_whatsapp_queue_idx on public.orders(whatsapp_queued_at)

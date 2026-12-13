@@ -1,8 +1,9 @@
 "use client";
 
-import { Crown, Expand, Grip, Minus, Plus, StickyNote, UserRound, CalendarDays, PanelsTopLeft, Pencil } from "lucide-react";
+import { Expand, Grip, Minus, Plus, StickyNote, UserRound, CalendarDays, PanelsTopLeft, Pencil } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { AVATARS, type BoardItem, type Persona, type Position } from "@/lib/customer-persona";
+import { AVATARS, priorityLabel, type BoardItem, type Persona, type Position } from "@/lib/customer-persona";
+import { PriorityBadge } from "./PersonaPriority";
 
 export const CARD_WIDTH = 520;
 const CARD_HEIGHT = 302;
@@ -169,10 +170,12 @@ export function PersonaCanvas({
           if (node.kind === "persona") {
             const persona = personas.find(({ id }) => id === node.id)!;
             return (
-              <article key={node.id} className="persona-card" data-primary={persona.is_primary} data-card style={position}>
+              <article key={node.id} className="persona-card" data-tier={persona.priority_tier} data-card style={position}>
                 <header>
                   <span className="persona-avatar" aria-hidden="true">{AVATARS[persona.avatar]}</span>
-                  <div><span className="persona-segment">{persona.is_primary && <Crown size={13} />}{persona.is_primary ? "ICP Majoritaire" : "Persona secondaire"}</span>
+                  <div><div className="persona-segment"><PriorityBadge tier={persona.priority_tier} />
+                    {persona.persona_type && <span className="persona-card-type" title={persona.persona_type}>{persona.persona_type}</span>}
+                  </div>
                     <h2 title={persona.name}>{persona.name}</h2></div>
                   {handle(node)}
                 </header>
@@ -214,6 +217,16 @@ export function PersonaCanvas({
         </div>
       )}
       <div className="persona-canvas-navigation" data-board-ui>
+        {personas.length > 0 && <select className="persona-canvas-personas" aria-label="Recentrer sur un persona" value=""
+          onChange={(event) => {
+            const node = nodes.find(({ id }) => id === event.target.value);
+            if (node) setCamera(fitted(node, size.width, size.height));
+          }}>
+          <option value="">Aller au persona</option>
+          {personas.map((persona) => <option key={persona.id} value={persona.id}>
+            {persona.priority_tier} · {priorityLabel(persona.priority_tier)} · {persona.name}
+          </option>)}
+        </select>}
         <button type="button" className="persona-minimap" aria-label="Recentrer le tableau avec la mini-carte"
           onClick={(event) => {
             if (!event.detail) { setCamera(fitted(board, size.width, size.height)); return; }
