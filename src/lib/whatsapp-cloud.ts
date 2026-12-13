@@ -104,8 +104,12 @@ export function sendOrderTemplate(
   });
 }
 
-export function sendWhatsAppText(phone: string, text: string) {
-  return sendCloudMessage(phone, { type: "text", text: { body: text, preview_url: false } });
+export function sendWhatsAppText(phone: string, text: string, quotedWamid?: string | null) {
+  return sendCloudMessage(phone, {
+    type: "text",
+    text: { body: text, preview_url: false },
+    ...(quotedWamid ? { context: { message_id: quotedWamid } } : {}),
+  });
 }
 
 export function sendReconfirmation(phone: string, order: CODOrder, locale: WhatsAppLocale, includeRecap: boolean) {

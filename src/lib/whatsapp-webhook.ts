@@ -6,8 +6,8 @@ import { answerSupport, extractCheckoutChanges, HANDOFF } from "@/lib/whatsapp-a
 import { transcribeCustomerAudio } from "@/lib/customer-persona-ingestion";
 import { downloadWhatsAppAudio, fullRecap, normalizeMoroccanPhone, orderLocale, sendReconfirmation } from "@/lib/whatsapp-cloud";
 import {
-  checkDb, findWhatsAppOrder, flagUnreachable, getConversation, logOutbound,
-  replyToConversation, type WhatsAppDb,
+  checkDb, findQuotedWhatsAppMessage, findWhatsAppOrder, flagUnreachable, getConversation, logOutbound,
+  replyToConversation, whatsappReplyReference, type WhatsAppDb,
 } from "@/lib/whatsapp-server";
 import { hasArabicScript, type WhatsAppConversation, type WhatsAppLocale } from "@/lib/whatsapp-types";
 
@@ -305,6 +305,10 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
     : event.text?.body || event.button?.text || event.interactive?.button_reply?.title || payload || `[${event.type || "message"}]`;
   const locale = hasArabicScript(body) ? "ar" : "fr";
   const conversation = await getConversation(db, phone, locale);
+  const contextId = event.context?.id;
+  const quotedWamid = typeof contextId === "string" && contextId !== event.id ? contextId : null;
+  const quoted = quotedWamid
+    ? await findQuotedWhatsAppMessage(db, conversation.id, "meta_message_id", quotedWamid) : null;
   const epoch = Number(event.timestamp) * 1000;
   const receivedAt = Number.isFinite(epoch) && epoch > 0 && epoch <= Date.now() + 60_000
     ? new Date(epoch).toISOString() : new Date().toISOString();
@@ -312,6 +316,7 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
     conversation_id: conversation.id, direction: "inbound", sender_type: "customer",
     body, meta_message_id: event.id, created_at: receivedAt,
     persona_source: isAudio ? "audio_unavailable" : event.text?.body ? "text" : "other",
+    ...(quotedWamid ? whatsappReplyReference(quoted, quotedWamid) : {}),
   }, { onConflict: "meta_message_id", ignoreDuplicates: true });
   checkDb(recordError);
 
@@ -347,7 +352,8 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
         } else if (!event.text?.body) {
           await handOff(db, conversation);
         } else {
-          const answer = await answerSupport(db, conversation).catch((error): { reply: string; language: WhatsAppLocale } => {
+          const replyContext = quotedWamid ? { body, quotedMessage: quoted } : undefined;
+          const answer = await answerSupport(db, conversation, replyContext).catch((error): { reply: string; language: WhatsAppLocale } => {
             console.error("WhatsApp support generation failed", error instanceof Error ? error.name : "unknown");
             return { reply: HANDOFF, language: locale };
           });

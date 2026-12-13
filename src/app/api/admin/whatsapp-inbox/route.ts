@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
-import { checkDb, replyToConversation, whatsappDb } from "@/lib/whatsapp-server";
+import {
+  checkDb, findQuotedWhatsAppMessage, replyToConversation, whatsappDb, whatsappReplyReference,
+} from "@/lib/whatsapp-server";
 import { WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, type WhatsAppConversation } from "@/lib/whatsapp-types";
 
 export const maxDuration = 60;
@@ -16,7 +18,10 @@ const filtersSchema = z.object({
 const mutationSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read"), id: idSchema, revision: z.number().int().nonnegative() }),
   z.object({ action: z.literal("mode"), id: idSchema, mode: z.enum(["human", "bot"]) }),
-  z.object({ action: z.literal("reply"), id: idSchema, text: z.string().trim().min(1).max(4096) }),
+  z.object({
+    action: z.literal("reply"), id: idSchema, text: z.string().trim().min(1).max(4096),
+    replyToMessageId: idSchema.optional(),
+  }),
   z.object({ action: z.literal("reanalyze"), id: idSchema }),
   z.object({ action: z.literal("contact_name"), id: idSchema, name: z.string().trim()
     .min(1).max(120).refine((name) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)).nullable() }),
@@ -59,7 +64,7 @@ export async function GET(req: NextRequest) {
     }
 
     const messages = db.from("whatsapp_messages")
-      .select("id,direction,sender_type,body,created_at,delivery_state")
+      .select("id,direction,sender_type,body,created_at,delivery_state,reply_to_message_id,reply_to_wamid,reply_to_preview")
       .eq("conversation_id", id).order("created_at", { ascending: false }).limit(51);
     const [thread, history] = await Promise.all([
       db.from("whatsapp_conversations").select("*").eq("id", id).maybeSingle(),
@@ -115,7 +120,12 @@ export async function PATCH(req: NextRequest) {
       if (!conversation.last_inbound_at || Date.now() - Date.parse(conversation.last_inbound_at) >= 24 * 60 * 60_000) {
         return NextResponse.json({ error: "La fenêtre de réponse WhatsApp de 24 h est fermée." }, { status: 409 });
       }
-      await replyToConversation(db, conversation, body.text, "admin");
+      const quoted = body.replyToMessageId
+        ? await findQuotedWhatsAppMessage(db, conversation.id, "id", body.replyToMessageId) : null;
+      if (body.replyToMessageId && !quoted) {
+        return NextResponse.json({ error: "Message cité introuvable dans cette conversation." }, { status: 404 });
+      }
+      await replyToConversation(db, conversation, body.text, "admin", quoted ? whatsappReplyReference(quoted) : undefined);
     }
     return NextResponse.json({ success: true });
   } catch (error) {

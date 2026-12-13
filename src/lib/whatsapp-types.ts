@@ -43,7 +43,13 @@ export type WhatsAppConversation = {
   inbox_analysis_revision: number;
 };
 
-export type WhatsAppMessage = {
+export type WhatsAppReplyReference = {
+  reply_to_message_id: string | null;
+  reply_to_wamid: string | null;
+  reply_to_preview: string | null;
+};
+
+export type WhatsAppMessage = WhatsAppReplyReference & {
   id: string;
   direction: "inbound" | "outbound";
   sender_type: "customer" | "bot" | "admin" | "template";
@@ -51,6 +57,11 @@ export type WhatsAppMessage = {
   created_at: string;
   delivery_state: "sending" | "accepted" | "failed" | null;
 };
+
+export function whatsAppReplyPreview(body: string) {
+  const characters = Array.from(body.replace(/\s+/g, " ").trim());
+  return characters.length > 240 ? `${characters.slice(0, 239).join("")}…` : characters.join("");
+}
 
 export const hasArabicScript = (value: string) => /[\u0600-\u06FF]/.test(value);
 

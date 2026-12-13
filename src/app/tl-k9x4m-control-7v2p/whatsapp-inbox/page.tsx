@@ -3,20 +3,31 @@
 import { type FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, MessageCircle, Send } from "lucide-react";
+import { ChevronLeft, MessageCircle, Reply, Send, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
-  WHATSAPP_CLASSIFICATION_FILTERS, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS,
+  WHATSAPP_CLASSIFICATION_FILTERS, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, whatsAppReplyPreview,
   type WhatsAppConversation, type WhatsAppMessage,
 } from "@/lib/whatsapp-types";
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+const senderLabels = { customer: "Client", bot: "Bot", admin: "Conseiller", template: "Modèle" };
+const quoteStyle = "min-w-0 rounded-md border-s-4 border-emerald-600 bg-emerald-500/10 px-2.5 py-1.5";
 
 type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean };
 type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
 type MutationResult = { success: boolean; source?: "gemini" | "fallback" };
+
+function QuoteText({ label, preview }: { label: string; preview: string }) {
+  return (
+    <>
+      <span className="block text-xs font-semibold">{label}</span>
+      <span dir="auto" className="line-clamp-2 break-words text-xs opacity-80">{preview}</span>
+    </>
+  );
+}
 
 const contactName = (thread: WhatsAppConversation) =>
   thread.manual_contact_name ?? thread.ai_contact_name ?? "Contact sans nom";
@@ -62,12 +73,14 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
   const [older, setOlder] = useState<WhatsAppMessage[]>([]);
   const [hasOlder, setHasOlder] = useState<boolean>();
   const [draft, setDraft] = useState("");
+  const [quotedMessage, setQuotedMessage] = useState<WhatsAppMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const feed = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const lastRead = useRef<number | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -105,7 +118,10 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
     setAnalyzing(action.action === "reanalyze");
     try {
       const result = await mutate({ ...action, id });
-      if (action.action === "reply") setDraft("");
+      if (action.action === "reply") {
+        setDraft("");
+        setQuotedMessage(null);
+      }
       if (action.action === "contact_name") setNameDraft(null);
       if (result.source) {
         setNotice(result.source === "gemini" ? "Analyse mise à jour." : "Analyse de base mise à jour. Gemini est indisponible.");
@@ -140,11 +156,19 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
   const linkedOrder = thread.pending_order_id || thread.order_id;
   const canReply = thread.last_inbound_at && page.loadedAt - Date.parse(thread.last_inbound_at) < 24 * 60 * 60_000;
   const canViewOrder = isSuperAdmin || permissions.orders.view;
-  const history = [...new Map([...older, ...messages].map((message) => [message.id, message])).values()];
+  const history = new Map([...older, ...messages].map((message) => [message.id, message]));
 
   function send(event: FormEvent) {
     event.preventDefault();
-    if (draft.trim() && !busy) void perform({ action: "reply", text: draft.trim() });
+    if (draft.trim() && !busy && canReply && thread.mode === "human") {
+      void perform({ action: "reply", text: draft.trim(), replyToMessageId: quotedMessage?.id });
+    }
+  }
+
+  function jumpToMessage(messageId: string) {
+    const original = document.getElementById(`whatsapp-message-${messageId}`);
+    original?.focus({ preventScroll: true });
+    original?.scrollIntoView({ block: "center" });
   }
 
   return (
@@ -215,24 +239,66 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
             Charger les messages précédents
           </button>
         )}
-        {history.length === 0 && <p className="text-sm text-muted-foreground">Aucun message.</p>}
-        {history.map((message) => (
-          <article key={message.id} className={`max-w-[85%] rounded-2xl border border-border px-3.5 py-2.5 text-sm ${message.direction === "inbound" ? "mr-auto bg-card" : "ml-auto bg-emerald-50 text-emerald-950"}`}>
-            <div dir="auto" className="whitespace-pre-wrap break-words">{message.body}</div>
-            <div className="mt-1 text-[11px] opacity-70">
-              {{ customer: "Client", bot: "Bot", admin: "Conseiller", template: "Modèle" }[message.sender_type]}
-              {" · "}{timeLabel(message.created_at)}
-              {message.delivery_state === "failed" && " · Échec"}
-            </div>
-          </article>
-        ))}
+        {history.size === 0 && <p className="text-sm text-muted-foreground">Aucun message.</p>}
+        {[...history.values()].map((message) => {
+          const original = message.reply_to_message_id ? history.get(message.reply_to_message_id) : undefined;
+          const hasQuote = message.reply_to_message_id || message.reply_to_wamid || message.reply_to_preview;
+          const quote = hasQuote && (
+            <QuoteText
+              label={original ? senderLabels[original.sender_type] : "Message cité"}
+              preview={message.reply_to_preview || (original && whatsAppReplyPreview(original.body)) || "Message d’origine indisponible"}
+            />
+          );
+          return (
+            <article key={message.id} id={`whatsapp-message-${message.id}`} tabIndex={-1}
+              className={`max-w-[85%] rounded-2xl border border-border px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-emerald-600 ${message.direction === "inbound" ? "mr-auto bg-card" : "ml-auto bg-emerald-50 text-emerald-950"}`}>
+              {quote && (original ? (
+                <button type="button" onClick={() => jumpToMessage(original.id)} title="Voir le message d’origine"
+                  className={`${quoteStyle} mb-2 block w-full text-start hover:bg-emerald-500/20`}>
+                  {quote}
+                </button>
+              ) : <div className={`${quoteStyle} mb-2`}>{quote}</div>)}
+              <div dir="auto" className="whitespace-pre-wrap break-words">{message.body}</div>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
+                <span className="opacity-70">
+                  {senderLabels[message.sender_type]}
+                  {" · "}{timeLabel(message.created_at)}
+                  {message.delivery_state === "failed" && " · Échec"}
+                </span>
+                {editable && (
+                  <button type="button" disabled={busy || !canReply || thread.mode !== "human"} onClick={() => {
+                    setQuotedMessage(message);
+                    composer.current?.focus();
+                  }} className="inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium hover:underline disabled:opacity-50">
+                    <Reply size={13} aria-hidden="true" /> Répondre
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </div>
       {error && <p className="px-4 pt-2 text-sm text-rose-600" role="alert">{error}</p>}
       {editable && (
         <form onSubmit={send} className="border-t border-border p-4">
+          {quotedMessage && (
+            <div className={`${quoteStyle} mb-2 flex items-start justify-between gap-2`}>
+              <div className="min-w-0 flex-1">
+                <QuoteText label={`Réponse à ${senderLabels[quotedMessage.sender_type]}`}
+                  preview={whatsAppReplyPreview(quotedMessage.body) || "Message d’origine indisponible"} />
+              </div>
+              <button type="button" aria-label="Retirer la citation" disabled={busy} onClick={() => {
+                setQuotedMessage(null);
+                composer.current?.focus();
+              }} className="rounded p-1 hover:bg-emerald-500/20 disabled:opacity-50">
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div className="flex items-end gap-2">
-            <textarea aria-label="Votre réponse" placeholder="Écrire une réponse…" rows={2} maxLength={4096}
-              value={draft} onChange={(event) => setDraft(event.target.value)} disabled={!canReply || thread.mode !== "human"}
+            <textarea ref={composer} aria-label="Votre réponse" placeholder="Écrire une réponse…" rows={2} maxLength={4096}
+              value={draft} onChange={(event) => setDraft(event.target.value)} readOnly={busy}
+              disabled={!canReply || thread.mode !== "human"}
               className="min-w-0 flex-1 resize-y rounded-lg border border-border bg-background p-2.5 text-sm disabled:opacity-55" />
             <button type="submit" disabled={!draft.trim() || busy || !canReply || thread.mode !== "human"}
               className="flex items-center gap-2 rounded-lg bg-[#2A7B7B] px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50">

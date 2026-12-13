@@ -4,7 +4,9 @@ import {
   fullRecap, normalizeMoroccanPhone, orderLocale, sendOrderTemplate, sendWhatsAppText,
   WhatsAppDeliveryError, type OrderTemplate,
 } from "@/lib/whatsapp-cloud";
-import type { WhatsAppConversation, WhatsAppLocale } from "@/lib/whatsapp-types";
+import {
+  whatsAppReplyPreview, type WhatsAppConversation, type WhatsAppLocale, type WhatsAppReplyReference,
+} from "@/lib/whatsapp-types";
 
 export const whatsappDb = createServiceRoleSupabaseClient;
 export type WhatsAppDb = ReturnType<typeof whatsappDb>;
@@ -28,26 +30,47 @@ export async function getConversation(db: WhatsAppDb, phone: string, locale: Wha
   return data as WhatsAppConversation;
 }
 
+export async function findQuotedWhatsAppMessage(
+  db: WhatsAppDb, conversationId: string, field: "id" | "meta_message_id", value: string,
+) {
+  const { data, error } = await db.from("whatsapp_messages")
+    .select("id,meta_message_id,body,sender_type").eq("conversation_id", conversationId).eq(field, value).maybeSingle();
+  checkDb(error);
+  return data;
+}
+
+export function whatsappReplyReference(
+  message: Awaited<ReturnType<typeof findQuotedWhatsAppMessage>>, quotedWamid = message?.meta_message_id ?? null,
+): WhatsAppReplyReference {
+  return {
+    reply_to_message_id: message?.id ?? null,
+    reply_to_wamid: quotedWamid,
+    reply_to_preview: message ? whatsAppReplyPreview(message.body) || null : null,
+  };
+}
+
 export async function logOutbound(
   db: WhatsAppDb, conversationId: string, sender: "bot" | "admin", body: string, metaId: string,
+  quote?: WhatsAppReplyReference,
 ) {
   const { error } = await db.from("whatsapp_messages").insert({
     conversation_id: conversationId, direction: "outbound", sender_type: sender, body,
-    meta_message_id: metaId, delivery_state: "accepted",
+    meta_message_id: metaId, delivery_state: "accepted", ...quote,
   });
   checkDb(error);
 }
 
 export async function replyToConversation(
   db: WhatsAppDb, conversation: WhatsAppConversation, text: string, sender: "bot" | "admin" = "bot",
+  quote?: WhatsAppReplyReference,
 ) {
   let remaining = text;
   while (remaining) {
     const boundary = remaining.length > 4096 ? remaining.lastIndexOf(" ", 4000) : -1;
     const end = boundary > 0 ? boundary : Math.min(4000, remaining.length);
     const chunk = remaining.length <= 4096 ? remaining : remaining.slice(0, end);
-    const metaId = await sendWhatsAppText(conversation.phone, chunk);
-    await logOutbound(db, conversation.id, sender, chunk, metaId);
+    const metaId = await sendWhatsAppText(conversation.phone, chunk, quote?.reply_to_wamid);
+    await logOutbound(db, conversation.id, sender, chunk, metaId, quote);
     remaining = remaining.slice(chunk.length).trimStart();
   }
 }
