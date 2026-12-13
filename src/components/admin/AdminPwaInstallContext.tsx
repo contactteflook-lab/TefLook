@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { ADMIN_BASE_PATH } from "@/lib/admin-config";
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -8,7 +9,6 @@ export interface BeforeInstallPromptEvent extends Event {
 }
 
 interface AdminPwaInstallContextValue {
-  deferredPrompt: BeforeInstallPromptEvent | null;
   isStandalone: boolean;
   isIosSafari: boolean;
   installing: boolean;
@@ -17,7 +17,6 @@ interface AdminPwaInstallContextValue {
 }
 
 const AdminPwaInstallContext = createContext<AdminPwaInstallContextValue>({
-  deferredPrompt: null,
   isStandalone: false,
   isIosSafari: false,
   installing: false,
@@ -32,15 +31,6 @@ export function AdminPwaInstallProvider({ children }: { children: React.ReactNod
   const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    // Register admin service worker scoped to /tl-k9x4m-control-7v2p
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/admin-sw.js", { scope: "/tl-k9x4m-control-7v2p" })
-        .catch(() => {});
-    }
-
     const mediaQuery = window.matchMedia?.("(display-mode: standalone)");
     const checkStandalone = () =>
       Boolean(mediaQuery?.matches) ||
@@ -50,7 +40,7 @@ export function AdminPwaInstallProvider({ children }: { children: React.ReactNod
 
     const ua = window.navigator.userAgent;
     const isIos = /iPhone|iPad|iPod/i.test(ua);
-    const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
+    const isSafari = /Version\/.*Safari\//i.test(ua);
     setIsIosSafari(isIos && isSafari);
 
     const handleBeforeInstall = (e: Event) => {
@@ -67,14 +57,39 @@ export function AdminPwaInstallProvider({ children }: { children: React.ReactNod
       setIsStandalone(checkStandalone());
     };
 
+    const handleWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === "teflook-admin-client-state") {
+        event.ports[0]?.postMessage({
+          standalone: checkStandalone(),
+          url: window.location.href,
+        });
+      }
+    };
+
+    const clearBadgeOnOpen = () => {
+      if (checkStandalone() && document.visibilityState === "visible") {
+        void navigator.clearAppBadge?.().catch(() => {});
+      }
+    };
+
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     window.addEventListener("appinstalled", handleAppInstalled);
     mediaQuery?.addEventListener?.("change", handleDisplayModeChange);
+    document.addEventListener("visibilitychange", clearBadgeOnOpen);
+    clearBadgeOnOpen();
+
+    const serviceWorker = navigator.serviceWorker;
+    serviceWorker?.addEventListener("message", handleWorkerMessage);
+    void serviceWorker
+      ?.register("/admin-sw.js", { scope: ADMIN_BASE_PATH })
+      .catch(() => {});
 
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       window.removeEventListener("appinstalled", handleAppInstalled);
       mediaQuery?.removeEventListener?.("change", handleDisplayModeChange);
+      document.removeEventListener("visibilitychange", clearBadgeOnOpen);
+      serviceWorker?.removeEventListener("message", handleWorkerMessage);
     };
   }, []);
 
@@ -83,13 +98,13 @@ export function AdminPwaInstallProvider({ children }: { children: React.ReactNod
   > => {
     if (!deferredPrompt || installing) return "unavailable";
     setInstalling(true);
+    setDeferredPrompt(null);
     try {
       await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;
       if (choice.outcome === "accepted") {
         setIsStandalone(true);
       }
-      setDeferredPrompt(null);
       return choice.outcome;
     } catch {
       return "unavailable";
@@ -101,7 +116,6 @@ export function AdminPwaInstallProvider({ children }: { children: React.ReactNod
   return (
     <AdminPwaInstallContext.Provider
       value={{
-        deferredPrompt,
         isStandalone,
         isIosSafari,
         installing,

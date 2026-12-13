@@ -1,14 +1,21 @@
 import type { Metadata, Viewport } from "next";
+import { AdminPwaInstallProvider } from "@/components/admin/AdminPwaInstallContext";
 import AdminShell from "./AdminShell";
 
 export const metadata: Metadata = {
   title: "Console de Gestion — TefLook",
+  description: "Console de gestion de la boutique TefLook.",
   manifest: "/admin-manifest.json",
+  icons: {
+    icon: { url: "/admin-icon-192.png", sizes: "192x192", type: "image/png" },
+    apple: { url: "/admin-icon-192.png", sizes: "192x192", type: "image/png" },
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "TefLook Admin",
   },
+  other: { "apple-mobile-web-app-capable": "yes" },
   robots: {
     index: false,
     follow: false,
@@ -22,9 +29,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2B7A6E",
+  themeColor: "#1F514C",
+  viewportFit: "cover",
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  return <AdminShell>{children}</AdminShell>;
+  return (
+    <AdminPwaInstallProvider>
+      <AdminShell>{children}</AdminShell>
+    </AdminPwaInstallProvider>
+  );
 }

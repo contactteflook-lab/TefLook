@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ADMIN_BASE_PATH } from "@/lib/admin-config";
 
 const STORAGE_VERSION_KEY = "teflook_storage_version";
 const CURRENT_STORAGE_VERSION = "v2_reset_2026";
@@ -67,14 +68,15 @@ export function StorageResetter() {
         clearNonAuthStorage(window.localStorage);
         clearNonAuthStorage(window.sessionStorage);
 
-        // 2. Unregister outdated service workers (preserve active admin push SW)
+        // 2. Keep the Admin PWA registration even before it subscribes to push.
         if ("serviceWorker" in navigator) {
           try {
             const regs = await navigator.serviceWorker.getRegistrations();
             await Promise.all(
               regs.map(async (reg) => {
+                if (new URL(reg.scope).pathname === ADMIN_BASE_PATH) return;
                 const isAdminPushScope =
-                  reg.scope.includes("/tl-k9x4m-control-7v2p") ||
+                  reg.scope.includes(ADMIN_BASE_PATH) ||
                   reg.active?.scriptURL.includes("/admin-sw.js");
                 if (isAdminPushScope && reg.pushManager) {
                   const sub = await reg.pushManager.getSubscription().catch(() => null);

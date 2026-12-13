@@ -8,7 +8,7 @@ import { useAdminPwaInstall } from "@/components/admin/AdminPwaInstallContext";
 const DISMISS_KEY = "teflook_admin_pwa_dismissed";
 
 export function AdminPwaInstallBanner() {
-  const { deferredPrompt, isStandalone, isIosSafari, installing, promptInstall } =
+  const { canInstall, isStandalone, isIosSafari, installing, promptInstall } =
     useAdminPwaInstall();
   const [dismissed, setDismissed] = useState(true);
 
@@ -23,7 +23,7 @@ export function AdminPwaInstallBanner() {
   }, []);
 
   if (isStandalone || dismissed) return null;
-  if (!deferredPrompt && !isIosSafari) return null;
+  if (!canInstall && !installing && !isIosSafari) return null;
 
   function handleDismiss() {
     setDismissed(true);
@@ -33,43 +33,38 @@ export function AdminPwaInstallBanner() {
   }
 
   return (
-    <div className="border-b border-[#3D998A]/25 bg-gradient-to-r from-[#2B7A6E] to-[#3D998A] text-white px-4 sm:px-8 py-2.5">
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+    <div className="border-b border-[#3D998A]/25 bg-[#1F514C] text-white px-4 sm:px-8 py-2">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="size-8 rounded-xl bg-white/15 grid place-items-center shrink-0">
             <Smartphone size={16} />
           </div>
           <div className="min-w-0">
             <p className="text-xs font-extrabold leading-tight">
-              Installer TefLook Admin sur cet appareil
+              TefLook Admin
             </p>
-            {isIosSafari && !deferredPrompt ? (
+            {isIosSafari && !canInstall && (
               <p className="text-[11px] text-white/90 flex items-center gap-1 flex-wrap mt-0.5">
-                <span>Appuyez sur</span>
-                <Share size={12} className="inline" />
+                <Share size={12} aria-hidden="true" />
                 <span>
-                  puis « Sur l&apos;écran d&apos;accueil » pour l&apos;accès rapide et les notifications.
+                  Partager → Sur l&apos;écran d&apos;accueil
                 </span>
-              </p>
-            ) : (
-              <p className="text-[11px] text-white/85 truncate">
-                Accès plein écran instantané + notifications push en arrière-plan.
               </p>
             )}
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {deferredPrompt && (
+          {(canInstall || installing) && (
             <Button
               type="button"
               size="sm"
               disabled={installing}
               onClick={() => void promptInstall()}
-              className="h-8 rounded-xl bg-[#F47B56] hover:bg-[#e56a44] text-white text-xs font-bold px-3.5 shadow-sm cursor-pointer"
+              className="h-8 rounded-xl bg-[#FAF8F5] hover:bg-white text-[#1F514C] text-xs font-bold px-3 shadow-sm cursor-pointer"
             >
               <Download size={13} className="me-1.5" />
-              Installer l&apos;application
+              Installer l&apos;app
             </Button>
           )}
           <button

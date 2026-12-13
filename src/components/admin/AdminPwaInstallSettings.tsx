@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAdminPwaInstall } from "@/components/admin/AdminPwaInstallContext";
 
 export function AdminPwaInstallSettings() {
-  const { deferredPrompt, isStandalone, isIosSafari, installing, canInstall, promptInstall } =
+  const { isStandalone, isIosSafari, installing, canInstall, promptInstall } =
     useAdminPwaInstall();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -16,7 +16,7 @@ export function AdminPwaInstallSettings() {
     if (outcome === "accepted") {
       setStatusMessage("Application installée avec succès !");
     } else if (outcome === "dismissed") {
-      setStatusMessage("Installation annulée. Vous pourrez réessayer à tout moment.");
+      setStatusMessage("Installation annulée. Vous pouvez aussi passer par le menu du navigateur.");
     }
   }
 
@@ -42,7 +42,7 @@ export function AdminPwaInstallSettings() {
             <CheckCircle2 size={14} />
             Application déjà installée
           </span>
-        ) : (
+        ) : (canInstall || installing) && (
           <Button
             type="button"
             disabled={!canInstall || installing}
@@ -57,31 +57,28 @@ export function AdminPwaInstallSettings() {
             ) : (
               <>
                 <Download size={15} className="mr-2" />
-                Installer l&apos;application
+                Installer l&apos;app
               </>
             )}
           </Button>
         )}
       </div>
 
-      {!isStandalone && isIosSafari && !deferredPrompt && (
+      {!isStandalone && isIosSafari && !canInstall && (
         <div className="rounded-2xl border border-[#3D998A]/25 bg-[#F3EFE6]/50 px-4 py-3 text-xs text-foreground flex items-center gap-2 flex-wrap">
-          <span>Sur Safari iOS, appuyez sur</span>
-          <Share size={14} className="inline text-[#3D998A]" />
-          <span>
-            puis sélectionnez <strong>« Sur l&apos;écran d&apos;accueil »</strong> pour installer l&apos;application.
-          </span>
+          <Share size={14} className="inline text-[#3D998A]" aria-hidden="true" />
+          <span>Dans Safari, choisissez <strong>Partager → Sur l&apos;écran d&apos;accueil</strong>.</span>
         </div>
       )}
 
-      {!isStandalone && !isIosSafari && !deferredPrompt && (
+      {!isStandalone && !isIosSafari && !canInstall && !installing && !statusMessage && (
         <p className="text-xs text-muted-foreground">
-          Le bouton d&apos;installation s&apos;active automatiquement dès que votre navigateur propose l&apos;installation PWA (Chrome, Edge, Android). Si l&apos;application est déjà installée sur cet appareil, ouvrez-la depuis votre écran d&apos;accueil.
+          Si votre navigateur propose l&apos;installation, vous pouvez aussi la lancer depuis son menu.
         </p>
       )}
 
       {statusMessage && (
-        <p className="text-xs font-semibold text-[#2E7D70] dark:text-[#63C7B6]">
+        <p role="status" className="text-xs font-semibold text-[#2E7D70] dark:text-[#63C7B6]">
           {statusMessage}
         </p>
       )}

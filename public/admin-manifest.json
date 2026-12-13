@@ -1,25 +1,24 @@
 {
-  "name": "TefLook Admin Console",
+  "id": "/tl-k9x4m-control-7v2p",
+  "name": "TefLook Admin",
   "short_name": "TefLook Admin",
   "description": "Console de gestion e-commerce TefLook Maroc (Commandes COD, Produits, Avis, Analytics & Studio).",
   "start_url": "/tl-k9x4m-control-7v2p",
   "scope": "/tl-k9x4m-control-7v2p",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#2B7A6E",
-  "background_color": "#0B1613",
+  "theme_color": "#1F514C",
+  "background_color": "#FAF8F5",
   "icons": [
     {
-      "src": "/logo-icon.png",
+      "src": "/admin-icon-192.png",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     },
     {
-      "src": "/teflook-mark.png",
+      "src": "/admin-icon-512.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     }
   ]
 }
