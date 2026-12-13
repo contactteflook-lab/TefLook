@@ -104,8 +104,6 @@ export interface CommandPaletteAction {
   isVisible: (permissions: AdminPermissions, isSuperAdmin: boolean) => boolean;
 }
 
-const SIDEBAR_STORAGE_KEY = "teflook_admin_sidebar_groups_v1";
-
 export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
   {
     id: "sales",
@@ -489,14 +487,7 @@ export function AdminSidebar({
     top: number;
     left: number;
   } | null>(null);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    sales: true,
-    growth: false,
-    finance_analytics: false,
-    support: false,
-    brand_lab: false,
-    settings: false,
-  });
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   // Clear floating collapsed tooltip whenever sidebar expands or route changes
   useEffect(() => {
@@ -530,44 +521,8 @@ export function AdminSidebar({
     }
   }, [pathname]);
 
-  // Restore saved group states from localStorage on mount
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, boolean>;
-        if (parsed && typeof parsed === "object") {
-          setExpandedGroups((prev) => ({ ...prev, ...parsed }));
-        }
-      }
-    } catch {}
-  }, []);
-
-  // Automatically expand whichever group contains the active route
-  useEffect(() => {
-    const activeGroup = ADMIN_SIDEBAR_GROUPS.find((grp) =>
-      grp.items.some((item) => isHrefActive(pathname, searchSection, item))
-    );
-    if (activeGroup) {
-      setExpandedGroups((prev) => {
-        if (prev[activeGroup.id]) return prev;
-        const next = { ...prev, [activeGroup.id]: true };
-        try {
-          window.localStorage.setItem(SIDEBAR_STORAGE_KEY, JSON.stringify(next));
-        } catch {}
-        return next;
-      });
-    }
-  }, [pathname, searchSection]);
-
   function toggleGroup(groupId: string) {
-    setExpandedGroups((prev) => {
-      const next = { ...prev, [groupId]: !prev[groupId] };
-      try {
-        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   }
 
   const canViewOverview = isSuperAdmin || permissions.overview.view;
