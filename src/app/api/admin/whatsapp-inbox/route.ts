@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { mapRowToCODOrder } from "@/lib/cod-service";
 import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
 import {
-  checkDb, findQuotedWhatsAppMessage, replyToConversation, whatsappDb, whatsappReplyReference,
+  checkDb, findQuotedWhatsAppMessage, findWhatsAppOrder, listInboxOrders, replyToConversation,
+  sendInboxOrderTemplate, whatsappDb, whatsappReplyReference,
 } from "@/lib/whatsapp-server";
-import { WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, type WhatsAppConversation } from "@/lib/whatsapp-types";
+import {
+  normalizeMoroccanPhone, ORDER_TEMPLATES, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, type WhatsAppConversation,
+} from "@/lib/whatsapp-types";
 
 export const maxDuration = 60;
 
@@ -21,6 +25,10 @@ const mutationSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("reply"), id: idSchema, text: z.string().trim().min(1).max(4096),
     replyToMessageId: idSchema.optional(),
+  }),
+  z.object({
+    action: z.literal("send_template"), id: idSchema, orderId: z.string().trim().min(1).max(200),
+    kind: z.enum(ORDER_TEMPLATES), locale: z.enum(["fr", "ar"]),
   }),
   z.object({ action: z.literal("reanalyze"), id: idSchema }),
   z.object({ action: z.literal("contact_name"), id: idSchema, name: z.string().trim()
@@ -64,7 +72,7 @@ export async function GET(req: NextRequest) {
     }
 
     const messages = db.from("whatsapp_messages")
-      .select("id,direction,sender_type,body,created_at,delivery_state,reply_to_message_id,reply_to_wamid,reply_to_preview")
+      .select("id,direction,sender_type,body,created_at,delivery_state,delivery_error,reply_to_message_id,reply_to_wamid,reply_to_preview")
       .eq("conversation_id", id).order("created_at", { ascending: false }).limit(51);
     const [thread, history] = await Promise.all([
       db.from("whatsapp_conversations").select("*").eq("id", id).maybeSingle(),
@@ -74,7 +82,8 @@ export async function GET(req: NextRequest) {
     checkDb(history.error);
     if (!thread.data) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
     const page = history.data ?? [];
-    return NextResponse.json({ thread: thread.data, messages: page.slice(0, 50).reverse(), hasOlder: page.length > 50 });
+    const orders = before ? [] : await listInboxOrders(db, thread.data.phone);
+    return NextResponse.json({ thread: thread.data, messages: page.slice(0, 50).reverse(), hasOlder: page.length > 50, orders });
   } catch (error) {
     console.error("WhatsApp inbox read failed", error);
     return failed();
@@ -114,6 +123,15 @@ export async function PATCH(req: NextRequest) {
       checkDb(error);
       const conversation = data as WhatsAppConversation | null;
       if (!conversation) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
+      if (body.action === "send_template") {
+        const row = await findWhatsAppOrder(db, body.orderId);
+        if (row?.payment_method?.toUpperCase() !== "COD"
+          || normalizeMoroccanPhone(row.customer_phone ?? "") !== conversation.phone) {
+          return NextResponse.json({ error: "Commande introuvable pour ce contact." }, { status: 404 });
+        }
+        const result = await sendInboxOrderTemplate(db, conversation, mapRowToCODOrder(row), body.kind, body.locale);
+        return result.error ? NextResponse.json({ error: result.error }, { status: 502 }) : NextResponse.json({ success: true });
+      }
       if (conversation.mode !== "human") {
         return NextResponse.json({ error: "Prenez le relais avant de répondre." }, { status: 409 });
       }

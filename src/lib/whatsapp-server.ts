@@ -5,7 +5,7 @@ import {
   WhatsAppDeliveryError, type OrderTemplate,
 } from "@/lib/whatsapp-cloud";
 import {
-  whatsAppReplyPreview, type WhatsAppConversation, type WhatsAppLocale, type WhatsAppReplyReference,
+  whatsAppReplyPreview, type WhatsAppConversation, type WhatsAppInboxOrder, type WhatsAppLocale, type WhatsAppReplyReference,
 } from "@/lib/whatsapp-types";
 
 export const whatsappDb = createServiceRoleSupabaseClient;
@@ -19,6 +19,78 @@ export async function findWhatsAppOrder(db: WhatsAppDb, id: string) {
   const { data, error } = await db.from("orders").select("*").eq("id", id).maybeSingle();
   checkDb(error);
   return data;
+}
+
+export async function listInboxOrders(db: WhatsAppDb, phone: string) {
+  const orders: WhatsAppInboxOrder[] = [];
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await db.rpc("teflook_whatsapp_cod_orders", { thread_phone: phone })
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    checkDb(error);
+    for (const row of data ?? []) {
+      const locale = row.checkout_locale === "fr" || row.checkout_locale === "ar" ? row.checkout_locale
+        : orderLocale({ customerName: row.customer_name, customerAddress: row.customer_address });
+      orders.push({ id: row.id, createdAt: row.created_at, locale });
+    }
+    if (!data || data.length < pageSize) return orders;
+  }
+}
+
+function orderTemplateBody(order: CODOrder, kind: OrderTemplate, locale: WhatsAppLocale) {
+  if (kind === "shipped") return locale === "ar" ? `تم شحن الطلب #${order.id}` : `Commande #${order.id} expédiée`;
+  const prefix = kind === "reminder" ? (locale === "ar" ? "تذكير\n" : "Rappel\n") : "";
+  return `${prefix}${fullRecap(order, locale)}`;
+}
+
+export async function sendInboxOrderTemplate(
+  db: WhatsAppDb, conversation: WhatsAppConversation, order: CODOrder, kind: OrderTemplate, locale: WhatsAppLocale,
+) {
+  const id = crypto.randomUUID();
+  checkDb((await db.from("whatsapp_messages").insert({
+    id, conversation_id: conversation.id, direction: "outbound", sender_type: "template",
+    body: orderTemplateBody(order, kind, locale), event_key: `manual:${kind}:${locale}:${id}:${order.id}`,
+    delivery_state: "sending",
+  })).error);
+
+  let metaId: string;
+  try {
+    metaId = await sendOrderTemplate(order, conversation.phone, locale, kind, id);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Le modèle WhatsApp n’a pas pu être envoyé.";
+    checkDb((await db.from("whatsapp_messages").update({ delivery_state: "failed", delivery_error: detail })
+      .eq("id", id).eq("delivery_state", "sending")).error);
+    return { error: detail };
+  }
+
+  const { data: message, error } = await db.from("whatsapp_messages")
+    .update({ meta_message_id: metaId, delivery_state: "accepted" })
+    .eq("id", id).eq("delivery_state", "sending").select("id").maybeSingle();
+  checkDb(error);
+  if (!message) {
+    const { data, error: lookupError } = await db.from("whatsapp_messages")
+      .select("delivery_error").eq("id", id).maybeSingle();
+    checkDb(lookupError);
+    return { error: data?.delivery_error || "Le modèle WhatsApp n’a pas pu être envoyé." };
+  }
+
+  const now = new Date().toISOString();
+  if (kind === "shipped") {
+    checkDb((await db.from("orders").update({ whatsapp_shipped_sent_at: now }).eq("id", order.id)).error);
+  } else {
+    const status = kind === "reminder" ? "reminder_sent" : locale === "ar" ? "sent_ar" : "sent_fr";
+    checkDb((await db.from("orders").update({
+      whatsapp_status: status,
+      ...(kind === "reminder" ? { whatsapp_reminder_sent_at: now } : {}),
+    }).eq("id", order.id).eq("status", "pending").is("whatsapp_responded_at", null)
+      .or("whatsapp_status.is.null,whatsapp_status.in.(pending,sent_fr,sent_ar,reminder_sent,failed,no_whatsapp,needs_call)")).error);
+    if (kind === "confirmation") {
+      checkDb((await db.from("orders").update({ whatsapp_first_sent_at: now }).eq("id", order.id)
+        .is("whatsapp_first_sent_at", null)).error);
+    }
+  }
+  return { error: null };
 }
 
 export async function getConversation(db: WhatsAppDb, phone: string, locale: WhatsAppLocale) {
@@ -103,8 +175,7 @@ export async function deliverOrderTemplate(
   }
 
   const eventKey = kind === "shipped" ? `shipped:${shipmentNumber}:${order.id}` : `${kind}:${order.id}`;
-  const body = kind === "shipped" ? `Commande #${order.id} expédiée`
-    : `${kind === "reminder" ? (locale === "ar" ? "تذكير" : "Rappel") + "\n" : ""}${fullRecap(order, locale)}`;
+  const body = kind === "shipped" ? `Commande #${order.id} expédiée` : orderTemplateBody(order, kind, locale);
   const { data: claim, error: claimError } = await db.from("whatsapp_messages").insert({
     conversation_id: conversation.id, direction: "outbound", sender_type: "template",
     body, event_key: eventKey, delivery_state: "sending",

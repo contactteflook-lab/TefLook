@@ -1,13 +1,18 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { CODOrder } from "@/lib/cod-service";
-import { hasArabicScript, normalizeMoroccanPhone, type WhatsAppLocale } from "@/lib/whatsapp-types";
+import { hasArabicScript, normalizeMoroccanPhone, type OrderTemplate, type WhatsAppLocale } from "@/lib/whatsapp-types";
 
 type ButtonAction = "CONFIRM" | "MODIFY" | "CANCEL";
-export type OrderTemplate = "confirmation" | "reminder" | "shipped";
+export type { OrderTemplate } from "@/lib/whatsapp-types";
+
+export function metaErrorDetails(error?: { message?: string; title?: string; error_data?: { details?: string } }) {
+  return [...new Set([error?.message || error?.title, error?.error_data?.details]
+    .filter((value) => typeof value === "string" && value.trim()))].join(" · ");
+}
 
 export class WhatsAppDeliveryError extends Error {
-  constructor(readonly code: number | undefined, readonly httpStatus: number) {
-    super(`Meta WhatsApp rejected the request (${code ?? httpStatus})`);
+  constructor(readonly code: number | undefined, readonly httpStatus: number, details: string) {
+    super(`Meta WhatsApp (${code ?? httpStatus})${details ? ` · ${details}` : " · L’envoi a échoué."}`);
   }
 }
 
@@ -22,7 +27,7 @@ export function validWebhookSignature(raw: string, signature: string) {
   return Boolean(secret && sameSecret(signature, `sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`));
 }
 
-export function orderLocale(order: CODOrder): WhatsAppLocale {
+export function orderLocale(order: Pick<CODOrder, "checkoutLocale" | "customerName" | "customerAddress">): WhatsAppLocale {
   return order.checkoutLocale === "ar" || hasArabicScript(`${order.customerName} ${order.customerAddress}`) ? "ar" : "fr";
 }
 
@@ -67,7 +72,7 @@ async function sendCloudMessage(phone: string, message: Record<string, unknown>)
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result?.messages?.[0]?.id) {
-    throw new WhatsAppDeliveryError(result?.error?.code, response.status);
+    throw new WhatsAppDeliveryError(result?.error?.code, response.status, metaErrorDetails(result?.error));
   }
   return String(result.messages[0].id);
 }

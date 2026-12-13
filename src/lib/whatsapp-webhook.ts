@@ -4,7 +4,7 @@ import { calculateShippingFee, normalizeShippingSettings } from "@/lib/site-sett
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
 import { answerSupport, extractCheckoutChanges, HANDOFF } from "@/lib/whatsapp-ai";
 import { transcribeCustomerAudio } from "@/lib/customer-persona-ingestion";
-import { downloadWhatsAppAudio, fullRecap, normalizeMoroccanPhone, orderLocale, sendReconfirmation } from "@/lib/whatsapp-cloud";
+import { downloadWhatsAppAudio, fullRecap, metaErrorDetails, normalizeMoroccanPhone, orderLocale, sendReconfirmation } from "@/lib/whatsapp-cloud";
 import {
   checkDb, findQuotedWhatsAppMessage, findWhatsAppOrder, flagUnreachable, getConversation, logOutbound,
   replyToConversation, whatsappReplyReference, type WhatsAppDb,
@@ -28,6 +28,7 @@ type MetaStatus = {
   status?: string;
   recipient_id?: string;
   biz_opaque_callback_data?: string;
+  errors?: (NonNullable<Parameters<typeof metaErrorDetails>[0]> & { code?: number })[];
 };
 
 const ACTIVE = ["pending", "confirmed"];
@@ -85,7 +86,11 @@ export async function handleDeliveryStatus(db: WhatsAppDb, event: MetaStatus) {
       message: `La notification WhatsApp pour #${template[2]} n’a pas été distribuée.`,
     }, { onConflict: "id", ignoreDuplicates: true })).error);
   }
-  checkDb((await db.from("whatsapp_messages").update({ delivery_state: "failed", meta_message_id: event.id })
+  const errors = event.errors?.map((error) => [error.code, metaErrorDetails(error)].filter(Boolean).join(" · ")).filter(Boolean);
+  checkDb((await db.from("whatsapp_messages").update({
+    delivery_state: "failed", meta_message_id: event.id,
+    ...(errors?.length ? { delivery_error: `Meta WhatsApp · ${errors.join(" / ")}` } : {}),
+  })
     .eq("id", message.id)).error);
 }
 
@@ -104,8 +109,14 @@ async function handleOrderButton(
   if (row.whatsapp_status === "awaiting_modification" && action !== "CANCEL") return;
 
   const order = mapRowToCODOrder(row);
-  const locale = row.was_modified_by_customer ? conversation.locale : orderLocale(order);
-  const confirmingTemplate = dispatches?.find((dispatch) => dispatch.meta_message_id === contextId)
+  const { data: manual, error: manualError } = contextId ? await db.from("whatsapp_messages")
+    .select("body,event_key").eq("conversation_id", conversation.id).eq("meta_message_id", contextId).maybeSingle()
+    : { data: null, error: null };
+  checkDb(manualError);
+  const manualTemplate = /^manual:(?:confirmation|reminder):(fr|ar):[^:]+:(.+)$/.exec(manual?.event_key ?? "");
+  const manualLocale = manualTemplate?.[2] === orderId ? manualTemplate[1] as WhatsAppLocale : null;
+  const locale = manualLocale ?? (row.was_modified_by_customer ? conversation.locale : orderLocale(order));
+  const confirmingTemplate = manualLocale ? manual : dispatches?.find((dispatch) => dispatch.meta_message_id === contextId)
     ?? dispatches?.find((dispatch) => dispatch.event_key === `confirmation:${orderId}`);
   // An upsell can change a pending order after the first template. Confirm its current recap in the chat.
   if (action === "CONFIRM" && row.status === "pending" && row.whatsapp_status !== "awaiting_reconfirm" &&

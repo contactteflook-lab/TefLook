@@ -7,16 +7,18 @@ import { ChevronLeft, MessageCircle, Reply, Send, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
-  WHATSAPP_CLASSIFICATION_FILTERS, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, whatsAppReplyPreview,
-  type WhatsAppConversation, type WhatsAppMessage,
+  ORDER_TEMPLATES, WHATSAPP_CLASSIFICATION_FILTERS, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, whatsAppReplyPreview,
+  type OrderTemplate, type WhatsAppConversation, type WhatsAppInboxOrder, type WhatsAppLocale, type WhatsAppMessage,
 } from "@/lib/whatsapp-types";
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 const senderLabels = { customer: "Client", bot: "Bot", admin: "Conseiller", template: "Modèle" };
+const templateLabels: Record<OrderTemplate, string> = { confirmation: "Confirmation", reminder: "Rappel", shipped: "Expédition" };
 const quoteStyle = "min-w-0 rounded-md border-s-4 border-emerald-600 bg-emerald-500/10 px-2.5 py-1.5";
+const templateSelectStyle = "mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm";
 
-type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean };
+type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean; orders: WhatsAppInboxOrder[] };
 type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
 type MutationResult = { success: boolean; source?: "gemini" | "fallback" };
 
@@ -77,6 +79,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
   const [busy, setBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [templateDraft, setTemplateDraft] = useState<{ orderId: string; kind: OrderTemplate; locale: WhatsAppLocale } | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const feed = useRef<HTMLDivElement>(null);
@@ -123,12 +126,20 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
         setQuotedMessage(null);
       }
       if (action.action === "contact_name") setNameDraft(null);
+      if (action.action === "send_template") {
+        setTemplateDraft(null);
+        setNotice("Modèle envoyé.");
+      }
       if (result.source) {
         setNotice(result.source === "gemini" ? "Analyse mise à jour." : "Analyse de base mise à jour. Gemini est indisponible.");
       }
       await load();
       refreshList();
     } catch (err) {
+      if (action.action === "send_template") {
+        await load().catch(() => undefined);
+        refreshList();
+      }
       setError(err instanceof Error ? err.message : "Action impossible.");
     } finally {
       setBusy(false);
@@ -152,8 +163,10 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
   }
 
   if (!page) return <p className="p-6 text-sm text-muted-foreground" role="status">{error || "Chargement de la conversation…"}</p>;
-  const { thread, messages } = page;
+  const { thread, messages, orders } = page;
   const linkedOrder = thread.pending_order_id || thread.order_id;
+  const defaultOrder = orders.find((order) => order.id === linkedOrder)
+    ?? orders.find((order) => order.id === thread.order_id) ?? orders[0];
   const canReply = thread.last_inbound_at && page.loadedAt - Date.parse(thread.last_inbound_at) < 24 * 60 * 60_000;
   const canViewOrder = isSuperAdmin || permissions.orders.view;
   const history = new Map([...older, ...messages].map((message) => [message.id, message]));
@@ -190,6 +203,13 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
         </div>
         {editable && (
           <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} aria-expanded={templateDraft !== null} onClick={() => {
+              setTemplateDraft(templateDraft ? null : {
+                orderId: defaultOrder?.id ?? "", kind: "confirmation", locale: defaultOrder?.locale ?? thread.locale,
+              });
+            }} className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
+              Envoyer un modèle
+            </button>
             <button type="button" disabled={busy} onClick={() => void perform({ action: "reanalyze" })}
               className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
               {analyzing ? "Analyse en cours…" : "Re-analyser"}
@@ -206,6 +226,45 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
             </button>
           </div>
         )}
+        {editable && templateDraft && (orders.length ? (
+          <form className="w-full" onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy && orders.some((order) => order.id === templateDraft.orderId)) {
+              void perform({ action: "send_template", ...templateDraft });
+            }
+          }}>
+            <fieldset disabled={busy} className="flex flex-wrap items-end gap-2 disabled:opacity-60">
+              <label className="min-w-36 flex-1 text-xs font-medium">
+                Commande
+                <select required value={templateDraft.orderId} className={templateSelectStyle} onChange={(event) => {
+                  const order = orders.find(({ id }) => id === event.target.value);
+                  if (order) setTemplateDraft({ ...templateDraft, orderId: order.id, locale: order.locale });
+                }}>
+                  {!orders.some((order) => order.id === templateDraft.orderId) && <option value="">Sélectionner une commande</option>}
+                  {orders.map((order) => <option key={order.id} value={order.id}>#{order.id} · {timeLabel(order.createdAt)}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-medium">
+                Modèle
+                <select value={templateDraft.kind} className={templateSelectStyle}
+                  onChange={(event) => setTemplateDraft({ ...templateDraft, kind: event.target.value as OrderTemplate })}>
+                  {ORDER_TEMPLATES.map((kind) => <option key={kind} value={kind}>{templateLabels[kind]}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-medium">
+                Langue
+                <select value={templateDraft.locale} className={templateSelectStyle}
+                  onChange={(event) => setTemplateDraft({ ...templateDraft, locale: event.target.value as WhatsAppLocale })}>
+                  <option value="fr">Français</option>
+                  <option value="ar">Arabe</option>
+                </select>
+              </label>
+              <button type="submit" className="rounded-lg bg-[#2A7B7B] px-3 py-1.5 text-sm font-semibold text-white">
+                Envoyer
+              </button>
+            </fieldset>
+          </form>
+        ) : <p className="w-full text-xs text-muted-foreground" role="status">Aucune commande à paiement à la livraison pour ce contact.</p>)}
         {editable && nameDraft !== null && (
           <form className="flex w-full flex-wrap items-end gap-2" onSubmit={(event) => {
             event.preventDefault();
@@ -274,6 +333,9 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
                   </button>
                 )}
               </div>
+              {message.delivery_state === "failed" && message.delivery_error && (
+                <p dir="auto" className="mt-1 break-words text-xs text-rose-800">{message.delivery_error}</p>
+              )}
             </article>
           );
         })}

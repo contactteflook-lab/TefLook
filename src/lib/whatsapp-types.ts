@@ -1,5 +1,9 @@
 export type WhatsAppLocale = "fr" | "ar";
 
+export const ORDER_TEMPLATES = ["confirmation", "reminder", "shipped"] as const;
+export type OrderTemplate = (typeof ORDER_TEMPLATES)[number];
+export type WhatsAppInboxOrder = { id: string; createdAt: string; locale: WhatsAppLocale };
+
 export const WHATSAPP_SITUATIONS = [
   "Nouvelle demande", "En attente client", "Intervention humaine", "Objection / Hésitation",
   "Confirmé", "Annulé / Problème", "SAV",
@@ -56,6 +60,7 @@ export type WhatsAppMessage = WhatsAppReplyReference & {
   body: string;
   created_at: string;
   delivery_state: "sending" | "accepted" | "failed" | null;
+  delivery_error: string | null;
 };
 
 export function whatsAppReplyPreview(body: string) {
