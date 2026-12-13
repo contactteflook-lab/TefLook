@@ -1,5 +1,6 @@
-import { NextRequest } from "next/server";
-import { sameSecret, validWebhookSignature } from "@/lib/whatsapp-cloud";
+import { after, NextRequest } from "next/server";
+import { normalizeMoroccanPhone, sameSecret, validWebhookSignature } from "@/lib/whatsapp-cloud";
+import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
 import { whatsappDb } from "@/lib/whatsapp-server";
 import { handleDeliveryStatus, handleInbound } from "@/lib/whatsapp-webhook";
 
@@ -33,13 +34,31 @@ export async function POST(req: NextRequest) {
 
   try {
     const db = whatsappDb();
+    const threads = new Map<string, string | undefined>();
+    after(async () => {
+      await Promise.all([...threads].map(async ([id, profile]) => {
+        try {
+          const result = await analyzeWhatsAppConversation(db, id, profile);
+          if (result.status === "superseded") await analyzeWhatsAppConversation(db, id, profile);
+        } catch (error) {
+          console.error("WhatsApp inbox analysis failed", id, error instanceof Error ? error.name : "unknown");
+        }
+      }));
+    });
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
         const value = change.value;
         if (change.field !== "messages" || !value ||
             value.metadata?.phone_number_id !== process.env.WHATSAPP_PHONE_NUMBER_ID) continue;
         for (const status of value.statuses ?? []) await handleDeliveryStatus(db, status);
-        for (const message of value.messages ?? []) await handleInbound(db, message);
+        const contacts = (value.contacts ?? []) as { wa_id?: string; profile?: { name?: string } }[];
+        for (const message of value.messages ?? []) {
+          const id = await handleInbound(db, message);
+          if (!id) continue;
+          const phone = normalizeMoroccanPhone(message.from ?? "");
+          const profile = contacts.find(({ wa_id }) => normalizeMoroccanPhone(wa_id ?? "") === phone)?.profile?.name;
+          threads.set(id, profile ?? threads.get(id));
+        }
       }
     }
     return new Response("OK");

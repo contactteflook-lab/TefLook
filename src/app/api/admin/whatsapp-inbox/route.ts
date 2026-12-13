@@ -1,14 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
 import { checkDb, replyToConversation, whatsappDb } from "@/lib/whatsapp-server";
-import type { WhatsAppConversation } from "@/lib/whatsapp-types";
+import { WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, type WhatsAppConversation } from "@/lib/whatsapp-types";
+
+export const maxDuration = 60;
 
 const idSchema = z.string().uuid();
+const filtersSchema = z.object({
+  situation: z.enum(WHATSAPP_SITUATIONS).optional(),
+  funnel_stage: z.enum(WHATSAPP_FUNNEL_STAGES).optional(),
+  matched_persona_type: z.string().trim().min(1).max(100).optional(),
+});
 const mutationSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read"), id: idSchema, revision: z.number().int().nonnegative() }),
   z.object({ action: z.literal("mode"), id: idSchema, mode: z.enum(["human", "bot"]) }),
   z.object({ action: z.literal("reply"), id: idSchema, text: z.string().trim().min(1).max(4096) }),
+  z.object({ action: z.literal("reanalyze"), id: idSchema }),
+  z.object({ action: z.literal("contact_name"), id: idSchema, name: z.string().trim()
+    .min(1).max(120).refine((name) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)).nullable() }),
 ]);
 
 const forbidden = () => NextResponse.json({ error: "Permission insuffisante." }, { status: 403 });
@@ -29,12 +40,22 @@ export async function GET(req: NextRequest) {
   try {
     const db = whatsappDb();
     if (!id) {
+      const filters = filtersSchema.safeParse({
+        situation: params.get("situation") ?? undefined,
+        funnel_stage: params.get("funnel_stage") ?? undefined,
+        matched_persona_type: params.get("matched_persona_type") ?? undefined,
+      });
+      if (!filters.success) return NextResponse.json({ error: "Filtres invalides." }, { status: 400 });
       let query = db.from("whatsapp_conversations").select("*").order("last_message_at", { ascending: false }).limit(100);
       const phone = (params.get("phone") || "").replace(/\D/g, "").replace(/^(?:00212|212|0)/, "");
       if (phone) query = query.ilike("phone", `%${phone}%`);
-      const { data, error } = await query;
-      checkDb(error);
-      return NextResponse.json({ threads: data });
+      for (const [field, value] of Object.entries(filters.data)) {
+        if (value !== undefined) query = query.eq(field, value);
+      }
+      const [threads, personaTypes] = await Promise.all([query, db.rpc("teflook_whatsapp_persona_types")]);
+      checkDb(threads.error);
+      checkDb(personaTypes.error);
+      return NextResponse.json({ threads: threads.data, personaTypes: personaTypes.data });
     }
 
     const messages = db.from("whatsapp_messages")
@@ -71,6 +92,18 @@ export async function PATCH(req: NextRequest) {
         .eq("id", body.id).eq("inbound_revision", body.revision)).error);
     } else if (body.action === "mode") {
       checkDb((await db.from("whatsapp_conversations").update({ mode: body.mode }).eq("id", body.id)).error);
+    } else if (body.action === "contact_name") {
+      const { data, error } = await db.from("whatsapp_conversations").update({ manual_contact_name: body.name })
+        .eq("id", body.id).select("id").maybeSingle();
+      checkDb(error);
+      if (!data) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
+    } else if (body.action === "reanalyze") {
+      const result = await analyzeWhatsAppConversation(db, body.id);
+      if (result.status === "missing") return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
+      if (result.status === "superseded") {
+        return NextResponse.json({ error: "La conversation a changé pendant l’analyse. Relancez l’analyse." }, { status: 409 });
+      }
+      return NextResponse.json({ success: true, source: result.source });
     } else {
       const { data, error } = await db.from("whatsapp_conversations").select("*").eq("id", body.id).maybeSingle();
       checkDb(error);

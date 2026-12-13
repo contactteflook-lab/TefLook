@@ -363,6 +363,7 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
     }
     checkDb((await db.from("whatsapp_messages").update({ processed_at: new Date().toISOString(), processing_until: null })
       .eq("id", claim.id)).error);
+    return conversation.id;
   } catch (error) {
     await db.from("whatsapp_messages").update({ processing_until: null }).eq("id", claim.id);
     throw error;

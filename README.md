@@ -31,7 +31,7 @@ All scopes start disabled. The response is `{}` until a scope is enabled, and di
 
 ## WhatsApp COD and support
 
-1. Apply `supabase/whatsapp_system.sql` to the storefront Supabase project after the existing migrations. Configure the service-role key, WhatsApp settings, Gemini key, and cron secret from `.env.example`.
+1. Apply `supabase/whatsapp_system.sql` to the storefront Supabase project after the existing migrations, then run `supabase/migrations/20261213020000_whatsapp_inbox_analysis.sql` if WhatsApp was just provisioned. For an existing WhatsApp installation, apply the numbered migration before deploying the Inbox changes. Configure the service-role key, WhatsApp settings, Gemini key, and cron secret from `.env.example`.
 2. In Meta WhatsApp Manager, approve French (`fr`) and Arabic (`ar`) utility templates for confirmation and reminder. Each template needs an image header, four positional body variables in order (products with quantities, total with DH, city, address), and quick replies at indices 0, 1, and 2 for confirm, modify, and cancel. Approve the shipped template under the same name in both languages, with one positional body variable for the order reference.
 3. Set `WHATSAPP_PUBLIC_ORIGIN` to the public HTTPS storefront and allow any additional public product image hosts with `WHATSAPP_IMAGE_HOSTS`. Subscribe the Meta app to the WhatsApp `messages` webhook at `/api/webhooks/whatsapp` and use the configured verify token. POST requests are authenticated with the Meta app secret.
 4. Use the every-minute Vercel cron on a plan that supports it, or schedule the same endpoint externally with `Authorization: Bearer <CRON_SECRET>`. The 90- and 150-minute thresholds start when Meta accepts the first template.

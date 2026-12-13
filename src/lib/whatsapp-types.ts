@@ -1,5 +1,20 @@
 export type WhatsAppLocale = "fr" | "ar";
 
+export const WHATSAPP_SITUATIONS = [
+  "Nouvelle demande", "En attente client", "Intervention humaine", "Objection / Hésitation",
+  "Confirmé", "Annulé / Problème", "SAV",
+] as const;
+
+export const WHATSAPP_FUNNEL_STAGES = [
+  "Découverte", "Qualification", "Décision / Objection", "Commande Confirmée", "Expédiée / Livrée", "Rétention",
+] as const;
+
+export const WHATSAPP_CLASSIFICATION_FILTERS = [
+  { field: "situation", label: "Situation" },
+  { field: "funnel_stage", label: "Étape du parcours" },
+  { field: "matched_persona_type", label: "Type de persona" },
+] as const;
+
 export type WhatsAppStatus =
   | "pending" | "sent_fr" | "sent_ar" | "reminder_sent" | "awaiting_modification"
   | "awaiting_reconfirm" | "confirmed_wa" | "cancelled_wa" | "no_whatsapp"
@@ -17,6 +32,15 @@ export type WhatsAppConversation = {
   last_inbound_at: string | null;
   inbound_revision: number;
   unread_count: number;
+  ai_contact_name: string | null;
+  ai_name_confidence: number | null;
+  manual_contact_name: string | null;
+  situation: (typeof WHATSAPP_SITUATIONS)[number] | null;
+  funnel_stage: (typeof WHATSAPP_FUNNEL_STAGES)[number] | null;
+  matched_persona_id: string | null;
+  matched_persona_type: string | null;
+  matched_priority_tier: 1 | 2 | 3 | 4 | null;
+  inbox_analysis_revision: number;
 };
 
 export type WhatsAppMessage = {

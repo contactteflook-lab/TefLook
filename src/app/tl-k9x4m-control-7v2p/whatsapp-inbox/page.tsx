@@ -6,12 +6,41 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, MessageCircle, Send } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
-import type { WhatsAppConversation, WhatsAppMessage } from "@/lib/whatsapp-types";
+import {
+  WHATSAPP_CLASSIFICATION_FILTERS, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS,
+  type WhatsAppConversation, type WhatsAppMessage,
+} from "@/lib/whatsapp-types";
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 
 type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean };
+type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
+type MutationResult = { success: boolean; source?: "gemini" | "fallback" };
+
+const contactName = (thread: WhatsAppConversation) =>
+  thread.manual_contact_name ?? thread.ai_contact_name ?? "Contact sans nom";
+
+function ThreadBadges({ thread }: { thread: WhatsAppConversation }) {
+  const colors: Record<ClassificationField, string> = {
+    situation: "bg-emerald-100 text-emerald-950",
+    funnel_stage: "bg-sky-100 text-sky-950",
+    matched_persona_type: "bg-violet-100 text-violet-950",
+  };
+  return (
+    <span className="mt-1.5 flex flex-wrap gap-1">
+      {WHATSAPP_CLASSIFICATION_FILTERS.map(({ field, label }) => {
+        const value = thread[field];
+        return value && (
+          <span key={field} title={label}
+            className={`max-w-full break-words rounded-md px-1.5 py-0.5 text-[11px] font-medium ${colors[field]}`}>
+            <span className="sr-only">{label} </span>{value}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
 async function request<T>(path = "", options?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, { cache: "no-store", ...options });
@@ -21,17 +50,22 @@ async function request<T>(path = "", options?: RequestInit): Promise<T> {
 }
 
 function mutate(body: object) {
-  return request("", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return request<MutationResult>("", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
 }
 
 function ConversationPanel({ id, refreshList }: { id: string; refreshList: () => void }) {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const editable = isSuperAdmin || permissions.whatsapp_support.edit;
-  const [page, setPage] = useState<ThreadPage | null>(null);
+  const [page, setPage] = useState<(ThreadPage & { loadedAt: number }) | null>(null);
   const [older, setOlder] = useState<WhatsAppMessage[]>([]);
   const [hasOlder, setHasOlder] = useState<boolean>();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const feed = useRef<HTMLDivElement>(null);
   const lastRead = useRef<number | null>(null);
@@ -39,7 +73,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
   const load = useCallback(async (signal?: AbortSignal) => {
     const data = await request<ThreadPage>(`?id=${encodeURIComponent(id)}`, { signal });
     if (signal?.aborted) return;
-    setPage(data);
+    setPage({ ...data, loadedAt: Date.now() });
     const revision = data.thread.inbound_revision;
     if (data.thread.unread_count > 0 && lastRead.current !== revision) {
       await mutate({ action: "read", id, revision });
@@ -64,18 +98,25 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
     if (element) element.scrollTop = element.scrollHeight;
   }, [lastMessageId]);
 
-  async function perform(action: object, isReply = false) {
+  async function perform(action: { action: string } & Record<string, unknown>) {
     setBusy(true);
     setError("");
+    setNotice("");
+    setAnalyzing(action.action === "reanalyze");
     try {
-      await mutate({ ...action, id });
-      if (isReply) setDraft("");
+      const result = await mutate({ ...action, id });
+      if (action.action === "reply") setDraft("");
+      if (action.action === "contact_name") setNameDraft(null);
+      if (result.source) {
+        setNotice(result.source === "gemini" ? "Analyse mise à jour." : "Analyse de base mise à jour. Gemini est indisponible.");
+      }
       await load();
       refreshList();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action impossible.");
     } finally {
       setBusy(false);
+      setAnalyzing(false);
     }
   }
 
@@ -97,13 +138,13 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
   if (!page) return <p className="p-6 text-sm text-muted-foreground" role="status">{error || "Chargement de la conversation…"}</p>;
   const { thread, messages } = page;
   const linkedOrder = thread.pending_order_id || thread.order_id;
-  const canReply = thread.last_inbound_at && Date.now() - Date.parse(thread.last_inbound_at) < 24 * 60 * 60_000;
+  const canReply = thread.last_inbound_at && page.loadedAt - Date.parse(thread.last_inbound_at) < 24 * 60 * 60_000;
   const canViewOrder = isSuperAdmin || permissions.orders.view;
   const history = [...new Map([...older, ...messages].map((message) => [message.id, message])).values()];
 
   function send(event: FormEvent) {
     event.preventDefault();
-    if (draft.trim() && !busy) void perform({ action: "reply", text: draft.trim() }, true);
+    if (draft.trim() && !busy) void perform({ action: "reply", text: draft.trim() });
   }
 
   return (
@@ -113,21 +154,60 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
           <Link href={ADMIN_WHATSAPP_INBOX_PATH} className="mb-2 flex items-center gap-1 text-xs text-muted-foreground md:hidden">
             <ChevronLeft size={14} /> Conversations
           </Link>
-          <h2 className="font-semibold">+{thread.phone}</h2>
+          <h2 dir="auto" className="break-words font-semibold">{contactName(thread)}</h2>
+          <p className="text-xs text-muted-foreground">+{thread.phone}</p>
           <p className="text-xs text-muted-foreground">
             {thread.mode === "human" ? "Conseiller" : "Bot"}
             {linkedOrder && canViewOrder && (
               <> · <Link className="underline" href={`${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(linkedOrder)}`}>#{linkedOrder}</Link></>
             )}
           </p>
+          <ThreadBadges thread={thread} />
         </div>
         {editable && (
-          <button type="button" disabled={busy}
-            onClick={() => void perform({ action: "mode", mode: thread.mode === "bot" ? "human" : "bot" })}
-            className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
-            {thread.mode === "bot" ? "Prendre le relais" : "Réactiver le bot"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => void perform({ action: "reanalyze" })}
+              className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
+              {analyzing ? "Analyse en cours…" : "Re-analyser"}
+            </button>
+            <button type="button" disabled={busy} aria-expanded={nameDraft !== null}
+              onClick={() => setNameDraft(thread.manual_contact_name ?? thread.ai_contact_name ?? "")}
+              className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
+              Modifier le nom
+            </button>
+            <button type="button" disabled={busy}
+              onClick={() => void perform({ action: "mode", mode: thread.mode === "bot" ? "human" : "bot" })}
+              className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
+              {thread.mode === "bot" ? "Prendre le relais" : "Réactiver le bot"}
+            </button>
+          </div>
         )}
+        {editable && nameDraft !== null && (
+          <form className="flex w-full flex-wrap items-end gap-2" onSubmit={(event) => {
+            event.preventDefault();
+            if (nameDraft.trim() && !busy) void perform({ action: "contact_name", name: nameDraft.trim() });
+          }}>
+            <label className="min-w-36 flex-1 text-xs font-medium">
+              Nom du contact
+              <input value={nameDraft} onChange={(event) => setNameDraft(event.target.value)}
+                dir="auto" maxLength={120} required disabled={busy}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+            </label>
+            <button type="submit" disabled={busy || !nameDraft.trim()}
+              className="rounded-lg bg-[#2A7B7B] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              Enregistrer
+            </button>
+            {thread.manual_contact_name && (
+              <button type="button" disabled={busy} onClick={() => void perform({ action: "contact_name", name: null })}
+                className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50">
+                Rétablir le nom automatique
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={() => setNameDraft(null)}
+              className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50">Annuler</button>
+          </form>
+        )}
+        {notice && <p className="w-full text-xs text-muted-foreground" role="status">{notice}</p>}
       </div>
       <div ref={feed} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-secondary/25 p-4" aria-label="Messages">
         {(hasOlder ?? page.hasOlder) && (
@@ -174,31 +254,66 @@ function Inbox() {
   const router = useRouter();
   const selected = useSearchParams().get("conversation") ?? "";
   const [threads, setThreads] = useState<WhatsAppConversation[]>([]);
+  const [personaTypes, setPersonaTypes] = useState<string[]>([]);
+  const [filters, setFilters] = useState<Partial<Record<ClassificationField, string>>>({});
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const refreshList = useCallback(() => {
-    void request<{ threads: WhatsAppConversation[] }>(`?phone=${encodeURIComponent(phone)}`)
-      .then((data) => { setThreads(data.threads); setError(""); })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [phone]);
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const refreshList = useCallback(() => setRefreshRevision((revision) => revision + 1), []);
 
   useEffect(() => {
-    const first = setTimeout(refreshList, 200);
-    const timer = setInterval(() => { if (document.visibilityState === "visible") refreshList(); }, 7000);
-    return () => { clearTimeout(first); clearInterval(timer); };
-  }, [refreshList]);
+    const params = new URLSearchParams({ phone });
+    for (const { field } of WHATSAPP_CLASSIFICATION_FILTERS) {
+      const value = filters[field];
+      if (value) params.set(field, value);
+    }
+    let pending: AbortController | undefined;
+    function refresh() {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      const { signal } = controller;
+      void request<{ threads: WhatsAppConversation[]; personaTypes: string[] }>(`?${params}`, { signal })
+        .then((data) => {
+          if (signal.aborted) return;
+          setThreads(data.threads);
+          setPersonaTypes(data.personaTypes);
+          setError("");
+        })
+        .catch((err) => { if (!signal.aborted) setError(err.message); })
+        .finally(() => { if (!signal.aborted) setLoading(false); });
+    }
+    const first = setTimeout(refresh, 200);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 7000);
+    return () => { pending?.abort(); clearTimeout(first); clearInterval(timer); };
+  }, [filters, phone, refreshRevision]);
 
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl font-bold">WhatsApp Inbox</h1>
       <div className="grid min-h-[34rem] overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-[17rem_minmax(0,1fr)]">
         <aside className={`border-border md:block md:border-r ${selected ? "hidden" : ""}`}>
-          <div className="border-b border-border p-3">
+          <div className="space-y-2 border-b border-border p-3">
             <input type="tel" aria-label="Rechercher un numéro" placeholder="Rechercher un numéro"
               value={phone} onChange={(event) => setPhone(event.target.value)}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+            {WHATSAPP_CLASSIFICATION_FILTERS.map(({ field, label }) => {
+              const options = field === "situation" ? WHATSAPP_SITUATIONS
+                : field === "funnel_stage" ? WHATSAPP_FUNNEL_STAGES : personaTypes;
+              const value = filters[field] ?? "";
+              return (
+                <label key={field} className="block text-xs font-medium text-muted-foreground">
+                  {label}
+                  <select value={value} onChange={(event) => setFilters({ ...filters, [field]: event.target.value })}
+                    className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm text-foreground">
+                    <option value="">Tout afficher</option>
+                    {value && !options.some((option) => option === value) && <option value={value}>{value}</option>}
+                    {options.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                </label>
+              );
+            })}
           </div>
           {error && <p role="alert" className="p-3 text-sm text-rose-600">{error}</p>}
           {threads.length === 0 && !error && <p className="p-4 text-sm text-muted-foreground">{loading ? "Chargement…" : "Aucune conversation."}</p>}
@@ -207,9 +322,11 @@ function Inbox() {
               <button key={thread.id} type="button" aria-current={selected === thread.id ? "true" : undefined}
                 onClick={() => router.replace(`${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${thread.id}`)}
                 className={`flex w-full items-center justify-between gap-2 p-3 text-left hover:bg-secondary ${selected === thread.id ? "bg-secondary" : ""}`}>
-                <span>
-                  <span className="block text-sm font-semibold">+{thread.phone}</span>
+                <span className="min-w-0">
+                  <span dir="auto" className="block break-words text-sm font-semibold">{contactName(thread)}</span>
+                  <span className="block text-xs text-muted-foreground">+{thread.phone}</span>
                   <span className="block text-xs text-muted-foreground">{thread.mode === "bot" ? "Bot" : "Conseiller"} · {timeLabel(thread.last_message_at)}</span>
+                  <ThreadBadges thread={thread} />
                 </span>
                 {thread.unread_count > 0 && <span className="rounded-full bg-[#2A7B7B] px-2 py-0.5 text-xs font-semibold text-white">{thread.unread_count}</span>}
               </button>
