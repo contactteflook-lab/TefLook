@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
@@ -6,7 +7,9 @@ import { getSupabaseAdmin } from "@/lib/review-server";
 import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import { applyOrderStockAdjustment } from "@/lib/order-stock";
-import { sendCheckoutConfirmation, sendShippingNotifications } from "@/lib/whatsapp-server";
+import { sendShippingNotifications } from "@/lib/whatsapp-server";
+import { ORDER_REFERENCE } from "@/lib/order-confirmation";
+import { createOrderConfirmationSession, ORDER_CONFIRMATION_COOKIE, ORDER_CONFIRMATION_MAX_AGE } from "@/lib/order-confirmation-session";
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
 import {
   isMissingOrderColumnError,
@@ -66,9 +69,15 @@ export async function POST(req: NextRequest) {
     }
     const supabase = getSupabaseAdmin();
 
+    const orderId = body.id || `CMD-${randomBytes(8).toString("hex").toUpperCase()}`;
+    if (typeof orderId !== "string" || orderId.length > 64 || !ORDER_REFERENCE.test(orderId)) {
+      return NextResponse.json({ error: "Référence de commande invalide." }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+    const createdAt = new Date().toISOString();
+    const session = createOrderConfirmationSession(orderId, createdAt);
     const corePayload = {
-      id: body.id || `CMD-${Math.floor(10000 + Math.random() * 90000)}`,
-      created_at: body.createdAt || new Date().toISOString(),
+      id: orderId,
+      created_at: createdAt,
       customer_name: body.customerName || "",
       customer_phone: body.customerPhone || "",
       customer_city: body.customerCity || "",
@@ -99,12 +108,11 @@ export async function POST(req: NextRequest) {
       .from("orders")
       .insert([{
         ...fullPayload, checkout_locale: body.checkoutLocale === "ar" ? "ar" : "fr",
-        whatsapp_queued_at: process.env.WHATSAPP_PHONE_NUMBER_ID ? new Date().toISOString() : null,
       }])
       .select("*")
       .single();
 
-    if (error && isMissingOrderColumnError(error) && /checkout_locale|whatsapp_queued_at/.test(error.message)) {
+    if (error && isMissingOrderColumnError(error) && /checkout_locale/.test(error.message)) {
       const retry = await supabase.from("orders").insert([fullPayload]).select("*").single();
       data = retry.data;
       error = retry.error;
@@ -143,8 +151,6 @@ export async function POST(req: NextRequest) {
     } catch (stockErr) {
       console.warn("POST /api/orders stock deduction note:", stockErr);
     }
-    after(() => sendCheckoutConfirmation(mappedOrder));
-
     // Capture checkout customer email if provided on the order / custom checkout fields
     const bodyRecord = body as Record<string, unknown>;
     const checkoutEmail =
@@ -199,7 +205,7 @@ export async function POST(req: NextRequest) {
       });
     });
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         success: true,
         savedToSupabase: true,
@@ -207,6 +213,11 @@ export async function POST(req: NextRequest) {
       },
       { headers: NO_STORE_HEADERS }
     );
+    response.cookies.set(ORDER_CONFIRMATION_COOKIE, session, {
+      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict",
+      path: "/", maxAge: ORDER_CONFIRMATION_MAX_AGE,
+    });
+    return response;
   } catch (err) {
     console.error("POST /api/orders exception:", err);
     return NextResponse.json(

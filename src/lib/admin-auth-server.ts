@@ -159,8 +159,8 @@ export function isPublicApiRequest(pathname: string, method: string): boolean {
     return true;
   }
 
-  // Public storefront COD checkout order creation
-  if (pathname === "/api/orders" && upperMethod === "POST") {
+  // COD confirmation verifies the signed checkout session in its handler.
+  if (["/api/orders", "/api/orders/confirm"].includes(pathname) && upperMethod === "POST") {
     return true;
   }
 

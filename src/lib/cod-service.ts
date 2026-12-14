@@ -2,6 +2,7 @@ import { PRODUCTS, CATEGORIES, REVIEWS } from "@/data/teflookData";
 import { supabase } from "@/lib/supabase";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import type { WhatsAppLocale, WhatsAppStatus } from "@/lib/whatsapp-types";
+import type { OrderConfirmationStatus, OrderRiskLevel } from "@/lib/order-confirmation";
 
 export interface CODOrderItem {
   productId: string;
@@ -44,6 +45,8 @@ export interface CODOrder {
   couponCode?: string;
   discountMad?: number;
   status: OrderStatus;
+  riskLevel?: OrderRiskLevel;
+  confirmationStatus?: OrderConfirmationStatus;
   paymentMethod: "COD";
   checkoutLocale?: WhatsAppLocale;
   whatsappStatus?: WhatsAppStatus;
@@ -476,6 +479,8 @@ export function mapRowToCODOrder(row: Record<string, any>): CODOrder {
     wasModifiedByCustomer: row.was_modified_by_customer ?? row.wasModifiedByCustomer ?? false,
     modifiedFields: row.modified_fields_json ?? row.modifiedFields,
     status: (row.status || "pending") as OrderStatus,
+    riskLevel: row.risk_level ?? row.riskLevel,
+    confirmationStatus: row.confirmation_status ?? row.confirmationStatus,
     paymentMethod: "COD",
   };
 }

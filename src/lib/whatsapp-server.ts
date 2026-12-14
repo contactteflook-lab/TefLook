@@ -2,7 +2,7 @@ import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
 import { mapRowToCODOrder, type CODOrder } from "@/lib/cod-service";
 import {
   fullRecap, normalizeMoroccanPhone, orderLocale, sendOrderTemplate, sendWhatsAppText,
-  WhatsAppDeliveryError, type OrderTemplate,
+  type OrderTemplate,
 } from "@/lib/whatsapp-cloud";
 import {
   whatsAppReplyPreview, type WhatsAppConversation, type WhatsAppInboxOrder, type WhatsAppLocale, type WhatsAppReplyReference,
@@ -159,88 +159,44 @@ export async function flagUnreachable(db: WhatsAppDb, orderId: string, status: "
   checkDb(error);
 }
 
-export async function deliverOrderTemplate(
-  db: WhatsAppDb, order: CODOrder, kind: OrderTemplate, locale = orderLocale(order), shipmentNumber = 0,
-) {
+async function deliverShipmentTemplate(db: WhatsAppDb, order: CODOrder, shipmentNumber: number) {
   const phone = normalizeMoroccanPhone(order.customerPhone);
-  if (!phone) {
-    if (kind !== "shipped") await flagUnreachable(db, order.id, "no_whatsapp");
-    return false;
-  }
+  if (!phone) return;
+  const locale = orderLocale(order);
   const conversation = await getConversation(db, phone, locale);
-  if (kind === "confirmation" || (kind === "shipped" && !conversation.order_id)) {
+  if (!conversation.order_id) {
     const { error } = await db.from("whatsapp_conversations")
       .update({ order_id: order.id, locale }).eq("id", conversation.id);
     checkDb(error);
   }
 
-  const eventKey = kind === "shipped" ? `shipped:${shipmentNumber}:${order.id}` : `${kind}:${order.id}`;
-  const body = kind === "shipped" ? `Commande #${order.id} expédiée` : orderTemplateBody(order, kind, locale);
+  const eventKey = `shipped:${shipmentNumber}:${order.id}`;
+  const body = `Commande #${order.id} expédiée`;
   const { data: claim, error: claimError } = await db.from("whatsapp_messages").insert({
     conversation_id: conversation.id, direction: "outbound", sender_type: "template",
     body, event_key: eventKey, delivery_state: "sending",
   }).select("id").single();
-  if (claimError?.code === "23505") return false;
+  if (claimError?.code === "23505") return;
   checkDb(claimError);
-  if (!claim) return false;
-
-  if (kind === "reminder") {
-    const current = await findWhatsAppOrder(db, order.id);
-    if (!current || current.status !== "pending" || current.whatsapp_responded_at
-      || !["sent_fr", "sent_ar"].includes(current.whatsapp_status)) {
-      checkDb((await db.from("whatsapp_messages").delete().eq("id", claim.id)).error);
-      return false;
-    }
-  }
+  if (!claim) return;
 
   let metaId: string;
   try {
-    metaId = await sendOrderTemplate(order, phone, locale, kind, claim.id);
+    metaId = await sendOrderTemplate(order, phone, locale, "shipped", claim.id);
   } catch (error) {
     checkDb((await db.from("whatsapp_messages").update({ delivery_state: "failed" }).eq("id", claim.id)).error);
-    if (kind !== "shipped" && error instanceof WhatsAppDeliveryError && error.code === 131026) {
-      await flagUnreachable(db, order.id, "no_whatsapp");
-    } else if (kind === "confirmation") {
-      await flagUnreachable(db, order.id, "failed");
-    } else if (kind === "shipped") {
-      checkDb((await db.from("admin_notifications").insert({
-        type: "whatsapp_shipping_failed", order_id: order.id, phone,
-        title: "Notification d’expédition non envoyée",
-        message: `Impossible d’envoyer la notification WhatsApp pour #${order.id}.`,
-      })).error);
-    }
+    checkDb((await db.from("admin_notifications").insert({
+      type: "whatsapp_shipping_failed", order_id: order.id, phone,
+      title: "Notification d’expédition non envoyée",
+      message: `Impossible d’envoyer la notification WhatsApp pour #${order.id}.`,
+    })).error);
     throw error;
   }
 
-  const now = new Date().toISOString();
   const { error: logError } = await db.from("whatsapp_messages")
     .update({ meta_message_id: metaId, delivery_state: "accepted" })
     .eq("id", claim.id).eq("delivery_state", "sending");
   checkDb(logError);
-  if (kind === "confirmation") {
-    checkDb((await db.from("orders").update({
-      whatsapp_status: locale === "ar" ? "sent_ar" : "sent_fr", whatsapp_first_sent_at: now,
-    }).eq("id", order.id).eq("status", "pending").eq("whatsapp_status", "pending")).error);
-  } else if (kind === "reminder") {
-    checkDb((await db.from("orders").update({
-      whatsapp_status: "reminder_sent", whatsapp_reminder_sent_at: now,
-    }).eq("id", order.id).eq("status", "pending").in("whatsapp_status", ["sent_fr", "sent_ar"])
-      .is("whatsapp_responded_at", null)).error);
-  }
-  return true;
-}
-
-export async function sendCheckoutConfirmation(order: CODOrder) {
-  if (order.status !== "pending" || order.whatsappStatus !== "pending" || !process.env.WHATSAPP_PHONE_NUMBER_ID) return;
-  try {
-    const db = whatsappDb();
-    const current = await findWhatsAppOrder(db, order.id);
-    if (current?.status === "pending" && current.whatsapp_status === "pending") {
-      await deliverOrderTemplate(db, mapRowToCODOrder(current), "confirmation");
-    }
-  } catch (error) {
-    console.error("WhatsApp confirmation failed", order.id, error);
-  }
 }
 
 export async function sendShippingNotifications(orderIds: string[]) {
@@ -252,7 +208,7 @@ export async function sendShippingNotifications(orderIds: string[]) {
         const row = await findWhatsAppOrder(db, id);
         if (row?.status === "shipped") {
           const order = mapRowToCODOrder(row);
-          await deliverOrderTemplate(db, order, "shipped", orderLocale(order), row.whatsapp_shipment_number ?? 0);
+          await deliverShipmentTemplate(db, order, row.whatsapp_shipment_number ?? 0);
         }
       } catch (error) {
         console.error("WhatsApp shipment message failed", id, error);

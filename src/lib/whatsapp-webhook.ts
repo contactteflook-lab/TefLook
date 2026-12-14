@@ -1,5 +1,6 @@
 import { mapRowToCODOrder, type CODOrder } from "@/lib/cod-service";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
+import { whatsAppConfirmationRequest } from "@/lib/order-confirmation";
 import { calculateShippingFee, normalizeShippingSettings } from "@/lib/site-settings";
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
 import { answerSupport, extractCheckoutChanges, HANDOFF } from "@/lib/whatsapp-ai";
@@ -208,6 +209,33 @@ export async function sendUpdatedRecap(
   await logOutbound(db, conversation.id, "bot", recap.length <= 960 ? recap : "Boutons de reconfirmation", metaId);
 }
 
+async function confirmFromInboundText(
+  db: WhatsAppDb, conversation: WhatsAppConversation, body: string, quotedBody: string | undefined,
+  inboundId: string, receivedAt: string,
+) {
+  const request = whatsAppConfirmationRequest(body, quotedBody);
+  if (!request) return false;
+  if (Date.now() - Date.parse(receivedAt) >= 24 * 60 * 60_000) return true;
+  if (!request.reference && conversation.pending_action === "modifying_order") return false;
+
+  const { data: orderId, error } = await db.rpc("teflook_confirm_cod_whatsapp", {
+    sender_phone: conversation.phone, order_ref: request.reference, inbound_id: inboundId, received_at: receivedAt,
+  });
+  checkDb(error);
+  const locale = hasArabicScript(body) ? "ar" : conversation.locale;
+  if (orderId) {
+    await replyToConversation(db, conversation, textFor(locale,
+      `Merci ! Votre commande TefLook #${orderId} est confirmée. Nous vous tiendrons au courant de la livraison.`,
+      `شكراً! تأكد طلبك #${orderId} من TefLook. غادي نخبروك بمستجدات التوصيل.`));
+    return true;
+  }
+  if (!request.reference) return false;
+  await replyToConversation(db, conversation, textFor(locale,
+    "Nous n’avons pas pu confirmer cette référence automatiquement. Vérifiez la référence et utilisez le numéro renseigné lors de la commande.",
+    "ما قدرناش نأكدو هاد الطلب آلياً. تأكد من رقم الطلب وصيفط لينا من نفس الرقم اللي تسجلتي به."));
+  return true;
+}
+
 async function modifyOrder(db: WhatsAppDb, conversation: WhatsAppConversation, text: string) {
   const orderId = conversation.pending_order_id;
   if (!orderId) return;
@@ -352,9 +380,11 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
       }
     }
     const action = payload && /^(CONFIRM|MODIFY|CANCEL):(.+)$/.exec(payload);
+    const handledText = !action && event.text?.body &&
+      await confirmFromInboundText(db, conversation, event.text.body, quoted?.body, event.id, receivedAt);
     if (action) {
       await handleOrderButton(db, conversation, action[1], action[2], event.context?.id);
-    } else {
+    } else if (!handledText) {
       const linkedOrder = conversation.pending_order_id ?? conversation.order_id;
       if (linkedOrder) {
         checkDb((await db.from("orders").update({ whatsapp_responded_at: receivedAt })

@@ -39,6 +39,7 @@ import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext"
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { DataImportModal } from "@/components/admin/DataImportModal";
 import { exportRowsToCsv } from "@/lib/data-transfer";
+import { whatsAppLink } from "@/lib/order-confirmation";
 import { cn } from "@/lib/utils";
 import { normalizeMoroccanPhone, type WhatsAppStatus } from "@/lib/whatsapp-types";
 
@@ -114,13 +115,50 @@ function callRequired(order: CODOrder) {
 function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }) {
   const status = order.whatsappStatus && WHATSAPP_BADGES[order.whatsappStatus];
   const badgeClass = "rounded-full px-2 py-0.5 text-[10px] font-bold";
-  if (!status && !risk && !order.wasModifiedByCustomer) return null;
+  const confirmation = order.confirmationStatus ?? (
+    ["confirmed", "preparing", "shipped", "delivered", "returned"].includes(order.status) ? "confirmed" : "needs_review"
+  );
+  const confirmationBadge = {
+    confirmed: ["Confirmation reçue", "bg-emerald-100 text-emerald-800"],
+    pending: ["En attente de confirmation", "bg-slate-100 text-slate-800"],
+    needs_review: ["Confirmation à vérifier", "bg-amber-100 text-amber-900"],
+  }[confirmation];
+  const riskBadge = order.riskLevel === "low" ? ["Fiable", "bg-emerald-100 text-emerald-800"]
+    : order.riskLevel === "high" ? ["À vérifier · risque élevé", "bg-rose-100 text-rose-800"]
+    : ["À vérifier", "bg-amber-100 text-amber-900"];
   return (
     <div className="mt-1.5 flex flex-wrap gap-1">
+      <span className={`${badgeClass} ${riskBadge[1]}`}>{riskBadge[0]}</span>
+      <span className={`${badgeClass} ${confirmationBadge[1]}`}>{confirmationBadge[0]}</span>
       {status && <span className={`${badgeClass} ${status[1]}`}>{status[0]}</span>}
       {order.wasModifiedByCustomer && <span className={`${badgeClass} bg-violet-100 text-violet-900`}>Modified</span>}
       {risk && <span className={`${badgeClass} bg-red-100 text-red-800`}>⚠️ Risque Retour</span>}
     </div>
+  );
+}
+
+function OrderWhatsAppAction({ order, showContact = false }: { order: CODOrder; showContact?: boolean }) {
+  const phone = normalizeMoroccanPhone(order.customerPhone);
+  if (!phone) return null;
+  const awaitingConfirmation = order.status === "pending" && order.confirmationStatus !== "confirmed";
+  const reference = `#${order.id}`;
+  if (awaitingConfirmation) {
+    const total = new Intl.NumberFormat("fr-MA", { maximumFractionDigits: 2 }).format(order.totalMad);
+    const message = `Bonjour ${order.customerName}, c’est TefLook. Pouvez-vous confirmer votre commande ${reference} de ${total} DH, à payer à la livraison ? Répondez « Je confirme ${reference} ». Chokran !`;
+    return (
+      <a href={whatsAppLink(phone, message)} target="_blank" rel="noopener noreferrer"
+        className="inline-flex min-h-8 items-center rounded-lg bg-emerald-50 px-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
+        📲 WhatsApp 1-Click
+      </a>
+    );
+  }
+  if (!showContact) return null;
+  return (
+    <a href={whatsAppLink(phone, `Bonjour ${order.customerName}, c’est TefLook au sujet de votre commande ${reference}.`)}
+      target="_blank" rel="noopener noreferrer" aria-label="Contacter le client sur WhatsApp"
+      className="grid size-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
+      <MessageCircle size={15} />
+    </a>
   );
 }
 
@@ -540,6 +578,8 @@ function AdminOrdersPage() {
         setSelectedOrder(previousOrder);
       }
       showToast("Erreur lors de la mise à jour du statut.", "error");
+    } else if (ok) {
+      await loadOrders();
     }
   }
 
@@ -1189,7 +1229,7 @@ function AdminOrdersPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
                   <select
                     value={order.status}
                     disabled={!canEditOrders}
@@ -1204,6 +1244,7 @@ function AdminOrdersPage() {
                       </option>
                     ))}
                   </select>
+                  <OrderWhatsAppAction order={order} />
                   <Button
                     type="button"
                     variant="ghost"
@@ -1304,11 +1345,6 @@ function AdminOrdersPage() {
                   const statusOpt =
                     STATUS_OPTIONS.find((s) => s.value === order.status) || STATUS_OPTIONS[0];
 
-                  const cleanPhone = order.customerPhone.replace(/\D/g, "");
-                  const whatsappUrl = `https://wa.me/212${cleanPhone.replace(/^0/, "")}?text=${encodeURIComponent(
-                    `Bonjour ${order.customerName}, nous vous contactons depuis la maison TefLook concernant votre commande #${order.id} d'un montant de ${order.totalMad} MAD à livrer à ${order.customerCity}. Confirmez-vous la livraison ?`
-                  )}`;
-
                   return (
                     <tr
                       key={order.id}
@@ -1396,15 +1432,7 @@ function AdminOrdersPage() {
 
                       <td className="py-4 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          <a
-                            href={whatsappUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="grid size-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors"
-                            title="Contacter le client sur WhatsApp"
-                          >
-                            <MessageCircle size={15} />
-                          </a>
+                          <OrderWhatsAppAction order={order} showContact />
 
                           <Button
                             variant="ghost"
@@ -1655,6 +1683,7 @@ function AdminOrdersPage() {
 
             <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto text-xs">
               <OrderWhatsAppBadges order={selectedOrder} risk={hasReturnRisk(selectedOrder)} />
+              <OrderWhatsAppAction order={selectedOrder} />
               {selectedOrder.wasModifiedByCustomer && Object.keys(selectedOrder.modifiedFields ?? {}).length > 0 && (
                 <section className="space-y-2 rounded-xl border border-violet-200 p-4">
                   <h4 className="text-sm font-bold">Modifications du client sur WhatsApp</h4>
