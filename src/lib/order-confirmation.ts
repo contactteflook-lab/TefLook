@@ -19,8 +19,9 @@ export function whatsAppConfirmationRequest(body: string, quotedBody?: string) {
 
   // Let support handle explicit cancellation or modification requests and ambiguous references.
   if (/\b(?:annul\w*|modifi\w*|changer|ne\s+confirme|pas\s+confirmer|confirme\s+pas)\b|الغاء|نلغي|نبدل|تعديل/u.test(text)) return null;
+  const explicitReference = refs.length > 0;
   if (affirmative && quotedBody) refs.push(...reference(quotedBody));
   const uniqueRefs = [...new Set(refs)];
   if (uniqueRefs.length > 1 || (!uniqueRefs.length && !affirmative)) return null;
-  return { reference: uniqueRefs[0]?.slice(1) ?? null };
+  return { reference: uniqueRefs[0]?.slice(1) ?? null, explicitReference };
 }

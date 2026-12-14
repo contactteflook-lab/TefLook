@@ -54,16 +54,13 @@ async function transcribeWhatsAppAudio(mediaId?: string) {
 
 const textFor = (locale: WhatsAppLocale, fr: string, ar: string) => locale === "ar" ? ar : fr;
 
-async function handOff(
-  db: WhatsAppDb, conversation: WhatsAppConversation, language: WhatsAppLocale | "darija_latn" = conversation.locale,
-) {
+async function handOff(db: WhatsAppDb, conversation: WhatsAppConversation) {
   const { data, error } = await db.rpc("teflook_whatsapp_handoff", { thread_id: conversation.id });
   checkDb(error);
   if (data) {
-    const body = language === "darija_latn" ? "Chokran 3la risaltk. Wa7ed lmostachar mn TefLook ghadi yjawbk hna." : textFor(language,
-      "Merci pour votre message. Un conseiller TefLook prend le relais et vous répondra ici.",
-      "شكراً على رسالتك. سيتابع معك أحد مستشاري تيفلوك هنا.");
-    await replyToConversation(db, conversation, body);
+    await replyToConversation(db, conversation,
+      "Merci pour votre message ! Un conseiller TefLook vous répondra ici sur WhatsApp.\n\n" +
+      "شكراً على رسالتك! واحد المستشار من TefLook غادي يجاوبك هنا فالواتساب.");
   }
 }
 
@@ -218,21 +215,27 @@ async function confirmFromInboundText(
   if (Date.now() - Date.parse(receivedAt) >= 24 * 60 * 60_000) return true;
   if (!request.reference && conversation.pending_action === "modifying_order") return false;
 
-  const { data: orderId, error } = await db.rpc("teflook_confirm_cod_whatsapp", {
+  const { data: confirmation, error } = await db.rpc("teflook_confirm_cod_whatsapp", {
     sender_phone: conversation.phone, order_ref: request.reference, inbound_id: inboundId, received_at: receivedAt,
+    explicit_reference: request.explicitReference,
   });
   checkDb(error);
   const locale = hasArabicScript(body) ? "ar" : conversation.locale;
-  if (orderId) {
-    await replyToConversation(db, conversation, textFor(locale,
-      `Merci ! Votre commande TefLook #${orderId} est confirmée. Nous vous tiendrons au courant de la livraison.`,
-      `شكراً! تأكد طلبك #${orderId} من TefLook. غادي نخبروك بمستجدات التوصيل.`));
+  if (confirmation) {
+    const { order_id: orderId, phone_mismatch: phoneMismatch } = confirmation;
+    await replyToConversation(db, conversation, phoneMismatch
+      ? `Merci ! Votre commande TefLook #${orderId} est confirmée. Le livreur vous appellera au numéro indiqué lors de la commande. Si vous préférez un autre numéro, envoyez-le-nous ici.\n\n` +
+        `شكراً! تأكد طلبك من TefLook رقم #${orderId}. الموصّل غادي يتاصل بالرقم اللي عطيتينا فالطلب. إلا بغيتي يتاصل برقم آخر، صيفطو لينا هنا.`
+      : textFor(locale,
+        `Merci ! Votre commande TefLook #${orderId} est confirmée. Nous vous tiendrons au courant de la livraison.`,
+        `شكراً! تأكد طلبك #${orderId} من TefLook. غادي نخبروك بمستجدات التوصيل.`));
     return true;
   }
-  if (!request.reference) return false;
-  await replyToConversation(db, conversation, textFor(locale,
-    "Nous n’avons pas pu confirmer cette référence automatiquement. Vérifiez la référence et utilisez le numéro renseigné lors de la commande.",
-    "ما قدرناش نأكدو هاد الطلب آلياً. تأكد من رقم الطلب وصيفط لينا من نفس الرقم اللي تسجلتي به."));
+  await replyToConversation(db, conversation, request.explicitReference
+    ? "Nous n’avons pas trouvé de commande à confirmer avec cette référence. Pouvez-vous vérifier la référence complète (#CMD-…) et nous la renvoyer ?\n\n" +
+      "ما لقيناش طلب نأكّدوه بهاد المرجع. عافاك تأكّد من المرجع كامل (#CMD-…) وعاود صيفطو لينا."
+    : "Nous n’avons pas trouvé de commande à confirmer avec ce numéro WhatsApp. Pouvez-vous nous envoyer la référence complète de votre commande (#CMD-…) ?\n\n" +
+      "ما لقيناش طلب نأكّدوه بهاد الرقم ديال الواتساب. عافاك صيفط لينا المرجع الكامل ديال الطلب (#CMD-…).");
   return true;
 }
 
@@ -406,7 +409,7 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
             .eq("id", conversation.id).maybeSingle();
           checkDb(error);
           if (thread?.mode === "bot") {
-            if (answer.reply.includes(HANDOFF)) await handOff(db, conversation, answer.language);
+            if (answer.reply.includes(HANDOFF)) await handOff(db, conversation);
             else await replyToConversation(db, conversation, answer.reply.slice(0, 4096));
           }
         }
