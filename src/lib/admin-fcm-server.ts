@@ -102,7 +102,18 @@ export async function sendAdminFcmNotification(payload: AdminPushPayload) {
     const db = createServiceRoleSupabaseClient();
     const notification = { title: payload.title, body: payload.body };
     const data = { url: payload.url || `https://teflook.com${ADMIN_BASE_PATH}` };
-    const android = { priority: "HIGH", ttl: "86400s", notification: { tag: payload.tag } };
+    const android = {
+      priority: "HIGH",
+      ttl: "86400s",
+      notification: {
+        tag: payload.tag,
+        notification_priority: "PRIORITY_MAX",
+        visibility: "PUBLIC",
+        default_sound: true,
+        default_vibrate_timings: true,
+        channel_id: "teflook_admin",
+      },
+    };
     const recipientAccess = new Map<string, Promise<boolean>>();
     let accessToken: string | undefined;
     let lastId: string | undefined;

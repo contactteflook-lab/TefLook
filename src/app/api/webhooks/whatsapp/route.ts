@@ -4,10 +4,21 @@ import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { normalizeMoroccanPhone, sameSecret, validWebhookSignature } from "@/lib/whatsapp-cloud";
 import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
 import { whatsappDb } from "@/lib/whatsapp-server";
+import { whatsAppReplyPreview } from "@/lib/whatsapp-types";
 import { handleDeliveryStatus, handleInbound } from "@/lib/whatsapp-webhook";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const PREVIEW_BY_TYPE: Record<string, string> = {
+  audio: "Message vocal",
+  image: "Photo",
+  video: "Vidéo",
+  document: "Document",
+  sticker: "Sticker",
+  location: "Localisation",
+  contacts: "Contact partagé",
+};
 
 export function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
@@ -36,14 +47,14 @@ export async function POST(req: NextRequest) {
 
   try {
     const db = whatsappDb();
-    const threads = new Map<string, string | undefined>();
+    const threads = new Map<string, { profile?: string; contact: string; preview: string }>();
     after(async () => {
-      await Promise.all([...threads].map(async ([id, profile]) => {
+      await Promise.all([...threads].map(async ([id, { profile, contact, preview }]) => {
         await Promise.all([
           sendAdminPushNotification({
             eventType: "whatsapp_inbound",
-            title: "Nouveau message WhatsApp",
-            body: "Ouvrez la conversation dans la boîte de réception.",
+            title: `${contact} · WhatsApp`,
+            body: preview,
             url: `https://teflook.com${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${encodeURIComponent(id)}`,
             tag: `whatsapp-${id}`,
           }),
@@ -66,11 +77,17 @@ export async function POST(req: NextRequest) {
         for (const status of value.statuses ?? []) await handleDeliveryStatus(db, status);
         const contacts = (value.contacts ?? []) as { wa_id?: string; profile?: { name?: string } }[];
         for (const message of value.messages ?? []) {
-          const id = await handleInbound(db, message);
-          if (!id) continue;
-          const phone = normalizeMoroccanPhone(message.from ?? "");
-          const profile = contacts.find(({ wa_id }) => normalizeMoroccanPhone(wa_id ?? "") === phone)?.profile?.name;
-          threads.set(id, profile ?? threads.get(id));
+          const inbound = await handleInbound(db, message);
+          if (!inbound) continue;
+          const { conversation, previewText } = inbound;
+          const { id, phone, manual_contact_name, ai_contact_name } = conversation;
+          const profileName = contacts.find(({ wa_id }) => normalizeMoroccanPhone(wa_id ?? "") === phone)?.profile?.name;
+          const profile = profileName?.trim() || threads.get(id)?.profile;
+          const contact = whatsAppReplyPreview(manual_contact_name ?? "") ||
+            whatsAppReplyPreview(profile ?? "") || whatsAppReplyPreview(ai_contact_name ?? "") || `+${phone}`;
+          const preview = whatsAppReplyPreview(previewText) ||
+            (typeof message.type === "string" && Object.hasOwn(PREVIEW_BY_TYPE, message.type) ? PREVIEW_BY_TYPE[message.type] : "Nouveau message");
+          threads.set(id, { profile, contact, preview });
         }
       }
     }

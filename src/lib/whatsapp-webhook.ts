@@ -18,8 +18,11 @@ type MetaMessage = {
   type?: string;
   text?: { body?: string };
   audio?: { id?: string };
+  image?: { caption?: string };
+  video?: { caption?: string };
+  document?: { caption?: string };
   button?: { payload?: string; text?: string };
-  interactive?: { button_reply?: { id?: string; title?: string } };
+  interactive?: { button_reply?: { id?: string; title?: string }; list_reply?: { title?: string } };
   context?: { id?: string };
 };
 
@@ -312,8 +315,9 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
   if (!phone || !event.id) return;
   const payload = event.button?.payload || event.interactive?.button_reply?.id;
   const isAudio = event.type === "audio";
+  const messageText = event.text?.body || event.button?.text || event.interactive?.button_reply?.title;
   const body = isAudio ? AUDIO_FALLBACK
-    : event.text?.body || event.button?.text || event.interactive?.button_reply?.title || payload || `[${event.type || "message"}]`;
+    : messageText || payload || `[${event.type || "message"}]`;
   const locale = hasArabicScript(body) ? "ar" : "fr";
   const conversation = await getConversation(db, phone, locale);
   const contextId = event.context?.id;
@@ -380,7 +384,11 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
     }
     checkDb((await db.from("whatsapp_messages").update({ processed_at: new Date().toISOString(), processing_until: null })
       .eq("id", claim.id)).error);
-    return conversation.id;
+    return {
+      conversation,
+      previewText: messageText || event.interactive?.list_reply?.title || event.image?.caption ||
+        event.video?.caption || event.document?.caption || "",
+    };
   } catch (error) {
     await db.from("whatsapp_messages").update({ processing_until: null }).eq("id", claim.id);
     throw error;

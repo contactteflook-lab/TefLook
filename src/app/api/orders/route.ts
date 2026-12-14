@@ -177,25 +177,19 @@ export async function POST(req: NextRequest) {
         }
       } catch {}
     }
-    const orderName =
-      mappedOrder.id.replace(/^ORD-/i, "").slice(-8).toUpperCase() || "NEW";
-    const formattedTotal = Number(mappedOrder.totalMad || 0).toFixed(2);
-    const itemCount = Array.isArray(mappedOrder.items)
-      ? mappedOrder.items.reduce(
-          (sum, item) => sum + Math.max(1, Number(item.quantity) || 1),
-          0
-        ) || 1
-      : 1;
-    const itemLabel = itemCount === 1 ? "item" : "items";
-    const originSuffix = mappedOrder.customerCity
-      ? ` • ${mappedOrder.customerCity}`
-      : "";
+    const formattedTotal = new Intl.NumberFormat("fr-MA", { maximumFractionDigits: 2 }).format(mappedOrder.totalMad);
+    const itemCount = mappedOrder.items.reduce((sum, item) => sum + Math.max(1, Number(item.quantity) || 1), 0);
+    const summary = [
+      mappedOrder.customerName,
+      mappedOrder.customerCity,
+      `${itemCount} ${itemCount === 1 ? "article" : "articles"}`,
+    ].map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ");
 
     after(async () => {
       await sendAdminPushNotification({
         eventType: "orders_cod",
-        title: `Order #${orderName}`,
-        body: `${formattedTotal} MAD, ${itemCount} ${itemLabel} from Online Store${originSuffix}`,
+        title: `🛍️ Nouvelle commande #${mappedOrder.id} · ${formattedTotal} DH`,
+        body: summary,
         icon: "https://teflook.com/logo-icon.png",
         badge: "https://teflook.com/logo-icon.png",
         url: `https://teflook.com${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(mappedOrder.id)}`,
