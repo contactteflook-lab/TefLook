@@ -1,10 +1,13 @@
 import * as webpush from "web-push";
 import { createServiceRoleSupabaseClient, isSuperAdminEmail } from "@/lib/admin-auth-server";
+import { sendAdminFcmNotification } from "@/lib/admin-fcm-server";
+import { normalizePermissions } from "@/lib/admin-rbac";
 
 export type AdminPushEventType =
   | "orders"
   | "orders_cod"
   | "messages"
+  | "whatsapp_inbound"
   | "reviews"
   | "stock";
 
@@ -55,11 +58,22 @@ const EVENT_COLUMN_MAP: Record<AdminPushEventType, string> = {
   orders: "notify_orders",
   orders_cod: "notify_orders",
   messages: "notify_messages",
+  whatsapp_inbound: "notify_messages",
   reviews: "notify_reviews",
   stock: "notify_stock",
 };
 
 export async function sendAdminPushNotification(
+  payload: AdminPushPayload
+): Promise<{ sent: number; failed: number }> {
+  const [web, fcm] = await Promise.all([
+    sendAdminWebPushNotification(payload),
+    sendAdminFcmNotification(payload),
+  ]);
+  return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
+}
+
+async function sendAdminWebPushNotification(
   payload: AdminPushPayload
 ): Promise<{ sent: number; failed: number }> {
   const vapid = getVapidConfig();
@@ -101,14 +115,19 @@ export async function sendAdminPushNotification(
     for (let offset = 0; offset < staffIds.length; offset += 100) {
       const { data: staff, error: staffError } = await supabaseAdmin
         .from("admin_staff_roles")
-        .select("user_id")
+        .select("user_id, role, permissions")
         .eq("is_active", true)
         .in("user_id", staffIds.slice(offset, offset + 100));
       if (staffError) {
         console.error("Admin push staff lookup failed", { code: staffError.code });
         continue;
       }
-      for (const member of staff) activeStaffIds.add(member.user_id);
+      for (const member of staff) {
+        if (payload.eventType !== "whatsapp_inbound" || member.role === "admin" ||
+            normalizePermissions(member.permissions, member.role).whatsapp_support.view) {
+          activeStaffIds.add(member.user_id);
+        }
+      }
     }
 
     const recipients = subs.filter((sub) =>

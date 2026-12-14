@@ -39,6 +39,14 @@ All scopes start disabled. The response is `{}` until a scope is enabled, and di
 
 Gemini handles contact corrections and quantity changes to existing order lines. The server recalculates shipping and totals and verifies stock. New products, variant changes, and price adjustments are routed to an advisor.
 
+## Android admin notifications
+
+1. Apply `supabase/migrations/20261213050000_create_admin_fcm_tokens.sql` and set `SUPABASE_SERVICE_ROLE_KEY` and `FIREBASE_SERVICE_ACCOUNT_JSON` in the Next.js server environment. Use the full service-account JSON for the Firebase project that registers the Android app, with permission to send FCM HTTP v1 messages.
+2. In the Android wrapper, request notification permission and obtain the Firebase registration token. In the admin WebView, call `window.teflookAdminFcm.registerToken(token)` once the bridge is available. Listen for `teflook:admin-fcm-ready` on `window` to pass a token received before sign-in, and call the same method on token refresh. The method returns a promise that rejects if registration fails.
+3. On a notification tap, pass `data.url` from the Android launch intent or Capacitor push action to `window.teflookAdminFcm.openNotification(url)`. For a cold launch, hold the URL until the bridge is ready. The method returns whether the admin shell accepted the link.
+
+The token API accepts `POST` and `DELETE` with JSON `{ "token": "…" }` and uses the admin session cookie. Web Push settings continue to control browser subscriptions. Android delivery uses the registered device and the staff account's permissions.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

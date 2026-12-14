@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
 import { ADMIN_LOGIN_PATH } from "@/lib/admin-config";
+import { connectAdminFcmBridge } from "@/lib/admin-fcm-client";
 import {
   type AdminPermissions,
   type AdminRole,
@@ -86,6 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const fcmBridge = useRef<ReturnType<typeof connectAdminFcmBridge> | null>(null);
 
   const toggleSidebarCollapsed = React.useCallback(() => {
     setIsSidebarCollapsed((prev) => {
@@ -296,9 +298,23 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     };
   }, [sessionState.authenticated, isLoginRoute]);
 
+  useEffect(() => {
+    if (isLoginRoute || !sessionState.authenticated) return;
+
+    const bridge = connectAdminFcmBridge((url) => router.push(url));
+    fcmBridge.current = bridge;
+    return () => {
+      bridge.disconnect();
+      fcmBridge.current = null;
+    };
+  }, [isLoginRoute, router, sessionState.authenticated, sessionState.email]);
+
   async function handleLogout() {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
+    await fcmBridge.current?.unregister().catch(() => {
+      console.warn("Could not remove this device's Android push registration");
+    });
     await logoutAdmin();
   }
 

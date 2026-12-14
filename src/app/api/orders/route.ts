@@ -191,17 +191,19 @@ export async function POST(req: NextRequest) {
       ? ` • ${mappedOrder.customerCity}`
       : "";
 
-    await sendAdminPushNotification({
-      eventType: "orders_cod",
-      title: `Order #${orderName}`,
-      body: `${formattedTotal} MAD, ${itemCount} ${itemLabel} from Online Store${originSuffix}`,
-      icon: "https://teflook.com/logo-icon.png",
-      badge: "https://teflook.com/logo-icon.png",
-      url: `https://teflook.com/tl-k9x4m-control-7v2p/orders?orderId=${encodeURIComponent(mappedOrder.id)}`,
-      tag: `order-${mappedOrder.id.slice(0, 64)}`,
-      vibrate: [200, 100, 200],
-      actions: [{ action: "view", title: "Voir la commande" }],
-    }).catch((err) => console.error("Order push notification error:", err));
+    after(async () => {
+      await sendAdminPushNotification({
+        eventType: "orders_cod",
+        title: `Order #${orderName}`,
+        body: `${formattedTotal} MAD, ${itemCount} ${itemLabel} from Online Store${originSuffix}`,
+        icon: "https://teflook.com/logo-icon.png",
+        badge: "https://teflook.com/logo-icon.png",
+        url: `https://teflook.com${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(mappedOrder.id)}`,
+        tag: `order-${mappedOrder.id.slice(0, 64)}`,
+        vibrate: [200, 100, 200],
+        actions: [{ action: "view", title: "Voir la commande" }],
+      });
+    });
 
     return NextResponse.json(
       {

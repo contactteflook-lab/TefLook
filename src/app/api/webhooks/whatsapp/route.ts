@@ -1,4 +1,6 @@
 import { after, NextRequest } from "next/server";
+import { ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
+import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { normalizeMoroccanPhone, sameSecret, validWebhookSignature } from "@/lib/whatsapp-cloud";
 import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
 import { whatsappDb } from "@/lib/whatsapp-server";
@@ -37,12 +39,23 @@ export async function POST(req: NextRequest) {
     const threads = new Map<string, string | undefined>();
     after(async () => {
       await Promise.all([...threads].map(async ([id, profile]) => {
-        try {
-          const result = await analyzeWhatsAppConversation(db, id, profile);
-          if (result.status === "superseded") await analyzeWhatsAppConversation(db, id, profile);
-        } catch (error) {
-          console.error("WhatsApp inbox analysis failed", id, error instanceof Error ? error.name : "unknown");
-        }
+        await Promise.all([
+          sendAdminPushNotification({
+            eventType: "whatsapp_inbound",
+            title: "Nouveau message WhatsApp",
+            body: "Ouvrez la conversation dans la boîte de réception.",
+            url: `https://teflook.com${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${encodeURIComponent(id)}`,
+            tag: `whatsapp-${id}`,
+          }),
+          (async () => {
+            try {
+              const result = await analyzeWhatsAppConversation(db, id, profile);
+              if (result.status === "superseded") await analyzeWhatsAppConversation(db, id, profile);
+            } catch (error) {
+              console.error("WhatsApp inbox analysis failed", id, error instanceof Error ? error.name : "unknown");
+            }
+          })(),
+        ]);
       }));
     });
     for (const entry of payload.entry ?? []) {
