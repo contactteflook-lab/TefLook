@@ -301,28 +301,28 @@ export default function AdminDataBackupPage() {
     },
     {
       entity: "products",
-      title: "Catalogue Produits",
+      title: "Produits",
       subtitle: "SKU, noms FR/AR, prix MAD, COGS, stock",
       count: counts.products,
       icon: Package,
     },
     {
       entity: "reviews",
-      title: "Avis & Témoignages",
+      title: "Avis clients",
       subtitle: "Notes clients, villes, avis vérifiés",
       count: counts.reviews,
       icon: MessageSquare,
     },
     {
       entity: "faqs",
-      title: "FAQs Dynamiques",
+      title: "FAQ",
       subtitle: "Questions / réponses bilingues FR & AR",
       count: counts.faqs,
       icon: HelpCircle,
     },
     {
       entity: "newsletter",
-      title: "Abonnés Newsletter",
+      title: "Newsletter",
       subtitle: "Emails, langue préférée, source et statut",
       count: counts.newsletter,
       icon: Mail,
@@ -390,22 +390,22 @@ export default function AdminDataBackupPage() {
       )}
 
       {/* Full Backup Card Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {datasetCards.map((card) => {
           const Icon = card.icon;
           const isExporting = exportingEntity === card.entity;
           return (
             <div
               key={card.entity}
-              className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-4"
+              className="bg-white border border-gray-200/80 min-w-0 rounded-2xl p-3 shadow-xs flex flex-col justify-between gap-2 sm:p-4"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0">
+              <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                <div className="flex min-w-0 items-start gap-2">
+                  <div className="hidden size-8 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 sm:flex">
                     <Icon size={18} />
                   </div>
-                  <div>
-                    <h2 className="text-sm font-bold text-gray-900">{card.title}</h2>
+                  <div className="min-w-0">
+                    <h2 className="admin-kpi-label text-xs font-bold text-gray-900 sm:text-sm">{card.title}</h2>
                     <p className="text-xs text-gray-500 mt-0.5">{card.subtitle}</p>
                   </div>
                 </div>
@@ -421,24 +421,24 @@ export default function AdminDataBackupPage() {
                   size="sm"
                   disabled={isExporting}
                   onClick={() => void handleQuickExportCsv(card.entity)}
-                  className="flex-1 rounded-xl text-xs gap-1.5 cursor-pointer border-gray-200 hover:border-[#2A7B7B]/40"
+                  className="flex-1 rounded-xl px-1.5 text-[11px] gap-1 cursor-pointer sm:px-2.5 sm:text-xs border-gray-200 hover:border-[#2A7B7B]/40"
                 >
                   {isExporting ? (
                     <Loader2 size={13} className="animate-spin" />
                   ) : (
-                    <FileSpreadsheet size={13} className="text-[#2A7B7B]" />
+                    <FileSpreadsheet size={13} className="hidden text-[#2A7B7B] sm:block" />
                   )}
-                  Exporter CSV
+                  Exporter
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => downloadCsvTemplate(card.entity)}
-                  className="rounded-xl text-xs gap-1 text-gray-600 hover:text-gray-900 cursor-pointer"
+                  className="rounded-xl px-1.5 text-[11px] gap-1 sm:px-2.5 sm:text-xs text-gray-600 hover:text-gray-900 cursor-pointer"
                   title="Télécharger un modèle CSV vide avec en-têtes"
                 >
-                  <Download size={13} />
+                  <Download size={13} className="hidden sm:block" />
                   Modèle
                 </Button>
               </div>
@@ -447,13 +447,13 @@ export default function AdminDataBackupPage() {
         })}
 
         {/* Full JSON Snapshot Info Card */}
-        <div className="bg-gradient-to-br from-[#2A7B7B]/5 to-amber-50/60 border border-[#2A7B7B]/20 rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-4">
+        <div className="bg-gradient-to-br from-[#2A7B7B]/5 to-amber-50/60 border border-[#2A7B7B]/20 min-w-0 rounded-2xl p-3 shadow-xs flex flex-col justify-between gap-2 sm:p-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#2A7B7B] text-white flex items-center justify-center shrink-0">
+            <div className="hidden size-8 shrink-0 items-center justify-center rounded-xl bg-[#2A7B7B] text-white sm:flex">
               <FileJson size={18} />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-gray-900">
+              <h2 className="admin-kpi-label text-xs font-bold text-gray-900 sm:text-sm">
                 Sauvegarde JSON
               </h2>
               <p className="text-xs text-gray-600 mt-0.5">
@@ -463,9 +463,9 @@ export default function AdminDataBackupPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2A7B7B]/15">
-            <span className="text-[11px] font-medium text-gray-600">
-              9 tables exportées
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A7B7B]/15 pt-2">
+            <span className="text-[11px] font-medium tabular-nums text-gray-600">
+              9 tables
             </span>
             <Button
               type="button"
@@ -479,7 +479,7 @@ export default function AdminDataBackupPage() {
               ) : (
                 <Download size={13} />
               )}
-              Télécharger .JSON
+              Exporter JSON
             </Button>
           </div>
         </div>

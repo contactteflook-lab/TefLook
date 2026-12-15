@@ -485,7 +485,7 @@ export default function AdminTeamPage() {
                 className="h-11 rounded-xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white font-display font-bold text-xs sm:text-sm px-5 shadow-md shadow-[#4B9393]/20 cursor-pointer shrink-0"
               >
                 <UserPlus size={17} className="mr-2" />
-                Ajouter un membre
+                Ajouter membre
               </Button>
           )}
         </div>

@@ -472,7 +472,7 @@ export default function AdminResearchDossierPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:border-[#2A7B7B] hover:text-[#2A7B7B] transition"
           >
             <ArrowLeft size={14} />
-            <span>Retour aux études</span>
+            <span>Études marché</span>
           </Link>
 
           <span className="text-xs text-muted-foreground">
@@ -493,7 +493,7 @@ export default function AdminResearchDossierPage() {
           </span>
         </div>
 
-        <div className="admin-page-actions flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 items-center gap-2 md:flex md:flex-wrap">
           <div className="relative">
             <Button
               type="button"
@@ -508,12 +508,12 @@ export default function AdminResearchDossierPage() {
               ) : (
                 <Download size={14} className="text-[#2A7B7B]" />
               )}
-              <span>Exporter le dossier</span>
+              <span>Exporter</span>
               <ChevronDown size={13} />
             </Button>
 
             {exportMenuOpen && (
-              <div className="absolute right-0 top-full z-30 mt-1 w-full rounded-2xl border border-border bg-card p-1.5 shadow-xl space-y-1 text-xs md:w-64">
+              <div className="absolute left-0 top-full z-30 mt-1 w-56 md:left-auto md:right-0 rounded-2xl border border-border bg-card p-1.5 shadow-xl space-y-1 text-xs md:w-64">
                 <button
                   type="button"
                   onClick={() => void handleExport("pdf")}

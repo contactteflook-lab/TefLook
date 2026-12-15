@@ -223,7 +223,7 @@ export default function AdminPixelsPage() {
               className="rounded-xl text-xs font-semibold cursor-pointer"
             >
               <RotateCcw size={14} className="mr-1.5" />
-              Réinitialiser par défaut
+              Réinitialiser
             </Button>
             <Button
               type="button"
@@ -236,7 +236,7 @@ export default function AdminPixelsPage() {
               ) : (
                 <Save size={15} className="mr-1.5" />
               )}
-              Enregistrer les Pixels
+              Enregistrer pixels
             </Button>
           </div>
         )}

@@ -38,11 +38,11 @@ const RANGE_OPTIONS: {
   label: string;
   withCalendarIcon?: boolean;
 }[] = [
-  { value: "24h", label: "Dernières 24h" },
-  { value: "3d", label: "3 derniers jours" },
-  { value: "7d", label: "7 derniers jours" },
-  { value: "30d", label: "30 derniers jours" },
-  { value: "all", label: "Tout le temps" },
+  { value: "24h", label: "24 h" },
+  { value: "3d", label: "3 jours" },
+  { value: "7d", label: "7 jours" },
+  { value: "30d", label: "30 jours" },
+  { value: "all", label: "Tout" },
   { value: "custom", label: "Personnalisé", withCalendarIcon: true },
 ];
 
@@ -186,7 +186,7 @@ export default function AdminFunnelAnalyticsPage() {
     ? [
         {
           number: 1,
-          label: "Impressions (Visites totales du site)",
+          label: "Impressions",
           value: k.impressions.toLocaleString("fr-FR"),
           subtext: "Nombre total de visites sur le site",
           tooltip:
@@ -195,7 +195,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 2,
-          label: "Reach / Portée (Visiteurs uniques)",
+          label: "Portée",
           value: k.reach.toLocaleString("fr-FR"),
           subtext: "Appareils / visiteurs uniques",
           tooltip:
@@ -204,7 +204,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 3,
-          label: "Frequency / Fréquence",
+          label: "Fréquence",
           value: `${k.frequency.toFixed(2)}x`,
           subtext: "Visites moyennes par visiteur unique",
           tooltip:
@@ -232,7 +232,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 5,
-          label: "Visiteurs première fois",
+          label: "Nouveaux visiteurs",
           value: k.firstTimeVisitors.toLocaleString("fr-FR"),
           subtext: `Sur ${k.totalUniqueVisitors.toLocaleString("fr-FR")} visiteurs uniques`,
           tooltip: "Visiteurs uniques dont la première visite a eu lieu sur la période",
@@ -248,7 +248,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 7,
-          label: "Temps moyen par page",
+          label: "Temps par page",
           value: formatDurationCompact(k.avgTimePerPageSeconds),
           subtext: "Durée moyenne par page consultée",
           tooltip: "Moyenne de duration_seconds issue des événements page_exit",
@@ -256,7 +256,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 8,
-          label: "Inscriptions Email / Newsletter",
+          label: "Inscriptions",
           value: k.emailNewsletterSignups.toLocaleString("fr-FR"),
           subtext: "Newsletter footer + e-mails commandes",
           tooltip: "Événements newsletter_signup + e-mails uniques capturés",
@@ -269,7 +269,7 @@ export default function AdminFunnelAnalyticsPage() {
     ? [
         {
           number: 9,
-          label: "Nombre de conversions",
+          label: "Conversions",
           value: k.conversionsCount.toLocaleString("fr-FR"),
           subtext: `${Math.round(k.totalRevenueMad).toLocaleString("fr-FR")} MAD générés`,
           tooltip: "Nombre total de commandes COD valides dans public.orders",
@@ -277,7 +277,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 10,
-          label: "Temps jusqu'à conversion",
+          label: "Délai conversion",
           value: formatDurationCompact(k.avgTimeToConversionSeconds),
           subtext: "De la 1re visite à la commande COD",
           tooltip: "Délai moyen entre le premier page_view et order_completed",
@@ -285,7 +285,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 11,
-          label: "Coût par conversion (CPA)",
+          label: "CPA",
           value: `${k.costPerConversionMad.toFixed(2)} MAD`,
           subtext: `Budget Ads : ${metricsForm.ad_spend_mad.toLocaleString("fr-FR")} MAD`,
           tooltip: "ad_spend_mad ÷ Nombre de conversions",
@@ -293,7 +293,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 12,
-          label: "Points de contact moyens",
+          label: "Points de contact",
           value: k.avgTouchpoints.toFixed(2),
           subtext: "Visites / sessions avant achat",
           tooltip: "Moyenne des sessions (session_id) avant order_completed",
@@ -301,7 +301,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 13,
-          label: "Panier moyen (AOV)",
+          label: "Panier moyen",
           value: `${Math.round(k.averageOrderSizeMad).toLocaleString("fr-FR")} MAD`,
           subtext: "Chiffre d'affaires ÷ Commandes",
           tooltip: "Revenu total ÷ Nombre de commandes sur la période",
@@ -309,7 +309,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 14,
-          label: "Abandon de panier",
+          label: "Abandons",
           value: k.abandonedCartVisitorsCount.toLocaleString("fr-FR"),
           subtext: `${k.abandonedCartVisitorsCount} ${
             k.abandonedCartVisitorsCount === 1
@@ -327,7 +327,7 @@ export default function AdminFunnelAnalyticsPage() {
     ? [
         {
           number: 15,
-          label: "Taux d'achat répété",
+          label: "Achats répétés",
           value: `${k.repeatPurchaseRatePct.toFixed(1)}%`,
           subtext: `${k.repeatCustomersCount} récurrents / ${k.uniqueCustomersCount} clients`,
           tooltip: "% de numéros de téléphone (customer_phone) avec 2+ commandes",
@@ -335,7 +335,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 16,
-          label: "Délai moyen entre achats",
+          label: "Délai entre achats",
           value:
             k.avgDaysBetweenPurchases !== null
               ? `${k.avgDaysBetweenPurchases.toFixed(1)} j`
@@ -346,7 +346,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 17,
-          label: "Commandes par client",
+          label: "Cmd par client",
           value: k.ordersPerCustomer.toFixed(2),
           subtext: "Fréquence d'achat par numéro unique",
           tooltip: "Total commandes ÷ Clients uniques (customer_phone)",
@@ -354,7 +354,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 18,
-          label: "Taux d'activation de compte",
+          label: "Activation compte",
           value: `${k.accountActivationRatePct.toFixed(1)}%`,
           subtext: `${k.accountActivationsCount.toLocaleString("fr-FR")} comptes activés`,
           tooltip: "account_activations ÷ Inscriptions / acheteurs",
@@ -362,7 +362,7 @@ export default function AdminFunnelAnalyticsPage() {
         },
         {
           number: 19,
-          label: "Programme fidélité / parrainage",
+          label: "Fidélité / parrainage",
           value: k.loyaltyRewardsEngagements.toLocaleString("fr-FR"),
           subtext: "Campagnes fidélité + codes promo/parrainage",
           tooltip: "marketing_metrics.rewards_engagements + codes parrainage/promo",
@@ -408,7 +408,7 @@ export default function AdminFunnelAnalyticsPage() {
   );
 
   return (
-    <div className="space-y-8 max-w-6xl">
+    <div className="max-w-6xl space-y-3 md:space-y-8">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -446,7 +446,7 @@ export default function AdminFunnelAnalyticsPage() {
                   id="edit-metrics-title"
                   className="font-display text-lg font-bold text-[#1A3C34]"
                 >
-                  Modifier les campagnes
+                  Modifier campagnes
                 </h2>
                 <p className="text-xs text-[#1A3C34]/65 mt-0.5">
                   Période active :{" "}
@@ -549,10 +549,10 @@ export default function AdminFunnelAnalyticsPage() {
       )}
 
       {/* Header & Top Controls */}
-      <div className="space-y-4 pb-5 border-b border-[#4B9393]/15">
+      <div className="space-y-2 pb-2 border-b border-[#4B9393]/15 md:space-y-4 md:pb-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#4B9393]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#4B9393] mb-2">
+            <div className="mb-2 hidden items-center gap-2 rounded-full bg-[#4B9393]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#4B9393] md:inline-flex">
               <BarChart3 size={13} />
               <span>Analytics TefLook</span>
             </div>
@@ -605,12 +605,13 @@ export default function AdminFunnelAnalyticsPage() {
 
         {/* Expanded Date Range Filter Bar + Custom Date Inputs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/80 p-1.5 text-xs font-bold">
+          <div className="admin-page-actions inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/80 p-1.5 text-xs font-bold">
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => setRange(opt.value)}
+                aria-pressed={range === opt.value}
                 className={cn(
                   "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer",
                   range === opt.value
@@ -689,7 +690,7 @@ export default function AdminFunnelAnalyticsPage() {
         <>
           {/* Visual 4-Stage Conversion Funnel Bar */}
           {data && (
-            <section className="rounded-3xl border border-[#4B9393]/20 bg-[#F3EFE6]/65 p-5 sm:p-6 shadow-xs space-y-4">
+            <section className="rounded-3xl border border-[#4B9393]/20 bg-[#F3EFE6]/65 p-3 sm:p-6 shadow-xs space-y-2.5 sm:space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#1A3C34]">
                   <TrendingUp size={17} className="text-[#4B9393]" />
@@ -700,7 +701,7 @@ export default function AdminFunnelAnalyticsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 items-stretch">
                 {data.stages.map((stage, idx) => {
                   const barPct = Math.max(
                     8,
@@ -715,10 +716,10 @@ export default function AdminFunnelAnalyticsPage() {
                   return (
                     <div
                       key={stage.key}
-                      className="relative rounded-2xl border border-[#4B9393]/15 bg-white p-4 flex flex-col justify-between gap-3 shadow-2xs"
+                      className="relative rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-3 shadow-2xs"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#4B9393]">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                        <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-[#4B9393]">
                           {stage.title}
                         </span>
                         {stage.conversionToNextPct !== null && (
@@ -730,7 +731,7 @@ export default function AdminFunnelAnalyticsPage() {
                       </div>
 
                       <div>
-                        <div className="font-display text-2xl font-extrabold text-[#1A3C34] tabular-nums">
+                        <div className="admin-kpi-value font-display text-2xl font-extrabold text-[#1A3C34] tabular-nums">
                           {stage.primaryFormatted}
                         </div>
                         <p className="text-[11px] font-semibold text-[#1A3C34]/70 mt-0.5">
@@ -766,7 +767,7 @@ export default function AdminFunnelAnalyticsPage() {
               return (
                 <section
                   key={stage.stageTitle}
-                  className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-7 shadow-xs space-y-5"
+                  className="rounded-3xl border border-[#4B9393]/20 bg-white p-3 sm:p-7 shadow-xs space-y-3 sm:space-y-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#4B9393]/12">
                     <div className="flex items-center gap-3">
@@ -792,15 +793,15 @@ export default function AdminFunnelAnalyticsPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
                     {stage.kpis.map((kpi) => (
                       <div
                         key={kpi.number}
-                        className="rounded-2xl border border-[#4B9393]/12 bg-[#F3EFE6]/45 p-4 flex flex-col justify-between gap-2.5 hover:border-[#4B9393]/35 transition-colors"
+                        className="rounded-2xl border border-[#4B9393]/12 bg-[#F3EFE6]/45 min-w-0 p-3 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2.5 hover:border-[#4B9393]/35 transition-colors"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-xs font-bold text-[#1A3C34]/85 leading-snug">
-                            <span className="text-[#4B9393] me-1 tabular-nums">
+                          <span className="admin-kpi-label text-xs font-bold text-[#1A3C34]/85 leading-snug" title={kpi.label}>
+                            <span className="hidden text-[#4B9393] me-1 tabular-nums sm:inline">
                               #{kpi.number}
                             </span>
                             {kpi.label}
@@ -815,7 +816,7 @@ export default function AdminFunnelAnalyticsPage() {
 
                         <div
                           className={cn(
-                            "font-display text-2xl font-extrabold tabular-nums tracking-tight",
+                            "admin-kpi-value font-display text-2xl font-extrabold tabular-nums tracking-tight",
                             kpi.accent === "coral"
                               ? "text-[#F67D56]"
                               : kpi.accent === "teal"

@@ -393,49 +393,49 @@ export default function AdminUpsellsPage() {
       )}
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Offres Actives
             </p>
-            <p className="mt-1.5 font-display text-3xl font-black text-foreground tabular-nums">
+            <p className="mt-1.5 admin-kpi-value font-display text-2xl font-black text-foreground tabular-nums">
               {activeOffersCount}
               <span className="text-sm font-semibold text-muted-foreground ml-1.5">
                 / {offers.length}
               </span>
             </p>
           </div>
-          <div className="grid size-11 place-items-center rounded-2xl bg-[#3D998A]/12 text-[#3D998A]">
+          <div className="hidden shrink-0 place-items-center sm:grid sm:size-11 rounded-2xl bg-[#3D998A]/12 text-[#3D998A]">
             <Layers size={20} />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Conversions Upsell
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Conversions
             </p>
-            <p className="mt-1.5 font-display text-3xl font-black text-[#2E7D70] tabular-nums">
+            <p className="mt-1.5 admin-kpi-value font-display text-2xl font-black text-[#2E7D70] tabular-nums">
               {totalConversions.toLocaleString("fr-FR")}
             </p>
           </div>
-          <div className="grid size-11 place-items-center rounded-2xl bg-emerald-500/12 text-emerald-600">
+          <div className="hidden shrink-0 place-items-center sm:grid sm:size-11 rounded-2xl bg-emerald-500/12 text-emerald-600">
             <TrendingUp size={20} />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Revenu additionnel
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Revenu upsell
             </p>
-            <p className="mt-1.5 font-display text-3xl font-black text-[#F67D56] tabular-nums">
+            <p className="mt-1.5 admin-kpi-value font-display text-2xl font-black text-[#F67D56] tabular-nums">
               {totalExtraRevenue.toLocaleString("fr-FR")}{" "}
               <span className="text-sm font-bold">MAD</span>
             </p>
           </div>
-          <div className="grid size-11 place-items-center rounded-2xl bg-[#F67D56]/12 text-[#F67D56]">
+          <div className="hidden shrink-0 place-items-center sm:grid sm:size-11 rounded-2xl bg-[#F67D56]/12 text-[#F67D56]">
             <Wallet size={20} />
           </div>
         </div>

@@ -572,20 +572,40 @@
   .admin-console .admin-main :has(> .admin-page-actions):has(h1) {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
+    gap: 8px;
   }
 
   .admin-console .admin-topbar :is(.admin-search, .admin-mode-button) :is(span, kbd, svg:not(:first-child)) {
     display: none;
   }
 
-  .admin-console .admin-main :is(.admin-page-actions, .admin-kpi-grid) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    width: 100%;
+  .admin-console .admin-main .admin-page-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 4px;
   }
 
-  .admin-console .admin-main :is(.admin-page-actions, .admin-order-card-actions) > :is(button, a:not(.hidden), label, select) {
+  .admin-console .admin-main .admin-page-actions > * {
+    flex: 0 0 auto;
+  }
+
+  .admin-console .admin-main .admin-page-actions > :is(button, a) {
+    min-height: 44px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+
+  .admin-console .admin-main .admin-page-actions > :is(button, a) svg {
+    flex-shrink: 0;
+  }
+
+  .admin-console .admin-main .admin-order-card-actions > :is(button, a:not(.hidden), label, select) {
     width: 100%;
     min-height: 44px;
     height: auto;
@@ -606,6 +626,19 @@
   .admin-console .admin-main .truncate {
     overflow: visible;
     text-overflow: clip;
+  }
+
+  .admin-console .admin-main .admin-kpi-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    letter-spacing: normal;
+  }
+
+  .admin-console .admin-main .admin-kpi-value {
+    font-size: clamp(1rem, 4.5vw, 1.375rem);
+    line-height: 1.2;
   }
 
   .admin-console .admin-main :is(fieldset, input, select, textarea) {
@@ -713,15 +746,8 @@
 }
 
 
-.admin-console .admin-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 12px;
-}
-
 .admin-console .admin-kpi {
   min-width: 0;
-  padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--admin-panel-radius);
   background: var(--card);
@@ -732,14 +758,6 @@
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
-}
-
-.admin-console .admin-kpi-value {
-  margin-block: 10px 3px;
-  font-size: clamp(1.375rem, 2vw, 1.75rem);
-  line-height: 1.2;
-  font-weight: 650;
-  letter-spacing: -0.025em;
 }
 
 .admin-console .admin-main :is(button, a).bg-brand-teal,

@@ -204,7 +204,7 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-3 md:space-y-8">
       {/* Settings Toast Notification */}
       {settingsToast && (
         <div
@@ -218,7 +218,7 @@ export default function AdminDashboardPage() {
       )}
 
       {/* 1. Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 md:pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
             Vue d’ensemble
@@ -238,51 +238,51 @@ export default function AdminDashboardPage() {
           <Button asChild variant="outline" size="sm" className="gap-2 rounded-xl text-xs">
             <Link href={ADMIN_PRODUCTS_PATH}>
               <Plus size={15} />
-              Catalogue produits
+              Catalogue
             </Link>
           </Button>
           <Button asChild size="sm" className="gap-2 rounded-xl text-xs">
             <Link href={ADMIN_ORDERS_PATH}>
               <Truck size={15} />
-              Commandes ({stats.pendingOrders} en attente)
+              Commandes
             </Link>
           </Button>
         </div>
       </div>
 
-      <section aria-label="Indicateurs clés" className="admin-kpi-grid">
+      <section aria-label="Indicateurs clés" className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {[
           {
-            label: "Chiffre d’affaires COD",
+            label: "CA encaissé",
             value: stats.totalRevenue.toLocaleString("fr-FR") + " MAD",
-            detail: "Livrées et encaissées",
+            detail: "Colis livrés",
             icon: Coins,
           },
           {
-            label: "Commandes reçues",
+            label: "Commandes",
             value: stats.totalOrdersCount.toLocaleString("fr-FR"),
-            detail: stats.pendingOrders.toLocaleString("fr-FR") + " en attente de confirmation",
+            detail: stats.pendingOrders.toLocaleString("fr-FR") + " en attente",
             icon: Truck,
           },
           {
-            label: "Taux de confirmation",
+            label: "Confirmation COD",
             value: stats.confirmationRate + "%",
-            detail: "Confirmations COD",
+            detail: "Taux de confirmation",
             icon: CheckCircle2,
           },
           {
-            label: "Produits au catalogue",
+            label: "Produits",
             value: stats.productsCount.toLocaleString("fr-FR"),
             detail: "6 piliers",
             icon: Package,
           },
         ].map(({ label, value, detail, icon: Icon }) => (
-          <article key={label} className="admin-kpi">
+          <article key={label} className="admin-kpi p-3 sm:p-4">
             <div className="flex items-start justify-between gap-2">
-              <h2>{label}</h2>
+              <h2 className="admin-kpi-label">{label}</h2>
               <Icon size={17} aria-hidden="true" className="shrink-0 text-[var(--admin-accent)]" />
             </div>
-            <p className="admin-kpi-value">{value}</p>
+            <p className="admin-kpi-value mb-1 mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:mt-2">{value}</p>
             <p className="text-xs text-muted-foreground">{detail}</p>
           </article>
         ))}

@@ -354,7 +354,7 @@ export default function AdminCategoriesPage() {
                 size={14}
                 className={isSyncingDefaults ? "animate-spin" : ""}
               />
-              Synchroniser les 6 piliers
+              Synchroniser piliers
             </Button>
             <Button
               type="button"

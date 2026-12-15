@@ -55,9 +55,9 @@ function AiExpertsWorkspace() {
             href={`${tokenEndpoint}?open=1`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-current px-3 text-sm font-medium hover:underline md:min-h-9 md:w-auto"
+            className="inline-flex min-h-11 self-start items-center justify-center gap-2 rounded-lg border border-current px-3 text-sm font-medium hover:underline md:min-h-9 md:w-auto"
           >
-            Open in New Tab <ExternalLink size={14} aria-hidden="true" />
+            Open new tab <ExternalLink size={14} aria-hidden="true" />
           </a>
         )}
       </div>

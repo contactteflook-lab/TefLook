@@ -822,6 +822,8 @@ function AdminOrdersPage() {
             variant="outline"
             size="sm"
             onClick={() => setFiltersOpenMobile((v) => !v)}
+            aria-expanded={filtersOpenMobile}
+            aria-controls="admin-order-filters"
             className="lg:hidden rounded-xl text-xs gap-1.5 cursor-pointer"
           >
             <SlidersHorizontal size={14} />
@@ -836,7 +838,7 @@ function AdminOrdersPage() {
             className="rounded-xl text-xs gap-1.5 cursor-pointer"
           >
             <Download size={14} />
-            <span>Exporter CSV ({filteredOrders.length})</span>
+            <span>Export CSV ({filteredOrders.length})</span>
           </Button>
           {canEditOrders && (
             <Button
@@ -879,6 +881,7 @@ function AdminOrdersPage() {
 
       {/* Advanced Multi-Criteria Filter & Sorting Bar */}
       <div
+        id="admin-order-filters"
         className={cn(
           "admin-orders-filter p-4 space-y-4",
           filtersOpenMobile ? "block" : "hidden lg:block"

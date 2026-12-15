@@ -182,14 +182,14 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
       {evidence && (
         <>
           {evidence.notices.length > 0 && <p role="status" className="text-sm text-muted-foreground">{evidence.notices.join(" ")}</p>}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="admin-page-actions flex flex-wrap items-center gap-2.5">
             <Button type="button" disabled={!hasEvidence || Boolean(pending)} onClick={analyze} className="gap-2">
-              <Sparkles size={16} /> {pending === "analyze" ? "Analyse Gemini…" : "AI Market & Gap Analysis"}
+              <Sparkles size={16} /> {pending === "analyze" ? "Analyse Gemini…" : "Analyser le marché"}
             </Button>
             <Button type="button" variant="outline" disabled={!hasEvidence || Boolean(pending) || Boolean(savedId)} onClick={save} className="gap-2">
-              <Save size={16} /> {pending === "save" ? "Enregistrement…" : "Save to Research Notes"}
+              <Save size={16} /> {pending === "save" ? "Enregistrement…" : "Enregistrer note"}
             </Button>
-            {savedId && <Link href={`${ADMIN_RESEARCH_PATH}/${savedId}`} className="text-sm font-semibold text-brand-teal underline">Ouvrir la note enregistrée</Link>}
+            {savedId && <Link href={`${ADMIN_RESEARCH_PATH}/${savedId}`} className="text-sm font-semibold text-brand-teal underline">Ouvrir la note</Link>}
           </div>
           {analysis && (
             <section className="grid gap-4 lg:grid-cols-2">

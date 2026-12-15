@@ -316,7 +316,7 @@ export default function AdminSettingsPage() {
 
               {/* Actions Bar */}
               {canEditSettings && (
-                <div className="admin-page-actions flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+                <div className="admin-page-actions flex flex-wrap items-center gap-2 border-t border-border pt-4 md:justify-between">
                   <Button
                     type="button"
                     variant="outline"

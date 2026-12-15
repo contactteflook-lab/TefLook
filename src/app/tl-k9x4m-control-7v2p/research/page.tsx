@@ -614,7 +614,7 @@ export default function AdminResearchPage() {
             )}
           >
             <Bot size={14} />
-            <span>Scanner IA &amp; SerpApi</span>
+            <span>Scanner IA</span>
           </Button>
 
           {/* Export / Import CSV */}
@@ -1760,14 +1760,14 @@ export default function AdminResearchPage() {
 
   return (
     <div className="max-w-7xl space-y-5">
-      <nav aria-label="Sections de Research" className="flex flex-wrap gap-2 border-b border-border pb-3">
+      <nav aria-label="Sections de Research" className="admin-page-actions flex flex-wrap items-center gap-2 border-b border-border md:pb-3">
         <Button type="button" size="sm" variant={section === "workspace" ? "teal" : "outline"}
           aria-pressed={section === "workspace"} onClick={() => setSection("workspace")}>
-          Research Workspace
+          Espace Research
         </Button>
         <Button type="button" size="sm" variant={section === "radar" ? "teal" : "outline"}
           aria-pressed={section === "radar"} onClick={() => setSection("radar")}>
-          Demand &amp; AI Radar
+          Radar demande
         </Button>
       </nav>
       <div hidden={section !== "radar"}>

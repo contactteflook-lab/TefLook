@@ -421,45 +421,45 @@ export default function AdminNewsletterPage() {
       )}
 
       {/* Subscriber Counts Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-[#4B9393]/15 bg-white p-5 shadow-2xs flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
               Total Inscrits
             </span>
-            <p className="mt-1 font-display text-2xl font-extrabold text-[#1A3C34] tabular-nums">
+            <p className="mt-1 admin-kpi-value font-display text-2xl font-extrabold text-[#1A3C34] tabular-nums">
               {subscribers.length.toLocaleString("fr-FR")}
             </p>
           </div>
-          <div className="grid size-10 place-items-center rounded-xl bg-[#F3EFE6] text-[#4B9393]">
+          <div className="hidden shrink-0 place-items-center sm:grid sm:size-10 rounded-xl bg-[#F3EFE6] text-[#4B9393]">
             <Users size={18} />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#4B9393]/15 bg-white p-5 shadow-2xs flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
+        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
               Abonnés Actifs
             </span>
-            <p className="mt-1 font-display text-2xl font-extrabold text-[#4B9393] tabular-nums">
+            <p className="mt-1 admin-kpi-value font-display text-2xl font-extrabold text-[#4B9393] tabular-nums">
               {activeCount.toLocaleString("fr-FR")}
             </p>
           </div>
-          <div className="grid size-10 place-items-center rounded-xl bg-[#4B9393]/12 text-[#4B9393]">
+          <div className="hidden shrink-0 place-items-center sm:grid sm:size-10 rounded-xl bg-[#4B9393]/12 text-[#4B9393]">
             <CheckCircle2 size={18} />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#4B9393]/15 bg-white p-5 shadow-2xs flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
-              Nouveaux ce mois-ci
+        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
+              Nouveaux du mois
             </span>
-            <p className="mt-1 font-display text-2xl font-extrabold text-[#F67D56] tabular-nums">
+            <p className="mt-1 admin-kpi-value font-display text-2xl font-extrabold text-[#F67D56] tabular-nums">
               {thisMonthCount.toLocaleString("fr-FR")}
             </p>
           </div>
-          <div className="grid size-10 place-items-center rounded-xl bg-[#F67D56]/12 text-[#F67D56]">
+          <div className="hidden shrink-0 place-items-center sm:grid sm:size-10 rounded-xl bg-[#F67D56]/12 text-[#F67D56]">
             <Mail size={18} />
           </div>
         </div>

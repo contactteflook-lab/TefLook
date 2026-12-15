@@ -1033,7 +1033,7 @@ export default function ProductHunterPage() {
           <Button asChild variant="outline" size="sm" className="gap-1.5 rounded-xl">
             <Link href="/tl-k9x4m-control-7v2p/research">
               <Sparkles size={14} aria-hidden="true" />
-              Études de marché
+              Études marché
             </Link>
           </Button>
         </div>
@@ -1293,7 +1293,7 @@ export default function ProductHunterPage() {
         </div>
 
         <nav aria-label={`Outils de veille · ${primaryQuickKeyword} · ${activeCountry}`}
-          className="mt-6 flex flex-wrap gap-2 border-t border-border pt-5">
+          className="admin-page-actions mt-4 flex flex-wrap items-center gap-2 border-t border-border md:mt-6 md:pt-5">
           {[
             { label: "FB Ad Library", href: buildFbAdLibraryUrl(primaryQuickKeyword, activeCountry) },
             { label: "TikTok Creative", href: buildTikTokCreativeCenterUrl(primaryQuickKeyword, activeCountry) },
@@ -1432,7 +1432,7 @@ export default function ProductHunterPage() {
 
       {/* 8 Structured Pipeline Tabs */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
-        <div className="grid grid-cols-1 gap-1 border-b border-border bg-muted px-3 py-2 md:flex md:flex-wrap">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 border-b border-border bg-muted p-2.5 sm:p-3">
           {HUNTER_TABS.map((tab) => {
             const active = activeTab === tab.id;
             const count = tabCounts[tab.id];
@@ -1443,13 +1443,13 @@ export default function ProductHunterPage() {
                 onClick={() => setActiveTab(tab.id)}
                 aria-pressed={active}
                 className={cn(
-                  "flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition",
+                  "flex min-w-0 items-center justify-between gap-1 rounded-xl border border-border bg-card p-3 text-left sm:p-4 text-xs font-bold transition",
                   active
                     ? "admin-nav-active"
                     : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 )}
               >
-                <span>{tab.shortLabel}</span>
+                <span className="admin-kpi-label" title={tab.shortLabel}>{tab.shortLabel}</span>
                 <span
                   className={cn(
                     "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",

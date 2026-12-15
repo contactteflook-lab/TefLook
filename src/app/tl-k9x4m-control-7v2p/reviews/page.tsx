@@ -443,13 +443,13 @@ export default function AdminReviewsPage() {
       {!canEditReviews && <AdminReadOnlyBanner />}
 
       {/* Metrics Banner */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs">
+          <p className="admin-kpi-label block text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Note moyenne
           </p>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-display text-3xl font-extrabold text-[#1A2D2A]">
+            <span className="admin-kpi-value font-display text-2xl font-extrabold text-[#1A2D2A] tabular-nums">
               {averageRating}
             </span>
             <span className="text-sm font-semibold text-muted-foreground">/ 5</span>
@@ -459,15 +459,15 @@ export default function AdminReviewsPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Visibilité boutique
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs">
+          <p className="admin-kpi-label block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Avis visibles
           </p>
-          <div className="mt-2 flex items-center gap-2 flex-wrap">
-            <span className="font-display text-3xl font-extrabold text-[#1A2D2A]">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="admin-kpi-value font-display text-2xl font-extrabold text-[#1A2D2A] tabular-nums">
               {visibleCount}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold">
+            <span className="hidden items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 sm:inline-flex">
               <Eye size={12} /> Visibles
             </span>
             {hiddenCount > 0 && (
@@ -478,12 +478,12 @@ export default function AdminReviewsPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs">
+          <p className="admin-kpi-label block text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Avis Vérifiés
           </p>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="font-display text-3xl font-extrabold text-emerald-700">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="admin-kpi-value font-display text-2xl font-extrabold text-emerald-700 tabular-nums">
               {verifiedCount}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold">

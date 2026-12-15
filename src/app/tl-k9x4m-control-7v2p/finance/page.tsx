@@ -503,7 +503,7 @@ export default function AdminFinancePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {toast && (
         <div
           className={cn(
@@ -534,7 +534,7 @@ export default function AdminFinancePage() {
             className="rounded-xl text-xs font-bold cursor-pointer border-[#2A7B7B]/30 hover:border-[#2A7B7B]"
           >
             <Download size={14} className="mr-1.5 text-[#2A7B7B]" />
-            Exporter Rapport Financier (CSV)
+            Exporter CSV
           </Button>
           <Button
             type="button"
@@ -542,7 +542,7 @@ export default function AdminFinancePage() {
             className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer"
           >
             <Plus size={15} className="mr-1.5" />
-            Ajouter une dépense
+            Ajouter dépense
           </Button>
         </div>
       </div>
@@ -593,86 +593,352 @@ export default function AdminFinancePage() {
           </div>
         )}
 
-      {/* Filter Bar + Courier / RTO & Ad Spend Controls */}
-      <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ["today", "Aujourd'hui"],
-                ["7d", "7 derniers jours"],
-                ["30d", "30 derniers jours"],
-                ["month", "Ce mois"],
-                ["all", "Tout"],
-                ["custom", "Période personnalisée"],
-              ] as [RangeKey, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setRange(key)}
+      <div className="space-y-2">
+        <div className="admin-page-actions flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              ["today", "Aujourd'hui"],
+              ["7d", "7 jours"],
+              ["30d", "30 jours"],
+              ["month", "Ce mois"],
+              ["all", "Tout"],
+              ["custom", "Dates"],
+            ] as [RangeKey, string][]
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={range === key}
+              onClick={() => setRange(key)}
+              className={cn(
+                "px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer",
+                range === key
+                  ? "bg-[#2A7B7B] text-white shadow-2xs"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {range === "custom" && (
+          <div className="flex items-center gap-2 ml-2">
+            <Calendar size={14} className="text-muted-foreground" />
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
+            />
+            <span className="text-xs text-muted-foreground">→</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
+            />
+          </div>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="py-20 grid place-items-center">
+          <LoaderCircle size={30} className="animate-spin text-[#2A7B7B]" />
+        </div>
+      ) : (
+        kpis &&
+        effectiveMetrics && (
+          <>
+            {/* 1. Primary 6 COD Financial KPIs */}
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+              {/* Card 1: Chiffre d'Affaires Brut */}
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    CA brut
+                  </span>
+                  {prevKpis &&
+                    (() => {
+                      const d = formatDelta(
+                        kpis.grossRevenueMad,
+                        prevKpis.grossRevenueMad
+                      );
+                      return d ? (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
+                            d.positive
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-rose-500/15 text-rose-600"
+                          )}
+                        >
+                          {d.positive ? (
+                            <ArrowUpRight size={11} />
+                          ) : (
+                            <ArrowDownRight size={11} />
+                          )}
+                          {d.label}
+                        </span>
+                      ) : null;
+                    })()}
+                </div>
+                <p className="admin-kpi-value font-display text-2xl font-black tabular-nums sm:text-3xl text-foreground">
+                  {kpis.grossRevenueMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {kpis.totalOrders - kpis.cancelledCount} commandes actives
+                </p>
+              </div>
+
+              {/* Card 2: Revenu Encaissé Réel */}
+              <div className="rounded-2xl border border-[#2A7B7B]/30 bg-gradient-to-br from-[#2A7B7B]/8 via-card to-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-[#2A7B7B]">
+                    CA encaissé
+                  </span>
+                  {prevKpis &&
+                    (() => {
+                      const d = formatDelta(
+                        kpis.deliveredRevenueMad,
+                        prevKpis.deliveredRevenueMad
+                      );
+                      return d ? (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
+                            d.positive
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-rose-500/15 text-rose-600"
+                          )}
+                        >
+                          {d.positive ? (
+                            <ArrowUpRight size={11} />
+                          ) : (
+                            <ArrowDownRight size={11} />
+                          )}
+                          {d.label}
+                        </span>
+                      ) : null;
+                    })()}
+                </div>
+                <p className="admin-kpi-value font-display text-2xl font-black tabular-nums sm:text-3xl text-[#2A7B7B]">
+                  {kpis.deliveredRevenueMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {" "}
+                  {kpis.deliveredCount} colis livrés
+                </p>
+              </div>
+
+              {/* Card 3: COD en transit */}
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Cash en Transit (Pending COD)
+                  </span>
+                  <Coins size={16} className="text-amber-500" />
+                </div>
+                <p className="admin-kpi-value font-display text-2xl font-black tabular-nums sm:text-3xl text-amber-600 dark:text-amber-400">
+                  {kpis.pendingCodMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {kpis.confirmedCount + kpis.shippedCount} en cours ·{" "}
+                  {kpis.pendingCount} à appeler
+                </p>
+              </div>
+
+              {/* Card 4: Coût des Produits Vendus (COGS) */}
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    COGS
+                  </span>
+                  <Package size={16} className="text-slate-500" />
+                </div>
+                <p className="admin-kpi-value font-display text-2xl font-black tabular-nums sm:text-3xl text-foreground">
+                  {kpis.cogsMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Coût des articles livrés
+                </p>
+              </div>
+
+              {/* Card 5: Frais Livraison & Pertes RTO */}
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Livraison &amp; RTO
+                  </span>
+                  <Truck size={16} className="text-[#F47B56]" />
+                </div>
+                <p className="admin-kpi-value font-display text-2xl font-black tabular-nums sm:text-3xl text-[#F47B56]">
+                  {kpis.totalShippingAndRtoMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Livraison : {kpis.shippingFeesMad.toLocaleString("fr-FR")} MAD · Retours RTO ({kpis.returnedCount}) :{" "}
+                  {kpis.rtoLossMad.toLocaleString("fr-FR")} MAD
+                </p>
+              </div>
+
+              {/* Card 6: Bénéfice Net Final & Marge Nette (%) */}
+              <div
                 className={cn(
-                  "px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer",
-                  range === key
-                    ? "bg-[#2A7B7B] text-white shadow-2xs"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  "rounded-2xl border min-w-0 p-3 sm:p-4 shadow-xs space-y-1",
+                  effectiveMetrics.finalNetProfitMad >= 0
+                    ? "border-emerald-500/35 bg-gradient-to-br from-emerald-500/10 via-card to-card"
+                    : "border-rose-500/35 bg-gradient-to-br from-rose-500/10 via-card to-card"
                 )}
               >
-                {label}
-              </button>
-            ))}
-
-            {range === "custom" && (
-              <div className="flex items-center gap-2 ml-2">
-                <Calendar size={14} className="text-muted-foreground" />
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
-                />
-                <span className="text-xs text-muted-foreground">→</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
-                />
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    Bénéfice net
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tabular-nums",
+                      effectiveMetrics.finalNetProfitMad >= 0
+                        ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        : "bg-rose-500/20 text-rose-600"
+                    )}
+                  >
+                    Marge : {effectiveMetrics.finalNetMarginPct}%
+                  </span>
+                </div>
+                <p
+                  className={cn(
+                    "admin-kpi-value font-display text-2xl font-black tabular-nums sm:text-3xl",
+                    effectiveMetrics.finalNetProfitMad >= 0
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-600"
+                  )}
+                >
+                  {effectiveMetrics.finalNetProfitMad.toLocaleString("fr-FR")} MAD
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Encaissé − COGS − Livraison/RTO − Pub ({effectiveMetrics.totalAdSpendMad} MAD) − Autres ({kpis.otherExpensesMad} MAD)
+                </p>
               </div>
-            )}
-          </div>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <label className="flex items-center gap-1.5">
-              <Truck size={14} className="text-[#2A7B7B]" />
-              <span className="text-muted-foreground font-medium">
-                Livraison moy. :
-              </span>
-              <input
-                type="number"
-                min="0"
-                value={shippingPerOrder}
-                onChange={(e) => setShippingPerOrder(e.target.value)}
-                className="w-16 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
-              />
-              <span className="text-muted-foreground font-bold">MAD</span>
-            </label>
+            {/* 2. COD Operational Health Ratios (Green / Orange / Red indicators) */}
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+              {(() => {
+                const confBadge = getRatioBadge(kpis.confirmationRatePct, {
+                  good: 70,
+                  warn: 50,
+                });
+                const delivBadge = getRatioBadge(kpis.deliveryRatePct, {
+                  good: 75,
+                  warn: 55,
+                });
+                const rtoBadge = getRatioBadge(kpis.rtoRatePct, {
+                  good: 12,
+                  warn: 24,
+                  lowerIsBetter: true,
+                });
+                const aovBadge = getRatioBadge(kpis.aovMad, {
+                  good: 220,
+                  warn: 140,
+                });
 
-            <label className="flex items-center gap-1.5">
-              <RotateCcw size={13} className="text-[#F47B56]" />
-              <span className="text-muted-foreground font-medium">
-                Coût RTO moy. :
-              </span>
-              <input
-                type="number"
-                min="0"
-                value={rtoFeePerOrder}
-                onChange={(e) => setRtoFeePerOrder(e.target.value)}
-                className="w-16 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
-              />
-              <span className="text-muted-foreground font-bold">MAD</span>
-            </label>
-          </div>
+                const ratios = [
+                  {
+                    title: "Confirmation",
+                    value: `${kpis.confirmationRatePct}%`,
+                    pctWidth: Math.min(100, kpis.confirmationRatePct),
+                    formula: `${kpis.confirmedCount + kpis.shippedCount + kpis.deliveredCount} confirmées+ sur ${kpis.totalOrders} cmd`,
+                    badge: confBadge,
+                  },
+                  {
+                    title: "Livraison",
+                    value: `${kpis.deliveryRatePct}%`,
+                    pctWidth: Math.min(100, kpis.deliveryRatePct),
+                    formula: `${kpis.deliveredCount} livrées / ${kpis.shippedCount + kpis.deliveredCount + kpis.returnedCount} expédiées+`,
+                    badge: delivBadge,
+                  },
+                  {
+                    title: "Retours (RTO)",
+                    value: `${kpis.rtoRatePct}%`,
+                    pctWidth: Math.min(100, kpis.rtoRatePct),
+                    formula: `${kpis.returnedCount} retours / ${kpis.shippedCount + kpis.deliveredCount + kpis.returnedCount} expédiées+`,
+                    badge: rtoBadge,
+                  },
+                  {
+                    title: "Panier moyen",
+                    value: `${kpis.aovMad.toLocaleString("fr-FR")} MAD`,
+                    pctWidth: Math.min(100, Math.round((kpis.aovMad / 400) * 100)),
+                    formula: "Revenu encaissé / commandes livrées",
+                    badge: aovBadge,
+                  },
+                ];
+
+                return ratios.map((r) => (
+                  <div
+                    key={r.title}
+                    className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                      <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                        {r.title}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[10px] font-extrabold",
+                          r.badge.cls
+                        )}
+                      >
+                        {r.badge.label}
+                      </span>
+                    </div>
+                    <p className="admin-kpi-value font-display text-2xl font-black text-foreground tabular-nums">
+                      {r.value}
+                    </p>
+                    <div className="h-1.5 w-full rounded-full bg-muted/60 overflow-hidden">
+                      <div
+                        className={cn("h-full rounded-full transition-all", r.badge.barCls)}
+                        style={{ width: `${Math.max(4, r.pctWidth)}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">{r.formula}</p>
+                  </div>
+                ));
+              })()}
+            </div>
+          </>
+        )
+      )}
+
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-3 sm:p-4">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <label className="flex items-center gap-1.5">
+            <Truck size={14} className="text-[#2A7B7B]" />
+            <span className="text-muted-foreground font-medium">
+              Livraison moy. :
+            </span>
+            <input
+              type="number"
+              min="0"
+              value={shippingPerOrder}
+              onChange={(e) => setShippingPerOrder(e.target.value)}
+              className="w-16 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
+            />
+            <span className="text-muted-foreground font-bold">MAD</span>
+          </label>
+
+          <label className="flex items-center gap-1.5">
+            <RotateCcw size={13} className="text-[#F47B56]" />
+            <span className="text-muted-foreground font-medium">
+              Coût RTO moy. :
+            </span>
+            <input
+              type="number"
+              min="0"
+              value={rtoFeePerOrder}
+              onChange={(e) => setRtoFeePerOrder(e.target.value)}
+              className="w-16 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
+            />
+            <span className="text-muted-foreground font-bold">MAD</span>
+          </label>
         </div>
 
         {/* Live Ad Spend / ROAS Strip */}
@@ -727,271 +993,10 @@ export default function AdminFinancePage() {
         </div>
       </div>
 
-      {loading ? (
-        <div className="py-20 grid place-items-center">
-          <LoaderCircle size={30} className="animate-spin text-[#2A7B7B]" />
-        </div>
-      ) : (
+      {!loading &&
         kpis &&
         effectiveMetrics && (
           <>
-            {/* 1. Primary 6 COD Financial KPIs */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {/* Card 1: Chiffre d'Affaires Brut */}
-              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Chiffre d&apos;Affaires Brut (Pipeline)
-                  </span>
-                  {prevKpis &&
-                    (() => {
-                      const d = formatDelta(
-                        kpis.grossRevenueMad,
-                        prevKpis.grossRevenueMad
-                      );
-                      return d ? (
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                            d.positive
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : "bg-rose-500/15 text-rose-600"
-                          )}
-                        >
-                          {d.positive ? (
-                            <ArrowUpRight size={11} />
-                          ) : (
-                            <ArrowDownRight size={11} />
-                          )}
-                          {d.label}
-                        </span>
-                      ) : null;
-                    })()}
-                </div>
-                <p className="font-display text-2xl sm:text-3xl font-black text-foreground">
-                  {kpis.grossRevenueMad.toLocaleString("fr-FR")} MAD
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {kpis.totalOrders - kpis.cancelledCount} commande(s) actives (hors annulées)
-                </p>
-              </div>
-
-              {/* Card 2: Revenu Encaissé Réel */}
-              <div className="rounded-2xl border border-[#2A7B7B]/30 bg-gradient-to-br from-[#2A7B7B]/8 via-card to-card p-5 shadow-xs space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#2A7B7B]">
-                    Revenu Encaissé Réel (Livrées)
-                  </span>
-                  {prevKpis &&
-                    (() => {
-                      const d = formatDelta(
-                        kpis.deliveredRevenueMad,
-                        prevKpis.deliveredRevenueMad
-                      );
-                      return d ? (
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                            d.positive
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : "bg-rose-500/15 text-rose-600"
-                          )}
-                        >
-                          {d.positive ? (
-                            <ArrowUpRight size={11} />
-                          ) : (
-                            <ArrowDownRight size={11} />
-                          )}
-                          {d.label}
-                        </span>
-                      ) : null;
-                    })()}
-                </div>
-                <p className="font-display text-2xl sm:text-3xl font-black text-[#2A7B7B]">
-                  {kpis.deliveredRevenueMad.toLocaleString("fr-FR")} MAD
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Cash réel encaissé sur{" "}
-                  <strong className="text-foreground">{kpis.deliveredCount}</strong>{" "}
-                  colis livrés
-                </p>
-              </div>
-
-              {/* Card 3: Cash en Transit (Pending COD) */}
-              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Cash en Transit (Pending COD)
-                  </span>
-                  <Coins size={16} className="text-amber-500" />
-                </div>
-                <p className="font-display text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400">
-                  {kpis.pendingCodMad.toLocaleString("fr-FR")} MAD
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {kpis.confirmedCount + kpis.shippedCount} cmd (Confirmées / Prép. / Expédiées) ·{" "}
-                  {kpis.pendingCount} en attente d&apos;appel
-                </p>
-              </div>
-
-              {/* Card 4: Coût des Produits Vendus (COGS) */}
-              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Coût Produits Vendus (COGS)
-                  </span>
-                  <Package size={16} className="text-slate-500" />
-                </div>
-                <p className="font-display text-2xl sm:text-3xl font-black text-foreground">
-                  {kpis.cogsMad.toLocaleString("fr-FR")} MAD
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Somme de (cost_price × qté) des commandes livrées
-                </p>
-              </div>
-
-              {/* Card 5: Frais Livraison & Pertes RTO */}
-              <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Livraison &amp; Pertes Retours (RTO)
-                  </span>
-                  <Truck size={16} className="text-[#F47B56]" />
-                </div>
-                <p className="font-display text-2xl sm:text-3xl font-black text-[#F47B56]">
-                  {kpis.totalShippingAndRtoMad.toLocaleString("fr-FR")} MAD
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Livraison : {kpis.shippingFeesMad.toLocaleString("fr-FR")} MAD · Retours RTO ({kpis.returnedCount}) :{" "}
-                  {kpis.rtoLossMad.toLocaleString("fr-FR")} MAD
-                </p>
-              </div>
-
-              {/* Card 6: Bénéfice Net Final & Marge Nette (%) */}
-              <div
-                className={cn(
-                  "rounded-2xl border p-5 shadow-xs space-y-1.5",
-                  effectiveMetrics.finalNetProfitMad >= 0
-                    ? "border-emerald-500/35 bg-gradient-to-br from-emerald-500/10 via-card to-card"
-                    : "border-rose-500/35 bg-gradient-to-br from-rose-500/10 via-card to-card"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                    Bénéfice Net Estimé
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[10px] font-extrabold",
-                      effectiveMetrics.finalNetProfitMad >= 0
-                        ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                        : "bg-rose-500/20 text-rose-600"
-                    )}
-                  >
-                    Marge : {effectiveMetrics.finalNetMarginPct}%
-                  </span>
-                </div>
-                <p
-                  className={cn(
-                    "font-display text-2xl sm:text-3xl font-black",
-                    effectiveMetrics.finalNetProfitMad >= 0
-                      ? "text-emerald-700 dark:text-emerald-400"
-                      : "text-rose-600"
-                  )}
-                >
-                  {effectiveMetrics.finalNetProfitMad.toLocaleString("fr-FR")} MAD
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Encaissé − COGS − Livraison/RTO − Pub ({effectiveMetrics.totalAdSpendMad} MAD) − Autres ({kpis.otherExpensesMad} MAD)
-                </p>
-              </div>
-            </div>
-
-            {/* 2. COD Operational Health Ratios (Green / Orange / Red indicators) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {(() => {
-                const confBadge = getRatioBadge(kpis.confirmationRatePct, {
-                  good: 70,
-                  warn: 50,
-                });
-                const delivBadge = getRatioBadge(kpis.deliveryRatePct, {
-                  good: 75,
-                  warn: 55,
-                });
-                const rtoBadge = getRatioBadge(kpis.rtoRatePct, {
-                  good: 12,
-                  warn: 24,
-                  lowerIsBetter: true,
-                });
-                const aovBadge = getRatioBadge(kpis.aovMad, {
-                  good: 220,
-                  warn: 140,
-                });
-
-                const ratios = [
-                  {
-                    title: "Taux de Confirmation",
-                    value: `${kpis.confirmationRatePct}%`,
-                    pctWidth: Math.min(100, kpis.confirmationRatePct),
-                    formula: `${kpis.confirmedCount + kpis.shippedCount + kpis.deliveredCount} confirmées+ sur ${kpis.totalOrders} cmd`,
-                    badge: confBadge,
-                  },
-                  {
-                    title: "Taux de Livraison Réelle",
-                    value: `${kpis.deliveryRatePct}%`,
-                    pctWidth: Math.min(100, kpis.deliveryRatePct),
-                    formula: `${kpis.deliveredCount} livrées / ${kpis.shippedCount + kpis.deliveredCount + kpis.returnedCount} expédiées+`,
-                    badge: delivBadge,
-                  },
-                  {
-                    title: "Taux de Retour (RTO)",
-                    value: `${kpis.rtoRatePct}%`,
-                    pctWidth: Math.min(100, kpis.rtoRatePct),
-                    formula: `${kpis.returnedCount} retours / ${kpis.shippedCount + kpis.deliveredCount + kpis.returnedCount} expédiées+`,
-                    badge: rtoBadge,
-                  },
-                  {
-                    title: "Panier Moyen (AOV)",
-                    value: `${kpis.aovMad.toLocaleString("fr-FR")} MAD`,
-                    pctWidth: Math.min(100, Math.round((kpis.aovMad / 400) * 100)),
-                    formula: "Revenu encaissé / commandes livrées",
-                    badge: aovBadge,
-                  },
-                ];
-
-                return ratios.map((r) => (
-                  <div
-                    key={r.title}
-                    className="rounded-2xl border border-border bg-card p-4 shadow-xs space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                        {r.title}
-                      </span>
-                      <span
-                        className={cn(
-                          "rounded-full border px-2 py-0.5 text-[10px] font-extrabold",
-                          r.badge.cls
-                        )}
-                      >
-                        {r.badge.label}
-                      </span>
-                    </div>
-                    <p className="font-display text-2xl font-black text-foreground tabular-nums">
-                      {r.value}
-                    </p>
-                    <div className="h-1.5 w-full rounded-full bg-muted/60 overflow-hidden">
-                      <div
-                        className={cn("h-full rounded-full transition-all", r.badge.barCls)}
-                        style={{ width: `${Math.max(4, r.pctWidth)}%` }}
-                      />
-                    </div>
-                    <p className="text-[10px] text-muted-foreground">{r.formula}</p>
-                  </div>
-                ));
-              })()}
-            </div>
-
             {/* 3. Charts Row 1: Curve 1 (Line/Area Chart) + Curve 2 (Donut Chart) */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
@@ -1238,8 +1243,7 @@ export default function AdminFinancePage() {
               </div>
             </div>
           </>
-        )
-      )}
+        )}
 
       {/* Expense Modal */}
       {modalOpen && (

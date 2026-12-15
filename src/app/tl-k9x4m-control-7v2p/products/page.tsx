@@ -995,7 +995,7 @@ export default function AdminProductsPage() {
               ) : (
                 <Save size={15} />
               )}
-              Enregistrer le lot ({Object.keys(draftEdits).length})
+              Enregistrer lot ({Object.keys(draftEdits).length})
             </Button>
           )}
           {/* Clear Catalog Button */}
@@ -1007,7 +1007,7 @@ export default function AdminProductsPage() {
               className="gap-2 rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 text-xs sm:text-sm font-bold cursor-pointer"
             >
               <Trash2 size={15} />
-              Vider le catalogue
+              Vider catalogue
             </Button>
           )}
 
