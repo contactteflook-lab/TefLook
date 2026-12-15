@@ -2,10 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
-  BarChart3,
   Camera,
   ChevronDown,
   ClipboardList,
@@ -41,7 +40,6 @@ import {
 import {
   ADMIN_AI_ACCESS_PATH,
   ADMIN_AI_EXPERTS_PATH,
-  ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_CATEGORIES_PATH,
   ADMIN_CHECKOUT_FIELDS_PATH,
@@ -57,6 +55,7 @@ import {
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
   ADMIN_WHATSAPP_INBOX_PATH,
+  ADMIN_WHATSAPP_SETTINGS_HREF,
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
   ADMIN_HUNTER_PATH,
@@ -79,7 +78,6 @@ export interface AdminNavChildItem {
   badge?: string;
   badgeTone?: "orange" | "teal" | "amber";
   keywords?: string;
-  exact?: boolean;
   isVisible: (permissions: AdminPermissions, isSuperAdmin: boolean) => boolean;
 }
 
@@ -118,33 +116,18 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (p, sa) => sa || p.orders.view,
       },
       {
-        label: "Catalogue",
+        label: "Produits",
         href: ADMIN_PRODUCTS_PATH,
         icon: Package,
         keywords: "products catalogue kits stock cogs storage",
         isVisible: (p, sa) => sa || p.products.view,
       },
       {
-        label: "Catégories d'éveil",
+        label: "Collections (6 Piliers)",
         href: ADMIN_CATEGORIES_PATH,
         icon: FolderTree,
         keywords: "categories piliers collections",
         isVisible: (p, sa) => sa || p.categories.view,
-      },
-      {
-        label: "Formulaire COD",
-        href: ADMIN_CHECKOUT_FIELDS_PATH,
-        icon: ClipboardList,
-        badge: "Builder",
-        keywords: "checkout fields formulaire commande",
-        isVisible: (p, sa) => sa || p.checkout_builder.view,
-      },
-      {
-        label: "Livraison & Tarifs",
-        href: ADMIN_SHIPPING_PATH,
-        icon: Truck,
-        keywords: "shipping livraison villes gratuite tarifs",
-        isVisible: (p, sa) => sa || p.whatsapp_support.view || p.orders.view,
       },
     ],
   },
@@ -163,7 +146,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (p, sa) => sa || p.products.view || p.orders.view,
       },
       {
-        label: "Codes Promo",
+        label: "Promos & offres",
         href: ADMIN_COUPONS_PATH,
         icon: Tag,
         keywords: "coupons promo reduction remise",
@@ -178,6 +161,14 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         keywords: "pixels meta facebook tiktok google ads ga4 snapchat",
         isVisible: (p, sa) =>
           sa || p.funnel_analytics.view || p.whatsapp_support.view || p.orders.view,
+      },
+      {
+        label: "Analytics & Tunnel de conversion",
+        href: ADMIN_FUNNEL_ANALYTICS_PATH,
+        icon: TrendingUp,
+        badge: "19 KPI",
+        keywords: "analytics rapports trafic visiteurs sources funnel entonnoir conversion 19 kpi",
+        isVisible: (p, sa) => sa || p.funnel_analytics.view,
       },
       {
         label: "Newsletter",
@@ -202,27 +193,11 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     icon: Wallet,
     items: [
       {
-        label: "Finance COD",
+        label: "Revenus & Marges COD",
         href: ADMIN_FINANCE_PATH,
         icon: Wallet,
         keywords: "finance benefice net cogs depenses roas kpis",
         isVisible: (p, sa) => sa || p.funnel_analytics.view || p.orders.view,
-      },
-      {
-        label: "Analytics & Rapports",
-        href: ADMIN_ANALYTICS_PATH,
-        icon: BarChart3,
-        exact: true,
-        keywords: "analytics trafic visiteurs sources",
-        isVisible: (p, sa) => sa || p.funnel_analytics.view,
-      },
-      {
-        label: "Tunnel de Conversion",
-        href: ADMIN_FUNNEL_ANALYTICS_PATH,
-        icon: TrendingUp,
-        badge: "19 KPI",
-        keywords: "funnel entonnoir conversion 19 kpi",
-        isVisible: (p, sa) => sa || p.funnel_analytics.view,
       },
     ],
   },
@@ -232,6 +207,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     icon: MessageCircle,
     items: [
       {
+        label: "WhatsApp Inbox",
+        href: ADMIN_WHATSAPP_INBOX_PATH,
+        icon: MessageCircle,
+        keywords: "whatsapp inbox messages conversations support",
+        isVisible: (p, sa) => sa || p.whatsapp_support.view,
+      },
+      {
         label: "Avis clients",
         href: ADMIN_REVIEWS_PATH,
         icon: MessageSquare,
@@ -239,7 +221,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (p, sa) => sa || p.reviews.view,
       },
       {
-        label: "Messages clients",
+        label: "Messages de contact",
         href: ADMIN_CONTACT_MESSAGES_PATH,
         icon: Inbox,
         keywords: "messages contact support inbox",
@@ -252,21 +234,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         keywords: "faqs questions reponses",
         isVisible: (p, sa) => sa || p.products.view,
       },
-      {
-        label: "WhatsApp Inbox",
-        href: ADMIN_WHATSAPP_INBOX_PATH,
-        icon: MessageCircle,
-        keywords: "whatsapp inbox messages conversations support",
-        isVisible: (p, sa) => sa || p.whatsapp_support.view,
-      },
-      {
-        label: "Support WhatsApp",
-        href: `${ADMIN_SETTINGS_PATH}?section=whatsapp`,
-        icon: MessageCircle,
-        badge: "Direct",
-        keywords: "whatsapp support bouton telephone",
-        isVisible: (p, sa) => sa || p.whatsapp_support.view,
-      },
     ],
   },
   {
@@ -275,7 +242,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     icon: FlaskConical,
     items: [
       {
-        label: "AI Experts",
+        label: "AI Experts Team",
         href: ADMIN_AI_EXPERTS_PATH,
         icon: Sparkles,
         keywords: "ai experts team hub chat intelligence artificielle",
@@ -326,7 +293,28 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     pinnedBottom: true,
     items: [
       {
-        label: "Équipe & Accès",
+        label: "Général",
+        href: ADMIN_SETTINGS_PATH,
+        icon: Settings,
+        keywords: "paramètres généraux instagram installation pwa",
+        isVisible: (p, sa) => sa || p.whatsapp_support.view,
+      },
+      {
+        label: "Livraison & tarifs",
+        href: ADMIN_SHIPPING_PATH,
+        icon: Truck,
+        keywords: "shipping livraison villes gratuite tarifs",
+        isVisible: (p, sa) => sa || p.whatsapp_support.view || p.orders.view,
+      },
+      {
+        label: "WhatsApp & Notifications",
+        href: ADMIN_WHATSAPP_SETTINGS_HREF,
+        icon: MessageCircle,
+        keywords: "whatsapp support bouton téléphone contact api modèles templates push",
+        isVisible: (p, sa) => sa || p.whatsapp_support.view,
+      },
+      {
+        label: "Sécurité & accès",
         href: ADMIN_TEAM_PATH,
         icon: Users,
         badge: "RBAC",
@@ -341,6 +329,14 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (_, isSuperAdmin) => isSuperAdmin,
       },
       {
+        label: "Formulaire COD",
+        href: ADMIN_CHECKOUT_FIELDS_PATH,
+        icon: ClipboardList,
+        badge: "Builder",
+        keywords: "checkout fields formulaire commande",
+        isVisible: (p, sa) => sa || p.checkout_builder.view,
+      },
+      {
         label: "Import et sauvegarde",
         href: ADMIN_DATA_BACKUP_PATH,
         icon: Database,
@@ -350,14 +346,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
           "import export csv json backup sauvegarde transporteur ozone sendit",
         isVisible: (p, sa) =>
           sa || p.orders.view || p.products.view || p.overview.view,
-      },
-      {
-        label: "Paramètres généraux",
-        href: ADMIN_SETTINGS_PATH,
-        icon: Settings,
-        exact: true,
-        keywords: "parametres generaux whatsapp instagram pwa notifications",
-        isVisible: (p, sa) => sa || p.whatsapp_support.view || p.overview.view,
       },
     ],
   },
@@ -373,82 +361,43 @@ export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
     isVisible: (p, sa) => sa || p.overview.view,
   },
   {
-    label: "Études de marché",
-    href: `${ADMIN_RESEARCH_PATH}?tab=market_research`,
-    group: "Brand Lab & R&D",
-    badge: "Tab",
-    keywords: "marche concurrents insights parents maroc",
-    icon: Lightbulb,
-    isVisible: (p, sa) => sa || p.products.view || p.overview.view,
-  },
-  {
-    label: "Développement produit",
-    href: `${ADMIN_RESEARCH_PATH}?tab=product_development`,
-    group: "Brand Lab & R&D",
-    badge: "Pipeline",
-    keywords: "prototype packaging lancement fournisseurs cogs",
-    icon: FlaskConical,
-    isVisible: (p, sa) => sa || p.products.view || p.overview.view,
-  },
-  {
-    label: "Packaging et guides",
-    href: `${ADMIN_DESIGN_HUB_PATH}?tab=packaging_guidebooks`,
-    group: "Brand Lab & R&D",
-    badge: "Design",
-    keywords: "packaging boites guides livrets canva figma",
-    icon: Palette,
-    isVisible: (p, sa) => sa || p.products.view || p.overview.view,
-  },
-  {
     label: "Visuels sociaux",
     href: `${ADMIN_DESIGN_HUB_PATH}?tab=social_media`,
     group: "Brand Lab & R&D",
-    badge: "Design",
     keywords: "social media reels posts instagram tiktok templates",
     icon: Palette,
-    isVisible: (p, sa) => sa || p.products.view || p.overview.view,
+    isVisible: (p, sa) => canAccessAdminPath(ADMIN_DESIGN_HUB_PATH, p, sa),
   },
   {
     label: "Design web",
     href: `${ADMIN_DESIGN_HUB_PATH}?tab=website_design`,
     group: "Brand Lab & R&D",
-    badge: "Design",
     keywords: "site web landing page bannières figma",
     icon: Palette,
-    isVisible: (p, sa) => sa || p.products.view || p.overview.view,
+    isVisible: (p, sa) => canAccessAdminPath(ADMIN_DESIGN_HUB_PATH, p, sa),
   },
   {
     label: "Design produit",
     href: `${ADMIN_DESIGN_HUB_PATH}?tab=product_design`,
     group: "Brand Lab & R&D",
-    badge: "Design",
     keywords: "cartes jouets product design specs",
     icon: Palette,
-    isVisible: (p, sa) => sa || p.products.view || p.overview.view,
+    isVisible: (p, sa) => canAccessAdminPath(ADMIN_DESIGN_HUB_PATH, p, sa),
   },
 ];
-
-function stripQuery(href: string): string {
-  const idx = href.indexOf("?");
-  return idx >= 0 ? href.slice(0, idx) : href;
-}
 
 function isHrefActive(
   pathname: string,
   searchSection: string | null,
   item: AdminNavChildItem
 ): boolean {
-  const baseHref = stripQuery(item.href);
-  if (item.href.includes("?section=whatsapp")) {
+  if (item.href === ADMIN_WHATSAPP_SETTINGS_HREF) {
     return pathname === ADMIN_SETTINGS_PATH && searchSection === "whatsapp";
   }
-  if (baseHref === ADMIN_SETTINGS_PATH) {
+  if (item.href === ADMIN_SETTINGS_PATH) {
     return pathname === ADMIN_SETTINGS_PATH && searchSection !== "whatsapp";
   }
-  if (item.exact) {
-    return pathname === baseHref;
-  }
-  return pathname.startsWith(baseHref);
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
 export interface AdminSidebarProps {
@@ -474,7 +423,7 @@ export function AdminSidebar({
   onCloseMobileSidebar,
   onLogout,
 }: AdminSidebarProps) {
-  const [searchSection, setSearchSection] = useState<string | null>(null);
+  const searchSection = useSearchParams().get("section");
   const [hoveredTooltip, setHoveredTooltip] = useState<{
     label: string;
     badge?: string;
@@ -507,18 +456,6 @@ export function AdminSidebar({
     setHoveredTooltip(null);
   };
 
-  // Track query param for WhatsApp Support vs General Settings active state
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      setSearchSection(sp.get("section"));
-    }
-  }, [pathname]);
-
-  function toggleGroup(groupId: string) {
-    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
-  }
-
   const canViewOverview = isSuperAdmin || permissions.overview.view;
   const topGroups = ADMIN_SIDEBAR_GROUPS.filter((g) => !g.pinnedBottom);
   const pinnedGroups = ADMIN_SIDEBAR_GROUPS.filter((g) => g.pinnedBottom);
@@ -529,25 +466,15 @@ export function AdminSidebar({
         (item) =>
           item.isVisible(permissions, isSuperAdmin) &&
           isHrefAllowedInMode(item.href, workspaceMode)
-      )
-      .map((item) => {
-        if (workspaceMode === "cpo" && item.href === ADMIN_RESEARCH_PATH) {
-          return {
-            ...item,
-            label: "Product Development",
-            href: `${ADMIN_RESEARCH_PATH}?tab=product_development`,
-          };
-        }
-        return item;
-      });
+      );
     if (visibleItems.length === 0) return null;
 
     const GroupIcon = group.icon;
-    const isExpanded =
-      workspaceMode !== "admin" ? true : Boolean(expandedGroups[group.id]);
     const hasActiveChild = visibleItems.some((item) =>
       isHrefActive(pathname, searchSection, item)
     );
+    const isExpanded = workspaceMode !== "admin" ||
+      (expandedGroups[group.id] ?? (hasActiveChild || Boolean(group.defaultExpanded)));
 
     // Compact centered icon-only layout when desktop sidebar is collapsed (`w-20`)
     if (collapsed) {
@@ -600,7 +527,7 @@ export function AdminSidebar({
       <div key={group.id} className="space-y-1">
         <button
           type="button"
-          onClick={() => toggleGroup(group.id)}
+          onClick={() => setExpandedGroups((prev) => ({ ...prev, [group.id]: !isExpanded }))}
           aria-expanded={isExpanded}
           className={cn(
             "flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-wide transition-all duration-150 cursor-pointer",
@@ -714,7 +641,7 @@ export function AdminSidebar({
             <BrandLogo
               size="sm"
               className="admin-sidebar-brand"
-              href={ADMIN_BASE_PATH}
+              asLink={false}
               showText={!collapsed}
               subtitle={collapsed ? undefined : "Admin Console"}
             />
@@ -964,7 +891,7 @@ export function AdminCommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
-            placeholder="Aller à une page, onglet ou outil (ex: Research, Design Hub, Pixels, COD)..."
+            placeholder="Rechercher une page ou un onglet…"
             className="w-full bg-transparent text-sm outline-none text-foreground placeholder:text-muted-foreground"
           />
           <button
@@ -979,7 +906,7 @@ export function AdminCommandPalette({
         <div className="max-h-[min(24rem,calc(100dvh-12rem))] overflow-y-auto p-2 space-y-1">
           {allEntries.length === 0 ? (
             <p className="py-10 text-center text-xs text-muted-foreground">
-              Aucun module ou onglet trouvé pour « {query} ».
+              Aucun résultat pour « {query} ».
             </p>
           ) : (
             allEntries.map((entry, idx) => {

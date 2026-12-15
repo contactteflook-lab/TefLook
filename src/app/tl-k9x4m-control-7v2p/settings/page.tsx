@@ -1,378 +1,85 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  ExternalLink,
-  LoaderCircle,
-  Phone,
-  RotateCcw,
-  Save,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { WhatsAppIcon } from "@/components/admin/WhatsAppIcon";
-import {
-  cleanWhatsAppNumber,
-  fetchSiteSettings,
-  normalizeInstagramUrl,
-  saveSiteSettings,
-  DEFAULT_INSTAGRAM_URL,
-  DEFAULT_SITE_SETTINGS,
-  type SiteSettings,
-} from "@/lib/site-settings";
-import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
-import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { AdminPushNotificationSettings } from "@/components/admin/AdminPushNotificationSettings";
 import { AdminPwaInstallSettings } from "@/components/admin/AdminPwaInstallSettings";
-import { AdminShippingSettingsCard } from "@/components/admin/AdminShippingSettingsCard";
-import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
+import { AdminSiteSettingsForm } from "@/components/admin/AdminSiteSettingsForm";
 
-export default function AdminSettingsPage() {
-  const { isSuperAdmin, permissions } = useAdminPermissions();
-  const { requestReset } = useResetConfirm();
-  const canEditSettings = isSuperAdmin || permissions.whatsapp_support.edit;
+type SettingsSearchParams = { section?: string | string[] };
 
-  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
-
-  useEffect(() => {
-    fetchSiteSettings().then((s) => {
-      if (s) setSettings(s);
-      setIsLoading(false);
-    });
-  }, []);
-
-  const showToast = (message: string, type: "success" | "error" = "success") => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 4500);
-  };
-
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!canEditSettings) return;
-    setIsSaving(true);
-
-    const res = await saveSiteSettings(settings);
-    setIsSaving(false);
-
-    if (res.success && res.data) {
-      setSettings(res.data);
-      showToast("Paramètres enregistrés.");
-    } else {
-      showToast(res.error || "Erreur lors de la sauvegarde.", "error");
-    }
-  }
-
-  const cleanedPhone = cleanWhatsAppNumber(settings.whatsapp_phone);
-  const testWhatsAppUrl = `https://wa.me/${cleanedPhone}?text=${encodeURIComponent(
-    "Bonjour TefLook, message de test depuis le panneau administrateur."
-  )}`;
+export default async function AdminSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SettingsSearchParams>;
+}) {
+  const { section } = await searchParams;
+  const isWhatsApp = (Array.isArray(section) ? section[0] : section) === "whatsapp";
 
   return (
     <div className="space-y-5 lg:space-y-6">
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          className={`fixed inset-x-3 top-5 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold text-white animate-in fade-in slide-in-from-top-4 md:left-auto md:right-5 ${
-            toast.type === "error" ? "bg-rose-600" : "bg-emerald-700"
-          }`}
-        >
-          <CheckCircle2 size={18} />
-          <span>{toast.message}</span>
-        </div>
-      )}
-
-      {/* Header */}
       <div className="pb-4 border-b border-border">
         <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-          Paramètres
+          {isWhatsApp ? "WhatsApp & Notifications" : "Paramètres généraux"}
         </h1>
       </div>
 
-      {!canEditSettings && <AdminReadOnlyBanner />}
-
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {isLoading ? (
-          <div className="py-12 grid place-items-center">
-            <LoaderCircle size={28} className="animate-spin text-brand-teal" />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <AdminSiteSettingsForm
+          key={isWhatsApp ? "whatsapp" : "general"}
+          section={isWhatsApp ? "whatsapp" : "general"}
+        />
+        {isWhatsApp ? (
+          <div className="space-y-4">
+            <WhatsAppCloudSettings />
+            <AdminPushNotificationSettings />
           </div>
         ) : (
-          <form onSubmit={handleSave} className="space-y-6">
-            <fieldset disabled={!canEditSettings} className="space-y-6">
-            {/* Main WhatsApp Card */}
-            <div className="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-11 place-items-center rounded-2xl bg-[var(--admin-success-soft)] text-[var(--admin-success)]">
-                    <WhatsAppIcon size={18} />
-                  </div>
-                  <div>
-                    <h2 className="font-display text-lg font-bold text-foreground">
-                      Support WhatsApp
-                    </h2>
-                  </div>
-                </div>
-
-                {/* Status Badge */}
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                    settings.whatsapp_enabled
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-muted text-muted-foreground border border-border"
-                  }`}
-                >
-                  <span
-                    className={`size-2 rounded-full ${
-                      settings.whatsapp_enabled ? "bg-emerald-500" : "bg-muted-foreground"
-                    }`}
-                  />
-                  {settings.whatsapp_enabled ? "Actif sur le site" : "Désactivé"}
-                </span>
-              </div>
-
-              {/* Toggle Switch */}
-              <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-4">
-                <span className="text-sm font-bold text-foreground">Bouton WhatsApp</span>
-                <span
-                  className={`relative inline-flex shrink-0 items-center ${
-                    canEditSettings
-                      ? "cursor-pointer"
-                      : "cursor-not-allowed opacity-50 pointer-events-none"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={!canEditSettings}
-                    checked={settings.whatsapp_enabled}
-                    onChange={(e) =>
-                      setSettings({ ...settings, whatsapp_enabled: e.target.checked })
-                    }
-                    className="sr-only peer"
-                  />
-                  <span className="h-6 w-11 rounded-full bg-muted peer-focus-visible:ring-2 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#25D366]" />
-                </span>
-              </label>
-
-              {/* Phone Number Input */}
-              <div className="space-y-2">
-                <label htmlFor="settings-whatsapp-phone" className="block text-xs font-bold uppercase tracking-wider text-foreground">
-                  Numéro WhatsApp *
-                </label>
-                <div className="relative">
-                  <Phone aria-hidden="true" size={16} strokeWidth={1.75} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    id="settings-whatsapp-phone"
-                    type="tel"
-                    required
-                    disabled={!canEditSettings}
-                    value={settings.whatsapp_phone}
-                    onChange={(e) =>
-                      setSettings({ ...settings, whatsapp_phone: e.target.value })
-                    }
-                    placeholder="+212600000000 ou 0661234567"
-                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-border bg-background text-sm font-semibold outline-none focus:border-[#25D366] transition-colors disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-muted/40"
-                  />
-                </div>
-              </div>
-
-              {/* Floating Position Selector */}
-              <div className="space-y-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-foreground">
-                  Position du bouton
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSettings({ ...settings, whatsapp_position: "right" })}
-                    aria-pressed={settings.whatsapp_position !== "left"}
-                    className={`flex items-center justify-between p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      settings.whatsapp_position !== "left"
-                        ? "border-[#25D366] bg-[#25D366]/10 ring-2 ring-[#25D366]/20"
-                        : "border-border bg-background hover:bg-muted/30"
-                    }`}
-                  >
-                    <div>
-                      <span className="block text-xs sm:text-sm font-bold text-foreground">
-                        Bas à droite
-                      </span>
-                      <span className="block text-[11px] text-muted-foreground mt-0.5">
-                        Retour en haut à gauche
-                      </span>
-                    </div>
-                    <span
-                      className={`size-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                        settings.whatsapp_position !== "left" ? "border-[#25D366]" : "border-muted-foreground/40"
-                      }`}
-                    >
-                      {settings.whatsapp_position !== "left" && (
-                        <span className="size-2 rounded-full bg-[#25D366]" />
-                      )}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSettings({ ...settings, whatsapp_position: "left" })}
-                    aria-pressed={settings.whatsapp_position === "left"}
-                    className={`flex items-center justify-between p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      settings.whatsapp_position === "left"
-                        ? "border-[#25D366] bg-[#25D366]/10 ring-2 ring-[#25D366]/20"
-                        : "border-border bg-background hover:bg-muted/30"
-                    }`}
-                  >
-                    <div>
-                      <span className="block text-xs sm:text-sm font-bold text-foreground">
-                        Bas à gauche
-                      </span>
-                      <span className="block text-[11px] text-muted-foreground mt-0.5">
-                        Retour en haut à droite
-                      </span>
-                    </div>
-                    <span
-                      className={`size-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                        settings.whatsapp_position === "left" ? "border-[#25D366]" : "border-muted-foreground/40"
-                      }`}
-                    >
-                      {settings.whatsapp_position === "left" && (
-                        <span className="size-2 rounded-full bg-[#25D366]" />
-                      )}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Live Preview & Direct Test Link */}
-              <div className="p-4 rounded-xl border border-border bg-[#F9F8F6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-bold text-foreground block">
-                    Lien direct
-                  </span>
-                  <code className="text-[11px] text-[#25D366] font-mono break-all">
-                    https://wa.me/{cleanedPhone}
-                  </code>
-                </div>
-
-                <a
-                  href={testWhatsAppUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-border text-xs font-bold text-foreground hover:border-[#25D366] hover:text-[#25D366] transition-colors shadow-2xs sm:w-auto"
-                >
-                  <WhatsAppIcon />
-                  <span>Tester WhatsApp</span>
-                </a>
-              </div>
-
-              {/* Instagram Official URL Input */}
-              <div className="pt-4 border-t border-border space-y-3">
-                <label htmlFor="settings-instagram-url" className="block text-xs font-bold uppercase tracking-wider text-foreground">
-                  Lien Instagram
-                </label>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <div className="relative flex-1">
-                    <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
-                      <span className="grid size-6 place-items-center rounded-lg bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white shadow-xs">
-                        <svg
-                          viewBox="0 0 24 24"
-                          className="size-3.5 fill-none stroke-current stroke-[2.2]"
-                          xmlns="http://www.w3.org/2000/svg"
-                        >
-                          <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                          <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                        </svg>
-                      </span>
-                    </div>
-                    <input
-                      id="settings-instagram-url"
-                      type="text"
-                      disabled={!canEditSettings}
-                      value={settings.instagram_url}
-                      onChange={(e) =>
-                        setSettings({ ...settings, instagram_url: e.target.value })
-                      }
-                      placeholder="https://instagram.com/teflook"
-                      className="w-full h-11 pl-12 pr-4 rounded-xl border border-border bg-background text-sm font-medium outline-none focus:border-[#dc2743] transition-colors disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-muted/40"
-                    />
-                  </div>
-                  <a
-                    href={normalizeInstagramUrl(settings.instagram_url) || DEFAULT_INSTAGRAM_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-11 items-center justify-center gap-2 px-4 rounded-xl bg-white border border-border text-xs font-bold text-foreground hover:border-[#dc2743] hover:text-[#dc2743] transition-colors shadow-2xs shrink-0"
-                  >
-                    <ExternalLink size={14} />
-                    <span>Tester Instagram</span>
-                  </a>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  URL ou identifiant Instagram.
-                </p>
-              </div>
-
-              {/* Actions Bar */}
-              {canEditSettings && (
-                <div className="admin-page-actions flex flex-wrap items-center gap-2 border-t border-border pt-4 md:justify-between">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() =>
-                      requestReset({
-                        message:
-                          "Voulez-vous vraiment réinitialiser cette section par défaut ? Vos réglages WhatsApp et Instagram actuels seront remplacés.",
-                        successMessage: "Paramètres réinitialisés par défaut",
-                        onConfirm: async () => {
-                          setSettings(DEFAULT_SITE_SETTINGS);
-                          const res = await saveSiteSettings(DEFAULT_SITE_SETTINGS);
-                          if (!res.success) {
-                            throw new Error(
-                              res.error || "Erreur lors de la réinitialisation des paramètres."
-                            );
-                          }
-                          if (res.data) {
-                            setSettings(res.data);
-                          }
-                        },
-                      })
-                    }
-                    className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <RotateCcw size={14} className="mr-1.5" />
-                    Réinitialiser
-                  </Button>
-
-                  <Button
-                    type="submit"
-                    disabled={isSaving}
-                    className="bg-brand-orange text-white hover:bg-brand-orange/90 font-bold px-6 cursor-pointer"
-                  >
-                    {isSaving ? (
-                      <>
-                        <LoaderCircle size={16} className="animate-spin mr-2" />
-                        Enregistrement...
-                      </>
-                    ) : (
-                      <>
-                        <Save size={16} className="mr-2" />
-                        Enregistrer
-                      </>
-                    )}
-                  </Button>
-                </div>
-              )}
-            </div>
-            </fieldset>
-          </form>
+          <AdminPwaInstallSettings />
         )}
-
-        <AdminShippingSettingsCard />
-        <AdminPushNotificationSettings />
-        <AdminPwaInstallSettings />
       </div>
     </div>
+  );
+}
+
+function WhatsAppCloudSettings() {
+  const groups = [
+    {
+      label: "Connexion à l’API",
+      configured: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+    },
+    {
+      label: "Confirmation (FR)",
+      configured: Boolean(process.env.WHATSAPP_TEMPLATE_FR),
+    },
+    {
+      label: "Confirmation (AR)",
+      configured: Boolean(process.env.WHATSAPP_TEMPLATE_AR),
+    },
+    {
+      label: "Rappel (FR)",
+      configured: Boolean(process.env.WHATSAPP_TEMPLATE_REMINDER_FR),
+    },
+    {
+      label: "Rappel (AR)",
+      configured: Boolean(process.env.WHATSAPP_TEMPLATE_REMINDER_AR),
+    },
+    {
+      label: "Expédition",
+      configured: Boolean(process.env.WHATSAPP_TEMPLATE_SHIPPED),
+    },
+  ];
+
+  return (
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-6">
+      <h2 className="font-display text-lg font-bold text-foreground">WhatsApp Cloud API et modèles</h2>
+      <p className="text-sm text-muted-foreground">
+        Les identifiants et les modèles approuvés dans Meta se règlent dans les variables du déploiement.
+      </p>
+      <dl className="divide-y divide-border text-sm">
+        {groups.map(({ label, configured }) => (
+          <div key={label} className="flex justify-between gap-3 py-2">
+            <dt>{label}</dt>
+            <dd className="text-muted-foreground">{configured ? "Configuré" : "À configurer"}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

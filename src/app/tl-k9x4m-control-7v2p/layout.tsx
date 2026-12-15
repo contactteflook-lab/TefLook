@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { AdminPwaInstallProvider } from "@/components/admin/AdminPwaInstallContext";
 import AdminShell from "./AdminShell";
@@ -37,7 +38,9 @@ export const viewport: Viewport = {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <AdminPwaInstallProvider>
-      <AdminShell>{children}</AdminShell>
+      <Suspense>
+        <AdminShell>{children}</AdminShell>
+      </Suspense>
     </AdminPwaInstallProvider>
   );
 }

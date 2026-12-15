@@ -1,7 +1,6 @@
 import {
   ADMIN_AI_ACCESS_PATH,
   ADMIN_AI_EXPERTS_PATH,
-  ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_CATEGORIES_PATH,
   ADMIN_CHECKOUT_FIELDS_PATH,
@@ -23,6 +22,7 @@ import {
   ADMIN_RESEARCH_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_WHATSAPP_SETTINGS_HREF,
   ADMIN_SHIPPING_PATH,
   ADMIN_TEAM_PATH,
   ADMIN_UPSELLS_PATH,
@@ -70,7 +70,6 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
     allowedHrefs: [
       ADMIN_BASE_PATH,
       ADMIN_FINANCE_PATH,
-      ADMIN_ANALYTICS_PATH,
       ADMIN_FUNNEL_ANALYTICS_PATH,
       ADMIN_HUNTER_PATH,
       ADMIN_RESEARCH_PATH,
@@ -90,7 +89,6 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
       ADMIN_BASE_PATH,
       ADMIN_PRODUCTS_PATH,
       ADMIN_CATEGORIES_PATH,
-      `${ADMIN_RESEARCH_PATH}?tab=product_development`,
       ADMIN_HUNTER_PATH,
       ADMIN_RESEARCH_PATH,
       ADMIN_DESIGN_HUB_PATH,
@@ -112,7 +110,6 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
       ADMIN_PIXELS_PATH,
       ADMIN_NEWSLETTER_PATH,
       ADMIN_INSTAGRAM_PREVIEW_PATH,
-      ADMIN_ANALYTICS_PATH,
       ADMIN_FUNNEL_ANALYTICS_PATH,
       ADMIN_HUNTER_PATH,
       ADMIN_RESEARCH_PATH,
@@ -136,7 +133,7 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
       ADMIN_CONTACT_MESSAGES_PATH,
       ADMIN_FAQS_PATH,
       ADMIN_WHATSAPP_INBOX_PATH,
-      `${ADMIN_SETTINGS_PATH}?section=whatsapp`,
+      ADMIN_WHATSAPP_SETTINGS_HREF,
     ],
   },
   {
@@ -150,7 +147,7 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
     allowedHrefs: [
       ADMIN_BASE_PATH,
       ADMIN_FINANCE_PATH,
-      ADMIN_ANALYTICS_PATH,
+      ADMIN_FUNNEL_ANALYTICS_PATH,
       ADMIN_ORDERS_PATH,
       ADMIN_DATA_BACKUP_PATH,
     ],
@@ -170,6 +167,8 @@ export const WORKSPACE_MODES: WorkspaceModeDefinition[] = [
       ADMIN_DATA_BACKUP_PATH,
       ADMIN_TEAM_PATH,
       ADMIN_SETTINGS_PATH,
+      ADMIN_SHIPPING_PATH,
+      ADMIN_WHATSAPP_SETTINGS_HREF,
       ADMIN_AI_ACCESS_PATH,
     ],
   },
@@ -211,16 +210,11 @@ export function isHrefAllowedInMode(
   const def = getWorkspaceModeDefinition(mode);
 
   // Special case: WhatsApp Support link vs General Settings link
-  if (href === `${ADMIN_SETTINGS_PATH}?section=whatsapp`) {
-    return def.allowedHrefs.includes(`${ADMIN_SETTINGS_PATH}?section=whatsapp`);
+  if (href === ADMIN_WHATSAPP_SETTINGS_HREF) {
+    return def.allowedHrefs.includes(ADMIN_WHATSAPP_SETTINGS_HREF);
   }
   if (href === ADMIN_SETTINGS_PATH) {
     return def.allowedHrefs.includes(ADMIN_SETTINGS_PATH);
-  }
-
-  // CPO focuses on Product Development (and Design Hub) rather than pure Market Research tab in Ctrl+K
-  if (mode === "cpo" && href === `${ADMIN_RESEARCH_PATH}?tab=market_research`) {
-    return false;
   }
 
   const baseHref = stripQueryString(href);
@@ -242,7 +236,7 @@ export function isPathnameAllowedInMode(
 
   if (pathname === ADMIN_SETTINGS_PATH) {
     if (searchSection === "whatsapp") {
-      return def.allowedHrefs.includes(`${ADMIN_SETTINGS_PATH}?section=whatsapp`);
+      return def.allowedHrefs.includes(ADMIN_WHATSAPP_SETTINGS_HREF);
     }
     return def.allowedHrefs.includes(ADMIN_SETTINGS_PATH);
   }
@@ -271,7 +265,6 @@ export function getLandingPathForMode(
   const def = getWorkspaceModeDefinition(mode);
   const routePermMap: Array<{ path: string; ok: boolean }> = [
     { path: ADMIN_FINANCE_PATH, ok: permissions.funnel_analytics.view || permissions.orders.view },
-    { path: ADMIN_ANALYTICS_PATH, ok: permissions.funnel_analytics.view },
     { path: ADMIN_FUNNEL_ANALYTICS_PATH, ok: permissions.funnel_analytics.view },
     { path: ADMIN_ORDERS_PATH, ok: permissions.orders.view },
     { path: ADMIN_WHATSAPP_INBOX_PATH, ok: permissions.whatsapp_support.view },

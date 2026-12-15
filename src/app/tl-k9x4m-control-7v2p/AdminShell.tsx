@@ -40,7 +40,6 @@ import {
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
 import { AdminThemeContext, type AdminTheme } from "@/components/admin/AdminThemeContext";
-import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
 import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
 import { ArabicKeyboardProvider } from "@/components/admin/ArabicVirtualKeyboard";
 import { ResetConfirmProvider } from "@/components/admin/ResetConfirmBanner";
@@ -531,8 +530,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   </div>
                 </div>
               </header>
-
-              <AdminPwaInstallBanner />
 
               <main className="admin-main">
                 <AdminThemeContext.Provider value={theme}>

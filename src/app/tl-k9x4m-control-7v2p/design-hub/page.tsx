@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Box,
@@ -94,7 +95,9 @@ const DESIGN_SQL = `CREATE TABLE IF NOT EXISTS public.brand_design_assets (
 );`;
 
 export default function AdminDesignHubPage() {
-  const [activeTab, setActiveTab] = useState<DesignHubTab>("packaging_guidebooks");
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const activeTab = DESIGN_TABS.find((tab) => tab.key === requestedTab)?.key ?? "packaging_guidebooks";
   const [assets, setAssets] = useState<BrandDesignAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
@@ -127,15 +130,15 @@ export default function AdminDesignHubPage() {
     status: "en_cours" as AssetStatus,
   });
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const t = sp.get("tab") as DesignHubTab | null;
-      if (t && DESIGN_TABS.some((d) => d.key === t)) {
-        setActiveTab(t);
-      }
+  function selectTab(tab: DesignHubTab) {
+    const url = new URL(window.location.href);
+    if (tab === "packaging_guidebooks") {
+      url.searchParams.delete("tab");
+    } else {
+      url.searchParams.set("tab", tab);
     }
-  }, []);
+    window.history.replaceState(null, "", url);
+  }
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -401,7 +404,8 @@ export default function AdminDesignHubPage() {
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => selectTab(tab.key)}
+              aria-pressed={activeTab === tab.key}
               className={cn(
                 "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer",
                 activeTab === tab.key

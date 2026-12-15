@@ -13,7 +13,7 @@ export default function AdminShippingPage() {
     <div className="space-y-6 max-w-4xl">
       <div className="pb-4 border-b border-border">
         <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-          Livraison COD
+          Livraison & tarifs
         </h1>
       </div>
 

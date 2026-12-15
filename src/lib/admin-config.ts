@@ -11,6 +11,7 @@ export const ADMIN_FUNNEL_ANALYTICS_PATH = `${ADMIN_BASE_PATH}/analytics/funnel`
 export const ADMIN_NEWSLETTER_PATH = `${ADMIN_BASE_PATH}/newsletter`;
 export const ADMIN_CONTACT_MESSAGES_PATH = `${ADMIN_BASE_PATH}/contact-messages`;
 export const ADMIN_SETTINGS_PATH = `${ADMIN_BASE_PATH}/settings`;
+export const ADMIN_WHATSAPP_SETTINGS_HREF = `${ADMIN_SETTINGS_PATH}?section=whatsapp`;
 export const ADMIN_AI_ACCESS_PATH = `${ADMIN_BASE_PATH}/ai-access`;
 export const ADMIN_AI_EXPERTS_PATH = `${ADMIN_BASE_PATH}/ai-experts`;
 export const ADMIN_TEAM_PATH = `${ADMIN_BASE_PATH}/team`;
