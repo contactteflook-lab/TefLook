@@ -3,19 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
-  ArrowUpRight,
   CheckCircle2,
-  Clock,
   Coins,
-  MapPin,
   Package,
-  ShoppingBag,
   Truck,
-  Users,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { AdminOrderRow } from "@/components/admin/AdminOrderRow";
 import {
   fetchSyncedCODOrders,
   getDashboardStats,
@@ -86,37 +80,6 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
-  const statusBadges: Record<
-    string,
-    { label: string; color: string; icon: React.ReactNode }
-  > = {
-    pending: {
-      label: "En attente d'appel",
-      color: "bg-amber-100 text-amber-800 border-amber-300",
-      icon: <Clock size={12} />,
-    },
-    confirmed: {
-      label: "Confirmée",
-      color: "bg-blue-100 text-blue-800 border-blue-300",
-      icon: <CheckCircle2 size={12} />,
-    },
-    shipped: {
-      label: "En cours de livraison",
-      color: "bg-purple-100 text-purple-800 border-purple-300",
-      icon: <Truck size={12} />,
-    },
-    delivered: {
-      label: "Livrée & Encaissée",
-      color: "bg-emerald-100 text-emerald-800 border-emerald-300",
-      icon: <Coins size={12} />,
-    },
-    cancelled: {
-      label: "Annulée",
-      color: "bg-rose-100 text-rose-800 border-rose-300",
-      icon: <AlertCircle size={12} />,
-    },
-  };
-
   return (
     <div className="space-y-3 md:space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 md:pb-4 border-b border-border">
@@ -165,11 +128,10 @@ export default function AdminDashboardPage() {
         ))}
       </section>
 
-      {/* Recent COD orders */}
-      <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+      <section aria-labelledby="recent-orders-title" className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
           <div>
-            <h2 className="font-display text-base sm:text-lg font-bold text-foreground">
+            <h2 id="recent-orders-title" className="font-display text-base sm:text-lg font-bold text-foreground">
               Commandes récentes
             </h2>
           </div>
@@ -182,77 +144,23 @@ export default function AdminDashboardPage() {
           </Link>
         </div>
 
-        <div className="overflow-x-auto">
-          <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
-            <thead role="rowgroup">
-              <tr role="row" className="border-b border-border bg-secondary/40 text-[11px] uppercase tracking-wider text-muted-foreground font-bold">
-                <th role="columnheader" className="py-3.5 px-4 sm:px-6">N° Commande</th>
-                <th role="columnheader" className="py-3.5 px-4">Client & Ville</th>
-                <th role="columnheader" className="py-3.5 px-4">Articles</th>
-                <th role="columnheader" className="py-3.5 px-4">Montant (MAD)</th>
-                <th role="columnheader" className="py-3.5 px-4">Statut COD</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup" className="divide-y divide-border/60">
-              {recentOrders.length === 0 ? (
-                <tr role="row">
-                  <td role="cell" colSpan={5} className="py-10 text-center text-muted-foreground">
-                    Aucune commande enregistrée pour le moment.
-                  </td>
-                </tr>
-              ) : (
-                recentOrders.map((order) => {
-                  const badgeInfo = statusBadges[order.status] || statusBadges.pending;
-                  return (
-                    <tr role="row" key={order.id} className="hover:bg-secondary/30 transition-colors">
-                      <td data-label="N° Commande" role="cell" className="py-4 px-4 sm:px-6 font-bold text-foreground">
-                        <Link prefetch={false} href={`${ADMIN_ORDERS_PATH}?search=${encodeURIComponent(order.id)}`} className="hover:text-brand-teal">
-                          #{order.id}
-                        </Link>
-                        <span className="block text-[10px] text-muted-foreground font-normal">
-                          {new Date(order.createdAt).toLocaleDateString("fr-FR", {
-                            day: "numeric",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                      </td>
-                      <td data-label="Client & Ville" role="cell" className="py-4 px-4">
-                        <div className="font-semibold text-foreground">{order.customerName}</div>
-                        <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <MapPin size={11} className="text-brand-teal" />
-                          <span>{order.customerCity}</span>
-                          <span>· {order.customerPhone}</span>
-                        </div>
-                      </td>
-                      <td data-label="Articles" role="cell" className="py-4 px-4 text-muted-foreground">
-                        <span className="font-medium text-foreground">
-                          {order.items.reduce((s, i) => s + i.quantity, 0)} article(s)
-                        </span>
-                        <span className="block truncate max-w-[200px] text-[11px]">
-                          {order.items.map((i) => i.title).join(", ")}
-                        </span>
-                      </td>
-                      <td data-label="Montant (MAD)" role="cell" className="py-4 px-4 font-bold text-brand-orange-deep text-sm whitespace-nowrap">
-                        {order.totalMad} MAD
-                      </td>
-                      <td data-label="Statut COD" role="cell" className="py-4 px-4 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${badgeInfo.color}`}
-                        >
-                          {badgeInfo.icon}
-                          <span>{badgeInfo.label}</span>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        {recentOrders.length === 0 ? (
+          <p className="py-10 text-center text-xs text-muted-foreground">
+            Aucune commande enregistrée pour le moment.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {recentOrders.map((order) => (
+              <li key={order.id} className="flex">
+                <AdminOrderRow
+                  order={order}
+                  href={`${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(order.id)}`}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
