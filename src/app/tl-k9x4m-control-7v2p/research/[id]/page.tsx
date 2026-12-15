@@ -681,6 +681,8 @@ export default function AdminResearchDossierPage() {
                   }}
                   className="w-full h-9 px-2 rounded-xl border border-border bg-background font-semibold"
                 >
+                  {!(TEFLOOK_PILLAR_OPTIONS as readonly string[]).includes(pillarCategory) &&
+                    <option value={pillarCategory}>{pillarCategory || "Sans pilier"}</option>}
                   {TEFLOOK_PILLAR_OPTIONS.map((p) => (
                     <option key={p} value={p}>
                       {p}
@@ -701,6 +703,8 @@ export default function AdminResearchDossierPage() {
                   }}
                   className="w-full h-9 px-2 rounded-xl border border-border bg-background font-semibold"
                 >
+                  {!(RESEARCH_AGE_GROUPS as readonly string[]).includes(ageGroup) &&
+                    <option value={ageGroup}>{ageGroup}</option>}
                   {RESEARCH_AGE_GROUPS.map((a) => (
                     <option key={a} value={a}>
                       {a}

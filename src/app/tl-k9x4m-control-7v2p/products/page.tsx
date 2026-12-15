@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -53,6 +53,8 @@ import {
 import { fetchStorefrontCategories } from "@/lib/categories-service";
 import { compressImages, formatBytes } from "@/utils/compressImage";
 
+type HunterDraft = { title: string; cost: number; image: string; description: string };
+
 export default function AdminProductsPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
@@ -80,6 +82,7 @@ export default function AdminProductsPage() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
+  const [isHunterDraft, setIsHunterDraft] = useState(false);
 
   // Notifications
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
@@ -320,35 +323,64 @@ export default function AdminProductsPage() {
     showToast(`${products.length} produit(s) exporté(s) en CSV UTF-8.`);
   }
 
-  function openCreateModal() {
+  const openCreateModal = useCallback((categorySlug: string, draft?: HunterDraft) => {
     setEditingProduct(null);
+    setIsHunterDraft(Boolean(draft));
     setFormData({
-      title: "",
+      title: draft?.title || "",
       title_ar: "",
       priceMad: "",
       oldPriceMad: "",
-      costPrice: "0",
-      categorySlugs: [categories[0]?.slug || "discipline-gestion-de-soi"],
-      ageRanges: ["7 - 10 ans"],
+      costPrice: String(draft?.cost ?? 0),
+      categorySlugs: draft ? [] : [categorySlug],
+      ageRanges: draft ? [] : ["7 - 10 ans"],
       ageRange: "",
       skills: "",
       features: "",
       sku: "",
-      images: [],
-      description: "",
+      images: draft?.image ? [draft.image] : [],
+      description: draft?.description || "",
       description_ar: "",
-      inStock: true,
-      isActive: true,
-      stockQuantity: "25",
+      inStock: !draft,
+      isActive: !draft,
+      stockQuantity: draft ? "0" : "25",
     });
     setAgeError(null);
     setCategoryError(null);
     setPendingImageUrl("");
     setImageInputTab("upload");
     setModalOpen(true);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!canEditProducts) return;
+    const id = new URLSearchParams(window.location.search).get("hunterDraft");
+    if (!id) return;
+    const url = `/api/hunter/draft?id=${encodeURIComponent(id)}`;
+    const controller = new AbortController();
+
+    async function loadHunterDraft() {
+      try {
+        const response = await fetch(url, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Impossible de préparer le brouillon Hunter.");
+        if (!controller.signal.aborted) openCreateModal("", data);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setToast({ message: error instanceof Error ? error.message : "Impossible de préparer le brouillon Hunter.", type: "error" });
+        }
+      }
+    }
+
+    void loadHunterDraft();
+    return () => controller.abort();
+  }, [canEditProducts, openCreateModal]);
 
   function openEditModal(prod: AdminProduct) {
+    setIsHunterDraft(false);
     setEditingProduct(prod);
     const existingImages = normalizeProductImages(prod);
     const existingAgeRanges = normalizeProductAgeRanges(prod);
@@ -1022,7 +1054,7 @@ export default function AdminProductsPage() {
           {/* Create Product Button */}
           {canEditProducts && (
             <Button
-              onClick={openCreateModal}
+              onClick={() => openCreateModal(categories[0]?.slug || "discipline-gestion-de-soi")}
               className="gap-2 rounded-xl bg-brand-orange text-white hover:bg-brand-orange/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-orange/20 cursor-pointer"
             >
               <Plus size={16} />
@@ -1420,7 +1452,7 @@ export default function AdminProductsPage() {
           <div className="relative z-10 w-full max-w-lg rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-border p-5 bg-[#F9F8F6]">
               <h3 className="font-display text-lg font-bold text-foreground">
-                {editingProduct ? "Modifier le produit" : "Ajouter un nouveau produit"}
+                {editingProduct ? "Modifier le produit" : isHunterDraft ? "Brouillon produit Hunter" : "Ajouter un nouveau produit"}
               </h3>
               <button
                 type="button"

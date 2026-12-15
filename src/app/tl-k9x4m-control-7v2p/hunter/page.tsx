@@ -1,5 +1,6 @@
 "use client";
 
+import { HunterEvaluation } from "@/components/admin/hunter/HunterEvaluation";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -1652,6 +1653,10 @@ export default function ProductHunterPage() {
           }
         />
 
+        <div hidden={activeTab !== "filtrage"}>
+          <HunterEvaluation candidates={dataset.filtrage} />
+        </div>
+
         {/* Spreadsheet Grid */}
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
@@ -1662,6 +1667,7 @@ export default function ProductHunterPage() {
           <HunterStageTables
             activeTab={activeTab}
             canEdit={canEdit}
+            canCreateDraft={isSuperAdmin || (permissions.products.view && permissions.products.edit)}
             busyRowId={busyRowId}
             promotedMap={promotedMap}
             keywordsRows={

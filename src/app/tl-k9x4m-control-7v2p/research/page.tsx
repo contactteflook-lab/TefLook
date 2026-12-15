@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DemandRadar } from "@/components/admin/research/DemandRadar";
 import { parseUploadedTransferFile } from "@/lib/data-transfer";
 import {
   computeEntryMargin,
@@ -71,6 +72,7 @@ const DEFAULT_SCAN_KEYWORDS = [
 export default function AdminResearchPage() {
   const router = useRouter();
 
+  const [section, setSection] = useState<"workspace" | "radar">("workspace");
   const [viewMode, setViewMode] = useState<ViewMode>("matrix");
   const [entries, setEntries] = useState<ProductResearchEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -552,8 +554,8 @@ export default function AdminResearchPage() {
     }
   }
 
-  return (
-    <div className="space-y-5 max-w-7xl">
+  const workspace = (
+    <div hidden={section !== "workspace"} className="space-y-5">
       {toast && (
         <div
           className={cn(
@@ -985,7 +987,7 @@ export default function AdminResearchPage() {
             className="h-9 px-2.5 rounded-xl border border-border bg-background text-xs font-semibold max-w-[180px]"
           >
             <option value="all">Tous Piliers</option>
-            {TEFLOOK_PILLAR_OPTIONS.map((p) => (
+            {[...new Set([...TEFLOOK_PILLAR_OPTIONS, ...entries.map((entry) => entry.pillar_category).filter(Boolean)])].map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
@@ -1763,6 +1765,25 @@ export default function AdminResearchPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+
+  return (
+    <div className="max-w-7xl space-y-5">
+      <nav aria-label="Sections de Research" className="flex flex-wrap gap-2 border-b border-border pb-3">
+        <Button type="button" size="sm" variant={section === "workspace" ? "teal" : "outline"}
+          aria-pressed={section === "workspace"} onClick={() => setSection("workspace")}>
+          Research Workspace
+        </Button>
+        <Button type="button" size="sm" variant={section === "radar" ? "teal" : "outline"}
+          aria-pressed={section === "radar"} onClick={() => setSection("radar")}>
+          Demand &amp; AI Radar
+        </Button>
+      </nav>
+      <div hidden={section !== "radar"}>
+        <DemandRadar onSaved={() => void loadWorkspace()} />
+      </div>
+      {workspace}
     </div>
   );
 }

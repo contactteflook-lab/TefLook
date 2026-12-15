@@ -16,7 +16,7 @@ import {
   EditableTextCell,
   RowActionsCell,
 } from "@/components/admin/hunter/HunterTablePrimitives";
-import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
+import { ADMIN_PRODUCTS_PATH, ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
 import {
   computeSourcingMargin,
   inferHunterNicheCategory,
@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 interface HunterStageTablesProps {
   activeTab: HunterTabId;
   canEdit: boolean;
+  canCreateDraft: boolean;
   busyRowId: string | null;
   promotedMap: Record<string, string>;
   keywordsRows: HunterKeywordRow[];
@@ -76,6 +77,7 @@ function EmptyState({ colSpan, label }: { colSpan: number; label: string }) {
 export function HunterStageTables({
   activeTab,
   canEdit,
+  canCreateDraft,
   busyRowId,
   promotedMap,
   keywordsRows,
@@ -1864,6 +1866,14 @@ export function HunterStageTables({
                           <Sparkles size={11} />
                           Attente Approved
                         </span>
+                      )}
+
+                      {isApproved && canCreateDraft && row.product_name?.trim() && (
+                        <Button asChild size="sm" variant="outline" className="h-7 whitespace-nowrap">
+                          <Link href={`${ADMIN_PRODUCTS_PATH}?hunterDraft=${encodeURIComponent(row.id)}`} prefetch={false}>
+                            Create Draft Product
+                          </Link>
+                        </Button>
                       )}
 
                       <RowActionsCell
