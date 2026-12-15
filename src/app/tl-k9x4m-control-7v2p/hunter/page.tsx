@@ -1013,7 +1013,7 @@ export default function ProductHunterPage() {
 
   return (
     <div className="space-y-6 pb-12">
-      <AdminReadOnlyBanner />
+      {!canEdit && <AdminReadOnlyBanner />}
 
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
