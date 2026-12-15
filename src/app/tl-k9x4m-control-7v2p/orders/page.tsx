@@ -10,11 +10,14 @@ import {
   ArrowUpDown,
   Calendar,
   CheckCircle2,
+  Circle,
   Download,
   FileUp,
   Filter,
+  ImageIcon,
   LoaderCircle,
   MapPin,
+  MessageCircle,
   Package,
   RefreshCw,
   RotateCcw,
@@ -25,7 +28,6 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { WhatsAppIcon } from "@/components/admin/WhatsAppIcon";
 import {
   deleteCODOrder,
   fetchSyncedCODOrders,
@@ -49,6 +51,41 @@ type SortField = "date" | "customer" | "amount" | "status";
 type SortDir = "asc" | "desc";
 
 const ITEMS_PER_PAGE = 20;
+
+const MOBILE_ORDER_TIME_ZONE = "Africa/Casablanca";
+const mobileOrderDay = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: MOBILE_ORDER_TIME_ZONE,
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+const mobileOrderTime = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: MOBILE_ORDER_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const mobileOrderAmount = new Intl.NumberFormat("fr-FR", {
+  style: "currency",
+  currency: "MAD",
+  currencyDisplay: "code",
+});
+
+const MOBILE_CONFIRMATION = {
+  confirmed: ["Confirmée", "text-(--admin-success)"],
+  pending: ["En attente", "text-(--admin-warning)"],
+  needs_review: ["À vérifier", "text-(--admin-warning)"],
+} as const;
+
+const MOBILE_FULFILLMENT = {
+  pending: ["Non expédiée", "text-muted-foreground"],
+  confirmed: ["Non expédiée", "text-muted-foreground"],
+  preparing: ["En préparation", "text-(--admin-info)"],
+  shipped: ["Expédiée", "text-(--admin-info)"],
+  delivered: ["Livrée", "text-(--admin-success)"],
+  cancelled: ["Annulée", "text-destructive"],
+  returned: ["Retournée", "text-(--admin-warning)"],
+} as const satisfies Record<OrderStatus, readonly [string, string]>;
 
 function getPaginationTokens(
   current: number,
@@ -113,12 +150,76 @@ function callRequired(order: CODOrder) {
   return order.status === "pending" && (order.whatsappStatus === "no_whatsapp" || order.whatsappStatus === "needs_call");
 }
 
+function getConfirmationStatus(order: CODOrder) {
+  return order.confirmationStatus ?? (
+    ["confirmed", "preparing", "shipped", "delivered", "returned"].includes(order.status) ? "confirmed" : "needs_review"
+  );
+}
+
+function MobileOrderStatus({ status }: { status: readonly [string, string] }) {
+  const [label, color] = status;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 [white-space:nowrap]">
+      <Circle aria-hidden="true" size={6} fill="currentColor" strokeWidth={0} className={color} />
+      {label}
+    </span>
+  );
+}
+
+function MobileOrderRow({ order, onOpen }: { order: CODOrder; onOpen: () => void }) {
+  const imageUrl = order.items[0]?.imageUrl;
+  const customer = [order.customerName, order.customerCity].filter(Boolean).join(" / ");
+  const createdAt = new Date(order.createdAt);
+  const hasDate = Number.isFinite(createdAt.getTime());
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 px-3 py-2.5 text-left hover:bg-muted/30 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
+      <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground">
+        <ImageIcon aria-hidden="true" size={18} />
+        {imageUrl && (
+          <img
+            key={imageUrl}
+            src={imageUrl}
+            alt=""
+            loading="lazy"
+            onError={(event) => { event.currentTarget.hidden = true; }}
+            className="absolute inset-0 size-full object-cover"
+          />
+        )}
+      </span>
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5">
+        <span className="overflow-hidden text-ellipsis [white-space:nowrap] text-sm leading-4 font-semibold text-foreground">
+          #{order.id}
+        </span>
+        <span className="[white-space:nowrap] text-right text-sm leading-4 font-semibold text-foreground tabular-nums">
+          {mobileOrderAmount.format(order.totalMad)}
+        </span>
+        <span className="col-span-2 flex min-w-0 items-center gap-1 text-[13px] leading-4 text-muted-foreground">
+          <span className="min-w-0 overflow-hidden text-ellipsis [white-space:nowrap]">{customer}</span>
+          {hasDate && (
+            <time dateTime={createdAt.toISOString()} className="shrink-0 tabular-nums">
+              {customer && <span aria-hidden="true">· </span>}{mobileOrderTime.format(createdAt)}
+            </time>
+          )}
+        </span>
+        <span className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-4 text-muted-foreground">
+          <MobileOrderStatus status={MOBILE_CONFIRMATION[getConfirmationStatus(order)]} />
+          <MobileOrderStatus status={MOBILE_FULFILLMENT[order.status] ?? MOBILE_FULFILLMENT.pending} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
 function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }) {
   const status = order.whatsappStatus && WHATSAPP_BADGES[order.whatsappStatus];
   const badgeClass = "rounded-full px-2 py-0.5 text-[10px] font-bold";
-  const confirmation = order.confirmationStatus ?? (
-    ["confirmed", "preparing", "shipped", "delivered", "returned"].includes(order.status) ? "confirmed" : "needs_review"
-  );
+  const confirmation = getConfirmationStatus(order);
   const confirmationBadge = {
     confirmed: ["Confirmation reçue", "bg-emerald-100 text-emerald-800"],
     pending: ["Confirmation en attente", "bg-slate-100 text-slate-800"],
@@ -143,28 +244,32 @@ function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }
   );
 }
 
-function OrderWhatsAppAction({ order, showContact = false }: { order: CODOrder; showContact?: boolean }) {
+function OrderWhatsAppAction({ order, inDetails = false }: { order: CODOrder; inDetails?: boolean }) {
   const phone = normalizeMoroccanPhone(order.customerPhone);
   if (!phone) return null;
   const awaitingConfirmation = order.status === "pending" && order.confirmationStatus !== "confirmed";
   const reference = `#${order.id}`;
+  const textActionClass = cn(
+    "inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[#4B9393]/15 px-2 text-xs font-bold text-foreground hover:bg-[#4B9393]/25",
+    inDetails && "min-h-11 px-3"
+  );
   if (awaitingConfirmation) {
     const total = new Intl.NumberFormat("fr-MA", { maximumFractionDigits: 2 }).format(order.totalMad);
     const message = `Bonjour ${order.customerName}, c’est TefLook. Pouvez-vous confirmer votre commande ${reference} de ${total} DH, à payer à la livraison ? Répondez « Je confirme ${reference} ». Chokran !`;
     return (
       <a href={whatsAppLink(phone, message)} target="_blank" rel="noopener noreferrer"
-        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[#4B9393]/15 px-2 text-xs font-bold text-foreground hover:bg-[#4B9393]/25">
-        <WhatsAppIcon className="shrink-0" />
+        className={textActionClass}>
+        <MessageCircle aria-hidden="true" size={15} className="shrink-0" />
         WhatsApp 1-Click
       </a>
     );
   }
-  if (!showContact) return null;
   return (
     <a href={whatsAppLink(phone, `Bonjour ${order.customerName}, c’est TefLook au sujet de votre commande ${reference}.`)}
       target="_blank" rel="noopener noreferrer" aria-label="Contacter le client sur WhatsApp"
-      className="grid size-8 place-items-center rounded-lg bg-[#4B9393]/15 text-foreground hover:bg-[#4B9393]/25">
-      <WhatsAppIcon />
+      className={inDetails ? textActionClass : "grid size-8 place-items-center rounded-lg bg-[#4B9393]/15 text-foreground hover:bg-[#4B9393]/25"}>
+      <MessageCircle aria-hidden="true" size={15} />
+      {inDetails && "Contacter sur WhatsApp"}
     </a>
   );
 }
@@ -192,6 +297,8 @@ function AdminOrdersPage() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<CODOrder | null>(null);
+  const detailsDialogRef = useRef<HTMLDialogElement>(null);
+  const detailsOpen = selectedOrder !== null;
   const deepLinkShown = useRef<string | null>(null);
   const [onlyCallbacks, setOnlyCallbacks] = useState(false);
   const priorReturns = useMemo(() => {
@@ -225,6 +332,7 @@ function AdminOrdersPage() {
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Multi-select & bulk action state
+  const [mobileSelectionMode, setMobileSelectionMode] = useState(false);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [bulkStatusValue, setBulkStatusValue] = useState<string>("");
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
@@ -233,6 +341,14 @@ function AdminOrdersPage() {
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   const masterCheckboxRef = useRef<HTMLInputElement>(null);
+  const mobileMasterCheckboxRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const dialog = detailsDialogRef.current;
+    if (!detailsOpen || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [detailsOpen]);
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
     setToast({ message, type });
@@ -528,6 +644,20 @@ function AdminOrdersPage() {
     () => filteredOrders.slice(startIdx, startIdx + ITEMS_PER_PAGE),
     [filteredOrders, startIdx]
   );
+  const mobileOrderGroups = useMemo(() => {
+    const groups = new Map<string, { orders: CODOrder[]; totalMad: number }>();
+    for (const order of paginatedOrders) {
+      const date = new Date(order.createdAt);
+      const day = Number.isFinite(date.getTime())
+        ? mobileOrderDay.format(date).replace(/^\p{L}+[.,]?/u, (weekday) => `${weekday[0].toUpperCase()}${weekday.slice(1).replace(/[.,]$/, "")},`)
+        : "Date inconnue";
+      const group = groups.get(day) ?? { orders: [], totalMad: 0 };
+      group.orders.push(order);
+      group.totalMad += Number(order.totalMad || 0);
+      groups.set(day, group);
+    }
+    return Array.from(groups, ([day, group]) => ({ day, ...group }));
+  }, [paginatedOrders]);
 
   const paginatedIds = useMemo(() => paginatedOrders.map((o) => o.id), [paginatedOrders]);
   const filteredIds = useMemo(() => filteredOrders.map((o) => o.id), [filteredOrders]);
@@ -540,12 +670,16 @@ function AdminOrdersPage() {
     paginatedIds.length > 0 && selectedOnPageCount === paginatedIds.length;
   const someFilteredSelected =
     selectedOnPageCount > 0 && selectedOnPageCount < paginatedIds.length;
+  const showMobileSelection = mobileSelectionMode || selectedOrderIds.length > 0;
 
   useEffect(() => {
     if (masterCheckboxRef.current) {
       masterCheckboxRef.current.indeterminate = someFilteredSelected;
     }
-  }, [someFilteredSelected]);
+    if (mobileMasterCheckboxRef.current) {
+      mobileMasterCheckboxRef.current.indeterminate = someFilteredSelected;
+    }
+  }, [someFilteredSelected, showMobileSelection]);
 
   function toggleSelectAll() {
     if (allFilteredSelected) {
@@ -582,9 +716,7 @@ function AdminOrdersPage() {
           order.id === orderId ? previousOrder : order
         )
       );
-      if (selectedOrder?.id === orderId) {
-        setSelectedOrder(previousOrder);
-      }
+      setSelectedOrder((current) => current?.id === orderId ? previousOrder : current);
       showToast("Erreur lors de la mise à jour du statut.", "error");
     } else if (ok) {
       await loadOrders();
@@ -598,9 +730,7 @@ function AdminOrdersPage() {
       if (ok) {
         setOrders((prev) => prev.filter((order) => order.id !== orderId));
         setSelectedOrderIds((prev) => prev.filter((id) => id !== orderId));
-        if (selectedOrder?.id === orderId) {
-          setSelectedOrder(null);
-        }
+        setSelectedOrder((current) => current?.id === orderId ? null : current);
         showToast("Commande supprimée.");
       } else {
         showToast("Impossible de supprimer la commande.", "error");
@@ -799,20 +929,22 @@ function AdminOrdersPage() {
     );
   }
 
+  const toastNotification = toast && (
+    <div
+      role={toast.type === "error" ? "alert" : "status"}
+      className={cn(
+        "fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold text-white",
+        toast.type === "error" ? "bg-rose-600" : "bg-emerald-700"
+      )}
+    >
+      <CheckCircle2 aria-hidden="true" size={16} />
+      <span>{toast.message}</span>
+    </div>
+  );
+
   return (
     <div className="space-y-5 pb-24">
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          className={cn(
-            "fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold text-white",
-            toast.type === "error" ? "bg-rose-600" : "bg-emerald-700"
-          )}
-        >
-          <CheckCircle2 size={16} />
-          <span>{toast.message}</span>
-        </div>
-      )}
+      {!detailsOpen && toastNotification}
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
@@ -1159,121 +1291,80 @@ function AdminOrdersPage() {
           </div>
         )}
 
-      {/* Mobile Select All Header + Card View */}
-      <div className="lg:hidden space-y-3">
+      <div className="space-y-4 md:hidden">
         {paginatedOrders.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
-            <label className="inline-flex min-h-11 items-center gap-2.5 font-bold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={allFilteredSelected}
-                onChange={toggleSelectAll}
-                className="size-4 rounded accent-[#3D998A] cursor-pointer"
-              />
-              <span>Sélectionner la page ({paginatedOrders.length})</span>
-            </label>
-            {selectedOrderIds.length > 0 && (
-              <span className="text-[11px] font-bold text-[#3D998A]">
-                {selectedOrderIds.length} sélectionnée(s)
-              </span>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 px-1 text-xs text-muted-foreground">
+            {showMobileSelection && (
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                <input
+                  ref={mobileMasterCheckboxRef}
+                  type="checkbox"
+                  checked={allFilteredSelected}
+                  onChange={toggleSelectAll}
+                  className="size-4 accent-(--admin-accent)"
+                />
+                Sélectionner la page ({paginatedOrders.length})
+              </label>
             )}
+            <button
+              type="button"
+              aria-pressed={showMobileSelection}
+              onClick={() => {
+                setMobileSelectionMode(!showMobileSelection);
+                if (showMobileSelection) setSelectedOrderIds([]);
+              }}
+              className="ml-auto min-h-11 cursor-pointer px-2 font-semibold text-brand-teal focus-visible:outline-ring"
+            >
+              {showMobileSelection ? "Quitter la sélection" : "Sélectionner"}
+            </button>
           </div>
         )}
 
         {isLoading && orders.length === 0 ? (
-          <div className="py-10 text-center text-xs text-muted-foreground">
+          <p role="status" className="py-10 text-center text-xs text-muted-foreground">
             Chargement des commandes...
-          </div>
-        ) : paginatedOrders.length === 0 ? (
-          <div className="py-10 text-center text-xs text-muted-foreground rounded-2xl border border-border bg-card">
+          </p>
+        ) : mobileOrderGroups.length === 0 ? (
+          <p className="rounded-xl border border-border bg-card py-10 text-center text-xs text-muted-foreground">
             Aucune commande trouvée.
-          </div>
+          </p>
         ) : (
-          paginatedOrders.map((order) => {
-            const isChecked = selectedSet.has(order.id);
-            const statusOpt =
-              STATUS_OPTIONS.find((s) => s.value === order.status) || STATUS_OPTIONS[0];
-            return (
-              <div
-                key={order.id}
-                className={cn(
-                  "rounded-2xl border p-4 space-y-3 transition-colors",
-                  isChecked
-                    ? "border-[#3D998A] bg-[#3D998A]/5"
-                    : "border-border bg-card"
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleSelectOne(order.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label={`Sélectionner commande ${order.id}`}
-                      className="mt-1 size-4 rounded accent-[#3D998A] cursor-pointer shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedOrder(order)}
-                        className="font-bold text-sm text-foreground hover:text-brand-teal text-left"
-                      >
-                        #{order.id}
-                      </button>
-                      <p className="text-xs font-bold text-foreground mt-0.5">
-                        {order.customerName}
-                      </p>
-                      <p className="text-[11px] text-brand-teal font-semibold">
-                        {order.customerCity} · {order.customerPhone}
-                      </p>
-                      <OrderWhatsAppBadges order={order} risk={hasReturnRisk(order)} />
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-extrabold text-brand-orange-deep text-sm">
-                      {order.totalMad} MAD
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">
-                      {order.items.reduce((s, i) => s + i.quantity, 0)} art.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="admin-order-card-actions grid grid-cols-1 gap-2 border-t border-border/60 pt-2 md:flex md:flex-wrap md:items-center md:justify-between">
-                  <select
-                    value={order.status}
-                    disabled={!canEditOrders}
-                    onChange={(e) =>
-                      handleStatusChange(order.id, e.target.value as OrderStatus)
-                    }
-                    className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold outline-none ${statusOpt.color}`}
-                  >
-                    {STATUS_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <OrderWhatsAppAction order={order} />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedOrder(order)}
-                    className="h-7 px-2.5 text-xs"
-                  >
-                    Détails
-                  </Button>
-                </div>
+          mobileOrderGroups.map(({ day, orders: dayOrders, totalMad }) => (
+            <section key={day} className="space-y-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-xs text-muted-foreground">
+                <h2 className="font-semibold">{day}</h2>
+                <p className="ml-auto text-right tabular-nums">
+                  {dayOrders.length} commande{dayOrders.length > 1 ? "s" : ""} · {mobileOrderAmount.format(totalMad)}
+                </p>
               </div>
-            );
-          })
+              <ul className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-(--border)">
+                {dayOrders.map((order) => {
+                  const isChecked = selectedSet.has(order.id);
+                  return (
+                    <li key={order.id} className={cn("flex", isChecked && "bg-(--admin-accent-soft)")}>
+                      {showMobileSelection && (
+                        <label className="grid min-w-11 shrink-0 cursor-pointer place-items-center">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelectOne(order.id)}
+                            aria-label={`Sélectionner commande ${order.id}`}
+                            className="size-4 accent-(--admin-accent)"
+                          />
+                        </label>
+                      )}
+                      <MobileOrderRow order={order} onOpen={() => setSelectedOrder(order)} />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
         )}
       </div>
 
       {/* Desktop Orders List Table with Sortable Headers */}
-      <div className="hidden lg:block rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+      <div className="hidden md:block rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -1443,7 +1534,7 @@ function AdminOrdersPage() {
 
                       <td className="py-4 px-4 text-right whitespace-nowrap">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <OrderWhatsAppAction order={order} showContact />
+                          <OrderWhatsAppAction order={order} />
 
                           <Button
                             variant="ghost"
@@ -1667,33 +1758,40 @@ function AdminOrdersPage() {
 
       {/* Detail Modal */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setSelectedOrder(null)}
-          />
-          <div className="relative z-10 w-full max-w-xl rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border p-5 bg-[#F9F8F6]">
-              <div>
+        <dialog
+          ref={detailsDialogRef}
+          aria-labelledby="admin-order-details-title"
+          onClose={(event) => { if (!event.currentTarget.open) setSelectedOrder(null); }}
+          onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-xs"
+        >
+          {toastNotification}
+          <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-muted p-4 md:p-5">
+              <div className="min-w-0">
                 <span className="text-xs font-bold uppercase tracking-widest text-brand-teal">
                   Bordereau Commande COD
                 </span>
-                <h3 className="font-display text-xl font-bold text-foreground">
+                <h3 id="admin-order-details-title" className="font-display text-lg font-bold break-words text-foreground md:text-xl">
                   Commande #{selectedOrder.id}
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
-                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
+                onClick={() => detailsDialogRef.current?.close()}
+                aria-label="Fermer les détails de la commande"
+                className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-card"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto text-xs">
+            <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-4 text-xs md:max-h-[75vh] md:p-6">
               <OrderWhatsAppBadges order={selectedOrder} risk={hasReturnRisk(selectedOrder)} />
-              <OrderWhatsAppAction order={selectedOrder} />
+              {hasReturnRisk(selectedOrder) && (
+                <p className="text-muted-foreground">Une commande précédente liée à ce numéro a été annulée ou retournée.</p>
+              )}
+              <OrderWhatsAppAction order={selectedOrder} inDetails />
               {selectedOrder.wasModifiedByCustomer && Object.keys(selectedOrder.modifiedFields ?? {}).length > 0 && (
                 <section className="space-y-2 rounded-xl border border-violet-200 p-4">
                   <h4 className="text-sm font-bold">Modifications WhatsApp</h4>
@@ -1742,7 +1840,7 @@ function AdminOrdersPage() {
                 {selectedOrder.notes && (
                   <div className="border-t border-border/60 pt-2">
                     <span className="text-muted-foreground block text-[11px]">Instructions client :</span>
-                    <p className="text-amber-800 font-medium italic mt-0.5">{selectedOrder.notes}</p>
+                    <p className="mt-0.5 font-medium text-(--admin-warning)">{selectedOrder.notes}</p>
                   </div>
                 )}
                 {selectedOrder.customFieldsSummary &&
@@ -1755,7 +1853,7 @@ function AdminOrdersPage() {
                         {selectedOrder.customFieldsSummary.map((entry, idx) => (
                           <div
                             key={`${entry.key}-${idx}`}
-                            className="rounded-lg bg-white/80 border border-border/60 px-2.5 py-1.5 text-[11px]"
+                            className="rounded-lg bg-card border border-border/60 px-2.5 py-1.5 text-[11px]"
                           >
                             <span className="text-muted-foreground block">
                               {entry.labelFr || entry.labelAr || entry.key}
@@ -1800,7 +1898,7 @@ function AdminOrdersPage() {
                       </span>
                     </div>
                   ))}
-                  <div className="p-3 bg-[#F9F8F6] flex justify-between items-center font-bold text-sm">
+                  <div className="flex items-center justify-between gap-2 bg-muted p-3 text-sm font-bold">
                     <span>Total à encaisser par le livreur :</span>
                     <span className="text-brand-orange-deep text-base">{selectedOrder.totalMad} MAD</span>
                   </div>
@@ -1811,11 +1909,12 @@ function AdminOrdersPage() {
                 <span className="font-bold text-foreground text-xs">Modifier le statut :</span>
                 <select
                   value={selectedOrder.status}
+                  aria-label="Modifier le statut de la commande"
                   disabled={!canEditOrders}
                   onChange={(e) =>
                     handleStatusChange(selectedOrder.id, e.target.value as OrderStatus)
                   }
-                  className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:border-brand-teal disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="min-h-11 rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:border-brand-teal disabled:opacity-60 disabled:cursor-not-allowed md:min-h-0"
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -1824,9 +1923,19 @@ function AdminOrdersPage() {
                   ))}
                 </select>
               </div>
+              {canDeleteOrders && (
+                <button
+                  type="button"
+                  onClick={() => void handleDelete(selectedOrder.id)}
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-destructive md:hidden"
+                >
+                  <Trash2 aria-hidden="true" size={15} />
+                  Supprimer la commande
+                </button>
+              )}
             </div>
           </div>
-        </div>
+        </dialog>
       )}
 
       <DataImportModal
