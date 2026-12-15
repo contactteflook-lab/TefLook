@@ -188,7 +188,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
         <div>
-          <Link href={ADMIN_WHATSAPP_INBOX_PATH} className="mb-2 flex items-center gap-1 text-xs text-muted-foreground md:hidden">
+          <Link href={ADMIN_WHATSAPP_INBOX_PATH} className="mb-1 flex min-h-11 items-center gap-1 text-sm text-muted-foreground md:hidden">
             <ChevronLeft size={14} /> Conversations
           </Link>
           <h2 dir="auto" className="break-words font-semibold">{contactName(thread)}</h2>
@@ -419,8 +419,8 @@ function Inbox() {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl font-bold">WhatsApp Inbox</h1>
-      <div className="grid min-h-[34rem] overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-[17rem_minmax(0,1fr)]">
+      <h1 className="text-foreground">WhatsApp Inbox</h1>
+      <div className="grid min-h-[32rem] min-w-0 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-[minmax(13rem,17rem)_minmax(0,1fr)]">
         <aside className={`border-border md:block md:border-r ${selected ? "hidden" : ""}`}>
           <div className="space-y-2 border-b border-border p-3">
             <input type="tel" aria-label="Rechercher un numéro" placeholder="Rechercher un numéro"
@@ -461,7 +461,7 @@ function Inbox() {
             ))}
           </div>
         </aside>
-        <section className={`min-w-0 flex-col md:flex ${selected ? "flex h-[72vh]" : "hidden"}`}>
+        <section className={`min-w-0 flex-col md:flex ${selected ? "flex h-[min(72dvh,54rem)]" : "hidden"}`}>
           {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} /> : (
             <div className="m-auto flex items-center gap-2 p-6 text-sm text-muted-foreground">
               <MessageCircle size={18} /> Sélectionnez une conversation.

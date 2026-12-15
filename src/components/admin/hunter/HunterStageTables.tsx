@@ -54,17 +54,17 @@ interface HunterStageTablesProps {
 }
 
 const TH_CLASS =
-  "sticky top-0 z-20 border-b-2 border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-slate-700 shadow-[0_1px_0_0_rgba(15,23,42,0.08)] dark:border-white/15 dark:bg-slate-900 dark:text-slate-200";
+  "sticky top-0 z-20 border-b border-border px-3 py-2.5 text-left text-xs";
 
-const THEAD_CLASS = "sticky top-0 z-20 bg-slate-50 dark:bg-slate-900";
+const THEAD_CLASS = "sticky top-0 z-20";
 
 const TD_CLASS =
-  "border-b border-r border-slate-200/60 px-2 py-2 align-top dark:border-white/10";
+  "border-b border-border px-2 py-2 align-top";
 
 function EmptyState({ colSpan, label }: { colSpan: number; label: string }) {
   return (
-    <tr>
-      <td
+    <tr role="row">
+      <td role="cell"
         colSpan={colSpan}
         className="px-6 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
       >
@@ -92,20 +92,20 @@ export function HunterStageTables({
 }: HunterStageTablesProps) {
   if (activeTab === "trends") {
     return (
-      <div className="max-h-[68vh] overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className={THEAD_CLASS}>
-            <tr>
-              <th className={TH_CLASS}>Timeframe</th>
-              <th className={TH_CLASS}>Country</th>
-              <th className={TH_CLASS}>Keyword 24h / 7j</th>
-              <th className={TH_CLASS}>Keyword 1m Research</th>
-              <th className={TH_CLASS}>Keyword After Research</th>
-              <th className={TH_CLASS}>Questions</th>
-              <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
+      <div className="md:max-h-[68vh] md:overflow-auto">
+        <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+          <thead role="rowgroup" className={THEAD_CLASS}>
+            <tr role="row">
+              <th role="columnheader" className={TH_CLASS}>Timeframe</th>
+              <th role="columnheader" className={TH_CLASS}>Country</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword 24h / 7j</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword 1m Research</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword After Research</th>
+              <th role="columnheader" className={TH_CLASS}>Questions</th>
+              <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {keywordsRows.length === 0 ? (
               <EmptyState
                 colSpan={7}
@@ -113,11 +113,11 @@ export function HunterStageTables({
               />
             ) : (
               keywordsRows.map((row) => (
-                <tr
+                <tr role="row"
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                 >
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Timeframe" className={TD_CLASS}>
                     <EditableSelectCell
                       value={row.timeframe}
                       disabled={!canEdit}
@@ -131,7 +131,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Country" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.country}
                       disabled={!canEdit}
@@ -141,7 +141,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword 24h / 7j" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_official}
                       disabled={!canEdit}
@@ -152,7 +152,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword 1m Research" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_city}
                       disabled={!canEdit}
@@ -163,7 +163,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword After Research" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_after_research}
                       disabled={!canEdit}
@@ -176,7 +176,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Questions" className={TD_CLASS}>
                     <EditableArrayCell
                       values={row.questions}
                       disabled={!canEdit}
@@ -187,7 +187,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={cn(TD_CLASS, "border-r-0")}>
+                  <td role="cell" data-label="Actions" className={cn(TD_CLASS, "border-r-0")}>
                     <RowActionsCell
                       keywordOrProduct={
                         row.keyword_after_research || row.keyword_official
@@ -211,22 +211,22 @@ export function HunterStageTables({
 
   if (activeTab === "cities") {
     return (
-      <div className="max-h-[68vh] overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className={THEAD_CLASS}>
-            <tr>
-              <th className={TH_CLASS}>Country</th>
-              <th className={TH_CLASS}>Keyword Officiel</th>
-              <th className={TH_CLASS}>Cities</th>
-              <th className={TH_CLASS}>Keyword Cities</th>
-              <th className={TH_CLASS}>Keyword Cities KEY</th>
-              <th className={TH_CLASS}>Finaly Keyword Cities Key</th>
-              <th className={TH_CLASS}>Noted Product</th>
-              <th className={TH_CLASS}>Filter Keyword</th>
-              <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
+      <div className="md:max-h-[68vh] md:overflow-auto">
+        <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+          <thead role="rowgroup" className={THEAD_CLASS}>
+            <tr role="row">
+              <th role="columnheader" className={TH_CLASS}>Country</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword Officiel</th>
+              <th role="columnheader" className={TH_CLASS}>Cities</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword Cities</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword Cities KEY</th>
+              <th role="columnheader" className={TH_CLASS}>Finaly Keyword Cities Key</th>
+              <th role="columnheader" className={TH_CLASS}>Noted Product</th>
+              <th role="columnheader" className={TH_CLASS}>Filter Keyword</th>
+              <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {keywordsRows.length === 0 ? (
               <EmptyState
                 colSpan={9}
@@ -234,11 +234,11 @@ export function HunterStageTables({
               />
             ) : (
               keywordsRows.map((row) => (
-                <tr
+                <tr role="row"
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                 >
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Country" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.country}
                       disabled={!canEdit}
@@ -248,7 +248,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword Officiel" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_official}
                       disabled={!canEdit}
@@ -258,7 +258,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Cities" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.city}
                       disabled={!canEdit}
@@ -269,7 +269,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword Cities" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_city}
                       disabled={!canEdit}
@@ -280,7 +280,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword Cities KEY" className={TD_CLASS}>
                     <EditableArrayCell
                       values={row.keyword_variations}
                       disabled={!canEdit}
@@ -291,7 +291,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Finaly Keyword Cities Key" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_after_research}
                       disabled={!canEdit}
@@ -304,7 +304,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Noted Product" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.noted_product}
                       disabled={!canEdit}
@@ -315,7 +315,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Filter Keyword" className={TD_CLASS}>
                     <EditableSelectCell
                       value={row.filter_status || "Pending"}
                       disabled={!canEdit}
@@ -337,7 +337,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={cn(TD_CLASS, "border-r-0")}>
+                  <td role="cell" data-label="Actions" className={cn(TD_CLASS, "border-r-0")}>
                     <RowActionsCell
                       keywordOrProduct={
                         row.noted_product || row.keyword_after_research || row.keyword_official
@@ -361,22 +361,22 @@ export function HunterStageTables({
 
   if (activeTab === "semrush") {
     return (
-      <div className="max-h-[68vh] overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className={THEAD_CLASS}>
-            <tr>
-              <th className={TH_CLASS}>Keyword Overview</th>
-              <th className={TH_CLASS}>Country</th>
-              <th className={TH_CLASS}>Volume</th>
-              <th className={TH_CLASS}>Global Volume</th>
-              <th className={TH_CLASS}>Keyword Difficulty %</th>
-              <th className={TH_CLASS}>Keyword Variations</th>
-              <th className={TH_CLASS}>Questions</th>
-              <th className={TH_CLASS}>Keyword Strategy</th>
-              <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
+      <div className="md:max-h-[68vh] md:overflow-auto">
+        <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+          <thead role="rowgroup" className={THEAD_CLASS}>
+            <tr role="row">
+              <th role="columnheader" className={TH_CLASS}>Keyword Overview</th>
+              <th role="columnheader" className={TH_CLASS}>Country</th>
+              <th role="columnheader" className={TH_CLASS}>Volume</th>
+              <th role="columnheader" className={TH_CLASS}>Global Volume</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword Difficulty %</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword Variations</th>
+              <th role="columnheader" className={TH_CLASS}>Questions</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword Strategy</th>
+              <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {keywordsRows.length === 0 ? (
               <EmptyState
                 colSpan={9}
@@ -384,11 +384,11 @@ export function HunterStageTables({
               />
             ) : (
               keywordsRows.map((row) => (
-                <tr
+                <tr role="row"
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                 >
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword Overview" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_official}
                       disabled={!canEdit}
@@ -398,7 +398,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Country" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.country}
                       disabled={!canEdit}
@@ -408,7 +408,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Volume" className={TD_CLASS}>
                     <EditableNumberCell
                       value={row.search_volume}
                       disabled={!canEdit}
@@ -417,7 +417,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Global Volume" className={TD_CLASS}>
                     <EditableNumberCell
                       value={row.global_volume}
                       disabled={!canEdit}
@@ -426,7 +426,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword Difficulty %" className={TD_CLASS}>
                     <div className="flex items-center gap-1.5">
                       <EditableNumberCell
                         value={row.keyword_difficulty}
@@ -457,7 +457,7 @@ export function HunterStageTables({
                       </span>
                     </div>
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword Variations" className={TD_CLASS}>
                     <EditableArrayCell
                       values={row.keyword_variations}
                       disabled={!canEdit}
@@ -467,7 +467,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Questions" className={TD_CLASS}>
                     <EditableArrayCell
                       values={row.questions}
                       disabled={!canEdit}
@@ -477,7 +477,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword Strategy" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword_strategy}
                       multiline
@@ -489,7 +489,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={cn(TD_CLASS, "border-r-0")}>
+                  <td role="cell" data-label="Actions" className={cn(TD_CLASS, "border-r-0")}>
                     <RowActionsCell
                       keywordOrProduct={row.keyword_official}
                       country={row.country}
@@ -511,32 +511,32 @@ export function HunterStageTables({
 
   if (activeTab === "tiktok") {
     return (
-      <div className="max-h-[68vh] overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className={THEAD_CLASS}>
-            <tr>
-              <th className={TH_CLASS}>Type</th>
-              <th className={TH_CLASS}>Period</th>
-              <th className={TH_CLASS}>Region</th>
-              <th className={TH_CLASS}>Keyword</th>
-              <th className={TH_CLASS}>Objective</th>
-              <th className={TH_CLASS}>Days</th>
-              <th className={TH_CLASS}>Ad Format</th>
-              <th className={TH_CLASS}>Likes</th>
-              <th className={TH_CLASS}>Shares</th>
-              <th className={TH_CLASS}>Impressions</th>
-              <th className={TH_CLASS}>6s View Rate</th>
-              <th className={TH_CLASS}>Rank %</th>
-              <th className={TH_CLASS}>CTR</th>
-              <th className={TH_CLASS}>Cost</th>
-              <th className={TH_CLASS}>AD Text</th>
-              <th className={TH_CLASS}>Brand / Store</th>
-              <th className={TH_CLASS}>Product Name</th>
-              <th className={TH_CLASS}>Link AD</th>
-              <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
+      <div className="md:max-h-[68vh] md:overflow-auto">
+        <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+          <thead role="rowgroup" className={THEAD_CLASS}>
+            <tr role="row">
+              <th role="columnheader" className={TH_CLASS}>Type</th>
+              <th role="columnheader" className={TH_CLASS}>Period</th>
+              <th role="columnheader" className={TH_CLASS}>Region</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword</th>
+              <th role="columnheader" className={TH_CLASS}>Objective</th>
+              <th role="columnheader" className={TH_CLASS}>Days</th>
+              <th role="columnheader" className={TH_CLASS}>Ad Format</th>
+              <th role="columnheader" className={TH_CLASS}>Likes</th>
+              <th role="columnheader" className={TH_CLASS}>Shares</th>
+              <th role="columnheader" className={TH_CLASS}>Impressions</th>
+              <th role="columnheader" className={TH_CLASS}>6s View Rate</th>
+              <th role="columnheader" className={TH_CLASS}>Rank %</th>
+              <th role="columnheader" className={TH_CLASS}>CTR</th>
+              <th role="columnheader" className={TH_CLASS}>Cost</th>
+              <th role="columnheader" className={TH_CLASS}>AD Text</th>
+              <th role="columnheader" className={TH_CLASS}>Brand / Store</th>
+              <th role="columnheader" className={TH_CLASS}>Product Name</th>
+              <th role="columnheader" className={TH_CLASS}>Link AD</th>
+              <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {adsRows.length === 0 ? (
               <EmptyState
                 colSpan={19}
@@ -544,11 +544,11 @@ export function HunterStageTables({
               />
             ) : (
               adsRows.map((row) => (
-                <tr
+                <tr role="row"
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                 >
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Type" className={TD_CLASS}>
                     <EditableSelectCell
                       value={row.platform}
                       disabled={!canEdit}
@@ -562,7 +562,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Period" className={TD_CLASS}>
                     <EditableSelectCell
                       value={row.timeframe}
                       disabled={!canEdit}
@@ -575,7 +575,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Region" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.region}
                       disabled={!canEdit}
@@ -583,7 +583,7 @@ export function HunterStageTables({
                       onCommit={(v) => onPatchRow("ads", row.id, { region: v })}
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword}
                       disabled={!canEdit}
@@ -593,7 +593,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Objective" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.objective}
                       disabled={!canEdit}
@@ -603,7 +603,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Days" className={TD_CLASS}>
                     <EditableNumberCell
                       value={row.days_running}
                       suffix="j"
@@ -614,7 +614,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Ad Format" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.ad_format}
                       disabled={!canEdit}
@@ -624,7 +624,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Likes" className={TD_CLASS}>
                     <EditableNumberCell
                       value={row.likes}
                       disabled={!canEdit}
@@ -632,7 +632,7 @@ export function HunterStageTables({
                       onCommit={(v) => onPatchRow("ads", row.id, { likes: v })}
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Shares" className={TD_CLASS}>
                     <EditableNumberCell
                       value={row.shares}
                       disabled={!canEdit}
@@ -640,7 +640,7 @@ export function HunterStageTables({
                       onCommit={(v) => onPatchRow("ads", row.id, { shares: v })}
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Impressions" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.impressions}
                       disabled={!canEdit}
@@ -650,7 +650,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="6s View Rate" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.six_sec_view_rate}
                       disabled={!canEdit}
@@ -660,7 +660,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Rank %" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.rank_percent}
                       disabled={!canEdit}
@@ -670,7 +670,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="CTR" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.ctr}
                       disabled={!canEdit}
@@ -678,7 +678,7 @@ export function HunterStageTables({
                       onCommit={(v) => onPatchRow("ads", row.id, { ctr: v })}
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Cost" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.cpc_cost}
                       disabled={!canEdit}
@@ -688,7 +688,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="AD Text" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.ad_text}
                       multiline
@@ -699,7 +699,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Brand / Store" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.brand_name || row.store_name}
                       disabled={!canEdit}
@@ -712,7 +712,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Name" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.product_name}
                       disabled={!canEdit}
@@ -722,7 +722,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Link AD" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.ad_link}
                       isUrl
@@ -733,7 +733,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={cn(TD_CLASS, "border-r-0")}>
+                  <td role="cell" data-label="Actions" className={cn(TD_CLASS, "border-r-0")}>
                     <RowActionsCell
                       keywordOrProduct={row.keyword || row.product_name}
                       country={row.region}
@@ -755,24 +755,24 @@ export function HunterStageTables({
 
   if (activeTab === "facebook") {
     return (
-      <div className="max-h-[68vh] overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className={THEAD_CLASS}>
-            <tr>
-              <th className={TH_CLASS}>Segment</th>
-              <th className={TH_CLASS}>Keyword</th>
-              <th className={TH_CLASS}>Region</th>
-              <th className={TH_CLASS}>Store Name</th>
-              <th className={TH_CLASS}>FB Page</th>
-              <th className={TH_CLASS}>LP Link</th>
-              <th className={TH_CLASS}>Product Name</th>
-              <th className={TH_CLASS}>Product Image</th>
-              <th className={TH_CLASS}>Link AD</th>
-              <th className={TH_CLASS}>Duplication N°</th>
-              <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
+      <div className="md:max-h-[68vh] md:overflow-auto">
+        <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+          <thead role="rowgroup" className={THEAD_CLASS}>
+            <tr role="row">
+              <th role="columnheader" className={TH_CLASS}>Segment</th>
+              <th role="columnheader" className={TH_CLASS}>Keyword</th>
+              <th role="columnheader" className={TH_CLASS}>Region</th>
+              <th role="columnheader" className={TH_CLASS}>Store Name</th>
+              <th role="columnheader" className={TH_CLASS}>FB Page</th>
+              <th role="columnheader" className={TH_CLASS}>LP Link</th>
+              <th role="columnheader" className={TH_CLASS}>Product Name</th>
+              <th role="columnheader" className={TH_CLASS}>Product Image</th>
+              <th role="columnheader" className={TH_CLASS}>Link AD</th>
+              <th role="columnheader" className={TH_CLASS}>Duplication N°</th>
+              <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {adsRows.length === 0 ? (
               <EmptyState
                 colSpan={11}
@@ -780,11 +780,11 @@ export function HunterStageTables({
               />
             ) : (
               adsRows.map((row) => (
-                <tr
+                <tr role="row"
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                 >
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Segment" className={TD_CLASS}>
                     <EditableSelectCell
                       value={row.platform}
                       disabled={!canEdit}
@@ -803,7 +803,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Keyword" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.keyword}
                       disabled={!canEdit}
@@ -813,7 +813,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Region" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.region}
                       disabled={!canEdit}
@@ -821,7 +821,7 @@ export function HunterStageTables({
                       onCommit={(v) => onPatchRow("ads", row.id, { region: v })}
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Store Name" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.store_name}
                       disabled={!canEdit}
@@ -831,7 +831,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="FB Page" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.fb_page}
                       disabled={!canEdit}
@@ -841,7 +841,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="LP Link" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.product_page_link}
                       isUrl
@@ -852,7 +852,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Name" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.product_name}
                       disabled={!canEdit}
@@ -862,7 +862,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Image" className={TD_CLASS}>
                     <div className="flex items-center gap-2 min-w-[190px]">
                       {row.product_image_url ? (
                         <img
@@ -883,7 +883,7 @@ export function HunterStageTables({
                       />
                     </div>
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Link AD" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.ad_link}
                       isUrl
@@ -894,7 +894,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Duplication N°" className={TD_CLASS}>
                     <EditableNumberCell
                       value={row.duplication_count}
                       suffix="ads"
@@ -905,7 +905,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={cn(TD_CLASS, "border-r-0")}>
+                  <td role="cell" data-label="Actions" className={cn(TD_CLASS, "border-r-0")}>
                     <RowActionsCell
                       keywordOrProduct={row.keyword || row.product_name}
                       country={row.region}
@@ -927,32 +927,32 @@ export function HunterStageTables({
 
   if (activeTab === "competitors") {
     return (
-      <div className="max-h-[68vh] overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className={THEAD_CLASS}>
-            <tr>
-              <th className={TH_CLASS}>Competitor</th>
-              <th className={TH_CLASS}>Niche</th>
-              <th className={TH_CLASS}>Website URL</th>
-              <th className={TH_CLASS}>Product Categories</th>
-              <th className={TH_CLASS}>Product Name</th>
-              <th className={TH_CLASS}>Pricing</th>
-              <th className={TH_CLASS}>Customer Reviews</th>
-              <th className={TH_CLASS}>Ratings</th>
-              <th className={TH_CLASS}>Social Media</th>
-              <th className={TH_CLASS}>Shipping Policies</th>
-              <th className={TH_CLASS}>Promo Strategies</th>
-              <th className={TH_CLASS}>Hashtag</th>
-              <th className={TH_CLASS}>Primary / Official Keywords</th>
-              <th className={TH_CLASS}>Creative Approach</th>
-              <th className={TH_CLASS}>Sales Countries</th>
-              <th className={TH_CLASS}>Campaign Goal</th>
-              <th className={TH_CLASS}>Similar Products A / B / C / D</th>
-              <th className={TH_CLASS}>Reviews for USP</th>
-              <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
+      <div className="md:max-h-[68vh] md:overflow-auto">
+        <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+          <thead role="rowgroup" className={THEAD_CLASS}>
+            <tr role="row">
+              <th role="columnheader" className={TH_CLASS}>Competitor</th>
+              <th role="columnheader" className={TH_CLASS}>Niche</th>
+              <th role="columnheader" className={TH_CLASS}>Website URL</th>
+              <th role="columnheader" className={TH_CLASS}>Product Categories</th>
+              <th role="columnheader" className={TH_CLASS}>Product Name</th>
+              <th role="columnheader" className={TH_CLASS}>Pricing</th>
+              <th role="columnheader" className={TH_CLASS}>Customer Reviews</th>
+              <th role="columnheader" className={TH_CLASS}>Ratings</th>
+              <th role="columnheader" className={TH_CLASS}>Social Media</th>
+              <th role="columnheader" className={TH_CLASS}>Shipping Policies</th>
+              <th role="columnheader" className={TH_CLASS}>Promo Strategies</th>
+              <th role="columnheader" className={TH_CLASS}>Hashtag</th>
+              <th role="columnheader" className={TH_CLASS}>Primary / Official Keywords</th>
+              <th role="columnheader" className={TH_CLASS}>Creative Approach</th>
+              <th role="columnheader" className={TH_CLASS}>Sales Countries</th>
+              <th role="columnheader" className={TH_CLASS}>Campaign Goal</th>
+              <th role="columnheader" className={TH_CLASS}>Similar Products A / B / C / D</th>
+              <th role="columnheader" className={TH_CLASS}>Reviews for USP</th>
+              <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {competitorsRows.length === 0 ? (
               <EmptyState
                 colSpan={19}
@@ -962,11 +962,11 @@ export function HunterStageTables({
               competitorsRows.map((row) => {
                 const nicheCat = inferHunterNicheCategory(row);
                 return (
-                <tr
+                <tr role="row"
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                 >
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Competitor" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.competitor_name}
                       disabled={!canEdit}
@@ -978,7 +978,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Niche" className={TD_CLASS}>
                     <EditableSelectCell
                       value={nicheCat}
                       disabled={!canEdit}
@@ -1001,7 +1001,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Website URL" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.website_url}
                       isUrl
@@ -1012,7 +1012,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Categories" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.product_categories}
                       disabled={!canEdit}
@@ -1024,7 +1024,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Name" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.product_name}
                       disabled={!canEdit}
@@ -1034,7 +1034,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Pricing" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.pricing}
                       disabled={!canEdit}
@@ -1044,7 +1044,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Customer Reviews" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.customer_reviews}
                       multiline
@@ -1057,7 +1057,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Ratings" className={TD_CLASS}>
                     <EditableNumberCell
                       value={Number(row.ratings || 0)}
                       step="0.1"
@@ -1069,7 +1069,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Social Media" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.social_media_presence}
                       disabled={!canEdit}
@@ -1081,7 +1081,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Shipping Policies" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.shipping_policies}
                       disabled={!canEdit}
@@ -1093,7 +1093,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Promo Strategies" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.promotional_strategies}
                       disabled={!canEdit}
@@ -1105,7 +1105,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Hashtag" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.hashtags}
                       disabled={!canEdit}
@@ -1115,7 +1115,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Primary / Official Keywords" className={TD_CLASS}>
                     <div className="space-y-1 min-w-[180px]">
                       <EditableTextCell
                         value={row.primary_keywords}
@@ -1141,7 +1141,7 @@ export function HunterStageTables({
                       />
                     </div>
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Creative Approach" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.creative_approach}
                       multiline
@@ -1154,7 +1154,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Sales Countries" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.sales_countries}
                       disabled={!canEdit}
@@ -1166,7 +1166,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Campaign Goal" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.campaign_goal}
                       disabled={!canEdit}
@@ -1176,7 +1176,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Similar Products A / B / C / D" className={TD_CLASS}>
                     <div className="grid grid-cols-2 gap-1 min-w-[260px]">
                       <EditableTextCell
                         value={row.similar_product_a}
@@ -1224,7 +1224,7 @@ export function HunterStageTables({
                       />
                     </div>
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Reviews for USP" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.reviews_for_usp}
                       multiline
@@ -1238,7 +1238,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={cn(TD_CLASS, "border-r-0")}>
+                  <td role="cell" data-label="Actions" className={cn(TD_CLASS, "border-r-0")}>
                     <RowActionsCell
                       keywordOrProduct={
                         row.product_name || row.primary_keywords
@@ -1263,22 +1263,22 @@ export function HunterStageTables({
 
   if (activeTab === "sourcing") {
     return (
-      <div className="max-h-[68vh] overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className={THEAD_CLASS}>
-            <tr>
-              <th className={TH_CLASS}>Noted Product</th>
-              <th className={TH_CLASS}>Niche</th>
-              <th className={TH_CLASS}>Source of Product</th>
-              <th className={TH_CLASS}>Old Product Name & Picture</th>
-              <th className={TH_CLASS}>Option A (Produit / Coût / Vente / Marge / Fournisseur)</th>
-              <th className={TH_CLASS}>Option B (Produit / Coût / Vente / Marge / Fournisseur)</th>
-              <th className={TH_CLASS}>Option C (Produit / Coût / Vente / Marge / Fournisseur)</th>
-              <th className={TH_CLASS}>Option D (Produit / Coût / Vente / Marge / Fournisseur)</th>
-              <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
+      <div className="md:max-h-[68vh] md:overflow-auto">
+        <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+          <thead role="rowgroup" className={THEAD_CLASS}>
+            <tr role="row">
+              <th role="columnheader" className={TH_CLASS}>Noted Product</th>
+              <th role="columnheader" className={TH_CLASS}>Niche</th>
+              <th role="columnheader" className={TH_CLASS}>Source of Product</th>
+              <th role="columnheader" className={TH_CLASS}>Old Product Name & Picture</th>
+              <th role="columnheader" className={TH_CLASS}>Option A (Produit / Coût / Vente / Marge / Fournisseur)</th>
+              <th role="columnheader" className={TH_CLASS}>Option B (Produit / Coût / Vente / Marge / Fournisseur)</th>
+              <th role="columnheader" className={TH_CLASS}>Option C (Produit / Coût / Vente / Marge / Fournisseur)</th>
+              <th role="columnheader" className={TH_CLASS}>Option D (Produit / Coût / Vente / Marge / Fournisseur)</th>
+              <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {sourcingRows.length === 0 ? (
               <EmptyState
                 colSpan={9}
@@ -1335,11 +1335,11 @@ export function HunterStageTables({
                 ];
 
                 return (
-                  <tr
+                  <tr role="row"
                     key={row.id}
                     className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                   >
-                    <td className={TD_CLASS}>
+                    <td role="cell" data-label="Noted Product" className={TD_CLASS}>
                       <EditableTextCell
                         value={row.noted_product}
                         disabled={!canEdit}
@@ -1349,7 +1349,7 @@ export function HunterStageTables({
                         }
                       />
                     </td>
-                    <td className={TD_CLASS}>
+                    <td role="cell" data-label="Niche" className={TD_CLASS}>
                       <EditableSelectCell
                         value={nicheCat}
                         disabled={!canEdit}
@@ -1372,7 +1372,7 @@ export function HunterStageTables({
                         }
                       />
                     </td>
-                    <td className={TD_CLASS}>
+                    <td role="cell" data-label="Source of Product" className={TD_CLASS}>
                       <EditableTextCell
                         value={row.source_of_product}
                         disabled={!canEdit}
@@ -1384,7 +1384,7 @@ export function HunterStageTables({
                         }
                       />
                     </td>
-                    <td className={TD_CLASS}>
+                    <td role="cell" data-label="Old Product Name & Picture" className={TD_CLASS}>
                       <div className="space-y-1.5 min-w-[200px]">
                         <EditableTextCell
                           value={row.old_product_name}
@@ -1427,7 +1427,7 @@ export function HunterStageTables({
                         slot.sell
                       );
                       return (
-                        <td key={slot.key} className={TD_CLASS}>
+                        <td role="cell" data-label={"Option " + slot.key} key={slot.key} className={TD_CLASS}>
                           <div className="space-y-1.5 min-w-[220px] rounded-xl border border-slate-200/70 bg-slate-50/70 p-2 dark:border-white/10 dark:bg-white/[0.02]">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[10px] font-bold uppercase text-slate-500">
@@ -1508,7 +1508,7 @@ export function HunterStageTables({
                       );
                     })}
 
-                    <td className={cn(TD_CLASS, "border-r-0")}>
+                    <td role="cell" data-label="Actions" className={cn(TD_CLASS, "border-r-0")}>
                       <RowActionsCell
                         keywordOrProduct={
                           row.noted_product || row.old_product_name
@@ -1532,34 +1532,34 @@ export function HunterStageTables({
 
   // Tab 8: Filtrage Système
   return (
-    <div className="max-h-[68vh] overflow-auto">
-      <table className="w-full border-collapse text-xs">
-        <thead className={THEAD_CLASS}>
-          <tr>
-            <th className={TH_CLASS}>Product Name</th>
-            <th className={TH_CLASS}>Niche</th>
-            <th className={TH_CLASS}>Product Image</th>
-            <th className={TH_CLASS}>Alibaba Link</th>
-            <th className={TH_CLASS}>Cost Est.</th>
-            <th className={TH_CLASS}>4 Angles Validation</th>
-            <th className={TH_CLASS}>Niches Validation</th>
-            <th className={TH_CLASS}>ElMahdi Validation</th>
-            <th className={TH_CLASS}>Benefit of Product</th>
-            <th className={TH_CLASS}>Market Analysis</th>
-            <th className={TH_CLASS}>Occasion</th>
-            <th className={TH_CLASS}>Still Time Before Occasion</th>
-            <th className={TH_CLASS}>Amazon/Noon/Jumia Rate</th>
-            <th className={TH_CLASS}>Logistics</th>
-            <th className={TH_CLASS}>Buying Power</th>
-            <th className={TH_CLASS}>Competition Saturation</th>
-            <th className={TH_CLASS}>Competitors Links</th>
-            <th className={TH_CLASS}>Product Audience Volume</th>
-            <th className={TH_CLASS}>Result</th>
-            <th className={TH_CLASS}>Test Case</th>
-            <th className={cn(TH_CLASS, "text-right border-r-0")}>Actions & Promotion</th>
+    <div className="md:max-h-[68vh] md:overflow-auto">
+      <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
+        <thead role="rowgroup" className={THEAD_CLASS}>
+          <tr role="row">
+            <th role="columnheader" className={TH_CLASS}>Product Name</th>
+            <th role="columnheader" className={TH_CLASS}>Niche</th>
+            <th role="columnheader" className={TH_CLASS}>Product Image</th>
+            <th role="columnheader" className={TH_CLASS}>Alibaba Link</th>
+            <th role="columnheader" className={TH_CLASS}>Cost Est.</th>
+            <th role="columnheader" className={TH_CLASS}>4 Angles Validation</th>
+            <th role="columnheader" className={TH_CLASS}>Niches Validation</th>
+            <th role="columnheader" className={TH_CLASS}>ElMahdi Validation</th>
+            <th role="columnheader" className={TH_CLASS}>Benefit of Product</th>
+            <th role="columnheader" className={TH_CLASS}>Market Analysis</th>
+            <th role="columnheader" className={TH_CLASS}>Occasion</th>
+            <th role="columnheader" className={TH_CLASS}>Still Time Before Occasion</th>
+            <th role="columnheader" className={TH_CLASS}>Amazon/Noon/Jumia Rate</th>
+            <th role="columnheader" className={TH_CLASS}>Logistics</th>
+            <th role="columnheader" className={TH_CLASS}>Buying Power</th>
+            <th role="columnheader" className={TH_CLASS}>Competition Saturation</th>
+            <th role="columnheader" className={TH_CLASS}>Competitors Links</th>
+            <th role="columnheader" className={TH_CLASS}>Product Audience Volume</th>
+            <th role="columnheader" className={TH_CLASS}>Result</th>
+            <th role="columnheader" className={TH_CLASS}>Test Case</th>
+            <th role="columnheader" className={cn(TH_CLASS, "text-right border-r-0")}>Actions & Promotion</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {filtrageRows.length === 0 ? (
             <EmptyState
               colSpan={21}
@@ -1571,11 +1571,11 @@ export function HunterStageTables({
               const promotedEntryId = promotedMap[row.id];
               const isApproved = row.elmahdi_validation === "Approved";
               return (
-                <tr
+                <tr role="row"
                   key={row.id}
                   className="hover:bg-teal-50/30 dark:hover:bg-white/[0.02]"
                 >
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Name" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.product_name}
                       disabled={!canEdit}
@@ -1585,7 +1585,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Niche" className={TD_CLASS}>
                     <EditableSelectCell
                       value={nicheCat}
                       disabled={!canEdit}
@@ -1608,7 +1608,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Image" className={TD_CLASS}>
                     <div className="flex items-center gap-2 min-w-[190px]">
                       {row.product_image_url ? (
                         <img
@@ -1631,7 +1631,7 @@ export function HunterStageTables({
                       />
                     </div>
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Alibaba Link" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.alibaba_link}
                       isUrl
@@ -1642,7 +1642,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Cost Est." className={TD_CLASS}>
                     <EditableNumberCell
                       value={Number(row.product_cost_estimation || 0)}
                       step="0.5"
@@ -1656,7 +1656,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="4 Angles Validation" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.four_angles_validation}
                       multiline
@@ -1669,7 +1669,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Niches Validation" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.niche_validation}
                       disabled={!canEdit}
@@ -1679,7 +1679,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="ElMahdi Validation" className={TD_CLASS}>
                     <EditableSelectCell
                       value={row.elmahdi_validation}
                       disabled={!canEdit}
@@ -1702,7 +1702,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Benefit of Product" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.benefit_of_product}
                       multiline
@@ -1715,7 +1715,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Market Analysis" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.market_analysis}
                       multiline
@@ -1726,7 +1726,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Occasion" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.occasion}
                       disabled={!canEdit}
@@ -1736,7 +1736,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Still Time Before Occasion" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.time_before_occasion}
                       disabled={!canEdit}
@@ -1748,7 +1748,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Amazon/Noon/Jumia Rate" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.marketplace_rating}
                       disabled={!canEdit}
@@ -1760,7 +1760,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Logistics" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.logistics_notes}
                       disabled={!canEdit}
@@ -1770,7 +1770,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Buying Power" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.buying_power}
                       disabled={!canEdit}
@@ -1780,7 +1780,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Competition Saturation" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.competition_saturation}
                       disabled={!canEdit}
@@ -1792,7 +1792,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Competitors Links" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.competitors_links}
                       isUrl
@@ -1803,7 +1803,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Product Audience Volume" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.product_audience_volume}
                       disabled={!canEdit}
@@ -1815,7 +1815,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Result" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.final_result}
                       disabled={!canEdit}
@@ -1825,7 +1825,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={TD_CLASS}>
+                  <td role="cell" data-label="Test Case" className={TD_CLASS}>
                     <EditableTextCell
                       value={row.test_case_notes}
                       multiline
@@ -1836,7 +1836,7 @@ export function HunterStageTables({
                       }
                     />
                   </td>
-                  <td className={cn(TD_CLASS, "border-r-0")}>
+                  <td role="cell" data-label="Actions & Promotion" className={cn(TD_CLASS, "border-r-0")}>
                     <div className="flex items-center justify-end gap-2">
                       {promotedEntryId ? (
                         <Link

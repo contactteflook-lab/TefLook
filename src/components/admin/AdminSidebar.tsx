@@ -25,8 +25,6 @@ import {
   MessageSquare,
   Package,
   Palette,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   Settings,
   ShieldCheck,
@@ -461,8 +459,6 @@ export interface AdminSidebarProps {
   pendingOrdersCount?: number;
   workspaceMode?: WorkspaceMode;
   collapsed?: boolean;
-  onToggleCollapse?: () => void;
-  onOpenCommandPalette: () => void;
   onCloseMobileSidebar: () => void;
   onLogout: () => void;
 }
@@ -475,8 +471,6 @@ export function AdminSidebar({
   pendingOrdersCount = 0,
   workspaceMode = "admin",
   collapsed = false,
-  onToggleCollapse,
-  onOpenCommandPalette,
   onCloseMobileSidebar,
   onLogout,
 }: AdminSidebarProps) {
@@ -560,7 +554,7 @@ export function AdminSidebar({
       return (
         <div
           key={group.id}
-          className="space-y-1.5 pt-2 border-t border-white/15 first:border-t-0 first:pt-0"
+          className="space-y-1.5 pt-2 border-t border-border first:border-t-0 first:pt-0"
         >
           {visibleItems.map((item) => {
             const active = isHrefActive(pathname, searchSection, item);
@@ -581,29 +575,19 @@ export function AdminSidebar({
                 }
                 onMouseLeave={hideCollapsedTooltip}
                 aria-label={item.label}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative mx-auto flex size-10 items-center justify-center rounded-xl transition-all duration-150",
+                  "relative mx-auto flex size-10 items-center justify-center rounded-lg transition-all duration-150",
                   active
-                    ? "bg-[#F47B56] text-white shadow-sm shadow-black/20"
-                    : "text-white/85 hover:bg-[#3D998A]/70 hover:text-white"
+                    ? "admin-nav-active"
+                    : "admin-nav-idle"
                 )}
               >
                 <Icon size={18} />
                 {isPendingOrders ? (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#F67D56] text-white border border-[#2B7A6E] text-[9px] font-extrabold grid place-items-center">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] border border-border text-[9px] font-extrabold grid place-items-center">
                     {pendingOrdersCount > 99 ? "99+" : pendingOrdersCount}
                   </span>
-                ) : item.badge ? (
-                  <span
-                    className={cn(
-                      "absolute top-1 right-1 size-2 rounded-full ring-2 ring-[#2B7A6E]",
-                      item.badgeTone === "orange"
-                        ? "bg-[#F67D56]"
-                        : item.badgeTone === "amber"
-                        ? "bg-amber-400"
-                        : "bg-emerald-300"
-                    )}
-                  />
                 ) : null}
               </Link>
             );
@@ -619,10 +603,10 @@ export function AdminSidebar({
           onClick={() => toggleGroup(group.id)}
           aria-expanded={isExpanded}
           className={cn(
-            "flex w-full items-center justify-between rounded-xl px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider transition-all duration-150 cursor-pointer",
+            "flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-wide transition-all duration-150 cursor-pointer",
             hasActiveChild && !isExpanded
-              ? "bg-[#3D998A]/75 text-white"
-              : "text-white/75 hover:bg-white/10 hover:text-white"
+              ? "admin-nav-active"
+              : "admin-nav-idle"
           )}
         >
           <span className="flex items-center gap-2 truncate">
@@ -639,6 +623,7 @@ export function AdminSidebar({
         </button>
 
         <div
+          inert={!isExpanded}
           className={cn(
             "grid transition-all duration-200 ease-out",
             isExpanded
@@ -647,52 +632,39 @@ export function AdminSidebar({
           )}
         >
           <div className="overflow-hidden">
-            <div className="ms-2.5 ps-2.5 border-l border-white/15 space-y-0.5 py-0.5">
+            <div className="ms-2.5 ps-2.5 border-l border-border space-y-0.5 py-0.5">
               {visibleItems.map((item) => {
                 const active = isHrefActive(pathname, searchSection, item);
                 const Icon = item.icon;
                 const displayBadge =
                   item.href === ADMIN_ORDERS_PATH && pendingOrdersCount > 0
-                    ? `${pendingOrdersCount} en attente`
-                    : item.badge;
+                    ? pendingOrdersCount
+                    : null;
 
                 return (
                   <Link
                     key={`${item.href}-${item.label}`}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     onClick={onCloseMobileSidebar}
                     className={cn(
-                      "flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-all duration-150",
+                      "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors",
                       active
-                        ? "bg-[#F47B56] text-white shadow-sm shadow-black/15"
-                        : "text-white/90 hover:bg-[#3D998A]/65 hover:text-white"
+                        ? "admin-nav-active"
+                        : "admin-nav-idle"
                     )}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Icon
                         size={16}
-                        className={cn(
-                          "shrink-0",
-                          active ? "text-white" : "text-white/80"
-                        )}
+                        className="shrink-0"
                       />
                       <span className="truncate">{item.label}</span>
                     </div>
 
                     {displayBadge && (
                       <span
-                        className={cn(
-                          "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold",
-                          active
-                            ? "bg-white/25 text-white"
-                            : item.badgeTone === "orange" ||
-                              (item.href === ADMIN_ORDERS_PATH &&
-                                pendingOrdersCount > 0)
-                            ? "bg-[#F67D56] text-white border border-white/20"
-                            : item.badgeTone === "amber"
-                            ? "bg-amber-400 text-slate-950"
-                            : "bg-[#3D998A] text-white border border-white/15"
-                        )}
+                        className="admin-count"
                       >
                         {displayBadge}
                       </span>
@@ -708,38 +680,17 @@ export function AdminSidebar({
   };
 
   return (
-    <div className="relative flex h-full flex-col bg-[#2B7A6E] text-white">
-      {/* Desktop Top-Right Edge Collapse / Expand Toggle Button */}
-      {onToggleCollapse && (
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label={
-            collapsed
-              ? "Déployer le menu latéral (Ctrl+B)"
-              : "Réduire le menu latéral (Ctrl+B)"
-          }
-          title={
-            collapsed
-              ? "Déployer le menu (Ctrl+B)"
-              : "Réduire le menu (Ctrl+B)"
-          }
-          className="hidden lg:grid place-items-center absolute -right-3.5 top-5 z-40 size-7 rounded-full border border-white/30 bg-[#2B7A6E] text-white shadow-md hover:bg-[#F47B56] hover:border-white transition-all duration-200 cursor-pointer"
-        >
-          {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
-        </button>
-      )}
-
+    <div className="admin-sidebar relative flex h-full flex-col">
       {/* Floating Fixed Tooltip on Hover when Collapsed */}
       {collapsed && hoveredTooltip && (
         <div
           role="tooltip"
           style={{ top: hoveredTooltip.top, left: hoveredTooltip.left }}
-          className="fixed z-50 -translate-y-1/2 pointer-events-none hidden lg:flex items-center gap-2 rounded-xl bg-slate-900/95 text-white px-3 py-1.5 text-xs font-bold shadow-xl border border-white/15 whitespace-nowrap animate-in fade-in duration-100"
+          className="fixed z-50 -translate-y-1/2 pointer-events-none hidden lg:flex items-center gap-2 rounded-lg bg-slate-900/95 text-white px-3 py-1.5 text-xs font-bold shadow-xl border border-border whitespace-nowrap animate-in fade-in duration-100"
         >
           <span>{hoveredTooltip.label}</span>
           {hoveredTooltip.badge && (
-            <span className="rounded-full bg-[#F47B56] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+            <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-semibold text-white">
               {hoveredTooltip.badge}
             </span>
           )}
@@ -748,7 +699,7 @@ export function AdminSidebar({
 
       <div
         className={cn(
-          "flex h-full flex-col justify-between overflow-y-auto overflow-x-hidden transition-all duration-300",
+          "admin-sidebar-scroll flex h-full flex-col justify-between overflow-y-auto overflow-x-hidden",
           collapsed ? "p-2.5" : "p-4"
         )}
       >
@@ -756,13 +707,13 @@ export function AdminSidebar({
           {/* Brand Header */}
           <div
             className={cn(
-              "flex items-center pb-3.5 border-b border-white/15",
+              "flex items-center pb-3.5 border-b border-border",
               collapsed ? "justify-center" : "justify-between"
             )}
           >
             <BrandLogo
-              size={collapsed ? "sm" : "md"}
-              variant="dark"
+              size="sm"
+              className="admin-sidebar-brand"
               href={ADMIN_BASE_PATH}
               showText={!collapsed}
               subtitle={collapsed ? undefined : "Admin Console"}
@@ -770,55 +721,19 @@ export function AdminSidebar({
             <button
               type="button"
               onClick={onCloseMobileSidebar}
-              className="lg:hidden text-white/80 hover:text-white cursor-pointer"
+              className="admin-icon-button inline-flex lg:hidden"
               aria-label="Fermer le menu"
             >
               <X size={20} />
             </button>
           </div>
 
-          {/* Compact Quick Command Search Bar Trigger */}
-          {collapsed ? (
-            <button
-              type="button"
-              onClick={() => {
-                onCloseMobileSidebar();
-                onOpenCommandPalette();
-              }}
-              onMouseEnter={(e) =>
-                showCollapsedTooltip(e, "Recherche rapide", "Ctrl+K")
-              }
-              onMouseLeave={hideCollapsedTooltip}
-              aria-label="Recherche rapide (Ctrl+K)"
-              className="mx-auto flex size-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white/90 hover:bg-white/20 hover:text-white transition-colors cursor-pointer"
-            >
-              <Search size={17} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onCloseMobileSidebar();
-                onOpenCommandPalette();
-              }}
-              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-white/85 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
-              title="Recherche rapide (Ctrl+K)"
-            >
-              <span className="flex items-center gap-2">
-                <Search size={14} className="opacity-80" />
-                <span className="font-medium">Rechercher...</span>
-              </span>
-              <kbd className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white/90 border border-white/15">
-                ⌘K
-              </kbd>
-            </button>
-          )}
-
           {/* Direct Overview Link */}
           {canViewOverview &&
             (collapsed ? (
               <Link
                 href={ADMIN_BASE_PATH}
+                aria-current={pathname === ADMIN_BASE_PATH ? "page" : undefined}
                 onClick={onCloseMobileSidebar}
                 onMouseEnter={(e) =>
                   showCollapsedTooltip(e, "Vue d'ensemble")
@@ -826,10 +741,10 @@ export function AdminSidebar({
                 onMouseLeave={hideCollapsedTooltip}
                 aria-label="Vue d'ensemble"
                 className={cn(
-                  "mx-auto flex size-10 items-center justify-center rounded-xl transition-all duration-150",
+                  "mx-auto flex size-10 items-center justify-center rounded-lg transition-all duration-150",
                   pathname === ADMIN_BASE_PATH
-                    ? "bg-[#F47B56] text-white shadow-sm shadow-black/20"
-                    : "text-white/90 hover:bg-[#3D998A]/65 hover:text-white"
+                    ? "admin-nav-active"
+                    : "admin-nav-idle"
                 )}
               >
                 <LayoutDashboard size={18} />
@@ -837,12 +752,13 @@ export function AdminSidebar({
             ) : (
               <Link
                 href={ADMIN_BASE_PATH}
+                aria-current={pathname === ADMIN_BASE_PATH ? "page" : undefined}
                 onClick={onCloseMobileSidebar}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-150",
+                  "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors",
                   pathname === ADMIN_BASE_PATH
-                    ? "bg-[#F47B56] text-white shadow-sm shadow-black/15"
-                    : "text-white/95 hover:bg-[#3D998A]/65"
+                    ? "admin-nav-active"
+                    : "admin-nav-idle"
                 )}
               >
                 <LayoutDashboard size={17} />
@@ -860,12 +776,12 @@ export function AdminSidebar({
         </div>
 
         {/* Pinned Paramètres Group + Bottom Utilities */}
-        <div className="pt-4 mt-4 border-t border-white/15 space-y-3">
+        <div className="pt-4 mt-4 border-t border-border space-y-3">
           <div className={cn(collapsed ? "space-y-2" : "space-y-1.5")}>
             {pinnedGroups.map(renderGroup)}
           </div>
 
-          <div className="pt-2 border-t border-white/10 space-y-1.5">
+          <div className="pt-2 border-t border-border space-y-1.5">
             {collapsed ? (
               <>
                 <Link
@@ -876,7 +792,7 @@ export function AdminSidebar({
                   }
                   onMouseLeave={hideCollapsedTooltip}
                   aria-label="Voir la boutique"
-                  className="mx-auto flex size-10 items-center justify-center rounded-xl text-white/90 hover:bg-[#3D998A]/65 hover:text-white transition-colors"
+                  className="mx-auto flex size-10 items-center justify-center rounded-lg admin-nav-idle transition-colors"
                 >
                   <Store size={17} />
                 </Link>
@@ -887,7 +803,7 @@ export function AdminSidebar({
                   onMouseEnter={(e) => showCollapsedTooltip(e, "Déconnexion")}
                   onMouseLeave={hideCollapsedTooltip}
                   aria-label="Déconnexion"
-                  className="mx-auto flex size-10 items-center justify-center rounded-xl bg-[#F47B56]/20 text-white hover:bg-[#F47B56] transition-colors cursor-pointer disabled:opacity-60"
+                  className="mx-auto flex size-10 items-center justify-center rounded-lg admin-nav-idle transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {isLoggingOut ? (
                     <LoaderCircle size={17} className="animate-spin" />
@@ -901,7 +817,7 @@ export function AdminSidebar({
                 <Link
                   href="/"
                   target="_blank"
-                  className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-white/90 hover:bg-[#3D998A]/65 hover:text-white transition-colors"
+                  className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold admin-nav-idle transition-colors"
                 >
                   <span className="flex items-center gap-2.5">
                     <Store size={15} />
@@ -914,7 +830,7 @@ export function AdminSidebar({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={onLogout}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F47B56]/20 text-white hover:bg-[#F47B56] transition-colors cursor-pointer disabled:opacity-60"
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold admin-nav-idle transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {isLoggingOut ? (
                     <LoaderCircle size={15} className="animate-spin" />
@@ -1029,7 +945,7 @@ export function AdminCommandPalette({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 px-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[calc(4rem+env(safe-area-inset-top))] px-4">
       <div
         className="fixed inset-0 bg-black/55 backdrop-blur-xs"
         onClick={onClose}
@@ -1038,7 +954,7 @@ export function AdminCommandPalette({
         role="dialog"
         aria-modal="true"
         aria-label="Recherche rapide administration"
-        className="relative z-10 w-full max-w-xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="relative z-10 w-full max-w-xl rounded-xl border border-border bg-card shadow-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="flex items-center gap-3 border-b border-border px-4 py-3.5">
           <Search size={16} className="text-muted-foreground shrink-0" />
@@ -1060,7 +976,7 @@ export function AdminCommandPalette({
           </button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto p-2 space-y-1">
+        <div className="max-h-[min(24rem,calc(100dvh-12rem))] overflow-y-auto p-2 space-y-1">
           {allEntries.length === 0 ? (
             <p className="py-10 text-center text-xs text-muted-foreground">
               Aucun module ou onglet trouvé pour « {query} ».
@@ -1076,10 +992,10 @@ export function AdminCommandPalette({
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => navigateTo(entry.href)}
                   className={cn(
-                    "w-full flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition-colors cursor-pointer",
+                    "w-full flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left text-xs font-bold transition-colors cursor-pointer",
                     isSelected
-                      ? "bg-[#2A7B7B] text-white"
-                      : "hover:bg-[#2A7B7B]/10 text-foreground"
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                      : "hover:bg-[var(--muted)] text-foreground"
                   )}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -1105,7 +1021,7 @@ export function AdminCommandPalette({
                         "rounded-full px-2 py-0.5 text-[10px] font-extrabold shrink-0",
                         isSelected
                           ? "bg-white/20 text-white"
-                          : "bg-[#2A7B7B]/15 text-[#2A7B7B]"
+                          : "bg-[var(--admin-accent-soft)] text-[var(--admin-accent)]"
                       )}
                     >
                       {entry.badge}

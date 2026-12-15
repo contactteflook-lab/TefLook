@@ -1,25 +1,20 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Check,
   ChevronDown,
   Cpu,
   Crown,
-  ExternalLink,
   Layers,
-  LoaderCircle,
-  LogOut,
   Megaphone,
   Menu,
-  Moon,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   ShieldCheck,
-  Sun,
   Truck,
   Wallet,
 } from "lucide-react";
@@ -42,7 +37,6 @@ import {
   WORKSPACE_MODES,
   type WorkspaceMode,
 } from "@/lib/csuite-modes";
-import { Button } from "@/components/ui/button";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
 import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
@@ -53,6 +47,8 @@ import {
   AdminCommandPalette,
   AdminSidebar,
 } from "@/components/admin/AdminSidebar";
+
+type AdminTheme = "light" | "default" | "dark";
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -84,7 +80,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const defaultWorkspaceOverride = useRef(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement | null>(null);
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const [theme, setTheme] = useState<AdminTheme>("default");
+  const drawerRef = useRef<HTMLDialogElement>(null);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const fcmBridge = useRef<ReturnType<typeof connectAdminFcmBridge> | null>(null);
@@ -134,6 +131,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setMobileSidebarOpen(false);
+        setModeMenuOpen(false);
         setCmdkOpen((prev) => !prev);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         // Ignore Ctrl+B when actively typing inside a rich editor or input
@@ -161,26 +160,34 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("teflook_admin_theme");
-      if (saved === "light" || saved === "dark") {
+      if (saved === "light" || saved === "default" || saved === "dark") {
         setTheme(saved);
-      } else if (
-        window.matchMedia &&
-        window.matchMedia("(prefers-color-scheme: light)").matches
-      ) {
-        setTheme("light");
       }
     } catch {}
   }, []);
 
-  function toggleTheme() {
-    setTheme((prev) => {
-      const next = prev === "dark" ? "light" : "dark";
-      try {
-        window.localStorage.setItem("teflook_admin_theme", next);
-      } catch {}
-      return next;
-    });
+  function selectTheme(next: AdminTheme) {
+    setTheme(next);
+    try {
+      window.localStorage.setItem("teflook_admin_theme", next);
+    } catch {}
   }
+
+  useEffect(() => {
+    const drawer = drawerRef.current;
+    if (!drawer) return;
+    if (mobileSidebarOpen && !drawer.open) drawer.showModal();
+    if (!mobileSidebarOpen && drawer.open) drawer.close();
+  }, [mobileSidebarOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeDrawer = () => {
+      if (desktop.matches) setMobileSidebarOpen(false);
+    };
+    desktop.addEventListener("change", closeDrawer);
+    return () => desktop.removeEventListener("change", closeDrawer);
+  }, []);
 
   const isLoginRoute = pathname === ADMIN_LOGIN_PATH;
 
@@ -324,10 +331,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   if (!sessionState.checked || !sessionState.authenticated) {
     return (
-      <div className="min-h-screen grid place-items-center bg-[#F3EFE6]">
+      <div className="admin-console min-h-dvh grid place-items-center" data-admin-theme={theme}>
         <div className="flex flex-col items-center gap-3">
-          <div className="size-8 rounded-full border-2 border-[#4B9393] border-t-transparent animate-spin" />
-          <span className="text-xs font-semibold text-[#1A3C34]/70">
+          <div className="size-8 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
+          <span className="text-xs font-medium text-muted-foreground">
             Vérification de la session admin...
           </span>
         </div>
@@ -407,18 +414,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       <ArabicKeyboardProvider>
         <ResetConfirmProvider>
           <div
-            className={`min-h-screen flex pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] transition-colors duration-200 admin-theme-root ${
-              theme === "dark"
-                ? "dark bg-[#0B1613] text-[#E6F0EC]"
-                : "bg-[#F3EFE6]/55 text-[#1A3C34]"
-            }`}
+            className={"admin-console admin-shell" + (theme === "dark" ? " dark" : "")}
+            data-admin-theme={theme}
           >
-            {/* Desktop Collapsible / Expandable Sidebar (`w-64` ↔ `w-20`) */}
-            <aside
-              className={`hidden lg:block shrink-0 border-r border-[#4B9393]/15 h-screen sticky top-0 z-30 transition-all duration-300 ease-in-out ${
-                isSidebarCollapsed ? "w-20" : "w-64"
-              }`}
-            >
+            <aside className={"admin-desktop-sidebar " + (isSidebarCollapsed ? "w-16" : "w-60")}>
               <AdminSidebar
                 pathname={pathname}
                 permissions={sessionState.permissions}
@@ -427,198 +426,94 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 pendingOrdersCount={pendingOrdersCount}
                 workspaceMode={effectiveWorkspaceMode}
                 collapsed={isSidebarCollapsed}
-                onToggleCollapse={toggleSidebarCollapsed}
-                onOpenCommandPalette={() => setCmdkOpen(true)}
                 onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
                 onLogout={() => void handleLogout()}
               />
             </aside>
 
-            {/* Mobile & Tablet Smooth Slide-Over Drawer (`< lg`) */}
-            <div
-              aria-hidden={!mobileSidebarOpen}
-              className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-300 ${
-                mobileSidebarOpen
-                  ? "opacity-100 pointer-events-auto"
-                  : "opacity-0 pointer-events-none"
-              }`}
+            <dialog
+              ref={drawerRef}
+              id="admin-mobile-drawer"
+              aria-label="Menu administration"
+              className="admin-drawer"
+              onCancel={(event) => {
+                event.preventDefault();
+                setMobileSidebarOpen(false);
+              }}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) setMobileSidebarOpen(false);
+              }}
             >
-              <div
-                className={`fixed inset-0 bg-black/55 backdrop-blur-xs transition-opacity duration-300 ${
-                  mobileSidebarOpen ? "opacity-100" : "opacity-0"
-                }`}
-                onClick={() => setMobileSidebarOpen(false)}
+              <AdminSidebar
+                pathname={pathname}
+                permissions={sessionState.permissions}
+                isSuperAdmin={sessionState.isSuperAdmin}
+                isLoggingOut={isLoggingOut}
+                pendingOrdersCount={pendingOrdersCount}
+                workspaceMode={effectiveWorkspaceMode}
+                onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+                onLogout={() => void handleLogout()}
               />
-              <div
-                className={`relative z-10 w-72 h-full shadow-2xl transform transition-transform duration-300 ease-in-out ${
-                  mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
-                }`}
-              >
-                <AdminSidebar
-                  pathname={pathname}
-                  permissions={sessionState.permissions}
-                  isSuperAdmin={sessionState.isSuperAdmin}
-                  isLoggingOut={isLoggingOut}
-                  pendingOrdersCount={pendingOrdersCount}
-                  workspaceMode={effectiveWorkspaceMode}
-                  onOpenCommandPalette={() => setCmdkOpen(true)}
-                  onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
-                  onLogout={() => void handleLogout()}
-                />
-              </div>
-            </div>
+            </dialog>
 
-            {/* Main Content Area (expands automatically to fill freed workspace) */}
-            <div className="flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out">
-              <header className="sticky top-0 z-20 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] border-b border-[#4B9393]/15 bg-white/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="lg:hidden cursor-pointer"
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header className="admin-topbar">
+                <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+                  <button type="button" className="admin-icon-button inline-flex lg:hidden"
                     onClick={() => setMobileSidebarOpen(true)}
-                    aria-label="Ouvrir le menu"
-                  >
-                    <Menu size={20} />
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={toggleSidebarCollapsed}
-                    className="hidden lg:inline-flex size-8 items-center justify-center rounded-xl border border-[#3D998A]/25 bg-[#F3EFE6]/70 text-[#1A3C34]/80 hover:border-[#3D998A] hover:text-[#3D998A] transition-colors cursor-pointer shrink-0"
-                    title={
-                      isSidebarCollapsed
-                        ? "Déployer la barre latérale (Ctrl+B)"
-                        : "Réduire la barre latérale (Ctrl+B)"
-                    }
-                    aria-label={
-                      isSidebarCollapsed
-                        ? "Déployer la barre latérale"
-                        : "Réduire la barre latérale"
-                    }
-                  >
-                    {isSidebarCollapsed ? (
-                      <PanelLeftOpen size={15} />
-                    ) : (
-                      <PanelLeftClose size={15} />
-                    )}
+                    aria-label="Ouvrir le menu" aria-controls="admin-mobile-drawer"
+                    aria-expanded={mobileSidebarOpen}>
+                    <Menu size={19} />
                   </button>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="size-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                    <span className="text-xs font-bold text-[#1A3C34] truncate">
-                      Boutique en ligne active 🇲🇦
-                    </span>
-                    <span className="hidden sm:inline text-xs text-[#1A3C34]/60 shrink-0">
-                      · Mode Cash on Delivery
-                    </span>
-                  </div>
+                  <button type="button" className="admin-icon-button hidden lg:inline-flex"
+                    onClick={toggleSidebarCollapsed}
+                    aria-label={isSidebarCollapsed ? "D?ployer le menu lat?ral" : "R?duire le menu lat?ral"}
+                    title="Menu lat?ral (Ctrl+B)">
+                    {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+                  </button>
+                  <button type="button" className="admin-icon-button inline-flex admin-search"
+                    onClick={() => setCmdkOpen(true)} aria-label="Rechercher (Ctrl+K)">
+                    <Search size={17} />
+                    <span className="hidden sm:inline">Rechercher</span>
+                    <kbd className="hidden sm:inline">Ctrl+K</kbd>
+                  </button>
                 </div>
 
-                <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setCmdkOpen(true)}
-                    className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-[#3D998A]/25 bg-[#F3EFE6]/70 px-3 py-1.5 text-xs font-semibold text-[#1A3C34]/80 hover:border-[#3D998A] hover:text-[#3D998A] transition-colors cursor-pointer"
-                    title="Raccourci recherche rapide (Ctrl+K)"
-                  >
-                    <Search size={13} />
-                    <span>Rechercher</span>
-                    <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#1A3C34]/70 border border-black/10">
-                      Ctrl+K
-                    </kbd>
-                  </button>
-                  <Link
-                    href="/"
-                    target="_blank"
-                    className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-[#3D998A] hover:text-[#F47B56] transition-colors"
-                  >
-                    <span>Accéder au site client</span>
-                    <ExternalLink size={13} />
-                  </Link>
+                <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+                  <label className="admin-theme-picker">
+                    <Palette size={16} aria-hidden="true" />
+                    <select aria-label="Th?me de la console" value={theme}
+                      onChange={(event) => selectTheme(event.target.value as AdminTheme)}>
+                      <option value="light">Light</option>
+                      <option value="default">Default</option>
+                      <option value="dark">Dark</option>
+                    </select>
+                  </label>
                   <AdminNotificationsBell />
-
-                  {/* C-Suite Workspace Mode Switcher (Admin/SuperAdmin or RBAC-permitted staff) */}
                   {canUseModeSwitcher && (
                     <div ref={modeMenuRef} className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setModeMenuOpen((v) => !v)}
-                        aria-expanded={modeMenuOpen}
-                        aria-haspopup="listbox"
-                        title="Changer de mode espace de travail C-Suite"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#3D998A]/30 bg-[#F3EFE6]/85 px-2.5 sm:px-3 text-xs font-bold text-[#1A3C34] hover:border-[#3D998A] transition-all cursor-pointer shadow-2xs"
-                      >
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${activeModeDef.pillColorClass}`}
-                        >
-                          <ActiveModeIcon size={11} />
-                          <span>{activeModeDef.badge}</span>
-                        </span>
-                        <span className="hidden md:inline max-w-[130px] truncate text-[11px] font-bold text-[#1A3C34]">
-                          {activeModeDef.id === "admin"
-                            ? "Tout"
-                            : activeModeDef.label.split("(")[1]?.replace(")", "") ||
-                              activeModeDef.shortLabel}
-                        </span>
-                        <ChevronDown
-                          size={13}
-                          className={`text-[#1A3C34]/70 transition-transform duration-150 ${
-                            modeMenuOpen ? "rotate-180" : ""
-                          }`}
-                        />
+                      <button type="button" className="admin-icon-button inline-flex admin-mode-button"
+                        onClick={() => setModeMenuOpen((open) => !open)}
+                        aria-label={"Mode de travail : " + activeModeDef.label}
+                        aria-expanded={modeMenuOpen} aria-controls="admin-workspace-modes">
+                        <ActiveModeIcon size={16} />
+                        <span className="hidden sm:inline">{activeModeDef.badge}</span>
+                        <ChevronDown size={13} className="hidden sm:block" />
                       </button>
-
                       {modeMenuOpen && (
-                        <div
-                          role="listbox"
-                          aria-label="Modes C-Suite"
-                          className="absolute right-0 top-11 z-50 w-72 rounded-2xl border border-[#4B9393]/20 bg-white p-1.5 shadow-2xl space-y-1 text-[#1A3C34] animate-in fade-in zoom-in-95 duration-150"
-                        >
-                          <div className="px-2.5 py-1.5 border-b border-[#4B9393]/10 flex items-center justify-between">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4B9393]">
-                              Mode Espace de Travail
-                            </span>
-                            <span className="text-[10px] font-semibold text-[#1A3C34]/55">
-                              Filtre Sidebar + ⌘K
-                            </span>
-                          </div>
-                          {WORKSPACE_MODES.map((m) => {
-                            const MIcon = MODE_ICONS[m.id];
-                            const selected = effectiveWorkspaceMode === m.id;
+                        <div id="admin-workspace-modes" className="admin-workspace-menu" aria-label="Modes de travail">
+                          {WORKSPACE_MODES.map((mode) => {
+                            const ModeIcon = MODE_ICONS[mode.id];
+                            const selected = effectiveWorkspaceMode === mode.id;
                             return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                role="option"
-                                aria-selected={selected}
-                                onClick={() => handleSelectWorkspaceMode(m.id)}
-                                className={`w-full flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition cursor-pointer ${
-                                  selected
-                                    ? "bg-[#2B7A6E]/10 ring-1 ring-[#2B7A6E]/30"
-                                    : "hover:bg-[#F3EFE6]/70"
-                                }`}
-                              >
-                                <span
-                                  className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold shrink-0 ${m.pillColorClass}`}
-                                >
-                                  <MIcon size={11} />
-                                  {m.badge}
+                              <button key={mode.id} type="button" aria-pressed={selected}
+                                onClick={() => handleSelectWorkspaceMode(mode.id)}>
+                                <ModeIcon size={16} className="shrink-0" />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block font-semibold">{mode.label}</span>
+                                  <span className="block text-xs text-muted-foreground">{mode.description}</span>
                                 </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="text-xs font-bold text-[#1A3C34] truncate">
-                                      {m.label}
-                                    </span>
-                                    {selected && (
-                                      <Check
-                                        size={13}
-                                        className="text-[#2B7A6E] shrink-0"
-                                      />
-                                    )}
-                                  </div>
-                                  <p className="text-[10px] text-[#1A3C34]/65 leading-snug mt-0.5">
-                                    {m.description}
-                                  </p>
-                                </div>
+                                {selected && <Check size={15} className="shrink-0" />}
                               </button>
                             );
                           })}
@@ -626,65 +521,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                       )}
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    aria-label={
-                      theme === "dark"
-                        ? "Passer au mode clair"
-                        : "Passer au mode sombre"
-                    }
-                    title={
-                      theme === "dark"
-                        ? "Passer au mode clair"
-                        : "Passer au mode sombre"
-                    }
-                    className="inline-flex size-9 items-center justify-center rounded-xl border border-[#3D998A]/30 bg-[#F3EFE6]/70 text-[#1A3C34] hover:border-[#3D998A] hover:text-[#3D998A] transition-colors cursor-pointer"
-                  >
-                    {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-                  </button>
-                  <div className="flex items-center gap-2 pl-2.5 sm:pl-3 border-l border-[#3D998A]/20">
-                    <div className="size-8 rounded-full bg-[#3D998A] text-white font-bold grid place-items-center text-xs shrink-0">
-                      {adminInitial}
-                    </div>
-                    <div className="hidden sm:flex flex-col leading-tight">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-[#1A3C34]">
-                          {sessionState.fullName}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#3D998A]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#2E7D70] dark:text-[#63C7B6]">
-                          <ShieldCheck size={10} />
-                          {roleBadgeLabel}
-                        </span>
-                      </div>
-                      {sessionState.email && (
-                        <span className="text-[10px] text-[#1A3C34]/60 max-w-[170px] truncate">
-                          {sessionState.email}
-                        </span>
-                      )}
-                    </div>
+                  <div className="admin-account" title={sessionState.fullName + " ? " + roleBadgeLabel}>
+                    <span aria-hidden="true" className="admin-avatar">{adminInitial}</span>
+                    <span className="sr-only">{sessionState.fullName}</span>
+                    <span className="sr-only xl:not-sr-only">{roleBadgeLabel}</span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isLoggingOut}
-                    onClick={() => void handleLogout()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#F67D56]/30 bg-[#F67D56]/10 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#D65A32] hover:bg-[#F67D56] hover:text-white transition-colors cursor-pointer disabled:opacity-60"
-                    title="Se déconnecter de la console admin"
-                  >
-                    {isLoggingOut ? (
-                      <LoaderCircle size={14} className="animate-spin" />
-                    ) : (
-                      <LogOut size={14} />
-                    )}
-                    <span className="hidden sm:inline">Déconnexion</span>
-                  </button>
                 </div>
               </header>
 
               <AdminPwaInstallBanner />
 
-              <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+              <main className="admin-main">
                 {children}
               </main>
             </div>

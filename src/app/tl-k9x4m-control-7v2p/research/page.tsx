@@ -574,7 +574,7 @@ export default function AdminResearchPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
               <FlaskConical size={26} className="text-[#2A7B7B]" />
-              <span>Business &amp; Market Research Hub</span>
+              <span>Business &amp; Market Research</span>
             </h1>
             <span className="rounded-full bg-teal-500/15 text-[#2A7B7B] px-2.5 py-0.5 text-[10px] font-extrabold">
               Project 2 Isolé · MA &amp; FR
@@ -952,9 +952,9 @@ export default function AdminResearchPage() {
       )}
 
       {/* Filter Bar + View Mode Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card border border-border rounded-2xl p-3">
+      <div className="admin-research-filter flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3">
         <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-[min(100%,12rem)]">
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -1079,20 +1079,20 @@ export default function AdminResearchPage() {
         /* ── VIEW 1: EXCEL-STYLE GRILLE MATRIX ── */
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-muted/50 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-extrabold">Produit</th>
-                  <th className="px-3 py-3 font-extrabold">Marché</th>
-                  <th className="px-3 py-3 font-extrabold">Pilier &amp; Âge</th>
-                  <th className="px-3 py-3 font-extrabold">COGS / Prix &amp; Marge</th>
-                  <th className="px-3 py-3 font-extrabold">Liens Rapides</th>
-                  <th className="px-3 py-3 font-extrabold text-center">Score</th>
-                  <th className="px-3 py-3 font-extrabold">Statut</th>
-                  <th className="px-3 py-3 font-extrabold text-right">Actions</th>
+            <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
+              <thead role="rowgroup" className="bg-muted/50 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
+                <tr role="row">
+                  <th role="columnheader" className="px-4 py-3 font-extrabold">Produit</th>
+                  <th role="columnheader" className="px-3 py-3 font-extrabold">Marché</th>
+                  <th role="columnheader" className="px-3 py-3 font-extrabold">Pilier &amp; Âge</th>
+                  <th role="columnheader" className="px-3 py-3 font-extrabold">COGS / Prix &amp; Marge</th>
+                  <th role="columnheader" className="px-3 py-3 font-extrabold">Liens Rapides</th>
+                  <th role="columnheader" className="px-3 py-3 font-extrabold text-center">Score</th>
+                  <th role="columnheader" className="px-3 py-3 font-extrabold">Statut</th>
+                  <th role="columnheader" className="px-3 py-3 font-extrabold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody role="rowgroup" className="divide-y divide-border">
                 {filteredEntries.map((entry) => {
                   const thumb = getEntryThumbnail(entry);
                   const { cogs, price, marginMad, marginPct } =
@@ -1102,7 +1102,7 @@ export default function AdminResearchPage() {
                   const adUrl = entry.ad_library_links?.[0]?.url;
 
                   return (
-                    <tr
+                    <tr role="row"
                       key={entry.id}
                       onClick={() =>
                         router.push(
@@ -1111,7 +1111,7 @@ export default function AdminResearchPage() {
                       }
                       className="hover:bg-muted/30 transition cursor-pointer"
                     >
-                      <td className="px-4 py-3 min-w-[230px]">
+                      <td data-label="Produit" role="cell" className="px-4 py-3 min-w-[230px]">
                         <div className="flex items-center gap-3">
                           {thumb ? (
                             <img
@@ -1137,7 +1137,7 @@ export default function AdminResearchPage() {
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 whitespace-nowrap">
+                      <td data-label="Marché" role="cell" className="px-3 py-3 whitespace-nowrap">
                         <span
                           className={cn(
                             "rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold",
@@ -1148,7 +1148,7 @@ export default function AdminResearchPage() {
                         </span>
                       </td>
 
-                      <td className="px-3 py-3 min-w-[160px]">
+                      <td data-label="Pilier &amp; Âge" role="cell" className="px-3 py-3 min-w-[160px]">
                         <p className="font-semibold text-foreground line-clamp-1">
                           {entry.pillar_category || "—"}
                         </p>
@@ -1157,7 +1157,7 @@ export default function AdminResearchPage() {
                         </p>
                       </td>
 
-                      <td className="px-3 py-3 whitespace-nowrap">
+                      <td data-label="COGS / Prix &amp; Marge" role="cell" className="px-3 py-3 whitespace-nowrap">
                         <div className="space-y-0.5">
                           <div className="text-[11px]">
                             <span className="text-muted-foreground">
@@ -1182,7 +1182,7 @@ export default function AdminResearchPage() {
                         </div>
                       </td>
 
-                      <td
+                      <td data-label="Liens Rapides" role="cell"
                         className="px-3 py-3 whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
@@ -1237,7 +1237,7 @@ export default function AdminResearchPage() {
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 text-center whitespace-nowrap">
+                      <td data-label="Score" role="cell" className="px-3 py-3 text-center whitespace-nowrap">
                         <span
                           className={cn(
                             "inline-flex items-center justify-center min-w-[44px] rounded-full px-2 py-0.5 text-[11px] font-black",
@@ -1252,7 +1252,7 @@ export default function AdminResearchPage() {
                         </span>
                       </td>
 
-                      <td
+                      <td data-label="Statut" role="cell"
                         className="px-3 py-3 whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
@@ -1281,7 +1281,7 @@ export default function AdminResearchPage() {
                         </select>
                       </td>
 
-                      <td
+                      <td data-label="Actions" role="cell"
                         className="px-3 py-3 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { AdminPwaInstallProvider } from "@/components/admin/AdminPwaInstallContext";
 import AdminShell from "./AdminShell";
+import "./admin-console.css";
 
 export const metadata: Metadata = {
   title: "Console de Gestion — TefLook",

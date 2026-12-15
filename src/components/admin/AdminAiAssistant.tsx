@@ -216,7 +216,7 @@ export function AdminAiAssistant() {
         onClick={() => setOpen((v) => !v)}
         aria-label="Ouvrir l'assistant IA TefLook"
         title="Assistant IA TefLook"
-        className="fixed bottom-5 right-5 z-40 size-14 rounded-full bg-gradient-to-br from-[#2B7A6E] to-[#3D998A] hover:from-[#23655B] hover:to-[#338275] text-white shadow-[0_12px_28px_-6px_rgba(43,122,110,0.55)] border-2 border-white/80 flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer"
+        className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-[calc(16px+env(safe-area-inset-right))] z-30 grid size-11 place-items-center rounded-xl border border-border bg-card text-[var(--admin-accent)] hover:bg-[var(--admin-accent-soft)] transition-colors cursor-pointer"
       >
         {open ? <X size={22} /> : <Sparkles size={22} />}
       </button>
@@ -236,23 +236,23 @@ export function AdminAiAssistant() {
           role="dialog"
           aria-label="Assistant IA TefLook"
           className={cn(
-            "fixed z-50 rounded-3xl border border-[#3D998A]/30 bg-white shadow-2xl flex flex-col overflow-hidden transition-all duration-200",
+            "fixed z-50 rounded-xl border border-border bg-card shadow-sm flex flex-col overflow-hidden transition-all duration-200",
             isFullScreen
               ? "inset-4 md:inset-8 w-auto h-auto max-w-none"
-              : "bottom-22 right-4 sm:right-6 w-[calc(100vw-2rem)] sm:w-96 max-h-[72vh]"
+              : "bottom-[calc(68px+env(safe-area-inset-bottom))] right-4 sm:right-6 w-[calc(100vw-2rem)] sm:w-96 max-h-[72dvh]"
           )}
         >
           {/* Header */}
-          <div className="bg-gradient-to-r from-[#2B7A6E] to-[#3D998A] text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
+          <div className="border-b border-border bg-muted text-foreground px-4 py-3 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="size-8 rounded-xl bg-white/15 grid place-items-center shrink-0">
+              <div className="size-8 rounded-lg bg-[var(--admin-accent-soft)] text-[var(--admin-accent)] grid place-items-center shrink-0">
                 <Bot size={18} />
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-extrabold truncate">
                   TefLook AI Assistant
                 </p>
-                <p className="text-[10px] text-white/85 flex items-center gap-1">
+                <p className="text-[10px] text-muted-foreground flex items-center gap-1">
                   <ShieldCheck size={10} />
                   <span>Contexte RBAC : {roleLabel}</span>
                 </p>

@@ -807,7 +807,7 @@ function AdminOrdersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Gestion des Commandes Cash on Delivery (COD)
+            Commandes COD
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
             Filtrage multi-critères, tri dynamique, actions groupées et export transporteur en direct.
@@ -877,7 +877,7 @@ function AdminOrdersPage() {
       {/* Advanced Multi-Criteria Filter & Sorting Bar */}
       <div
         className={cn(
-          "rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs space-y-4",
+          "admin-orders-filter p-4 space-y-4",
           filtersOpenMobile ? "block" : "hidden lg:block"
         )}
       >

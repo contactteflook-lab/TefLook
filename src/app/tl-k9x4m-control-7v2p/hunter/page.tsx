@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
-  Crosshair,
   Database,
   ExternalLink,
   Globe2,
@@ -1018,19 +1017,15 @@ export default function ProductHunterPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-            <Crosshair size={13} />
-            Pipeline Excel 8 Étapes • Base Isolée Supabase Project 2
-          </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Product Hunter &amp; Scraping
+            Product Hunter
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Google Trends, Cities Trends, Semrush, TikTok Top Ads, Facebook Ad Library, Concurrents, Sourcing A/B/C/D &amp; Validation ElMahdi.
+            Veille, sourcing et validation des opportunit?s produit.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -1328,7 +1323,7 @@ export default function ProductHunterPage() {
               <Button
                 type="submit"
                 disabled={!canEdit || scraping}
-                className="h-10 gap-2 rounded-xl bg-gradient-to-r from-[#1A3C34] to-teal-700 px-5 text-sm font-bold text-white shadow-sm hover:opacity-95"
+                className="h-10 gap-2 rounded-xl px-5 text-sm font-semibold"
               >
                 {scraping ? (
                   <>
@@ -1416,7 +1411,7 @@ export default function ProductHunterPage() {
 
       {/* Auto-Discovered Google Trends Keywords Bar */}
       {discoveredTrends.length > 0 && (
-        <div className="rounded-2xl border border-teal-500/25 bg-gradient-to-r from-teal-500/5 via-white to-amber-500/5 p-4 shadow-sm dark:from-teal-500/10 dark:via-[#0F172A]/90 dark:to-amber-500/10">
+        <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
               <TrendingUp size={15} />
@@ -1473,8 +1468,8 @@ export default function ProductHunterPage() {
       )}
 
       {/* 8 Structured Pipeline Tabs */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-[#0F172A]/90 overflow-hidden">
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/80 bg-slate-100/70 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border bg-muted px-3 py-2">
           {HUNTER_TABS.map((tab) => {
             const active = activeTab === tab.id;
             const count = tabCounts[tab.id];
@@ -1483,10 +1478,11 @@ export default function ProductHunterPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
+                aria-pressed={active}
                 className={cn(
                   "flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition",
                   active
-                    ? "bg-[#1A3C34] text-white shadow-sm"
+                    ? "admin-nav-active"
                     : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 )}
               >
@@ -1495,7 +1491,7 @@ export default function ProductHunterPage() {
                   className={cn(
                     "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
                     active
-                      ? "bg-white/20 text-white"
+                      ? "bg-card text-[var(--admin-accent)]"
                       : "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300"
                   )}
                 >

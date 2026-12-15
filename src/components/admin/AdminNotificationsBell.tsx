@@ -267,16 +267,11 @@ export function AdminNotificationsBell() {
           aria-expanded={isOpen}
           aria-label="Notifications"
           title="Notifications"
-          className={cn(
-            "relative grid size-9 sm:size-10 place-items-center rounded-xl transition-colors cursor-pointer",
-            isOpen
-              ? "bg-[#F3EFE6] text-[#4B9393]"
-              : "text-[#1A3C34] hover:bg-[#F3EFE6] hover:text-[#4B9393]"
-          )}
+          className="admin-icon-button relative inline-flex"
         >
           <Bell size={18} />
           {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F67D56] text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs tabular-nums leading-none">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-[10px] font-extrabold flex items-center justify-center shadow-xs tabular-nums leading-none">
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
@@ -284,7 +279,7 @@ export function AdminNotificationsBell() {
 
         {/* Notifications Dropdown Card */}
         {isOpen && (
-          <div className="fixed inset-x-4 top-18 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 bg-white border border-[#4B9393]/20 rounded-2xl shadow-xl w-auto sm:w-96 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="admin-notification-panel bg-card border border-border rounded-xl shadow-sm z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#4B9393]/15 bg-[#F3EFE6]/65">
               <div className="flex items-center gap-2">

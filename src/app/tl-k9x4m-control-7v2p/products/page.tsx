@@ -1055,7 +1055,7 @@ export default function AdminProductsPage() {
           {canEditProducts && (
             <Button
               onClick={() => openCreateModal(categories[0]?.slug || "discipline-gestion-de-soi")}
-              className="gap-2 rounded-xl bg-brand-orange text-white hover:bg-brand-orange/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-orange/20 cursor-pointer"
+              className="gap-2 rounded-lg text-xs sm:text-sm font-semibold"
             >
               <Plus size={16} />
               Ajouter un nouveau produit
@@ -1155,12 +1155,13 @@ export default function AdminProductsPage() {
       )}
 
       {/* Filters & Search */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="admin-product-filter flex flex-col sm:flex-row gap-3 p-3">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Rechercher par titre ou description..."
+            aria-label="Rechercher un produit"
+            placeholder="Rechercher un produit?"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full h-10 pl-10 pr-4 rounded-xl border border-border bg-card text-xs sm:text-sm outline-none focus:border-brand-teal transition-colors"
@@ -1168,6 +1169,7 @@ export default function AdminProductsPage() {
         </div>
 
         <select
+          aria-label="Filtrer par cat?gorie"
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
           className="h-10 px-3.5 rounded-xl border border-border bg-card text-xs sm:text-sm font-medium outline-none focus:border-brand-teal transition-colors"
@@ -1187,21 +1189,21 @@ export default function AdminProductsPage() {
       {/* Products Table */}
       <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead>
-              <tr className="border-b border-border bg-[#F9F8F6] text-muted-foreground font-bold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-4">Produit</th>
-                <th className="py-3 px-4">SKU / Catégorie</th>
-                <th className="py-3 px-4">Prix &amp; Comparatif (MAD)</th>
-                <th className="py-3 px-4">Stock (Qté)</th>
-                <th className="py-3 px-4">Visibilité</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+          <table role="table" className="admin-responsive-table w-full text-left text-xs sm:text-sm">
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-border bg-[#F9F8F6] text-muted-foreground font-bold uppercase tracking-wider text-[11px]">
+                <th role="columnheader" className="py-3 px-4">Produit</th>
+                <th role="columnheader" className="py-3 px-4">SKU / Catégorie</th>
+                <th role="columnheader" className="py-3 px-4">Prix &amp; Comparatif (MAD)</th>
+                <th role="columnheader" className="py-3 px-4">Stock (Qté)</th>
+                <th role="columnheader" className="py-3 px-4">Visibilité</th>
+                <th role="columnheader" className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody role="rowgroup" className="divide-y divide-border">
               {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted-foreground">
+                <tr role="row">
+                  <td role="cell" colSpan={6} className="py-12 text-center text-muted-foreground">
                     <Package size={36} className="mx-auto mb-2 text-muted-foreground/40" />
                     <p className="font-bold text-foreground">Aucun produit dans le catalogue</p>
                     <p className="text-xs mt-1">
@@ -1221,8 +1223,8 @@ export default function AdminProductsPage() {
                       : prod.stockQuantity ?? (prod.inStock ? 25 : 0);
 
                   return (
-                  <tr key={prod.id} className={isDirty ? "bg-[#3D998A]/5 transition-colors" : "hover:bg-muted/30 transition-colors"}>
-                    <td className="py-3 px-4">
+                  <tr role="row" key={prod.id} className={isDirty ? "bg-[#3D998A]/5 transition-colors" : "hover:bg-muted/30 transition-colors"}>
+                    <td data-label="Produit" role="cell" className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="relative shrink-0">
                           <img
@@ -1247,7 +1249,7 @@ export default function AdminProductsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap space-y-1.5">
+                    <td data-label="SKU / Catégorie" role="cell" className="py-3 px-4 whitespace-nowrap space-y-1.5">
                       {canEditProducts ? (
                         <input
                           type="text"
@@ -1291,7 +1293,7 @@ export default function AdminProductsPage() {
                         })()}
                       </div>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td data-label="Prix &amp; Comparatif (MAD)" role="cell" className="py-3 px-4 whitespace-nowrap">
                       {canEditProducts ? (
                         <div className="flex items-center gap-1.5">
                           <input
@@ -1338,7 +1340,7 @@ export default function AdminProductsPage() {
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td data-label="Stock (Qté)" role="cell" className="py-3 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         {canEditProducts && (
                           <input
@@ -1369,7 +1371,7 @@ export default function AdminProductsPage() {
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td data-label="Visibilité" role="cell" className="py-3 px-4 whitespace-nowrap">
                       <button
                         type="button"
                         disabled={!canEditProducts}
@@ -1396,7 +1398,7 @@ export default function AdminProductsPage() {
                         )}
                       </button>
                     </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <td data-label="Actions" role="cell" className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         {canEditProducts && isDirty && (
                           <button

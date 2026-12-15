@@ -93,7 +93,7 @@ export default function AdminSettingsPage() {
       {/* Header */}
       <div className="pb-4 border-b border-border">
         <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-          Configuration Support & WhatsApp
+          Param?tres
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
           Gérez le numéro de téléphone WhatsApp de la boutique affiché aux visiteurs sur le storefront public.
@@ -110,10 +110,10 @@ export default function AdminSettingsPage() {
         <form onSubmit={handleSave} className="space-y-6">
           <fieldset disabled={!canEditSettings} className="space-y-6">
           {/* Main WhatsApp Card */}
-          <div className="rounded-2xl sm:rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xs space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-border">
+          <div className="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
               <div className="flex items-center gap-3">
-                <div className="grid size-11 place-items-center rounded-2xl bg-[#25D366]/15 text-[#25D366]">
+                <div className="grid size-11 place-items-center rounded-2xl bg-[var(--admin-success-soft)] text-[var(--admin-success)]">
                   <MessageCircle size={24} />
                 </div>
                 <div>
@@ -136,7 +136,7 @@ export default function AdminSettingsPage() {
               >
                 <span
                   className={`size-2 rounded-full ${
-                    settings.whatsapp_enabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
+                    settings.whatsapp_enabled ? "bg-emerald-500" : "bg-muted-foreground"
                   }`}
                 />
                 {settings.whatsapp_enabled ? "Bouton Actif sur le site" : "Désactivé"}

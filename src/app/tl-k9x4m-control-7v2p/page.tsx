@@ -12,13 +12,11 @@ import {
   Coins,
   Eye,
   FolderTree,
-  HelpCircle,
   MapPin,
   Package,
   Plus,
   ShoppingBag,
   Sparkles,
-  TrendingUp,
   Truck,
   Users,
   MessageCircle,
@@ -223,7 +221,7 @@ export default function AdminDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Tableau de Bord E-Commerce TefLook
+            Vue d?ensemble
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
             Pilotage des flux Cash on Delivery (COD), expéditions au Maroc et catalogue d'éveil.
@@ -238,9 +236,6 @@ export default function AdminDashboardPage() {
             >
               <Sparkles size={14} className="text-[#F67D56]" />
               <span>Upsell &amp; Cross-sell</span>
-              <span className="rounded-full bg-[#F67D56] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
-                AOV+
-              </span>
             </Button>
           </Link>
           <Link href={ADMIN_PRODUCTS_PATH}>
@@ -250,7 +245,7 @@ export default function AdminDashboardPage() {
             </Button>
           </Link>
           <Link href={ADMIN_ORDERS_PATH}>
-            <Button size="sm" className="gap-2 rounded-xl bg-brand-orange text-white hover:bg-brand-orange/90 text-xs">
+            <Button size="sm" className="gap-2 rounded-xl text-xs">
               <Truck size={15} />
               Gérer les commandes ({stats.pendingOrders} en attente)
             </Button>
@@ -258,109 +253,48 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 2. Key Metrics Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        {/* Metric 1: Revenue */}
-        <div
-          className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between"
-          title="Chiffre d'affaires calculé uniquement sur les commandes livrées et payées (exclut les retours et les encours)."
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Chiffre d'Affaires COD
-              </span>
-              <span
-                className="group relative inline-flex items-center text-muted-foreground/80 hover:text-foreground cursor-help"
-                title="Chiffre d'affaires calculé uniquement sur les commandes livrées et payées (exclut les retours et les encours)."
-                aria-label="Chiffre d'affaires calculé uniquement sur les commandes livrées et payées (exclut les retours et les encours)."
-              >
-                <HelpCircle size={13} />
-                <span className="pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity absolute left-0 top-5 z-20 w-60 rounded-lg border border-border bg-foreground px-2.5 py-1.5 text-[11px] font-normal normal-case tracking-normal text-background shadow-md">
-                  Chiffre d&apos;affaires calculé uniquement sur les commandes livrées et payées (exclut les retours et les encours).
-                </span>
-              </span>
+      <section aria-label="Indicateurs cl?s" className="admin-kpi-grid">
+        {[
+          {
+            label: "Chiffre d?affaires COD",
+            value: stats.totalRevenue.toLocaleString("fr-FR") + " MAD",
+            detail: "Commandes livr?es et encaiss?es",
+            icon: Coins,
+          },
+          {
+            label: "Commandes re?ues",
+            value: stats.totalOrdersCount.toLocaleString("fr-FR"),
+            detail: stats.pendingOrders.toLocaleString("fr-FR") + " en attente de confirmation",
+            icon: Truck,
+          },
+          {
+            label: "Taux de confirmation",
+            value: stats.confirmationRate + "%",
+            detail: "Validation t?l?phonique des commandes COD",
+            icon: CheckCircle2,
+          },
+          {
+            label: "Produits au catalogue",
+            value: stats.productsCount.toLocaleString("fr-FR"),
+            detail: "Sur 6 piliers de d?veloppement et d??veil",
+            icon: Package,
+          },
+        ].map(({ label, value, detail, icon: Icon }) => (
+          <article key={label} className="admin-kpi">
+            <div className="flex items-start justify-between gap-2">
+              <h2>{label}</h2>
+              <Icon size={17} aria-hidden="true" className="shrink-0 text-[var(--admin-accent)]" />
             </div>
-            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200">
-              <Coins size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="font-display text-2xl sm:text-3xl font-black text-foreground">
-              {stats.totalRevenue.toLocaleString("fr-FR")} MAD
-            </div>
-            <p className="mt-1 text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
-              <TrendingUp size={12} className="shrink-0" />
-              Total des produits livrés &amp; encaissés (100%)
-            </p>
-          </div>
-        </div>
-
-        {/* Metric 2: Total Orders */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Commandes Reçues
-            </span>
-            <div className="grid size-9 place-items-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200">
-              <Truck size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="font-display text-2xl sm:text-3xl font-black text-foreground">
-              {stats.totalOrdersCount}
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              <strong className="text-amber-600">{stats.pendingOrders}</strong> en attente d'appel client
-            </p>
-          </div>
-        </div>
-
-        {/* Metric 3: Confirmation Rate */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Taux de Confirmation COD
-            </span>
-            <div className="grid size-9 place-items-center rounded-xl bg-purple-50 text-purple-600 border border-purple-200">
-              <CheckCircle2 size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="font-display text-2xl sm:text-3xl font-black text-foreground">
-              {stats.confirmationRate}%
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Ratio de validation téléphonique des commandes
-            </p>
-          </div>
-        </div>
-
-        {/* Metric 4: Catalog Products */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Catalogue Produits
-            </span>
-            <div className="grid size-9 place-items-center rounded-xl bg-brand-mist text-brand-teal border border-brand-teal/20">
-              <Package size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="font-display text-2xl sm:text-3xl font-black text-foreground">
-              {stats.productsCount} articles
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Sur 6 piliers de développement & éveil
-            </p>
-          </div>
-        </div>
-      </div>
+            <p className="admin-kpi-value">{value}</p>
+            <p className="text-xs text-muted-foreground">{detail}</p>
+          </article>
+        ))}
+      </section>
 
       {/* 3. Upsell & Cross-Sell AOV+ Quick Overview Card */}
-      <div className="rounded-2xl border border-[#2A7B7B]/25 bg-gradient-to-r from-[#2A7B7B]/8 via-card to-[#F67D56]/8 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="rounded-xl border border-border bg-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#2A7B7B] text-white shadow-xs">
+          <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-[var(--admin-accent-soft)] text-[var(--admin-accent)]">
             <Sparkles size={20} />
           </div>
           <div>
@@ -368,9 +302,6 @@ export default function AdminDashboardPage() {
               <h2 className="font-display text-base font-extrabold text-foreground">
                 Module Upsell &amp; Cross-sell
               </h2>
-              <span className="rounded-full bg-[#F67D56] px-2 py-0.5 text-[10px] font-extrabold text-white">
-                AOV+
-              </span>
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
               <strong className="text-foreground">{upsellStats.activeOffers}</strong> offre(s) active(s) ·{" "}
@@ -389,7 +320,7 @@ export default function AdminDashboardPage() {
 
       {/* 4. Recent COD Orders Table */}
       <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-        <div className="flex items-center justify-between p-5 border-b border-border bg-[#F9F8F6]">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
           <div>
             <h2 className="font-display text-base sm:text-lg font-bold text-foreground">
               Dernières commandes Cash on Delivery (COD)
@@ -408,21 +339,21 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-border bg-secondary/40 text-[11px] uppercase tracking-wider text-muted-foreground font-bold">
-                <th className="py-3.5 px-4 sm:px-6">N° Commande</th>
-                <th className="py-3.5 px-4">Client & Ville</th>
-                <th className="py-3.5 px-4">Articles</th>
-                <th className="py-3.5 px-4">Montant (MAD)</th>
-                <th className="py-3.5 px-4">Statut COD</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+          <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-border bg-secondary/40 text-[11px] uppercase tracking-wider text-muted-foreground font-bold">
+                <th role="columnheader" className="py-3.5 px-4 sm:px-6">N° Commande</th>
+                <th role="columnheader" className="py-3.5 px-4">Client & Ville</th>
+                <th role="columnheader" className="py-3.5 px-4">Articles</th>
+                <th role="columnheader" className="py-3.5 px-4">Montant (MAD)</th>
+                <th role="columnheader" className="py-3.5 px-4">Statut COD</th>
+                <th role="columnheader" className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <tbody role="rowgroup" className="divide-y divide-border/60">
               {recentOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-muted-foreground">
+                <tr role="row">
+                  <td role="cell" colSpan={6} className="py-10 text-center text-muted-foreground">
                     Aucune commande enregistrée pour le moment.
                   </td>
                 </tr>
@@ -430,8 +361,8 @@ export default function AdminDashboardPage() {
                 recentOrders.map((order) => {
                   const badgeInfo = statusBadges[order.status] || statusBadges.pending;
                   return (
-                    <tr key={order.id} className="hover:bg-secondary/30 transition-colors">
-                      <td className="py-4 px-4 sm:px-6 font-bold text-foreground">
+                    <tr role="row" key={order.id} className="hover:bg-secondary/30 transition-colors">
+                      <td data-label="N° Commande" role="cell" className="py-4 px-4 sm:px-6 font-bold text-foreground">
                         <Link href={`${ADMIN_ORDERS_PATH}?search=${order.id}`} className="hover:text-brand-teal">
                           #{order.id}
                         </Link>
@@ -444,7 +375,7 @@ export default function AdminDashboardPage() {
                           })}
                         </span>
                       </td>
-                      <td className="py-4 px-4">
+                      <td data-label="Client & Ville" role="cell" className="py-4 px-4">
                         <div className="font-semibold text-foreground">{order.customerName}</div>
                         <div className="text-[11px] text-muted-foreground flex items-center gap-1">
                           <MapPin size={11} className="text-brand-teal" />
@@ -452,7 +383,7 @@ export default function AdminDashboardPage() {
                           <span>· {order.customerPhone}</span>
                         </div>
                       </td>
-                      <td className="py-4 px-4 text-muted-foreground">
+                      <td data-label="Articles" role="cell" className="py-4 px-4 text-muted-foreground">
                         <span className="font-medium text-foreground">
                           {order.items.reduce((s, i) => s + i.quantity, 0)} article(s)
                         </span>
@@ -460,10 +391,10 @@ export default function AdminDashboardPage() {
                           {order.items.map((i) => i.title).join(", ")}
                         </span>
                       </td>
-                      <td className="py-4 px-4 font-bold text-brand-orange-deep text-sm whitespace-nowrap">
+                      <td data-label="Montant (MAD)" role="cell" className="py-4 px-4 font-bold text-brand-orange-deep text-sm whitespace-nowrap">
                         {order.totalMad} MAD
                       </td>
-                      <td className="py-4 px-4 whitespace-nowrap">
+                      <td data-label="Statut COD" role="cell" className="py-4 px-4 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${badgeInfo.color}`}
                         >
@@ -471,7 +402,7 @@ export default function AdminDashboardPage() {
                           <span>{badgeInfo.label}</span>
                         </span>
                       </td>
-                      <td className="py-4 px-4 text-right whitespace-nowrap">
+                      <td data-label="Actions" role="cell" className="py-4 px-4 text-right whitespace-nowrap">
                         <Link href={`${ADMIN_ORDERS_PATH}?search=${order.id}`}>
                           <Button variant="ghost" size="sm" className="h-8 gap-1.5 rounded-lg text-xs">
                             <Eye size={14} />
@@ -783,9 +714,6 @@ export default function AdminDashboardPage() {
                 <div className="flex items-center gap-2.5">
                   <Sparkles size={16} className="text-[#F67D56]" />
                   <span>Upsell &amp; Cross-sell</span>
-                  <span className="rounded-full bg-[#F67D56] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
-                    AOV+
-                  </span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />
               </Link>
