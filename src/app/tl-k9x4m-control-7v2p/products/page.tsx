@@ -10,11 +10,12 @@ import {
   Check,
   CheckCircle2,
   Download,
-  Edit2,
+  Ellipsis,
+  ExternalLink,
+  FileText,
   Eye,
   EyeOff,
   FileUp,
-  FolderTree,
   Image as ImageIcon,
   Link as LinkIcon,
   LoaderCircle,
@@ -23,12 +24,23 @@ import {
   RotateCcw,
   Save,
   Search,
+  SlidersHorizontal,
   Star,
+  Tag,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  ProductImage,
+  ProductSection,
+  ProductToggle,
+  productActionClass,
+  productInputClass,
+  productPrimaryActionClass,
+} from "@/components/admin/AdminProductLayout";
+import type { UpsellOffer } from "@/lib/upsells";
 import {
   DEFAULT_PILLAR_CATEGORIES,
   MAX_PRODUCT_IMAGES,
@@ -56,6 +68,16 @@ import { compressImages, formatBytes } from "@/utils/compressImage";
 
 type HunterDraft = { title: string; cost: number; image: string; description: string };
 
+const decimalFormatter = new Intl.NumberFormat("fr-MA", { maximumFractionDigits: 2 });
+const formatMad = (amount: number) => decimalFormatter.format(amount) + " MAD";
+const menuActionClass = "flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50";
+const imageActionClass = "grid min-h-10 place-items-center bg-card text-muted-foreground hover:bg-muted focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring disabled:text-muted-foreground/40";
+const priceFields = [
+  { key: "priceMad", label: "Prix", required: true },
+  { key: "oldPriceMad", label: "Prix comparé", required: false },
+  { key: "costPrice", label: "Coût", required: false },
+] as const;
+
 export default function AdminProductsPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
@@ -77,13 +99,55 @@ export default function AdminProductsPage() {
   >([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [inventoryMode, setInventoryMode] = useState(false);
+  const [offers, setOffers] = useState<UpsellOffer[]>([]);
+  const catalogHeadingRef = useRef<HTMLHeadingElement>(null);
+  const editorHeadingRef = useRef<HTMLHeadingElement>(null);
+  const editorTriggerRef = useRef<HTMLElement | null>(null);
 
-  // Modals & Dialogs
-  const [modalOpen, setModalOpen] = useState(false);
+  // Editor and dialogs
+  const [editorOpen, setEditorOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
   const [isHunterDraft, setIsHunterDraft] = useState(false);
+
+  useEffect(() => {
+    if (editorOpen) {
+      editorHeadingRef.current?.focus({ preventScroll: true });
+      editorHeadingRef.current?.scrollIntoView({ block: "start" });
+    } else if (editorTriggerRef.current) {
+      const trigger = editorTriggerRef.current;
+      editorTriggerRef.current = null;
+      (trigger.isConnected ? trigger : catalogHeadingRef.current)?.focus();
+    }
+  }, [editorOpen]);
+
+  const editingProductId = editingProduct?.id;
+  useEffect(() => {
+    if (!editorOpen || !editingProductId) return;
+    const controller = new AbortController();
+
+    async function loadOffers() {
+      try {
+        const response = await fetch("/api/upsells?includeInactive=true", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setOffers(Array.isArray(data.offers) ? data.offers : []);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn("Unable to load product offers:", error);
+      }
+    }
+
+    void loadOffers();
+    return () => controller.abort();
+  }, [editingProductId, editorOpen]);
 
   // Notifications
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
@@ -324,7 +388,7 @@ export default function AdminProductsPage() {
     showToast(`${products.length} produit(s) exporté(s) en CSV UTF-8.`);
   }
 
-  const openCreateModal = useCallback((categorySlug: string, draft?: HunterDraft) => {
+  const openCreateEditor = useCallback((categorySlug: string, draft?: HunterDraft) => {
     setEditingProduct(null);
     setIsHunterDraft(Boolean(draft));
     setFormData({
@@ -350,7 +414,7 @@ export default function AdminProductsPage() {
     setCategoryError(null);
     setPendingImageUrl("");
     setImageInputTab("upload");
-    setModalOpen(true);
+    setEditorOpen(true);
   }, []);
 
   useEffect(() => {
@@ -368,7 +432,7 @@ export default function AdminProductsPage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Impossible de préparer le brouillon Hunter.");
-        if (!controller.signal.aborted) openCreateModal("", data);
+        if (!controller.signal.aborted) openCreateEditor("", data);
       } catch (error) {
         if (!controller.signal.aborted) {
           setToast({ message: error instanceof Error ? error.message : "Impossible de préparer le brouillon Hunter.", type: "error" });
@@ -378,9 +442,20 @@ export default function AdminProductsPage() {
 
     void loadHunterDraft();
     return () => controller.abort();
-  }, [canEditProducts, openCreateModal]);
+  }, [canEditProducts, openCreateEditor]);
 
-  function openEditModal(prod: AdminProduct) {
+  function startCreate(event: React.MouseEvent<HTMLButtonElement>) {
+    editorTriggerRef.current = event.currentTarget;
+    openCreateEditor(categories[0]?.slug || "discipline-gestion-de-soi");
+  }
+
+  function closeEditor() {
+    arabicKbd?.closeKeyboard();
+    setEditorOpen(false);
+  }
+
+  function openEditor(prod: AdminProduct, trigger: HTMLButtonElement) {
+    editorTriggerRef.current = trigger;
     setIsHunterDraft(false);
     setEditingProduct(prod);
     const existingImages = normalizeProductImages(prod);
@@ -397,7 +472,7 @@ export default function AdminProductsPage() {
       title: prod.title,
       title_ar: prod.title_ar || "",
       priceMad: String(prod.priceMad),
-      oldPriceMad: prod.oldPriceMad ? String(prod.oldPriceMad) : "",
+      oldPriceMad: prod.oldPriceMad != null ? String(prod.oldPriceMad) : "",
       costPrice: prod.costPrice != null ? String(prod.costPrice) : "0",
       categorySlugs:
         resolvedSlugs.length > 0
@@ -430,7 +505,7 @@ export default function AdminProductsPage() {
         ? "upload"
         : "url"
     );
-    setModalOpen(true);
+    setEditorOpen(true);
   }
 
   function toggleCategorySlug(slug: string) {
@@ -632,7 +707,7 @@ export default function AdminProductsPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!formData.title || !formData.priceMad || isSavingProduct) return;
+    if (!canEditProducts || !formData.title || !formData.priceMad || isSavingProduct || isUploading) return;
 
     if (formData.categorySlugs.length === 0) {
       setCategoryError("Veuillez sélectionner au moins une catégorie / pilier.");
@@ -684,6 +759,7 @@ export default function AdminProductsPage() {
     const productPayload = {
       ...(editingProduct
         ? {
+            variants: editingProduct.variants,
             material: editingProduct.material,
             origin: editingProduct.origin,
             categoryName_ar: editingProduct.categoryName_ar,
@@ -707,7 +783,10 @@ export default function AdminProductsPage() {
       skills: skillsArray,
       features: featuresArray,
       sku: formData.sku.trim() || undefined,
-      reference: formData.sku.trim() ? `Référence ${formData.sku.trim()}` : undefined,
+      reference:
+        editingProduct && formData.sku === (editingProduct.sku || editingProduct.reference || "")
+          ? editingProduct.reference
+          : formData.sku.trim() ? `Référence ${formData.sku.trim()}` : undefined,
       images: finalImages,
       description: formData.description.trim(),
       description_ar: formData.description_ar.trim() || undefined,
@@ -744,7 +823,7 @@ export default function AdminProductsPage() {
         } catch {}
         return next;
       });
-      setModalOpen(false);
+      closeEditor();
       showToast(
         editingProduct
           ? `Le produit "${saved.title}" a été modifié avec succès.`
@@ -894,6 +973,12 @@ export default function AdminProductsPage() {
           } catch {}
           return next;
         });
+        if (editingProduct?.id === id) closeEditor();
+        setDraftEdits((previous) => {
+          const next = { ...previous };
+          delete next[id];
+          return next;
+        });
         showToast(`Produit "${title}" supprimé avec succès.`);
         await syncProductsFromServer();
         router.refresh();
@@ -958,6 +1043,16 @@ export default function AdminProductsPage() {
     return matchesCat && matchesSearch;
   });
 
+  const draftIds = Object.keys(draftEdits);
+  const sellingPrice = Number(formData.priceMad);
+  const margin = formData.priceMad === "" ? null : sellingPrice - Number(formData.costPrice);
+  const relatedOffers = editingProductId
+    ? offers.filter((offer) =>
+      offer.offered_product_id === editingProductId || offer.trigger_product_ids?.includes(editingProductId)
+    )
+    : [];
+  const saveLabel = isUploading ? "Téléversement…" : isSavingProduct ? "Enregistrement…" : "Enregistrer";
+
   return (
     <div className="space-y-6">
       {/* Toast Notification */}
@@ -969,1072 +1064,829 @@ export default function AdminProductsPage() {
         >
           {toast.type === "error" ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
           <span>{toast.message}</span>
-          <button type="button" onClick={() => setToast(null)} className="ml-2 hover:opacity-80">
+          <button type="button" aria-label="Fermer la notification" onClick={() => setToast(null)} className="ml-2 hover:opacity-80">
             <X size={14} />
           </button>
         </div>
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Catalogue ({products.length})
-          </h1>
-        </div>
-        <div className="admin-page-actions flex flex-wrap items-center gap-2.5">
-          {/* Batch Inventory Save Button */}
-          {canEditProducts && Object.keys(draftEdits).length > 0 && (
-            <Button
-              type="button"
-              disabled={savingBatch}
-              onClick={() => void saveInventoryPatches(Object.keys(draftEdits))}
-              className="gap-2 rounded-xl bg-[#3D998A] hover:bg-[#2E7D70] text-white text-xs sm:text-sm font-bold shadow-md cursor-pointer"
-            >
-              {savingBatch ? (
-                <LoaderCircle size={15} className="animate-spin" />
-              ) : (
-                <Save size={15} />
-              )}
-              Enregistrer lot ({Object.keys(draftEdits).length})
-            </Button>
-          )}
-          {/* Clear Catalog Button */}
-          {canDeleteProducts && products.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmClearOpen(true)}
-              className="gap-2 rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 text-xs sm:text-sm font-bold cursor-pointer"
-            >
-              <Trash2 size={15} />
-              Vider catalogue
-            </Button>
-          )}
+      <div hidden={editorOpen} className="space-y-5 pb-12 md:pb-0">
 
-          {/* Reset / Restore Demo Products */}
-          {canEditProducts && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleResetToDefaults}
-              className="gap-2 rounded-xl text-muted-foreground hover:text-foreground text-xs sm:text-sm font-medium cursor-pointer"
-              title="Recharger les produits initiaux"
-            >
-              <RotateCcw size={14} />
-              Restaurer démo
-            </Button>
-          )}
-
-          {/* Export & Import CSV */}
-          <Button
-            type="button"
-            variant="outline"
-            disabled={products.length === 0}
-            onClick={handleExportProductsCsv}
-            className="gap-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
-          >
-            <Download size={14} />
-            Exporter CSV ({products.length})
-          </Button>
-          {canEditProducts && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setImportModalOpen(true)}
-              className="gap-2 rounded-xl text-[#2A7B7B] border-[#2A7B7B]/35 hover:bg-[#2A7B7B]/10 text-xs sm:text-sm font-semibold cursor-pointer"
-            >
-              <FileUp size={14} />
-              Importer CSV
-            </Button>
-          )}
-
-          {/* Create Product Button */}
-          {canEditProducts && (
-            <Button
-              onClick={() => openCreateModal(categories[0]?.slug || "discipline-gestion-de-soi")}
-              className="gap-2 rounded-lg text-xs sm:text-sm font-semibold"
-            >
-              <Plus size={16} />
-              Nouveau produit
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {!canEditProducts && <AdminReadOnlyBanner />}
-
-      {/* Supabase Storage & Database Egress Optimizer Utility */}
-      {storageScan.checked && storageScan.totalBase64Images > 0 ? (
-        <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-start gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
-              <AlertTriangle size={20} />
-            </div>
-            <div>
-              <h3 className="text-xs sm:text-sm font-extrabold text-foreground">
-                Migration d’images Base64
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                <strong>{storageScan.totalBase64Images}</strong> image(s) Base64 (~
-                <strong>{storageScan.estimatedBase64Mb} Mo</strong>) sont encore stockées dans{" "}
-                <code className="font-mono">public.products</code> /{" "}
-                <code className="font-mono">public.categories</code>. Migrez-les en 1 clic vers le bucket{" "}
-                <code className="font-mono font-bold">product-images</code> pour réduire votre egress de 95%+.
-              </p>
-            </div>
-          </div>
-
-          {canEditProducts && (
-            <Button
-              type="button"
-              disabled={isMigratingImages}
-              onClick={() => void handleMigrateBase64ToStorage()}
-              className="shrink-0 bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold text-xs rounded-xl gap-2 cursor-pointer"
-            >
-              {isMigratingImages ? (
-                <LoaderCircle size={15} className="animate-spin" />
-              ) : (
-                <Upload size={15} />
-              )}
-              <span>
-                {isMigratingImages
-                  ? "Migration Storage en cours..."
-                  : "Migrer Base64 → Storage (1 clic)"}
-              </span>
-            </Button>
-          )}
-        </div>
-      ) : storageScan.checked ? (
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5">
-            <CheckCircle2 size={14} />
-            Stockage Média Optimisé (bucket <code className="font-mono">product-images</code>) · 0 image Base64 en PostgreSQL
-          </span>
-        </div>
-      ) : null}
-
-      {/* Confirmation Modal to Clear All Products */}
-      {confirmClearOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setConfirmClearOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="size-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
-                <AlertTriangle size={22} />
-              </div>
-              <div>
-                <h3 className="font-bold text-base text-foreground">Vider le catalogue ?</h3>
-              </div>
-            </div>
-            <p className="text-xs sm:text-sm text-foreground/80 leading-relaxed">
-              Êtes-vous sûr de vouloir supprimer tous les <strong>{products.length} produits</strong> ? La base de
-              données sera complètement vidée et le site public affichera immédiatement 0 produit afin que vous puissiez
-              repartir à zéro.
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 tabIndex={-1} ref={catalogHeadingRef}>Catalogue</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {products.length} produit{products.length === 1 ? "" : "s"}
             </p>
-            <div className="pt-2 flex justify-end gap-2.5">
-              <Button type="button" variant="outline" onClick={() => setConfirmClearOpen(false)}>
-                Annuler
-              </Button>
-              <Button
-                type="button"
-                onClick={handleConfirmClearAll}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
-              >
-                Oui, tout supprimer
-              </Button>
-            </div>
           </div>
-        </div>
-      )}
 
-      {/* Filters & Search */}
-      <div className="admin-product-filter flex flex-col gap-3 p-3 md:flex-row">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            aria-label="Rechercher un produit"
-            placeholder="Rechercher un produit"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full h-10 pl-10 pr-4 rounded-xl border border-border bg-card text-xs sm:text-sm outline-none focus:border-brand-teal transition-colors"
-          />
-        </div>
-
-        <select
-          aria-label="Filtrer par catégorie"
-          value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value)}
-          className="h-10 px-3.5 rounded-xl border border-border bg-card text-xs sm:text-sm font-medium outline-none focus:border-brand-teal transition-colors"
-        >
-          <option value="all">Toutes les catégories ({products.length})</option>
-          {categories.map((c) => {
-            const count = products.filter((p) => doesProductBelongToCategory(p, c.slug)).length;
-            return (
-              <option key={c.slug} value={c.slug}>
-                {c.name} ({count})
-              </option>
-            );
-          })}
-        </select>
-      </div>
-
-      {/* Products Table */}
-      <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
-          <table role="table" className="admin-responsive-table w-full text-left text-xs sm:text-sm">
-            <thead role="rowgroup">
-              <tr role="row" className="border-b border-border bg-[#F9F8F6] text-muted-foreground font-bold uppercase tracking-wider text-[11px]">
-                <th role="columnheader" className="py-3 px-4">Produit</th>
-                <th role="columnheader" className="py-3 px-4">SKU / Catégorie</th>
-                <th role="columnheader" className="py-3 px-4">Prix &amp; Comparatif (MAD)</th>
-                <th role="columnheader" className="py-3 px-4">Stock (Qté)</th>
-                <th role="columnheader" className="py-3 px-4">Visibilité</th>
-                <th role="columnheader" className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup" className="divide-y divide-border">
-              {filtered.length === 0 ? (
-                <tr role="row">
-                  <td role="cell" colSpan={6} className="py-12 text-center text-muted-foreground">
-                    <Package size={36} className="mx-auto mb-2 text-muted-foreground/40" />
-                    <p className="font-bold text-foreground">Aucun produit</p>
-                    <p className="text-xs mt-1">
-                      {searchTerm
-                        ? "Aucun résultat ne correspond à votre recherche."
-                        : "Cliquez sur 'Ajouter un nouveau produit' pour créer votre premier article."}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((prod) => {
-                  const draft = draftEdits[prod.id];
-                  const isDirty = Boolean(draft);
-                  const currentStock =
-                    draft?.stockQuantity !== undefined
-                      ? Number(draft.stockQuantity)
-                      : prod.stockQuantity ?? (prod.inStock ? 25 : 0);
-
-                  return (
-                  <tr role="row" key={prod.id} className={isDirty ? "bg-[#3D998A]/5 transition-colors" : "hover:bg-muted/30 transition-colors"}>
-                    <td data-label="Produit" role="cell" className="py-3 px-4">
-                      <div className="flex items-center gap-3">
-                        <div className="relative shrink-0">
-                          <img
-                            src={prod.images[0] || "/images/teflook-mark.png"}
-                            alt={prod.title}
-                            className="size-12 rounded-xl object-cover border border-border bg-white"
-                          />
-                          {prod.images.length > 1 && (
-                            <span
-                              title={`${prod.images.length} photos`}
-                              className="absolute -bottom-1 -right-1 rounded-full bg-[#4b9797] px-1.5 py-0.2 text-[10px] font-bold text-white shadow-xs"
-                            >
-                              +{prod.images.length - 1}
-                            </span>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-bold text-foreground line-clamp-1">{prod.title}</p>
-                          <span className="text-[11px] text-muted-foreground">
-                            {normalizeProductAgeRanges(prod).join(" • ") || "Tous âges"}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-                    <td data-label="SKU / Catégorie" role="cell" className="py-3 px-4 whitespace-nowrap space-y-1.5">
-                      {canEditProducts ? (
-                        <input
-                          type="text"
-                          value={draft?.sku ?? (prod.sku || prod.reference || "")}
-                          onChange={(e) =>
-                            setDraftEdits((prev) => ({
-                              ...prev,
-                              [prod.id]: { ...prev[prod.id], sku: e.target.value },
-                            }))
-                          }
-                          placeholder="SKU"
-                          className="block w-32 h-7 px-2 rounded-lg border border-border bg-background text-[11px] font-mono"
-                        />
-                      ) : (
-                        <span className="block text-[11px] font-mono text-muted-foreground">
-                          {prod.sku || prod.reference || "—"}
-                        </span>
-                      )}
-                      <div className="flex flex-wrap gap-1 max-w-[230px] whitespace-normal">
-                        {(() => {
-                          const slugs = normalizeProductCategorySlugs(prod);
-                          const displaySlugs = slugs.length > 0 ? slugs : [prod.categorySlug];
-                          return displaySlugs.map((slug) => {
-                            const matchedCat = categories.find(
-                              (c) =>
-                                c.slug === slug ||
-                                resolveChildStoreCategory(c.pillarKey || c.slug || c.name) ===
-                                  resolveChildStoreCategory(slug)
-                            );
-                            const label = matchedCat?.name || prod.categoryName || slug;
-                            return (
-                              <span
-                                key={slug}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-teal/10 text-brand-teal"
-                              >
-                                <FolderTree size={10} />
-                                {label}
-                              </span>
-                            );
-                          });
-                        })()}
-                      </div>
-                    </td>
-                    <td data-label="Prix &amp; Comparatif (MAD)" role="cell" className="py-3 px-4 whitespace-nowrap">
-                      {canEditProducts ? (
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            value={draft?.priceMad ?? String(prod.priceMad)}
-                            onChange={(e) =>
-                              setDraftEdits((prev) => ({
-                                ...prev,
-                                [prod.id]: { ...prev[prod.id], priceMad: e.target.value },
-                              }))
-                            }
-                            title="Prix de vente (MAD)"
-                            className="w-20 h-8 px-2 rounded-lg border border-border bg-background text-xs font-bold text-brand-orange"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            placeholder="Barré"
-                            value={
-                              draft?.oldPriceMad ??
-                              (prod.oldPriceMad != null ? String(prod.oldPriceMad) : "")
-                            }
-                            onChange={(e) =>
-                              setDraftEdits((prev) => ({
-                                ...prev,
-                                [prod.id]: { ...prev[prod.id], oldPriceMad: e.target.value },
-                              }))
-                            }
-                            title="Prix comparatif barré (MAD)"
-                            className="w-20 h-8 px-2 rounded-lg border border-border bg-background text-xs text-muted-foreground"
-                          />
-                        </div>
-                      ) : (
-                        <div>
-                          <span className="font-display font-bold text-brand-orange text-sm sm:text-base">
-                            {prod.priceMad} MAD
-                          </span>
-                          {prod.oldPriceMad && (
-                            <span className="ml-2 text-xs text-muted-foreground line-through">
-                              {prod.oldPriceMad} MAD
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td data-label="Stock (Qté)" role="cell" className="py-3 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        {canEditProducts && (
-                          <input
-                            type="number"
-                            min="0"
-                            value={
-                              draft?.stockQuantity ??
-                              String(prod.stockQuantity ?? (prod.inStock ? 25 : 0))
-                            }
-                            onChange={(e) =>
-                              setDraftEdits((prev) => ({
-                                ...prev,
-                                [prod.id]: {
-                                  ...prev[prod.id],
-                                  stockQuantity: e.target.value,
-                                },
-                              }))
-                            }
-                            className="w-16 h-8 px-2 rounded-lg border border-border bg-background text-xs font-bold text-center"
-                          />
-                        )}
-                        {currentStock > 0 ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                            <Check size={12} /> {currentStock <= 5 ? `Bas (${currentStock})` : "En stock"}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-bold text-rose-600">Rupture</span>
-                        )}
-                      </div>
-                    </td>
-                    <td data-label="Visibilité" role="cell" className="py-3 px-4 whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={!canEditProducts}
-                        onClick={() => void toggleProductVisibility(prod)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 ${
-                          prod.isActive !== false
-                            ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25"
-                            : "bg-slate-200 text-slate-600 hover:bg-slate-300"
-                        }`}
-                        title={
-                          prod.isActive !== false
-                            ? "Cliquer pour masquer ce produit"
-                            : "Cliquer pour rendre ce produit visible"
-                        }
-                      >
-                        {prod.isActive !== false ? (
-                          <>
-                            <Eye size={12} /> Visible
-                          </>
-                        ) : (
-                          <>
-                            <EyeOff size={12} /> Masqué
-                          </>
-                        )}
-                      </button>
-                    </td>
-                    <td data-label="Actions" role="cell" className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {canEditProducts && isDirty && (
-                          <button
-                            type="button"
-                            disabled={savingBatch}
-                            onClick={() => void saveInventoryPatches([prod.id])}
-                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[#3D998A] text-white text-[11px] font-bold hover:bg-[#2E7D70] cursor-pointer"
-                            title="Enregistrer cette ligne"
-                          >
-                            <Save size={12} />
-                            OK
-                          </button>
-                        )}
-                        {canEditProducts && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(prod)}
-                            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors cursor-pointer"
-                            title="Modifier tous les détails"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                        )}
-                        {canDeleteProducts && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(prod.id, prod.title)}
-                            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                            title="Supprimer"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Create / Edit Modal with Dual Image Support */}
-      {modalOpen && (
-        <div
-          className={`fixed inset-0 z-50 flex justify-center p-4 overflow-y-auto ${
-            arabicKbd?.isOpen ? "items-start pt-6 pb-64" : "items-center"
-          }`}
-        >
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setModalOpen(false)} />
-          <div className="relative z-10 w-full max-w-lg rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border p-5 bg-[#F9F8F6]">
-              <h3 className="font-display text-lg font-bold text-foreground">
-                {editingProduct ? "Modifier le produit" : isHunterDraft ? "Brouillon produit Hunter" : "Ajouter un nouveau produit"}
-              </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditProducts && (
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
-                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
+                aria-pressed={inventoryMode}
+                onClick={() => setInventoryMode(!inventoryMode)}
+                className={productActionClass + (inventoryMode ? " bg-muted font-semibold" : "")}
               >
-                <X size={18} />
+                <Package size={16} /> Stock
               </button>
+            )}
+
+            <details className="group relative">
+              <summary className={productActionClass + " cursor-pointer list-none [&::-webkit-details-marker]:hidden"}>
+                <Ellipsis size={18} /> <span className="sr-only sm:not-sr-only">Actions</span>
+              </summary>
+              <div className="absolute right-0 z-20 mt-2 w-52 space-y-1 rounded-xl border border-border bg-card p-1.5 shadow-lg">
+                <button type="button" disabled={products.length === 0} onClick={handleExportProductsCsv} className={menuActionClass}>
+                  <Download size={16} /> Exporter CSV
+                </button>
+                {canEditProducts && (
+                  <>
+                    <button type="button" onClick={() => setImportModalOpen(true)} className={menuActionClass}>
+                      <FileUp size={16} /> Importer CSV
+                    </button>
+                    <button type="button" onClick={handleResetToDefaults} className={menuActionClass}>
+                      <RotateCcw size={16} /> Restaurer la démo
+                    </button>
+                  </>
+                )}
+                {canDeleteProducts && products.length > 0 && (
+                  <button type="button" onClick={() => setConfirmClearOpen(true)} className={menuActionClass + " text-destructive"}>
+                    <Trash2 size={16} /> Vider le catalogue
+                  </button>
+                )}
+              </div>
+            </details>
+
+            {canEditProducts && (
+              <button type="button" onClick={startCreate} className={productPrimaryActionClass + " hidden md:inline-flex"}>
+                <Plus size={18} /> Ajouter
+              </button>
+            )}
+          </div>
+        </header>
+
+        {!canEditProducts && <AdminReadOnlyBanner />}
+
+        {/* Supabase Storage & Database Egress Optimizer Utility */}
+        {storageScan.checked && storageScan.totalBase64Images > 0 ? (
+          <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+            <div className="flex items-start gap-3">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h3 className="text-xs sm:text-sm font-extrabold text-foreground">
+                  Migration d’images Base64
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  <strong>{storageScan.totalBase64Images}</strong> image(s) Base64 (~
+                  <strong>{storageScan.estimatedBase64Mb} Mo</strong>) sont encore stockées dans{" "}
+                  <code className="font-mono">public.products</code> /{" "}
+                  <code className="font-mono">public.categories</code>. Migrez-les en 1 clic vers le bucket{" "}
+                  <code className="font-mono font-bold">product-images</code> pour réduire votre egress de 95%+.
+                </p>
+              </div>
             </div>
 
-            <form onSubmit={handleSave} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground mb-1">Titre du produit (FR) *</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.title}
-                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    placeholder="Ex: Minuteur Visuel Focus & Rituels"
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground mb-1">Titre du produit (Arabe)</label>
-                  <ArabicFieldInput
-                    value={formData.title_ar}
-                    onChange={(nextVal) => setFormData({ ...formData, title_ar: nextVal })}
-                    placeholder="مثال: مؤقت بصري للتركيز"
-                    className="w-full h-10 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <label className="block font-bold text-foreground mb-1">Prix de vente (MAD) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={formData.priceMad}
-                    onChange={(e) => setFormData({ ...formData, priceMad: e.target.value })}
-                    placeholder="199"
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground mb-1">Ancien Prix barré (MAD)</label>
-                  <input
-                    type="number"
-                    value={formData.oldPriceMad}
-                    onChange={(e) => setFormData({ ...formData, oldPriceMad: e.target.value })}
-                    placeholder="249"
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                  />
-                </div>
-              </div>
-
-              {/* Multi-Select Pillars / Categories Checkboxes */}
-              <div className="rounded-xl border border-border p-3.5 bg-muted/15 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <label className="font-bold text-foreground">
-                      Catégories d&apos;éveil / ركائز التطور *
-                    </label>
-                    <span className="inline-flex items-center rounded-full bg-brand-teal/10 px-2.5 py-0.5 text-[10px] font-bold text-brand-teal">
-                      {formData.categorySlugs.length} catégorie
-                      {formData.categorySlugs.length > 1 ? "s" : ""} sélectionnée
-                      {formData.categorySlugs.length > 1 ? "s" : ""}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[11px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCategoryError(null);
-                        setFormData((prev) => ({
-                          ...prev,
-                          categorySlugs: categories.map((c) => c.slug),
-                        }));
-                      }}
-                      className="text-brand-teal hover:underline cursor-pointer"
-                    >
-                      Tout sélectionner
-                    </button>
-                    <span className="text-border">•</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCategoryError(null);
-                        setFormData((prev) => ({
-                          ...prev,
-                          categorySlugs: [],
-                        }));
-                      }}
-                      className="text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
-                    >
-                      Effacer
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Catégories d'éveil du produit"
-                  className="grid grid-cols-1 md:grid-cols-2 gap-2"
-                >
-                  {categories.map((c) => {
-                    const checked = formData.categorySlugs.includes(c.slug);
-                    return (
-                      <button
-                        key={c.slug}
-                        type="button"
-                        onClick={() => toggleCategorySlug(c.slug)}
-                        aria-pressed={checked}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer ${
-                          checked
-                            ? "border-[#2A7B7B] bg-[#2A7B7B]/10 text-[#1A3C34] shadow-2xs"
-                            : "border-border bg-background text-muted-foreground hover:border-[#2A7B7B]/40 hover:text-foreground"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className={`flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition ${
-                              checked
-                                ? "border-[#2A7B7B] bg-[#2A7B7B] text-white"
-                                : "border-slate-300 bg-white"
-                            }`}
-                          >
-                            {checked && <Check size={11} strokeWidth={3} />}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold leading-tight text-foreground">
-                              {c.name}
-                            </p>
-                            {c.subtitle && (
-                              <p className="truncate text-[10px] font-medium text-muted-foreground mt-0.5">
-                                {c.subtitle}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <span
-                          className="size-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: c.badgeColor || "#2A7B7B" }}
-                          aria-hidden="true"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {categoryError && (
-                  <p className="text-[11px] font-semibold text-rose-600">{categoryError}</p>
+            {canEditProducts && (
+              <Button
+                type="button"
+                disabled={isMigratingImages}
+                onClick={() => void handleMigrateBase64ToStorage()}
+                className="shrink-0 bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold text-xs rounded-xl gap-2 cursor-pointer"
+              >
+                {isMigratingImages ? (
+                  <LoaderCircle size={15} className="animate-spin" />
+                ) : (
+                  <Upload size={15} />
                 )}
-              </div>
+                <span>
+                  {isMigratingImages
+                    ? "Migration Storage en cours..."
+                    : "Migrer Base64 → Storage (1 clic)"}
+                </span>
+              </Button>
+            )}
+          </div>
+        ) : storageScan.checked ? (
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 size={14} />
+              Stockage Média Optimisé (bucket <code className="font-mono">product-images</code>) · 0 image Base64 en PostgreSQL
+            </span>
+          </div>
+        ) : null}
 
-              {/* Multi-Select Age Brackets Pill Checkboxes */}
-              <div className="rounded-xl border border-border p-3.5 bg-muted/15 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="font-bold text-foreground">
-                    Tranches d&apos;âge / الفئات العمرية *
-                  </label>
-                  <span className="text-[10px] font-semibold text-[#4b9797]">
-                    Sélection multiple ({formData.ageRanges.length} sélectionnée{formData.ageRanges.length > 1 ? "s" : ""})
-                  </span>
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Tranches d'âge"
-                  className="flex flex-wrap gap-2"
-                >
-                  {PRODUCT_AGE_BRACKETS.map((bracket) => {
-                    const isSelected = formData.ageRanges.includes(bracket);
-                    return (
-                      <button
-                        key={bracket}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={isSelected}
-                        onClick={() => toggleAgeBracket(bracket)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                          isSelected
-                            ? "bg-[#4b9797] text-white border-[#4b9797] shadow-xs"
-                            : "bg-white text-[#1A3C34] border-slate-200 hover:border-[#4b9797]"
-                        }`}
-                      >
-                        {isSelected && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-                        <span>{bracket}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {ageError && (
-                  <p className="text-[11px] font-bold text-rose-600">{ageError}</p>
-                )}
-              </div>
-
-              {/* Extended Specifications (Âge recommandé, Compétences développées, SKU) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 rounded-xl border border-border/80 bg-muted/15">
-                <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Âge recommandé
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.ageRange}
-                    onChange={(e) => setFormData({ ...formData, ageRange: e.target.value })}
-                    placeholder="Ex: 6 à 9 ans, 9 ans et +"
-                    className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs outline-none focus:border-brand-teal"
-                  />
-                  <span className="text-[10px] text-muted-foreground mt-0.5 block">Affiché sur l'onglet Détails</span>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Compétence développée
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.skills}
-                    onChange={(e) => setFormData({ ...formData, skills: e.target.value })}
-                    placeholder="Concentration, Créativité..."
-                    className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs outline-none focus:border-brand-teal"
-                  />
-                  <span className="text-[10px] text-muted-foreground mt-0.5 block">Séparées par une virgule</span>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Référence / SKU
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.sku}
-                    onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                    placeholder="Ex: 67907 ou REF-67907"
-                    className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs outline-none focus:border-brand-teal"
-                  />
-                  <span className="text-[10px] text-muted-foreground mt-0.5 block">Code référence produit</span>
-                </div>
-              </div>
-
-              {/* MULTI-IMAGE PRODUCT GALLERY MANAGER (Upload + URL + Reorder/Remove) */}
-              <div className="rounded-xl border border-border p-3.5 bg-muted/20 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="font-bold text-foreground flex items-center gap-1.5">
-                    <ImageIcon size={14} className="text-brand-teal" />
-                    Images du produit ({formData.images.length}/{MAX_PRODUCT_IMAGES})
-                  </label>
-                  {/* Mode Selector Tabs */}
-                  <div className="flex items-center bg-background border border-border rounded-lg p-0.5 text-[11px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setImageInputTab("upload")}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                        imageInputTab === "upload"
-                          ? "bg-brand-teal text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <Upload size={12} />
-                      Téléverser
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setImageInputTab("url")}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                        imageInputTab === "url"
-                          ? "bg-brand-teal text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <LinkIcon size={12} />
-                      Ajouter URL
-                    </button>
-                  </div>
-                </div>
-
-                {/* Option A: Multi-File Upload Picker */}
-                {imageInputTab === "upload" && (
-                  <div className="space-y-2">
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      multiple
-                      accept="image/*"
-                      onChange={handleFileUpload}
-                      disabled={isUploading || formData.images.length >= MAX_PRODUCT_IMAGES}
-                      className="hidden"
-                      id="productImageFile"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (!isUploading && formData.images.length < MAX_PRODUCT_IMAGES) {
-                          setIsDraggingImages(true);
-                        }
-                      }}
-                      onDragLeave={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setIsDraggingImages(false);
-                      }}
-                      onDrop={handleImageDrop}
-                      disabled={isUploading || formData.images.length >= MAX_PRODUCT_IMAGES}
-                      className={`w-full border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                        isDraggingImages
-                          ? "border-brand-teal bg-brand-teal/5"
-                          : "border-border hover:border-brand-teal bg-background"
-                      }`}
-                    >
-                      {isUploading ? (
-                        <div className="flex flex-col items-center justify-center gap-2 py-1">
-                          <LoaderCircle size={22} className="animate-spin text-brand-teal" />
-                          <span className="text-xs font-semibold text-muted-foreground">
-                            {uploadStatusText}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center gap-1 py-0.5">
-                          <Upload size={20} className="text-brand-teal" />
-                          <span className="text-xs font-bold text-foreground">
-                            {formData.images.length >= MAX_PRODUCT_IMAGES
-                              ? `Limite de ${MAX_PRODUCT_IMAGES} images atteinte`
-                              : isDraggingImages
-                                ? "Déposez vos images ici"
-                                : "Cliquez ou glissez-déposez une ou plusieurs images"}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground">
-                            Conversion automatique WebP (max 1200px, max {MAX_PRODUCT_IMAGES} images)
-                          </span>
-                        </div>
-                      )}
-                    </button>
-                  </div>
-                )}
-
-                {/* Option B: Add Image URL Input */}
-                {imageInputTab === "url" && (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="url"
-                      value={pendingImageUrl}
-                      onChange={(e) => setPendingImageUrl(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleAddImageUrl();
-                        }
-                      }}
-                      placeholder="https://images.unsplash.com/... ou /uploads/..."
-                      disabled={formData.images.length >= MAX_PRODUCT_IMAGES}
-                      className="flex-1 h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal disabled:opacity-50"
-                    />
-                    <Button
-                      type="button"
-                      onClick={handleAddImageUrl}
-                      disabled={
-                        !pendingImageUrl.trim() ||
-                        formData.images.length >= MAX_PRODUCT_IMAGES
-                      }
-                      className="h-10 px-3.5 rounded-xl bg-brand-teal hover:bg-brand-teal/90 text-white text-xs font-bold cursor-pointer shrink-0"
-                    >
-                      <Plus size={14} className="mr-1" />
-                      Ajouter
-                    </Button>
-                  </div>
-                )}
-
-                {/* Multi-Image Gallery Grid with Reorder & Remove */}
-                {formData.images.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
-                      {formData.images.map((imgUrl, idx) => (
-                        <div
-                          key={`${imgUrl}-${idx}`}
-                          className={`group relative rounded-xl border p-1.5 bg-background transition-all ${
-                            idx === 0
-                              ? "border-[#4b9797] ring-1 ring-[#4b9797]/25"
-                              : "border-border"
-                          }`}
-                        >
-                          <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-white border border-border/60">
-                            <img
-                              src={imgUrl}
-                              alt={`Image ${idx + 1}`}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = "/images/teflook-mark.png";
-                              }}
-                            />
-                            <span
-                              className={`absolute top-1.5 left-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold shadow-xs ${
-                                idx === 0
-                                  ? "bg-[#4b9797] text-white"
-                                  : "bg-black/65 text-white"
-                              }`}
-                            >
-                              {idx === 0 ? "Principale" : `#${idx + 1}`}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveImage(idx)}
-                              className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-white/90 text-rose-600 hover:bg-rose-600 hover:text-white border border-rose-200 shadow-xs transition-colors cursor-pointer"
-                              title="Supprimer cette image"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-
-                          {/* Reorder & Promote Controls */}
-                          <div className="mt-1.5 flex items-center justify-between gap-1">
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleMoveImage(idx, -1)}
-                                disabled={idx === 0}
-                                className="grid size-6 place-items-center rounded-md border border-border bg-muted/40 text-foreground hover:bg-brand-teal/15 hover:text-brand-teal disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-                                title="Déplacer à gauche"
-                              >
-                                <ArrowLeft size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleMoveImage(idx, 1)}
-                                disabled={idx === formData.images.length - 1}
-                                className="grid size-6 place-items-center rounded-md border border-border bg-muted/40 text-foreground hover:bg-brand-teal/15 hover:text-brand-teal disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-                                title="Déplacer à droite"
-                              >
-                                <ArrowRight size={12} />
-                              </button>
-                            </div>
-
-                            {idx > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => handleMakePrimaryImage(idx)}
-                                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-[#4b9797] hover:bg-[#4b9797]/10 transition-colors cursor-pointer"
-                                title="Définir comme image principale"
-                              >
-                                <Star size={11} />
-                                <span>Principale</span>
-                              </button>
-                            ) : (
-                              <span className="text-[10px] font-semibold text-emerald-700 flex items-center gap-0.5 pr-1">
-                                <Check size={11} /> Couverture
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="text-[10px] text-muted-foreground">
-                      La première image (« Principale ») s'affiche sur les cartes boutique. Utilisez les flèches pour réorganiser l'ordre de la galerie.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block font-bold text-foreground">Description détaillée &amp; sections</label>
-                  <span className="text-[10px] text-muted-foreground">Supporte sous-titres (C&apos;est quoi ?, etc.) et puces</span>
-                </div>
-                <textarea
-                  rows={5}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder={`C'est quoi ?\nUn outil visuel pédagogique pour apaiser les transitions du quotidien...\n\nCe que votre enfant y gagne :\n• Autonomie dans ses routines\n• Meilleure gestion du temps sans stress`}
-                  className="w-full p-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-y leading-relaxed font-sans"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-foreground mb-1">
-                  Description détaillée (Arabe)
-                </label>
-                <ArabicFieldTextarea
-                  rows={3}
-                  value={formData.description_ar}
-                  onChange={(nextVal) =>
-                    setFormData({ ...formData, description_ar: nextVal })
-                  }
-                  placeholder="أدخل وصف المنتج باللغة العربية..."
-                  className="w-full py-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-y leading-relaxed"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Points forts / Caractéristiques (séparés par virgule)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.features}
-                    onChange={(e) => setFormData({ ...formData, features: e.target.value })}
-                    placeholder="Bois naturel, Sans écran, Certifié CE..."
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal"
-                  />
+        {/* Confirmation Modal to Clear All Products */}
+        {confirmClearOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+              onClick={() => setConfirmClearOpen(false)}
+            />
+            <div className="relative z-10 w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center gap-3 text-rose-600">
+                <div className="size-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={22} />
                 </div>
                 <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Quantité en stock
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={formData.stockQuantity}
-                    onChange={(e) => {
-                      const qty = e.target.value;
-                      setFormData({
-                        ...formData,
-                        stockQuantity: qty,
-                        inStock: Number(qty) > 0,
-                      });
-                    }}
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold outline-none focus:border-brand-teal"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Coût d&apos;achat unitaire / COGS (MAD)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={formData.costPrice}
-                    onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold outline-none focus:border-brand-teal"
-                  />
+                  <h3 className="font-bold text-base text-foreground">Vider le catalogue ?</h3>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center gap-5 pt-1">
-                <label htmlFor="inStockCheck" className="inline-flex items-center gap-2 font-bold text-foreground cursor-pointer">
-                  <input
-                    type="checkbox"
-                    id="inStockCheck"
-                    checked={formData.inStock}
-                    onChange={(e) => setFormData({ ...formData, inStock: e.target.checked })}
-                    className="rounded text-brand-teal focus:ring-brand-teal size-4 cursor-pointer"
-                  />
-                  Produit en stock (prêt à être commandé en COD)
-                </label>
-
-                <label htmlFor="isActiveCheck" className="inline-flex items-center gap-2 font-bold text-foreground cursor-pointer">
-                  <input
-                    type="checkbox"
-                    id="isActiveCheck"
-                    checked={formData.isActive}
-                    onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                    className="rounded text-brand-teal focus:ring-brand-teal size-4 cursor-pointer"
-                  />
-                  Visible sur la boutique (décocher pour masquer)
-                </label>
-              </div>
-
-              <div className="pt-3 border-t border-border flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+              <p className="text-xs sm:text-sm text-foreground/80 leading-relaxed">
+                Êtes-vous sûr de vouloir supprimer tous les <strong>{products.length} produits</strong> ? La base de
+                données sera complètement vidée et le site public affichera immédiatement 0 produit afin que vous puissiez
+                repartir à zéro.
+              </p>
+              <div className="pt-2 flex justify-end gap-2.5">
+                <Button type="button" variant="outline" onClick={() => setConfirmClearOpen(false)}>
                   Annuler
                 </Button>
                 <Button
-                  type="submit"
-                  disabled={isUploading || isSavingProduct}
-                  className="bg-brand-orange text-white hover:bg-brand-orange/90 font-bold cursor-pointer"
+                  type="button"
+                  onClick={handleConfirmClearAll}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
                 >
-                  {isUploading
-                    ? "Téléversement..."
-                    : isSavingProduct
-                    ? "Enregistrement..."
-                    : "Enregistrer le produit"}
+                  Oui, tout supprimer
                 </Button>
               </div>
-            </form>
+            </div>
           </div>
+        )}
+
+        {/* Filters & Search */}
+
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Rechercher un produit"
+                placeholder="Rechercher un produit"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                className={productInputClass + " h-11 bg-card pl-10"}
+              />
+            </div>
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              aria-controls="product-filters"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              className={productActionClass}
+            >
+              <SlidersHorizontal size={17} />
+              Filtrer
+              {selectedCategory !== "all" && <span className="sr-only">, filtre actif</span>}
+            </button>
+          </div>
+          <div id="product-filters" hidden={!filtersOpen} className="rounded-xl border border-border bg-card p-3">
+            <label htmlFor="product-category-filter" className="mb-1.5 block text-sm font-medium">Collection / Pilier</label>
+            <select
+              id="product-category-filter"
+              value={selectedCategory}
+              onChange={(event) => setSelectedCategory(event.target.value)}
+              className={productInputClass + " h-11 md:max-w-sm"}
+            >
+              <option value="all">Toutes les collections</option>
+              {categories.map((category) => (
+                <option key={category.slug} value={category.slug}>{category.name}</option>
+              ))}
+            </select>
+          </div>
+          {selectedCategory !== "all" && (
+            <button type="button" onClick={() => setSelectedCategory("all")} className={productActionClass}>
+              {categories.find((category) => category.slug === selectedCategory)?.name || selectedCategory}
+              <X size={15} aria-hidden="true" />
+              <span className="sr-only">Retirer le filtre</span>
+            </button>
+          )}
+        </div>
+
+        {canEditProducts && draftIds.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+            <p className="text-sm text-muted-foreground">{draftIds.length} produit(s) à enregistrer</p>
+            <button type="button" disabled={savingBatch} onClick={() => void saveInventoryPatches(draftIds)} className={productPrimaryActionClass}>
+              {savingBatch ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}
+              Enregistrer le lot
+            </button>
+          </div>
+        )}
+
+        {filtered.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card px-4 py-12 text-center">
+            <Package size={30} className="mx-auto mb-3 text-muted-foreground" aria-hidden="true" />
+            <p className="font-semibold">Aucun produit</p>
+            {(searchTerm || selectedCategory !== "all") && (
+              <p className="mt-1 text-sm text-muted-foreground">Essayez une autre recherche ou collection.</p>
+            )}
+          </div>
+        ) : inventoryMode && canEditProducts ? (
+          <ul className="space-y-3">
+            {filtered.map((prod) => {
+              const draft = draftEdits[prod.id];
+              const currentStock = Number(draft?.stockQuantity ?? prod.stockQuantity ?? (prod.inStock ? 25 : 0));
+              const fields = [
+                { key: "sku", label: "Référence / SKU", value: prod.sku || prod.reference || "" },
+                { key: "priceMad", label: "Prix (MAD)", value: String(prod.priceMad) },
+                { key: "oldPriceMad", label: "Prix comparé (MAD)", value: String(prod.oldPriceMad ?? "") },
+                { key: "stockQuantity", label: "Quantité en stock", value: String(prod.stockQuantity ?? (prod.inStock ? 25 : 0)) },
+              ] as const;
+
+              return (
+                <li key={prod.id} className="space-y-3 rounded-xl border border-border bg-card p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button type="button" onClick={(event) => openEditor(prod, event.currentTarget)} className="text-left text-sm font-semibold hover:underline">
+                      {prod.title}
+                    </button>
+                    <span className="text-sm text-muted-foreground">
+                      {currentStock === 0 ? "Rupture" : currentStock <= 5 ? "Stock bas (" + currentStock + ")" : "En stock"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    {fields.map(({ key, label, value }) => (
+                      <label key={key} className="min-w-0 space-y-1 text-sm text-muted-foreground">
+                        <span className="block">{label}</span>
+                        <input
+                          type={key === "sku" ? "text" : "number"}
+                          min={key === "sku" ? undefined : 0}
+                          step={key === "stockQuantity" ? 1 : "any"}
+                          value={draft?.[key] ?? value}
+                          disabled={savingBatch}
+                          onChange={(event) => {
+                            const nextValue = event.target.value;
+                            setDraftEdits((previous) => ({
+                              ...previous,
+                              [prod.id]: { ...previous[prod.id], [key]: nextValue },
+                            }));
+                          }}
+                          className={productInputClass + " h-11 tabular-nums"}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <button type="button" disabled={savingBatch} onClick={() => void toggleProductVisibility(prod)} className={productActionClass}>
+                      {prod.isActive === false ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {prod.isActive === false ? "Masqué" : "Visible"}
+                    </button>
+                    {draft && (
+                      <button type="button" disabled={savingBatch} onClick={() => void saveInventoryPatches([prod.id])} className={productPrimaryActionClass}>
+                        <Save size={16} /> Enregistrer
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+            {filtered.map((prod) => (
+              <li key={prod.id} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={(event) => openEditor(prod, event.currentTarget)}
+                  className="group block h-full w-full overflow-hidden rounded-xl border border-border bg-card text-left text-foreground shadow-xs transition-colors hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <span className="relative block aspect-square overflow-hidden rounded-t-xl bg-muted">
+                    <ProductImage src={normalizeProductImages(prod)[0]} />
+                    {prod.isActive === false && (
+                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
+                        <EyeOff size={13} aria-hidden="true" /> Masqué
+                      </span>
+                    )}
+                  </span>
+                  <span className="block p-3">
+                    <span className="line-clamp-2 min-h-10 text-sm leading-5 font-semibold">{prod.title}</span>
+                    <span className="mt-1 block text-sm tabular-nums text-muted-foreground">{formatMad(prod.priceMad)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {canEditProducts && (
+          <div className="fixed inset-x-0 bottom-0 z-30 flex justify-end border-t border-border bg-background/95 px-4 pt-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+            <button type="button" onClick={startCreate} className={productPrimaryActionClass + " w-full"}>
+              <Plus size={18} /> Ajouter
+            </button>
+          </div>
+        )}
+
+      </div>
+
+      {editorOpen && (
+        <div className={"mx-auto max-w-6xl space-y-6 " + (arabicKbd?.isOpen ? "pb-72" : "pb-12 md:pb-0")}>
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-2">
+              <button type="button" onClick={closeEditor} disabled={isSavingProduct || isUploading} className={productActionClass}>
+                <ArrowLeft size={16} /> Catalogue
+              </button>
+              <h1 ref={editorHeadingRef} tabIndex={-1} className="scroll-mt-24">
+                {editingProduct ? "Modifier le produit" : isHunterDraft ? "Brouillon produit Hunter" : "Ajouter un produit"}
+              </h1>
+              {editingProduct && <p className="text-sm text-muted-foreground">{editingProduct.title}</p>}
+            </div>
+            {canEditProducts && (
+              <button type="submit" form="admin-product-editor" disabled={isUploading || isSavingProduct} className={productPrimaryActionClass + " hidden md:inline-flex"}>
+                <Save size={16} /> {saveLabel}
+              </button>
+            )}
+          </header>
+
+          <form id="admin-product-editor" onSubmit={handleSave} className="text-sm">
+            <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+              <fieldset disabled={!canEditProducts || isSavingProduct} className="min-w-0 space-y-6">
+                <ProductSection title="Médias" icon={ImageIcon}>
+                  <div className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm text-muted-foreground">{formData.images.length} / {MAX_PRODUCT_IMAGES} photos</p>
+                      {canEditProducts && (
+                        <button
+                          type="button"
+                          aria-expanded={imageInputTab === "url"}
+                          aria-controls="product-image-url"
+                          onClick={() => setImageInputTab(imageInputTab === "url" ? "upload" : "url")}
+                          className={productActionClass}
+                        >
+                          <LinkIcon size={16} /> Ajouter par URL
+                        </button>
+                      )}
+                    </div>
+                    <div id="product-image-url" hidden={imageInputTab !== "url" || !canEditProducts}>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="url"
+                          aria-label="URL de la photo"
+                          value={pendingImageUrl}
+                          onChange={(event) => setPendingImageUrl(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              handleAddImageUrl();
+                            }
+                          }}
+                          placeholder="https://… ou /uploads/…"
+                          disabled={imageInputTab !== "url" || formData.images.length >= MAX_PRODUCT_IMAGES}
+                          className={productInputClass + " h-11"}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddImageUrl}
+                          disabled={!pendingImageUrl.trim() || formData.images.length >= MAX_PRODUCT_IMAGES}
+                          className={productPrimaryActionClass + " shrink-0"}
+                        >
+                          Ajouter
+                        </button>
+                      </div>
+                    </div>
+
+                    {canEditProducts && (
+                      <input type="file" ref={fileInputRef} multiple accept="image/*" onChange={handleFileUpload} className="hidden" />
+                    )}
+                    <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+                      {formData.images.map((url, index) => (
+                        <div key={url} className="min-w-0 overflow-hidden rounded-xl border border-border">
+                          <div className="relative aspect-square bg-muted">
+                            <ProductImage src={url} alt={"Photo " + (index + 1)} />
+                            {index === 0 && (
+                              <span className="absolute top-2 left-2 rounded-md bg-card px-2 py-1 text-xs font-medium text-foreground">Principale</span>
+                            )}
+                          </div>
+                          {canEditProducts && (
+                            <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4">
+                              <button type="button" aria-label="Déplacer à gauche" title="Déplacer à gauche" disabled={index === 0} onClick={() => handleMoveImage(index, -1)} className={imageActionClass}>
+                                <ArrowLeft size={15} />
+                              </button>
+                              <button type="button" aria-label="Déplacer à droite" title="Déplacer à droite" disabled={index === formData.images.length - 1} onClick={() => handleMoveImage(index, 1)} className={imageActionClass}>
+                                <ArrowRight size={15} />
+                              </button>
+                              <button type="button" aria-label="Définir comme photo principale" title="Définir comme photo principale" disabled={index === 0} onClick={() => handleMakePrimaryImage(index)} className={imageActionClass}>
+                                <Star size={15} />
+                              </button>
+                              <button type="button" aria-label="Supprimer cette photo" title="Supprimer cette photo" onClick={() => handleRemoveImage(index)} className={imageActionClass + " text-destructive"}>
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      {canEditProducts && formData.images.length < MAX_PRODUCT_IMAGES && (
+                        <button
+                          type="button"
+                          disabled={isUploading}
+                          onClick={() => fileInputRef.current?.click()}
+                          onDragOver={(event) => {
+                            event.preventDefault();
+                            if (!isUploading) setIsDraggingImages(true);
+                          }}
+                          onDragLeave={() => setIsDraggingImages(false)}
+                          onDrop={handleImageDrop}
+                          className={"flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-2 text-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring " + (isDraggingImages ? "border-primary bg-muted" : "border-input bg-background hover:bg-muted")}
+                        >
+                          {isUploading ? <LoaderCircle size={21} className="animate-spin" /> : <Upload size={21} />}
+                          <span>{isUploading ? uploadStatusText : isDraggingImages ? "Déposez vos photos" : "Ajouter une photo"}</span>
+                        </button>
+                      )}
+                    </div>
+                    {!canEditProducts && formData.images.length === 0 && (
+                      <p className="text-sm text-muted-foreground">Aucune photo</p>
+                    )}
+                  </div>
+                </ProductSection>
+
+                <ProductSection title="Détails" icon={FileText}>
+                  <div className="grid gap-3 px-4 py-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="product-title" className="block font-bold text-foreground mb-1">Titre du produit (FR) *</label>
+                      <input
+                        id="product-title"
+                        type="text"
+                        required
+                        value={formData.title}
+                        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                        placeholder="Ex: Minuteur Visuel Focus & Rituels"
+                        className={productInputClass + " h-11"}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="product-title-ar" className="block font-bold text-foreground mb-1">Titre du produit (Arabe)</label>
+                      <ArabicFieldInput
+                        id="product-title-ar"
+                        value={formData.title_ar}
+                        onChange={(nextVal) => setFormData({ ...formData, title_ar: nextVal })}
+                        placeholder="مثال: مؤقت بصري للتركيز"
+                        className={productInputClass + " h-11 pl-16"}
+                      />
+                    </div>
+                  </div>
+                  <div className="px-4 py-3">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+                      <label htmlFor="product-description" className="block font-bold text-foreground">Description détaillée &amp; sections</label>
+                      <span className="text-[10px] text-muted-foreground">Supporte sous-titres (C&apos;est quoi ?, etc.) et puces</span>
+                    </div>
+                    <textarea
+                      id="product-description"
+                      rows={5}
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder={`C'est quoi ?\nUn outil visuel pédagogique pour apaiser les transitions du quotidien...\n\nCe que votre enfant y gagne :\n• Autonomie dans ses routines\n• Meilleure gestion du temps sans stress`}
+                      className={productInputClass + " resize-y py-3"}
+                    />
+                  </div>
+
+                  <div className="px-4 py-3">
+                    <label htmlFor="product-description-ar" className="block font-bold text-foreground mb-1">
+                      Description détaillée (Arabe)
+                    </label>
+                    <ArabicFieldTextarea
+                      id="product-description-ar"
+                      rows={3}
+                      value={formData.description_ar}
+                      onChange={(nextVal) =>
+                        setFormData({ ...formData, description_ar: nextVal })
+                      }
+                      placeholder="أدخل وصف المنتج باللغة العربية..."
+                      className={productInputClass + " resize-y py-3 pl-16"}
+                    />
+                  </div>
+
+                  {/* Multi-Select Pillars / Categories Checkboxes */}
+                  <div className="space-y-2.5 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <p className="font-semibold text-foreground">
+                          Collections / 6 Piliers *
+                        </p>
+                        <span className="inline-flex items-center rounded-full bg-brand-teal/10 px-2.5 py-0.5 text-[10px] font-bold text-brand-teal">
+                          {formData.categorySlugs.length} catégorie
+                          {formData.categorySlugs.length > 1 ? "s" : ""} sélectionnée
+                          {formData.categorySlugs.length > 1 ? "s" : ""}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategoryError(null);
+                            setFormData((prev) => ({
+                              ...prev,
+                              categorySlugs: categories.map((c) => c.slug),
+                            }));
+                          }}
+                          className="text-brand-teal hover:underline cursor-pointer"
+                        >
+                          Tout sélectionner
+                        </button>
+                        <span className="text-border">•</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategoryError(null);
+                            setFormData((prev) => ({
+                              ...prev,
+                              categorySlugs: [],
+                            }));
+                          }}
+                          className="text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                        >
+                          Effacer
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Catégories d'éveil du produit"
+                      className="grid gap-2 sm:grid-cols-2"
+                    >
+                      {categories.map((c) => {
+                        const checked = formData.categorySlugs.includes(c.slug);
+                        return (
+                          <button
+                            key={c.slug}
+                            type="button"
+                            onClick={() => toggleCategorySlug(c.slug)}
+                            aria-pressed={checked}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer ${
+                              checked
+                                ? "border-brand-teal bg-[var(--admin-accent-soft)] text-foreground"
+                                : "border-border bg-background text-muted-foreground hover:border-brand-teal hover:text-foreground"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition ${
+                                  checked
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-input bg-card"
+                                }`}
+                              >
+                                {checked && <Check size={11} strokeWidth={3} />}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-bold leading-tight text-foreground">
+                                  {c.name}
+                                </p>
+                                {c.subtitle && (
+                                  <p className="truncate text-[10px] font-medium text-muted-foreground mt-0.5">
+                                    {c.subtitle}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <span
+                              className="size-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: c.badgeColor || "#2A7B7B" }}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {categoryError && (
+                      <p className="text-[11px] font-semibold text-rose-600">{categoryError}</p>
+                    )}
+                  </div>
+
+                  {/* Multi-Select Age Brackets Pill Checkboxes */}
+                  <div className="space-y-2.5 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold text-foreground">
+                        Tranches d&apos;âge / الفئات العمرية *
+                      </p>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Sélection multiple ({formData.ageRanges.length} sélectionnée{formData.ageRanges.length > 1 ? "s" : ""})
+                      </span>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Tranches d'âge"
+                      className="flex flex-wrap gap-2"
+                    >
+                      {PRODUCT_AGE_BRACKETS.map((bracket) => {
+                        const isSelected = formData.ageRanges.includes(bracket);
+                        return (
+                          <button
+                            key={bracket}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={isSelected}
+                            onClick={() => toggleAgeBracket(bracket)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                              isSelected
+                                ? "border-brand-teal bg-[var(--admin-accent-soft)] text-foreground"
+                                : "border-border bg-background text-muted-foreground hover:border-brand-teal"
+                            }`}
+                          >
+                            {isSelected && <Check size={12} strokeWidth={3} aria-hidden="true" />}
+                            <span>{bracket}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {ageError && (
+                      <p className="text-[11px] font-bold text-rose-600">{ageError}</p>
+                    )}
+                  </div>
+
+                  {/* Extended Specifications (Âge recommandé, Compétences développées, SKU) */}
+                  <div className="grid gap-3 px-4 py-3 xl:grid-cols-2">
+                    <div>
+                      <label htmlFor="product-age" className="mb-1 block font-medium">
+                        Âge recommandé
+                      </label>
+                      <input
+                        id="product-age"
+                        type="text"
+                        value={formData.ageRange}
+                        onChange={(e) => setFormData({ ...formData, ageRange: e.target.value })}
+                        placeholder="Ex: 6 à 9 ans, 9 ans et +"
+                        className={productInputClass + " h-11"}
+                      />
+                      <span className="mt-1 block text-xs text-muted-foreground">Affiché dans l’onglet Détails</span>
+                    </div>
+
+                    <div>
+                      <label htmlFor="product-skills" className="mb-1 block font-medium">
+                        Compétences développées
+                      </label>
+                      <input
+                        id="product-skills"
+                        type="text"
+                        value={formData.skills}
+                        onChange={(e) => setFormData({ ...formData, skills: e.target.value })}
+                        placeholder="Concentration, Créativité..."
+                        className={productInputClass + " h-11"}
+                      />
+                      <span className="mt-1 block text-xs text-muted-foreground">Séparées par une virgule</span>
+                    </div>
+
+                    <div>
+                      <label htmlFor="product-sku" className="mb-1 block font-medium">
+                        Référence / SKU
+                      </label>
+                      <input
+                        id="product-sku"
+                        type="text"
+                        value={formData.sku}
+                        onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                        placeholder="Ex: 67907 ou REF-67907"
+                        className={productInputClass + " h-11"}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="px-4 py-3">
+                    <label htmlFor="product-features" className="mb-1 block font-medium">Points forts / Caractéristiques</label>
+                    <input
+                      id="product-features"
+                      type="text"
+                      value={formData.features}
+                      onChange={(event) => setFormData({ ...formData, features: event.target.value })}
+                      placeholder="Bois naturel, Sans écran, Certifié CE…"
+                      className={productInputClass + " h-11"}
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">Séparés par une virgule</p>
+                  </div>
+                </ProductSection>
+              </fieldset>
+
+              <div className="min-w-0 space-y-6">
+                <fieldset disabled={!canEditProducts || isSavingProduct} className="min-w-0 space-y-6">
+                  <ProductSection title="Tarification" icon={Tag}>
+                    {priceFields.map(({ key, label, required }) => (
+                      <label key={key} className="grid min-h-14 grid-cols-[minmax(0,1fr)_minmax(0,9rem)] items-center gap-3 px-4 py-2 font-medium">
+                        {label}
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            step="any"
+                            min={key === "costPrice" ? 0 : undefined}
+                            required={required}
+                            value={formData[key]}
+                            onChange={(event) => setFormData({ ...formData, [key]: event.target.value })}
+                            className={productInputClass + " h-10 text-right tabular-nums"}
+                          />
+                          <span className="text-xs text-muted-foreground">MAD</span>
+                        </span>
+                      </label>
+                    ))}
+                    <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 font-medium">
+                      <span>Marge</span>
+                      <output className="text-right tabular-nums text-muted-foreground">
+                        {margin === null ? "—" : formatMad(margin)}
+                        {margin !== null && sellingPrice > 0 && " · " + decimalFormatter.format(100 * margin / sellingPrice) + " %"}
+                      </output>
+                    </div>
+                  </ProductSection>
+
+                  <ProductSection title="Stock & Variantes" icon={Package}>
+                    <label htmlFor="product-quantity" className="grid min-h-14 grid-cols-[minmax(0,1fr)_minmax(0,7rem)] items-center gap-3 px-4 py-2 font-medium">
+                      Quantité en stock
+                      <input
+                        id="product-quantity"
+                        type="number"
+                        min="0"
+                        value={formData.stockQuantity}
+                        onChange={(event) => {
+                          const quantity = event.target.value;
+                          setFormData({ ...formData, stockQuantity: quantity, inStock: Number(quantity) > 0 });
+                        }}
+                        className={productInputClass + " h-10 text-right tabular-nums"}
+                      />
+                    </label>
+                    <ProductToggle
+                      label="Produit en stock"
+                      checked={formData.inStock}
+                      onChange={(checked) => setFormData({ ...formData, inStock: checked })}
+                    />
+                    {Boolean(editingProduct?.variants?.length) && (
+                      <div className="px-4">
+                        <h3 className="pt-3 text-sm font-semibold">Variantes</h3>
+                        <ul className="divide-y divide-border">
+                          {editingProduct?.variants?.map((variant, index) => (
+                            <li key={variant.id ?? index} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+                              <div>
+                                <p className="font-medium">{variant.title}</p>
+                                {variant.sku && <p className="text-xs text-muted-foreground">{variant.sku}</p>}
+                              </div>
+                              <div className="text-right text-sm tabular-nums text-muted-foreground">
+                                {variant.priceMad != null && <p>{formatMad(variant.priceMad)}</p>}
+                                {variant.stockQuantity != null && <p>{variant.stockQuantity} en stock</p>}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {relatedOffers.length > 0 && (
+                      <div className="px-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+                          <h3 className="text-sm font-semibold">Offres associées</h3>
+                          <a href="/tl-k9x4m-control-7v2p/upsells" className="text-sm text-brand-teal hover:underline">Gérer les offres</a>
+                        </div>
+                        <ul className="divide-y divide-border">
+                          {relatedOffers.map((offer) => (
+                            <li key={offer.id} className="flex items-center justify-between gap-3 py-3">
+                              <span>{offer.title}</span>
+                              <span className="text-xs text-muted-foreground">{offer.is_active ? "Active" : "Inactive"}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </ProductSection>
+                </fieldset>
+
+                <ProductSection title="Visibilité & Avancé" icon={Eye}>
+                  <ProductToggle
+                    label="Visible en boutique"
+                    checked={formData.isActive}
+                    disabled={!canEditProducts || isSavingProduct}
+                    onChange={(checked) => setFormData({ ...formData, isActive: checked })}
+                  />
+                  {editingProduct && (
+                    <a
+                      href={"/product/" + encodeURIComponent(editingProduct.handle || editingProduct.id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 font-medium text-brand-teal hover:bg-muted"
+                    >
+                      Voir en boutique <ExternalLink size={16} aria-hidden="true" />
+                    </a>
+                  )}
+                  {editingProduct && canDeleteProducts && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(editingProduct.id, editingProduct.title)}
+                      disabled={isSavingProduct || isUploading}
+                      className="flex min-h-14 w-full items-center justify-between gap-3 rounded-b-xl px-4 py-3 text-left font-medium text-destructive hover:bg-[var(--admin-danger-soft)] focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                    >
+                      Supprimer le produit <Trash2 size={17} aria-hidden="true" />
+                    </button>
+                  )}
+                </ProductSection>
+              </div>
+            </div>
+
+            {canEditProducts && !arabicKbd?.isOpen && (
+              <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-background/95 px-4 pt-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] backdrop-blur md:static md:mt-6 md:justify-end md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+                <button type="button" disabled={isSavingProduct || isUploading} onClick={closeEditor} className={productActionClass}>Annuler</button>
+                <button type="submit" disabled={isUploading || isSavingProduct} className={productPrimaryActionClass + " flex-1 md:flex-none"}>
+                  <Save size={16} /> {saveLabel}
+                </button>
+              </div>
+            )}
+          </form>
         </div>
       )}
 
