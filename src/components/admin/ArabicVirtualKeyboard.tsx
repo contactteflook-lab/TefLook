@@ -601,7 +601,7 @@ export function ArabicKeyboardProvider({
 }
 
 /**
- * Compact inline toggle button (`⌨️ عربي`) for any Arabic input or textarea.
+ * Compact inline keyboard toggle for any Arabic input or textarea.
  */
 export function ArabicKeyboardToggleButton({
   targetRef,

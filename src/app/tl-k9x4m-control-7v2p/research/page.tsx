@@ -881,8 +881,9 @@ export default function AdminResearchPage() {
                           </p>
                         )}
                         {opp.google_trends_data?.summary && (
-                          <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                            📈 {opp.google_trends_data.summary}
+                          <p className="flex items-start gap-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                            <TrendingUp aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
+                            {opp.google_trends_data.summary}
                           </p>
                         )}
                       </div>

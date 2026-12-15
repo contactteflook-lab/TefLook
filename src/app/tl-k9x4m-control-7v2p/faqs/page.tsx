@@ -13,6 +13,7 @@ import {
   Package,
   Plus,
   Save,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -469,8 +470,9 @@ export default function AdminFaqsPage() {
                         {productTitleById.get(item.product_id) || item.product_id}
                       </span>
                     ) : (
-                      <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                        🌟 Tous les produits (Catalogue)
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                        <Sparkles aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
+                        Tous les produits (Catalogue)
                       </span>
                     ))}
                 </div>

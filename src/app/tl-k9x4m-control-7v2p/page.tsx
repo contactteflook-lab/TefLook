@@ -19,13 +19,13 @@ import {
   Sparkles,
   Truck,
   Users,
-  MessageCircle,
   Phone,
   Save,
   LoaderCircle,
   ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WhatsAppIcon } from "@/components/admin/WhatsAppIcon";
 import { Badge } from "@/components/ui/badge";
 import {
   fetchSyncedCODOrders,
@@ -424,8 +424,8 @@ export default function AdminDashboardPage() {
         <form onSubmit={handleSaveSettings} className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
             <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-[#25D366]/15 text-[#25D366]">
-                <MessageCircle size={22} />
+              <div className="grid size-10 place-items-center rounded-xl bg-[#4B9393]/15 text-foreground">
+                <WhatsAppIcon size={18} />
               </div>
               <div>
                 <h3 className="font-display text-base font-bold text-foreground">
@@ -473,10 +473,7 @@ export default function AdminDashboardPage() {
                 Numéro WhatsApp / WhatsApp Phone *
               </label>
               <div className="relative">
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 pointer-events-none">
-                  <span className="text-sm">🇲🇦</span>
-                  <Phone size={13} className="text-muted-foreground" />
-                </div>
+                <Phone aria-hidden="true" size={16} strokeWidth={1.75} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="text"
                   required
@@ -485,7 +482,7 @@ export default function AdminDashboardPage() {
                     setSiteSettings({ ...siteSettings, whatsapp_phone: e.target.value })
                   }
                   placeholder="+212600000000 ou 0661234567"
-                  className="w-full h-10 pl-14 pr-3 rounded-xl border border-border bg-background text-xs sm:text-sm font-semibold outline-none focus:border-[#25D366]"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-border bg-background text-xs sm:text-sm font-semibold outline-none focus:border-[#25D366]"
                 />
               </div>
               <p className="text-[10px] text-muted-foreground">
@@ -533,7 +530,7 @@ export default function AdminDashboardPage() {
                 rel="noopener noreferrer"
                 className="w-full h-10 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-border hover:border-[#25D366] hover:text-[#25D366] text-xs font-bold text-foreground bg-secondary/50 transition-colors"
               >
-                <ExternalLink size={13} />
+                <WhatsAppIcon />
                 <span>Tester</span>
               </a>
             </div>
@@ -745,7 +742,7 @@ export default function AdminDashboardPage() {
                 className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
               >
                 <div className="flex items-center gap-2.5">
-                  <MessageCircle size={16} className="text-[#25D366]" />
+                  <WhatsAppIcon />
                   <span>Support & Numéro WhatsApp</span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />

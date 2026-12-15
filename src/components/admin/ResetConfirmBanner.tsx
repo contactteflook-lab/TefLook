@@ -86,11 +86,11 @@ export function ResetConfirmBanner({
       <div className="rounded-2xl border-2 border-amber-400/80 dark:border-[#F67D56]/70 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-4 shadow-2xl ring-4 ring-amber-500/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-400/30">
-            <AlertTriangle size={20} />
+            <AlertTriangle aria-hidden="true" size={18} strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
             <p className="text-xs sm:text-[13px] font-bold text-[#1A3C34] dark:text-slate-100 leading-snug">
-              ⚠️ {message}
+              {message}
             </p>
             <p className="mt-0.5 text-[10px] font-medium text-muted-foreground">
               Appuyez sur Échap pour annuler · Fermeture auto après 15s

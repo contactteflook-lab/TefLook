@@ -225,7 +225,10 @@ export function ResearchRichEditor({
       restoreSelection();
       const sel = window.getSelection();
       const selectedText = sel?.toString().trim() || "Point clé / Insight important";
-      const html = `<div class="teflook-callout" style="border:1px solid #F47B56;background:#FFF7F4;border-radius:12px;padding:12px 16px;margin:12px 0;"><strong>💡 Note :</strong> ${selectedText}</div><p><br /></p>`;
+      const noteIcon = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle">
+        <path d="M9 18h6m-5 4h4m-5-8a6 6 0 1 1 6 0c-1 .8-1 1.5-1 2h-4c0-.5 0-1.2-1-2Z"/>
+      </svg>`;
+      const html = `<div class="teflook-callout" style="border:1px solid #F47B56;background:#FFF7F4;border-radius:12px;padding:12px 16px;margin:12px 0;"><strong>${noteIcon} Note :</strong> ${selectedText}</div><p><br /></p>`;
       document.execCommand("insertHTML", false, html);
       saveSelection();
       syncStatsAndEmit();

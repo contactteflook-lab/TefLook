@@ -551,11 +551,11 @@ export default function AdminReviewsPage() {
             className="h-9 px-3 text-xs font-semibold rounded-xl border border-border bg-[#FBF9F5] focus:outline-none"
           >
             <option value="all">Toutes les notes</option>
-            <option value="5">5 étoiles ★★★★★</option>
-            <option value="4">4 étoiles ★★★★☆</option>
-            <option value="3">3 étoiles ★★★☆☆</option>
-            <option value="2">2 étoiles ★★☆☆☆</option>
-            <option value="1">1 étoile ★☆☆☆☆</option>
+            <option value="5">5 étoiles</option>
+            <option value="4">4 étoiles</option>
+            <option value="3">3 étoiles</option>
+            <option value="2">2 étoiles</option>
+            <option value="1">1 étoile</option>
           </select>
         </div>
       </div>
@@ -936,11 +936,11 @@ export default function AdminReviewsPage() {
                   }
                   className="w-full h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:outline-none font-bold text-[#ffbf00]"
                 >
-                  <option value={5}>5 étoiles ★★★★★ (Excellent)</option>
-                  <option value={4}>4 étoiles ★★★★☆ (Très bien)</option>
-                  <option value={3}>3 étoiles ★★★☆☆ (Bien)</option>
-                  <option value={2}>2 étoiles ★★☆☆☆ (Moyen)</option>
-                  <option value={1}>1 étoile ★☆☆☆☆ (Décevant)</option>
+                  <option value={5}>5 étoiles (Excellent)</option>
+                  <option value={4}>4 étoiles (Très bien)</option>
+                  <option value={3}>3 étoiles (Bien)</option>
+                  <option value={2}>2 étoiles (Moyen)</option>
+                  <option value={1}>1 étoile (Décevant)</option>
                 </select>
               </div>
 

@@ -507,7 +507,7 @@ export function ProductMultiSelectPicker({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {applyToAll ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 truncate">
-              <Sparkles size={12} className="shrink-0 text-amber-600" />
+              <Sparkles aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
               <span className="truncate">Tous les produits</span>
             </span>
           ) : singleProduct ? (
@@ -623,8 +623,9 @@ export function ProductMultiSelectPicker({
                 >
                   {applyToAll && <Check size={11} strokeWidth={3} />}
                 </span>
-                <span className="text-xs font-bold text-[#1A3C34] leading-snug">
-                  🌟 Tous les produits (Appliquer à tout le catalogue)
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A3C34] leading-snug">
+                  <Sparkles aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
+                  Tous les produits (Appliquer à tout le catalogue)
                 </span>
               </button>
             )}

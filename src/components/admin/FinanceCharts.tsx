@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface DailySeriesPoint {
@@ -370,11 +371,14 @@ export function RevenueProfitAreaChart({
           {/* Floating Tooltip */}
           {activePoint && (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-3.5 py-2 text-xs">
-              <span className="font-bold text-foreground">
-                📅 {activePoint.date}
-                {typeof activePoint.ordersCount === "number"
-                  ? ` (${activePoint.ordersCount} cmd)`
-                  : ""}
+              <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+                <CalendarDays aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0" />
+                <span>
+                  {activePoint.date}
+                  {typeof activePoint.ordersCount === "number"
+                    ? ` (${activePoint.ordersCount} cmd)`
+                    : ""}
+                </span>
               </span>
               <div className="flex flex-wrap items-center gap-4">
                 {showGross && (

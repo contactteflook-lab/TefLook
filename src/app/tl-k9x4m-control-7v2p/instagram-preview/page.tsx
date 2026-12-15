@@ -824,7 +824,7 @@ export default function AdminInstagramPreviewPage() {
                   onChange={(e) =>
                     setProfile((prev) => ({ ...prev, display_name: e.target.value }))
                   }
-                  placeholder="Maison TefLook 🇲🇦"
+                  placeholder="Maison TefLook"
                   className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60"
                 />
               </div>
@@ -862,7 +862,7 @@ export default function AdminInstagramPreviewPage() {
                 onChange={(e) =>
                   setProfile((prev) => ({ ...prev, bio: e.target.value }))
                 }
-                placeholder={"Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚"}
+                placeholder={"Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc"}
                 className="w-full p-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 resize-y"
               />
             </div>
@@ -1380,7 +1380,7 @@ export default function AdminInstagramPreviewPage() {
                 {/* Live Editable Bio */}
                 <div className="px-4 pb-3 space-y-0.5 text-[11px] leading-snug">
                   <div className="font-bold">
-                    {profile.display_name || "Maison TefLook 🇲🇦"}
+                    {profile.display_name || DEFAULT_PROFILE.display_name}
                   </div>
                   {profile.bio && (
                     <div className="opacity-85 whitespace-pre-line break-words">

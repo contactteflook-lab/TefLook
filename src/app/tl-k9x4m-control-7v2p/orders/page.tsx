@@ -14,7 +14,6 @@ import {
   Filter,
   LoaderCircle,
   MapPin,
-  MessageCircle,
   Package,
   RefreshCw,
   RotateCcw,
@@ -25,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WhatsAppIcon } from "@/components/admin/WhatsAppIcon";
 import {
   deleteCODOrder,
   fetchSyncedCODOrders,
@@ -132,7 +132,12 @@ function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }
       <span className={`${badgeClass} ${confirmationBadge[1]}`}>{confirmationBadge[0]}</span>
       {status && <span className={`${badgeClass} ${status[1]}`}>{status[0]}</span>}
       {order.wasModifiedByCustomer && <span className={`${badgeClass} bg-violet-100 text-violet-900`}>Modified</span>}
-      {risk && <span className={`${badgeClass} bg-red-100 text-red-800`}>⚠️ Risque Retour</span>}
+      {risk && (
+        <span className={`${badgeClass} inline-flex items-center gap-1 bg-red-100 text-red-800`}>
+          <AlertTriangle aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
+          Risque Retour
+        </span>
+      )}
     </div>
   );
 }
@@ -147,8 +152,9 @@ function OrderWhatsAppAction({ order, showContact = false }: { order: CODOrder; 
     const message = `Bonjour ${order.customerName}, c’est TefLook. Pouvez-vous confirmer votre commande ${reference} de ${total} DH, à payer à la livraison ? Répondez « Je confirme ${reference} ». Chokran !`;
     return (
       <a href={whatsAppLink(phone, message)} target="_blank" rel="noopener noreferrer"
-        className="inline-flex min-h-8 items-center rounded-lg bg-emerald-50 px-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
-        📲 WhatsApp 1-Click
+        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[#4B9393]/15 px-2 text-xs font-bold text-foreground hover:bg-[#4B9393]/25">
+        <WhatsAppIcon className="shrink-0" />
+        WhatsApp 1-Click
       </a>
     );
   }
@@ -156,8 +162,8 @@ function OrderWhatsAppAction({ order, showContact = false }: { order: CODOrder; 
   return (
     <a href={whatsAppLink(phone, `Bonjour ${order.customerName}, c’est TefLook au sujet de votre commande ${reference}.`)}
       target="_blank" rel="noopener noreferrer" aria-label="Contacter le client sur WhatsApp"
-      className="grid size-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
-      <MessageCircle size={15} />
+      className="grid size-8 place-items-center rounded-lg bg-[#4B9393]/15 text-foreground hover:bg-[#4B9393]/25">
+      <WhatsAppIcon />
     </a>
   );
 }
