@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  Camera,
   CheckCircle2,
   Clock,
   Copy,
@@ -23,6 +22,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Settings2,
   Smartphone,
   Sparkles,
   Sun,
@@ -35,6 +35,18 @@ import { Button } from "@/components/ui/button";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { cn } from "@/lib/utils";
+
+const STUDIO_TABS = [
+  { id: "preview", label: "Aperçu Instagram", icon: Smartphone },
+  { id: "settings", label: "Paramètres & Édition", icon: Settings2 },
+] as const;
+
+type StudioTab = (typeof STUDIO_TABS)[number]["id"];
+
+const settingsCard = "space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6";
+const settingsField =
+  "w-full rounded-xl border border-input bg-card text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-60";
+const settingsAction = "border-border bg-card text-foreground hover:bg-muted hover:text-foreground";
 
 type AssetType = "highlight" | "post" | "reel";
 
@@ -244,6 +256,7 @@ export default function AdminInstagramPreviewPage() {
   const canEdit = isSuperAdmin || permissions.instagram_preview.edit;
   const canDelete = isSuperAdmin || permissions.instagram_preview.delete;
 
+  const [studioTab, setStudioTab] = useState<StudioTab>("preview");
   const [assets, setAssets] = useState<InstagramPreviewAsset[]>([]);
   const [profile, setProfile] = useState<InstagramProfileConfig>(DEFAULT_PROFILE);
   const [isLoading, setIsLoading] = useState(true);
@@ -639,10 +652,16 @@ export default function AdminInstagramPreviewPage() {
   const displayedGrid = igTab === "reels" ? reelAssets : feedAssets;
 
   const isIgDark = igTheme === "dark";
-  const phoneScale = device.height > 860 ? 0.84 : device.height > 760 ? 0.9 : 0.95;
+  const phoneAspectRatio = device.width / device.height;
+
+  function viewAssetInPreview(asset: InstagramPreviewAsset) {
+    setSelectedAsset(asset);
+    setStudioTab("preview");
+    document.getElementById("instagram-studio-tab-preview")?.focus();
+  }
 
   return (
-    <div className="space-y-6 max-w-7xl">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-4 sm:space-y-6">
       {toast && (
         <div
           role="status"
@@ -656,80 +675,411 @@ export default function AdminInstagramPreviewPage() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#4B9393]/15">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#4B9393]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#4B9393] mb-2">
-            <Camera size={13} />
-            <span>Studio Visuel @teflook</span>
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-            Aperçu Instagram
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-            Les médias sont conservés 30 jours.
-          </p>
-        </div>
+      <div
+        role="tablist"
+        aria-label="Studio Instagram"
+        className="mx-auto grid w-full max-w-md grid-cols-2 gap-1 rounded-xl border border-border bg-muted p-1"
+      >
+        {STUDIO_TABS.map(({ id, label, icon: Icon }, index) => (
+          <button
+            key={id}
+            id={`instagram-studio-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={studioTab === id}
+            aria-controls={`instagram-studio-panel-${id}`}
+            tabIndex={studioTab === id ? 0 : -1}
+            onClick={() => setStudioTab(id)}
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+              const next = STUDIO_TABS[nextIndex].id;
+              setStudioTab(next);
+              document.getElementById(`instagram-studio-tab-${next}`)?.focus();
+            }}
+            className={cn(
+              "flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-1.5 py-2.5 text-center text-xs font-semibold leading-tight transition-colors sm:gap-2 sm:px-3 sm:text-sm",
+              studioTab === id
+                ? "border-border bg-card text-foreground shadow-xs"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Icon size={16} className="shrink-0" aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
 
-        <div className="admin-page-actions">
+      <section
+        id="instagram-studio-panel-preview"
+        role="tabpanel"
+        aria-labelledby="instagram-studio-tab-preview"
+        hidden={studioTab !== "preview"}
+      >
+        <div className="flex justify-center px-1 pt-1 pb-8 sm:pt-2">
+          <div
+            style={{
+              width: `min(100%, ${device.width}px, max(290px, calc((100dvh - 10rem) * ${phoneAspectRatio})))`,
+              aspectRatio: phoneAspectRatio,
+            }}
+            className={cn(
+              "relative rounded-[36px] border-[8px] sm:rounded-[44px] sm:border-[10px] border-[#1A2421] shadow-2xl overflow-hidden flex flex-col select-none transition-colors duration-200",
+              isIgDark ? "bg-black text-white" : "bg-white text-neutral-900"
+            )}
+          >
+            {/* Device Top Notch / Status Bar */}
+            <div className="px-6 pt-3 pb-2 flex items-center justify-between text-[11px] font-bold shrink-0">
+              <span>20:42</span>
+              {device.notch === "island" && (
+                <div className="w-24 h-5 rounded-full bg-black border border-neutral-800" />
+              )}
+              {device.notch === "punch" && (
+                <div className="size-3.5 rounded-full bg-neutral-900 border border-neutral-700" />
+              )}
+              <div className="flex items-center gap-1 text-[10px]">
+                <span>5G</span>
+                <span>100%</span>
+              </div>
+            </div>
+
+            {/* Instagram App Header */}
+            <div
+              className={cn(
+                "px-4 py-2 flex items-center justify-between border-b shrink-0",
+                isIgDark ? "border-neutral-800" : "border-neutral-100"
+              )}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-sm tracking-tight">
+                  {profile.handle || "teflook"}
+                </span>
+                <span className="inline-flex size-4 items-center justify-center rounded-full bg-[#0095F6] text-[9px] font-bold text-white">
+                  ✓
+                </span>
+              </div>
+              <div className="flex items-center gap-3 text-xs font-bold">
+                <span>+</span>
+                <span>≡</span>
+              </div>
+            </div>
+
+            {/* Scrollable IG Profile Body */}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar">
+              {/* Profile Stats & Avatar */}
+              <div className="px-3 pt-3 pb-2 flex items-center gap-2 sm:px-4 sm:gap-4">
+                <div className="size-16 rounded-full p-0.5 bg-gradient-to-tr from-[#FCC846] via-[#F67D56] to-[#4B9393] shrink-0">
+                  {profile.avatar_url ? (
+                    <img
+                      src={profile.avatar_url}
+                      alt={profile.display_name || "teflook"}
+                      className="size-full rounded-full object-cover"
+                    />
+                  ) : (
+                    <div className="size-full rounded-full bg-[#1A3C34] text-[#F3EFE6] grid place-items-center font-display font-extrabold text-lg">
+                      {(profile.display_name?.[0] || "T").toUpperCase()}
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 grid grid-cols-3 text-center">
+                  <div>
+                    <div className="text-sm font-bold">
+                      {profile.posts_count || "0"}
+                    </div>
+                    <div className="text-[10px] opacity-70">Posts</div>
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold">
+                      {profile.followers_count || "0"}
+                    </div>
+                    <div className="text-[10px] opacity-70">Abonnés</div>
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold">
+                      {profile.following_count || "0"}
+                    </div>
+                    <div className="text-[10px] opacity-70">Suivis</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Editable Bio */}
+              <div className="px-4 pb-3 space-y-0.5 text-[11px] leading-snug">
+                <div className="font-bold">
+                  {profile.display_name || DEFAULT_PROFILE.display_name}
+                </div>
+                {profile.bio && (
+                  <div className="opacity-85 whitespace-pre-line break-words">
+                    {profile.bio}
+                  </div>
+                )}
+                {profile.bio_link && (
+                  <a
+                    href={normalizeDisplayHref(profile.bio_link)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 max-w-full break-all text-[#4B9393] font-semibold hover:underline"
+                  >
+                    <ExternalLink size={10} />
+                    <span>{profile.bio_link}</span>
+                  </a>
+                )}
+              </div>
+
+              {/* Story Highlights Row */}
+              <div className="px-4 py-2 flex flex-wrap items-center gap-3">
+                {(highlights.length > 0
+                  ? highlights
+                  : [
+                      { id: "fb-1", title: "Montessori", image_url: "" },
+                      { id: "fb-2", title: "Avis", image_url: "" },
+                      { id: "fb-3", title: "Livraison", image_url: "" },
+                    ]
+                ).map((hl) => {
+                  const realAsset = highlights.find((h) => h.id === hl.id) || null;
+                  return (
+                    <button
+                      key={hl.id}
+                      type="button"
+                      onClick={() => {
+                        if (realAsset) setSelectedAsset(realAsset);
+                      }}
+                      className="flex flex-col items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <div
+                        className={cn(
+                          "size-14 rounded-full p-0.5 border",
+                          isIgDark ? "border-neutral-700" : "border-neutral-300"
+                        )}
+                      >
+                        {hl.image_url ? (
+                          <img
+                            src={hl.image_url}
+                            alt={hl.title || "Highlight"}
+                            className="size-full rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="size-full rounded-full bg-[#4B9393]/20 grid place-items-center text-[10px] font-bold text-[#4B9393]">
+                            {(hl.title || "IG")[0]}
+                          </div>
+                        )}
+                      </div>
+                      <span className="text-[10px] max-w-[56px] truncate opacity-85">
+                        {hl.title || "Story"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* IG Tabs (Grid / Reels) */}
+              <div
+                className={cn(
+                  "grid grid-cols-2 border-t border-b mt-1",
+                  isIgDark ? "border-neutral-800" : "border-neutral-200"
+                )}
+              >
+                <button
+                  type="button"
+                  aria-label="Grille Instagram"
+                  aria-pressed={igTab === "grid"}
+                  onClick={() => setIgTab("grid")}
+                  className={cn(
+                    "py-2 flex items-center justify-center border-b-2 cursor-pointer",
+                    igTab === "grid"
+                      ? isIgDark
+                        ? "border-white text-white"
+                        : "border-black text-black"
+                      : "border-transparent opacity-45"
+                  )}
+                >
+                  <Grid3X3 size={16} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reels Instagram"
+                  aria-pressed={igTab === "reels"}
+                  onClick={() => setIgTab("reels")}
+                  className={cn(
+                    "py-2 flex items-center justify-center border-b-2 cursor-pointer",
+                    igTab === "reels"
+                      ? isIgDark
+                        ? "border-white text-white"
+                        : "border-black text-black"
+                      : "border-transparent opacity-45"
+                  )}
+                >
+                  <Film size={16} />
+                </button>
+              </div>
+
+              {/* 3-Column Feed Grid */}
+              {displayedGrid.length === 0 ? (
+                <div className="py-12 px-6 text-center text-[11px] opacity-60">
+                  {isLoading ? "Chargement…" : igTab === "reels" ? "Aucun Reel" : "Aucune publication"}
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-0.5 pt-0.5">
+                  {displayedGrid.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedAsset(item)}
+                      className={cn(
+                        "relative overflow-hidden bg-neutral-800 cursor-pointer group",
+                        igTab === "reels" ? "aspect-[9/16]" : "aspect-square"
+                      )}
+                    >
+                      <img
+                        src={item.image_url}
+                        alt={item.title || "Instagram asset"}
+                        className="size-full object-cover group-hover:scale-105 transition-transform duration-200"
+                      />
+                      {item.asset_type === "reel" && (
+                        <span className="absolute top-1.5 right-1.5 rounded-full bg-black/55 p-1 text-white">
+                          <Play size={10} fill="currentColor" />
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Selected Post/Reel/Highlight Overlay inside Phone */}
+            {selectedAsset && (
+              <div
+                className={cn(
+                  "absolute inset-0 z-20 flex flex-col justify-between p-4",
+                  isIgDark ? "bg-black/95 text-white" : "bg-white/98 text-neutral-900"
+                )}
+              >
+                <div className="flex items-center justify-between pt-4 pb-2">
+                  <div className="flex items-center gap-2">
+                    {profile.avatar_url ? (
+                      <img
+                        src={profile.avatar_url}
+                        alt="Avatar"
+                        className="size-7 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="size-7 rounded-full bg-[#1A3C34] text-white grid place-items-center text-xs font-bold">
+                        {(profile.display_name?.[0] || "T").toUpperCase()}
+                      </div>
+                    )}
+                    <span className="text-xs font-bold">
+                      {profile.handle || "teflook"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Fermer le visuel"
+                    onClick={() => setSelectedAsset(null)}
+                    className="size-7 rounded-full bg-neutral-500/20 grid place-items-center cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <div className="min-h-0 flex-1 flex items-center justify-center overflow-hidden rounded-2xl bg-black/5">
+                  <img
+                    src={selectedAsset.image_url}
+                    alt={selectedAsset.title || "Preview"}
+                    className={cn(
+                      "max-h-full w-full object-cover rounded-2xl",
+                      selectedAsset.asset_type === "reel"
+                        ? "aspect-[9/16] max-w-[230px]"
+                        : selectedAsset.asset_type === "highlight"
+                          ? "size-48 rounded-full"
+                          : "aspect-square"
+                    )}
+                  />
+                </div>
+
+                <div className="max-h-[35%] overflow-y-auto pt-3 pb-2 space-y-1.5 break-words">
+                  <div className="flex items-center gap-3">
+                    <Heart size={18} />
+                    <MessageCircle size={18} />
+                    <Send size={18} />
+                  </div>
+                  <p className="text-[11px] leading-snug">
+                    <span className="font-bold mr-1.5">
+                      {profile.handle || "teflook"}
+                    </span>
+                    {selectedAsset.caption ||
+                      selectedAsset.title ||
+                      "Aperçu visuel prêt pour publication."}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="instagram-studio-panel-settings"
+        role="tabpanel"
+        aria-labelledby="instagram-studio-tab-settings"
+        hidden={studioTab !== "settings"}
+        className="mx-auto max-w-5xl space-y-4 sm:space-y-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-xl font-bold text-foreground">Studio Instagram</h1>
           <Button
             type="button"
             variant="outline"
             disabled={isLoading}
             onClick={() => void loadAssets()}
-            className="rounded-2xl border-[#4B9393]/25 bg-white text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer self-start sm:self-auto"
+            className={cn(settingsAction, "gap-2")}
           >
-            <RefreshCw size={14} className={cn("me-1.5", isLoading && "animate-spin")} />
+            <RefreshCw size={14} className={cn(isLoading && "animate-spin")} />
             Actualiser
           </Button>
         </div>
-      </div>
 
-      {!canEdit && <AdminReadOnlyBanner />}
+        {!canEdit && <AdminReadOnlyBanner />}
 
-      {needsMigration && (
-        <div className="rounded-3xl border border-[#4B9393]/25 bg-[#F3EFE6] p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#1A3C34]">
-              <Database size={17} className="text-[#4B9393]" />
-              <span>
-                Tables Supabase <code className="text-[#F67D56]">instagram_preview_assets</code> &amp; <code className="text-[#F67D56]">instagram_preview_profile</code> requises
-              </span>
+        {needsMigration && (
+          <div className="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Database size={17} className="text-primary" />
+                <span>
+                  Tables Supabase <code className="text-[#F67D56]">instagram_preview_assets</code> &amp; <code className="text-[#F67D56]">instagram_preview_profile</code> requises
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard.writeText(IG_SQL_MIGRATION);
+                  setCopiedSql(true);
+                  setTimeout(() => setCopiedSql(false), 2500);
+                }}
+                className="rounded-xl bg-primary text-primary-foreground shadow-none text-xs font-bold cursor-pointer"
+              >
+                <Copy size={13} className="me-1.5" />
+                {copiedSql ? "SQL copié !" : "Copier le SQL"}
+              </Button>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard.writeText(IG_SQL_MIGRATION);
-                setCopiedSql(true);
-                setTimeout(() => setCopiedSql(false), 2500);
-              }}
-              className="rounded-xl bg-[#4B9393] text-white text-xs font-bold cursor-pointer"
-            >
-              <Copy size={13} className="me-1.5" />
-              {copiedSql ? "SQL copié !" : "Copier le SQL"}
-            </Button>
+            <pre className="rounded-2xl bg-muted text-foreground p-3.5 text-[11px] whitespace-pre-wrap break-words">
+              {IG_SQL_MIGRATION}
+            </pre>
           </div>
-          <pre className="rounded-2xl bg-[#1A3C34] text-[#F3EFE6] p-3.5 text-[11px] whitespace-pre-wrap break-words">
-            {IG_SQL_MIGRATION}
-          </pre>
-        </div>
-      )}
+        )}
 
-      {/* Main 2-Column Studio Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left 7 cols: Profile Customizer, Asset Upload, Palette & Asset Library */}
-        <div className="xl:col-span-7 space-y-6">
+        <div className="grid items-start gap-4 sm:gap-6 xl:grid-cols-2">
           {/* Editable Instagram Profile Header Card */}
           <form
             onSubmit={handleSaveProfile}
-            className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-xs space-y-4"
+            className={settingsCard}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <UserCircle2 size={18} className="text-[#4B9393]" />
-                <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
-                  Profil Instagram (@{profile.handle || "teflook"})
+                <UserCircle2 size={18} className="text-primary" />
+                <h2 className="font-display text-base font-extrabold text-foreground">
+                  Profil Instagram
                 </h2>
               </div>
               {canEdit && (
@@ -737,7 +1087,7 @@ export default function AdminInstagramPreviewPage() {
                   type="submit"
                   size="sm"
                   disabled={isSavingProfile}
-                  className="rounded-xl bg-[#F67D56] hover:bg-[#e56c45] text-white text-xs font-bold cursor-pointer"
+                  className="rounded-xl bg-primary hover:bg-[var(--primary-hover)] text-primary-foreground shadow-none text-xs font-bold cursor-pointer"
                 >
                   {isSavingProfile ? (
                     <LoaderCircle size={13} className="animate-spin me-1.5" />
@@ -750,7 +1100,7 @@ export default function AdminInstagramPreviewPage() {
             </div>
 
             {/* Avatar Upload / Delete */}
-            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#4B9393]/15 bg-[#F3EFE6]/40 p-3.5">
+            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-muted/40 p-3.5">
               <div className="size-16 rounded-full p-0.5 bg-gradient-to-tr from-[#FCC846] via-[#F67D56] to-[#4B9393] shrink-0">
                 {profile.avatar_url ? (
                   <img
@@ -766,10 +1116,10 @@ export default function AdminInstagramPreviewPage() {
               </div>
 
               <div className="flex-1 min-w-[180px] space-y-1.5">
-                <p className="text-xs font-bold text-[#1A3C34]">
+                <p className="text-xs font-bold text-foreground">
                   Photo de profil
                 </p>
-                <p className="text-[11px] text-[#1A3C34]/65">
+                <p className="text-[11px] text-muted-foreground">
                   Compressée automatiquement (400×400 WebP).
                 </p>
                 <input
@@ -787,7 +1137,7 @@ export default function AdminInstagramPreviewPage() {
                       variant="outline"
                       disabled={isUploadingAvatar}
                       onClick={() => avatarInputRef.current?.click()}
-                      className="h-8 rounded-xl border-[#4B9393]/30 text-xs font-bold cursor-pointer"
+                      className="h-8 rounded-xl border-border bg-card text-foreground hover:bg-muted hover:text-foreground text-xs font-bold cursor-pointer"
                     >
                       {isUploadingAvatar ? (
                         <LoaderCircle size={13} className="animate-spin me-1.5" />
@@ -804,7 +1154,7 @@ export default function AdminInstagramPreviewPage() {
                       variant="outline"
                       disabled={isUploadingAvatar}
                       onClick={() => void handleRemoveAvatar()}
-                      className="h-8 rounded-xl border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold cursor-pointer"
+                      className="h-8 rounded-xl border-border text-destructive hover:bg-destructive/10 hover:text-destructive text-xs font-bold cursor-pointer"
                     >
                       <Trash2 size={13} className="me-1" />
                       Supprimer l&apos;avatar
@@ -816,10 +1166,11 @@ export default function AdminInstagramPreviewPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-profile-name" className="block text-xs font-bold text-foreground mb-1">
                   Nom affiché (Display Name)
                 </label>
                 <input
+                  id="instagram-profile-name"
                   type="text"
                   disabled={!canEdit}
                   value={profile.display_name}
@@ -827,19 +1178,20 @@ export default function AdminInstagramPreviewPage() {
                     setProfile((prev) => ({ ...prev, display_name: e.target.value }))
                   }
                   placeholder="Maison TefLook"
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60"
+                  className={cn(settingsField, "h-11 px-3")}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-profile-link" className="block text-xs font-bold text-foreground mb-1">
                   Lien Bio (Bio Link)
                 </label>
                 <div className="relative">
                   <LinkIcon
                     size={13}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4B9393] pointer-events-none"
+                    className="absolute start-3 top-1/2 -translate-y-1/2 text-primary pointer-events-none"
                   />
                   <input
+                    id="instagram-profile-link"
                     type="text"
                     disabled={!canEdit}
                     value={profile.bio_link}
@@ -847,17 +1199,18 @@ export default function AdminInstagramPreviewPage() {
                       setProfile((prev) => ({ ...prev, bio_link: e.target.value }))
                     }
                     placeholder="teflook.com"
-                    className="w-full h-10 pl-8 pr-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60"
+                    className={cn(settingsField, "h-11 ps-8 pe-3")}
                   />
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#1A3C34] mb-1">
-                Bio Instagram (multi-lignes avec aperçu en direct)
+              <label htmlFor="instagram-profile-bio" className="block text-xs font-bold text-foreground mb-1">
+                Bio Instagram
               </label>
               <textarea
+                id="instagram-profile-bio"
                 rows={3}
                 disabled={!canEdit}
                 value={profile.bio}
@@ -865,16 +1218,17 @@ export default function AdminInstagramPreviewPage() {
                   setProfile((prev) => ({ ...prev, bio: e.target.value }))
                 }
                 placeholder={"Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc"}
-                className="w-full p-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 resize-y"
+                className={cn(settingsField, "resize-y p-3")}
               />
             </div>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-profile-posts" className="block text-xs font-bold text-foreground mb-1">
                   Posts
                 </label>
                 <input
+                  id="instagram-profile-posts"
                   type="text"
                   disabled={!canEdit}
                   value={profile.posts_count}
@@ -882,14 +1236,15 @@ export default function AdminInstagramPreviewPage() {
                     setProfile((prev) => ({ ...prev, posts_count: e.target.value }))
                   }
                   placeholder="26"
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs font-bold text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 disabled:cursor-not-allowed"
+                  className={cn(settingsField, "h-11 px-3")}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-profile-followers" className="block text-xs font-bold text-foreground mb-1">
                   Abonnés
                 </label>
                 <input
+                  id="instagram-profile-followers"
                   type="text"
                   disabled={!canEdit}
                   value={profile.followers_count}
@@ -900,14 +1255,15 @@ export default function AdminInstagramPreviewPage() {
                     }))
                   }
                   placeholder="14,2 K"
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs font-bold text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 disabled:cursor-not-allowed"
+                  className={cn(settingsField, "h-11 px-3")}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-profile-following" className="block text-xs font-bold text-foreground mb-1">
                   Suivis
                 </label>
                 <input
+                  id="instagram-profile-following"
                   type="text"
                   disabled={!canEdit}
                   value={profile.following_count}
@@ -918,220 +1274,273 @@ export default function AdminInstagramPreviewPage() {
                     }))
                   }
                   placeholder="48"
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs font-bold text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60 disabled:cursor-not-allowed"
+                  className={cn(settingsField, "h-11 px-3")}
                 />
               </div>
             </div>
           </form>
 
-          {/* Upload Card */}
-          <div className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ImagePlus size={18} className="text-[#4B9393]" />
-                <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
-                  Importer un visuel
-                </h2>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F3EFE6] px-2.5 py-1 text-[10px] font-bold text-[#1A3C34]/75">
-                <Clock size={11} className="text-[#F67D56]" />
-                Auto-suppression 30j
-              </span>
-            </div>
-
-            {/* Required Type Selector */}
-            <div>
-              <label className="block text-xs font-bold text-[#1A3C34] mb-2">
-                Type de contenu Instagram *
-              </label>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                {ASSET_TYPE_OPTIONS.map((opt) => {
-                  const active = assetType === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      disabled={!canEdit}
-                      onClick={() => setAssetType(opt.value)}
-                      className={cn(
-                        "rounded-2xl border p-3 text-left transition-all",
-                        canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-60",
-                        active
-                          ? "border-[#4B9393] bg-[#4B9393]/10 ring-2 ring-[#4B9393]/20"
-                          : "border-[#4B9393]/20 bg-[#F3EFE6]/40 hover:border-[#4B9393]/50"
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-extrabold text-[#1A3C34]">
-                          {opt.label}
-                        </span>
-                        <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#4B9393]">
-                          {opt.ratio}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-[#1A3C34]/65 mt-1 leading-snug">
-                        {opt.hint}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
-                  Titre / Label Highlight (optionnel)
-                </label>
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    assetType === "highlight" ? "Ex: Montessori" : "Ex: Coffret Éveil Bois"
-                  }
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
-                  Légende / Note (optionnel)
-                </label>
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  placeholder="Ex: Lancement collection hiver..."
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/20 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393] disabled:opacity-60"
-                />
-              </div>
-            </div>
-
-            {assetType === "reel" && (
-              <label
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/45 px-3.5 py-2.5 text-xs",
-                  canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-60"
-                )}
-              >
-                <div>
-                  <span className="font-bold text-[#1A3C34] block">
-                    Afficher aussi dans la grille principale
-                  </span>
-                  <span className="text-[11px] text-[#1A3C34]/65">
-                    Le Reel reste toujours visible dans l&apos;onglet Reels (9:16).
-                  </span>
+          <div className="min-w-0 space-y-4 sm:space-y-6">
+            {/* Device & Mode Controls */}
+            <div className={settingsCard}>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-foreground">
+                  <Smartphone size={16} className="text-primary" />
+                  <h2 className="font-display text-base font-bold">Simulateur mobile</h2>
                 </div>
-                <input
-                  type="checkbox"
-                  disabled={!canEdit}
-                  checked={showInMainGrid}
-                  onChange={(e) => setShowInMainGrid(e.target.checked)}
-                  className="accent-[#4B9393] size-4 cursor-pointer disabled:cursor-not-allowed"
-                />
-              </label>
-            )}
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif"
-              onChange={(e) => void handleFileSelect(e)}
-              className="hidden"
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <Button
-                type="button"
-                disabled={!canEdit || isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                className="h-11 rounded-2xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white font-display font-bold text-xs sm:text-sm px-5 cursor-pointer disabled:opacity-50"
-              >
-                {isUploading ? (
-                  <>
-                    <LoaderCircle size={16} className="animate-spin me-2" />
-                    Compression &amp; envoi...
-                  </>
-                ) : (
-                  <>
-                    <Upload size={16} className="me-2" />
-                    Téléverser &amp; Compresser (WebP)
-                  </>
-                )}
-              </Button>
-
-              {lastCompressionStat && (
-                <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-bold text-emerald-700">
-                  <Sparkles size={13} />
-                  Compressé : {lastCompressionStat}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* TefLook Palette Reference */}
-          <div className="rounded-3xl border border-[#4B9393]/20 bg-white p-4 sm:p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-[#1A3C34]">
-                  Palette TefLook
-                </h3>
+                <button
+                  type="button"
+                  aria-label="Mode sombre Instagram"
+                  aria-pressed={isIgDark}
+                  onClick={() =>
+                    setIgTheme((prev) => (prev === "light" ? "dark" : "light"))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-[11px] font-bold text-foreground hover:border-primary cursor-pointer"
+                >
+                  {isIgDark ? <Sun size={13} /> : <Moon size={13} />}
+                  <span>Mode sombre {isIgDark ? "activé" : "désactivé"}</span>
+                </button>
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {TEFLOOK_PALETTE.map((c) => (
-                  <div
-                    key={c.hex}
-                    className="flex items-center gap-1.5 rounded-full border border-[#4B9393]/20 bg-[#F3EFE6]/50 px-2.5 py-1 text-[10px] font-bold text-[#1A3C34]"
+
+              <div className="flex flex-wrap gap-1.5">
+                {DEVICE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={selectedDeviceId === preset.id}
+                    onClick={() => setSelectedDeviceId(preset.id)}
+                    className={cn(
+                      "rounded-xl px-2.5 py-1.5 text-[11px] font-bold border transition-all cursor-pointer",
+                      selectedDeviceId === preset.id
+                        ? "border-primary bg-primary text-primary-foreground shadow-none"
+                        : "border-border bg-muted/40 text-foreground hover:border-primary"
+                    )}
                   >
-                    <span
-                      className="size-3.5 rounded-full border border-black/10"
-                      style={{ backgroundColor: c.hex }}
-                    />
-                    <span>{c.name}</span>
-                    <span className="font-mono opacity-65">{c.hex}</span>
-                  </div>
+                    {preset.name}
+                  </button>
                 ))}
               </div>
+              <p className="text-[11px] font-mono text-muted-foreground">
+                Résolution simulée : {device.width} × {device.height} px
+              </p>
+            </div>
+
+            {/* TefLook Palette Reference */}
+            <div className={settingsCard}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-foreground">
+                    Palette TefLook
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {TEFLOOK_PALETTE.map((c) => (
+                    <div
+                      key={c.hex}
+                      className="flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[10px] font-bold text-foreground"
+                    >
+                      <span
+                        className="size-3.5 rounded-full border border-black/10"
+                        style={{ backgroundColor: c.hex }}
+                      />
+                      <span>{c.name}</span>
+                      <span className="font-mono opacity-65">{c.hex}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Upload Card */}
+        <div className={settingsCard}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ImagePlus size={18} className="text-primary" />
+              <h2 className="font-display text-base font-extrabold text-foreground">
+                Importer un visuel
+              </h2>
             </div>
           </div>
 
-          {/* Uploaded Assets Library */}
-          <div className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
-                File de visuels ({assets.length})
-              </h2>
-              <span className="text-[11px] text-[#1A3C34]/60">
-                Stockage temporaire 30 jours
-              </span>
+          {/* Required Type Selector */}
+          <div>
+            <label className="block text-xs font-bold text-foreground mb-2">
+              Type de contenu Instagram *
+            </label>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {ASSET_TYPE_OPTIONS.map((opt) => {
+                const active = assetType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={!canEdit}
+                    aria-pressed={active}
+                    onClick={() => setAssetType(opt.value)}
+                    className={cn(
+                      "rounded-2xl border p-3 text-left transition-all",
+                      canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-60",
+                      active
+                        ? "border-primary bg-primary/10 ring-2 ring-primary/20"
+                        : "border-border bg-muted/40 hover:border-primary/50"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-extrabold text-foreground">
+                        {opt.label}
+                      </span>
+                      <span className="rounded-md bg-card px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                        {opt.ratio}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground mt-1 leading-snug">
+                      {opt.hint}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
+          </div>
 
-            {isLoading && assets.length === 0 ? (
-              <div className="py-10 flex flex-col items-center gap-2 text-xs text-[#1A3C34]/60">
-                <LoaderCircle size={22} className="animate-spin text-[#4B9393]" />
-                <span>Chargement des visuels...</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="instagram-upload-title" className="block text-xs font-bold text-foreground mb-1">
+                Titre / Label Highlight (optionnel)
+              </label>
+              <input
+                id="instagram-upload-title"
+                type="text"
+                disabled={!canEdit}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={
+                  assetType === "highlight" ? "Ex: Montessori" : "Ex: Coffret Éveil Bois"
+                }
+                className={cn(settingsField, "h-11 px-3")}
+              />
+            </div>
+            <div>
+              <label htmlFor="instagram-upload-caption" className="block text-xs font-bold text-foreground mb-1">
+                Légende / Note (optionnel)
+              </label>
+              <input
+                id="instagram-upload-caption"
+                type="text"
+                disabled={!canEdit}
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                placeholder="Ex: Lancement collection hiver..."
+                className={cn(settingsField, "h-11 px-3")}
+              />
+            </div>
+          </div>
+
+          {assetType === "reel" && (
+            <label
+              className={cn(
+                "flex items-center justify-between gap-3 rounded-2xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs",
+                canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+              )}
+            >
+              <div>
+                <span className="font-bold text-foreground block">
+                  Afficher aussi dans la grille principale
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  Le Reel reste toujours visible dans l&apos;onglet Reels (9:16).
+                </span>
               </div>
-            ) : assets.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#4B9393]/25 p-8 text-center text-xs text-[#1A3C34]/60">
-                Aucun visuel importé pour le moment. Téléversez un Highlight, Post 1:1 ou Reel 9:16 ci-dessus pour le tester dans le téléphone.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {assets.map((asset, index) => {
-                  const daysLeft = getDaysRemaining(asset.expires_at);
-                  const isSelected = selectedAsset?.id === asset.id;
-                  return (
-                    <div
-                      key={asset.id}
-                      onClick={() => setSelectedAsset(asset)}
-                      className={cn(
-                        "flex items-center gap-3 rounded-2xl border p-3 transition-all cursor-pointer",
-                        isSelected
-                          ? "border-[#F67D56] bg-[#F67D56]/8"
-                          : "border-[#4B9393]/15 bg-[#F3EFE6]/35 hover:border-[#4B9393]/40"
-                      )}
+              <input
+                type="checkbox"
+                disabled={!canEdit}
+                checked={showInMainGrid}
+                onChange={(e) => setShowInMainGrid(e.target.checked)}
+                className="accent-primary size-4 cursor-pointer disabled:cursor-not-allowed"
+              />
+            </label>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/avif"
+            onChange={(e) => void handleFileSelect(e)}
+            className="hidden"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <Button
+              type="button"
+              disabled={!canEdit || isUploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="h-11 rounded-2xl bg-primary hover:bg-[var(--primary-hover)] text-primary-foreground shadow-none font-display font-bold text-xs sm:text-sm px-5 cursor-pointer disabled:opacity-50"
+            >
+              {isUploading ? (
+                <>
+                  <LoaderCircle size={16} className="animate-spin me-2" />
+                  Compression &amp; envoi...
+                </>
+              ) : (
+                <>
+                  <Upload size={16} className="me-2" />
+                  Téléverser &amp; Compresser (WebP)
+                </>
+              )}
+            </Button>
+
+            {lastCompressionStat && (
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-bold text-emerald-700">
+                <Sparkles size={13} />
+                Compressé : {lastCompressionStat}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Uploaded Assets Library */}
+        <div className={settingsCard}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-extrabold text-foreground">
+              File de visuels ({assets.length})
+            </h2>
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock size={13} aria-hidden="true" />
+              Stockage temporaire de 30 jours
+            </span>
+          </div>
+
+          {isLoading && assets.length === 0 ? (
+            <div className="py-10 flex flex-col items-center gap-2 text-xs text-muted-foreground">
+              <LoaderCircle size={22} className="animate-spin text-primary" />
+              <span>Chargement des visuels...</span>
+            </div>
+          ) : assets.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
+              Aucun visuel importé pour le moment. Téléversez un Highlight, Post 1:1 ou Reel 9:16 ci-dessus pour le tester dans le téléphone.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {assets.map((asset, index) => {
+                const daysLeft = getDaysRemaining(asset.expires_at);
+                const isSelected = selectedAsset?.id === asset.id;
+                return (
+                  <div
+                    key={asset.id}
+                    className={cn(
+                      "flex min-w-0 flex-wrap items-center gap-3 rounded-xl border p-3",
+                      isSelected
+                        ? "border-primary bg-primary/10"
+                        : "border-border bg-muted/40 hover:border-primary/50"
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => viewAssetInPreview(asset)}
+                      className="shrink-0 cursor-pointer rounded-xl"
+                      aria-label={`Prévisualiser ${asset.title || "le visuel"}`}
                     >
                       <img
                         src={asset.image_url}
@@ -1141,479 +1550,109 @@ export default function AdminInstagramPreviewPage() {
                           asset.asset_type === "highlight" ? "rounded-full" : "rounded-xl"
                         )}
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="rounded-md bg-[#4B9393]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#4B9393] uppercase">
-                            {asset.asset_type === "highlight"
-                              ? "Highlight"
-                              : asset.asset_type === "reel"
-                                ? "Reel 9:16"
-                                : "Post 1:1"}
-                          </span>
-                          <span className="text-[10px] font-semibold text-[#1A3C34]/60">
-                            Expire dans {daysLeft}j
-                          </span>
-                        </div>
-                        <p className="text-xs font-bold text-[#1A3C34] truncate mt-1">
-                          {asset.title || "Sans titre"}
-                        </p>
-                        <p className="text-[10px] text-[#1A3C34]/55 truncate">
-                          {formatBytes(asset.compressed_size || asset.original_size)}
-                        </p>
-                        {asset.asset_type === "reel" && (
-                          <button
-                            type="button"
-                            disabled={!canEdit}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleToggleShowInGrid(asset);
-                            }}
-                            className={cn(
-                              "mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold transition-colors",
-                              canEdit
-                                ? "cursor-pointer"
-                                : "cursor-not-allowed opacity-60",
-                              asset.show_in_main_grid !== false
-                                ? "border-[#4B9393]/30 bg-[#4B9393]/10 text-[#4B9393]"
-                                : "border-slate-200 bg-slate-100 text-slate-600"
-                            )}
-                            title="Afficher ou masquer ce Reel dans la grille principale"
-                          >
-                            <Grid3X3 size={10} />
-                            <span>
-                              {asset.show_in_main_grid !== false
-                                ? "Grille principale : Oui"
-                                : "Grille principale : Non"}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-
-                      <div
-                        className="flex items-center gap-1 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {canEdit && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={index === 0}
-                              onClick={() => void handleMoveAsset(index, -1)}
-                              className="grid size-7 place-items-center rounded-lg text-[#1A3C34]/70 hover:bg-[#4B9393]/15 hover:text-[#4B9393] disabled:opacity-30 cursor-pointer"
-                              title="Monter dans la grille"
-                            >
-                              <ArrowUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={index === assets.length - 1}
-                              onClick={() => void handleMoveAsset(index, 1)}
-                              className="grid size-7 place-items-center rounded-lg text-[#1A3C34]/70 hover:bg-[#4B9393]/15 hover:text-[#4B9393] disabled:opacity-30 cursor-pointer"
-                              title="Descendre dans la grille"
-                            >
-                              <ArrowDown size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditAssetModal(asset)}
-                              className="grid size-7 place-items-center rounded-lg text-[#4B9393] hover:bg-[#4B9393]/15 transition-colors cursor-pointer"
-                              title="Modifier ce visuel"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                          </>
-                        )}
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(asset)}
-                            className="grid size-7 place-items-center rounded-lg text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
-                            title="Supprimer ce visuel"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right 5 cols: Smartphone Screen Frame Simulator */}
-        <div className="xl:col-span-5 xl:sticky xl:top-20 space-y-4">
-          {/* Device & Mode Controls */}
-          <div className="rounded-3xl border border-[#4B9393]/20 bg-white p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[#1A3C34]">
-                <Smartphone size={16} className="text-[#4B9393]" />
-                <span>Simulateur Écran Mobile</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setIgTheme((prev) => (prev === "light" ? "dark" : "light"))
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/60 px-3 py-1.5 text-[11px] font-bold text-[#1A3C34] hover:border-[#4B9393] cursor-pointer"
-              >
-                {isIgDark ? <Sun size={13} /> : <Moon size={13} />}
-                <span>IG {isIgDark ? "Light Mode" : "Dark Mode"}</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {DEVICE_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => setSelectedDeviceId(preset.id)}
-                  className={cn(
-                    "rounded-xl px-2.5 py-1.5 text-[11px] font-bold border transition-all cursor-pointer",
-                    selectedDeviceId === preset.id
-                      ? "border-[#4B9393] bg-[#4B9393] text-white"
-                      : "border-[#4B9393]/20 bg-[#F3EFE6]/45 text-[#1A3C34] hover:border-[#4B9393]"
-                  )}
-                >
-                  {preset.name}
-                </button>
-              ))}
-            </div>
-            <p className="text-[11px] font-mono text-[#1A3C34]/65">
-              Résolution simulée : {device.width} × {device.height} px
-            </p>
-          </div>
-
-          {/* Phone Frame Container */}
-          <div className="flex justify-center overflow-hidden py-2">
-            <div
-              style={{
-                width: device.width,
-                height: device.height,
-                transform: `scale(${phoneScale})`,
-                transformOrigin: "top center",
-                marginBottom: `-${Math.round(device.height * (1 - phoneScale))}px`,
-              }}
-              className={cn(
-                "relative rounded-[44px] border-[10px] border-[#1A2421] shadow-2xl overflow-hidden flex flex-col select-none transition-colors duration-200",
-                isIgDark ? "bg-black text-white" : "bg-white text-neutral-900"
-              )}
-            >
-              {/* Device Top Notch / Status Bar */}
-              <div className="px-6 pt-3 pb-2 flex items-center justify-between text-[11px] font-bold shrink-0">
-                <span>20:42</span>
-                {device.notch === "island" && (
-                  <div className="w-24 h-5 rounded-full bg-black border border-neutral-800" />
-                )}
-                {device.notch === "punch" && (
-                  <div className="size-3.5 rounded-full bg-neutral-900 border border-neutral-700" />
-                )}
-                <div className="flex items-center gap-1 text-[10px]">
-                  <span>5G</span>
-                  <span>100%</span>
-                </div>
-              </div>
-
-              {/* Instagram App Header */}
-              <div
-                className={cn(
-                  "px-4 py-2 flex items-center justify-between border-b shrink-0",
-                  isIgDark ? "border-neutral-800" : "border-neutral-100"
-                )}
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-sm tracking-tight">
-                    {profile.handle || "teflook"}
-                  </span>
-                  <span className="inline-flex size-4 items-center justify-center rounded-full bg-[#0095F6] text-[9px] font-bold text-white">
-                    ✓
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 text-xs font-bold">
-                  <span>+</span>
-                  <span>≡</span>
-                </div>
-              </div>
-
-              {/* Scrollable IG Profile Body */}
-              <div className="flex-1 overflow-y-auto no-scrollbar">
-                {/* Profile Stats & Avatar */}
-                <div className="px-4 pt-3 pb-2 flex items-center gap-4">
-                  <div className="size-16 rounded-full p-0.5 bg-gradient-to-tr from-[#FCC846] via-[#F67D56] to-[#4B9393] shrink-0">
-                    {profile.avatar_url ? (
-                      <img
-                        src={profile.avatar_url}
-                        alt={profile.display_name || "teflook"}
-                        className="size-full rounded-full object-cover"
-                      />
-                    ) : (
-                      <div className="size-full rounded-full bg-[#1A3C34] text-[#F3EFE6] grid place-items-center font-display font-extrabold text-lg">
-                        {(profile.display_name?.[0] || "T").toUpperCase()}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-1 grid grid-cols-3 text-center">
-                    <div>
-                      <div className="text-sm font-bold">
-                        {profile.posts_count || "0"}
-                      </div>
-                      <div className="text-[10px] opacity-70">Posts</div>
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold">
-                        {profile.followers_count || "0"}
-                      </div>
-                      <div className="text-[10px] opacity-70">Abonnés</div>
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold">
-                        {profile.following_count || "0"}
-                      </div>
-                      <div className="text-[10px] opacity-70">Suivis</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Live Editable Bio */}
-                <div className="px-4 pb-3 space-y-0.5 text-[11px] leading-snug">
-                  <div className="font-bold">
-                    {profile.display_name || DEFAULT_PROFILE.display_name}
-                  </div>
-                  {profile.bio && (
-                    <div className="opacity-85 whitespace-pre-line break-words">
-                      {profile.bio}
-                    </div>
-                  )}
-                  {profile.bio_link && (
-                    <a
-                      href={normalizeDisplayHref(profile.bio_link)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#4B9393] font-semibold hover:underline"
-                    >
-                      <ExternalLink size={10} />
-                      <span>{profile.bio_link}</span>
-                    </a>
-                  )}
-                </div>
-
-                {/* Story Highlights Row */}
-                <div className="px-4 py-2 flex flex-wrap items-center gap-3">
-                  {(highlights.length > 0
-                    ? highlights
-                    : [
-                        { id: "fb-1", title: "Montessori", image_url: "" },
-                        { id: "fb-2", title: "Avis", image_url: "" },
-                        { id: "fb-3", title: "Livraison", image_url: "" },
-                      ]
-                  ).map((hl) => {
-                    const realAsset = highlights.find((h) => h.id === hl.id) || null;
-                    return (
-                      <button
-                        key={hl.id}
-                        type="button"
-                        onClick={() => {
-                          if (realAsset) setSelectedAsset(realAsset);
-                        }}
-                        className="flex flex-col items-center gap-1 shrink-0 cursor-pointer"
-                      >
-                        <div
-                          className={cn(
-                            "size-14 rounded-full p-0.5 border",
-                            isIgDark ? "border-neutral-700" : "border-neutral-300"
-                          )}
-                        >
-                          {hl.image_url ? (
-                            <img
-                              src={hl.image_url}
-                              alt={hl.title || "Highlight"}
-                              className="size-full rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="size-full rounded-full bg-[#4B9393]/20 grid place-items-center text-[10px] font-bold text-[#4B9393]">
-                              {(hl.title || "IG")[0]}
-                            </div>
-                          )}
-                        </div>
-                        <span className="text-[10px] max-w-[56px] truncate opacity-85">
-                          {hl.title || "Story"}
+                    </button>
+                    <div className="min-w-[7rem] flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary uppercase">
+                          {asset.asset_type === "highlight"
+                            ? "Highlight"
+                            : asset.asset_type === "reel"
+                              ? "Reel 9:16"
+                              : "Post 1:1"}
                         </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* IG Tabs (Grid / Reels) */}
-                <div
-                  className={cn(
-                    "grid grid-cols-2 border-t border-b mt-1",
-                    isIgDark ? "border-neutral-800" : "border-neutral-200"
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setIgTab("grid")}
-                    className={cn(
-                      "py-2 flex items-center justify-center border-b-2 cursor-pointer",
-                      igTab === "grid"
-                        ? isIgDark
-                          ? "border-white text-white"
-                          : "border-black text-black"
-                        : "border-transparent opacity-45"
-                    )}
-                  >
-                    <Grid3X3 size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIgTab("reels")}
-                    className={cn(
-                      "py-2 flex items-center justify-center border-b-2 cursor-pointer",
-                      igTab === "reels"
-                        ? isIgDark
-                          ? "border-white text-white"
-                          : "border-black text-black"
-                        : "border-transparent opacity-45"
-                    )}
-                  >
-                    <Film size={16} />
-                  </button>
-                </div>
-
-                {/* 3-Column Feed Grid */}
-                {displayedGrid.length === 0 ? (
-                  <div className="py-12 px-6 text-center text-[11px] opacity-60">
-                    Importez un Post 1:1 ou Reel 9:16 pour prévisualiser la grille 3 colonnes @{profile.handle || "teflook"}.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-0.5 pt-0.5">
-                    {displayedGrid.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setSelectedAsset(item)}
-                        className={cn(
-                          "relative overflow-hidden bg-neutral-800 cursor-pointer group",
-                          igTab === "reels" ? "aspect-[9/16]" : "aspect-square"
-                        )}
-                      >
-                        <img
-                          src={item.image_url}
-                          alt={item.title || "Instagram asset"}
-                          className="size-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        />
-                        {item.asset_type === "reel" && (
-                          <span className="absolute top-1.5 right-1.5 rounded-full bg-black/55 p-1 text-white">
-                            <Play size={10} fill="currentColor" />
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Selected Post/Reel/Highlight Overlay inside Phone */}
-              {selectedAsset && (
-                <div
-                  className={cn(
-                    "absolute inset-0 z-20 flex flex-col justify-between p-4",
-                    isIgDark ? "bg-black/95 text-white" : "bg-white/98 text-neutral-900"
-                  )}
-                >
-                  <div className="flex items-center justify-between pt-4 pb-2">
-                    <div className="flex items-center gap-2">
-                      {profile.avatar_url ? (
-                        <img
-                          src={profile.avatar_url}
-                          alt="Avatar"
-                          className="size-7 rounded-full object-cover"
-                        />
-                      ) : (
-                        <div className="size-7 rounded-full bg-[#1A3C34] text-white grid place-items-center text-xs font-bold">
-                          {(profile.display_name?.[0] || "T").toUpperCase()}
-                        </div>
-                      )}
-                      <span className="text-xs font-bold">
-                        {profile.handle || "teflook"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {canEdit && (
+                        <span className="text-[10px] font-semibold text-muted-foreground">
+                          Expire dans {daysLeft}j
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-foreground truncate mt-1">
+                        {asset.title || "Sans titre"}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground truncate">
+                        {formatBytes(asset.compressed_size || asset.original_size)}
+                      </p>
+                      {asset.asset_type === "reel" && (
                         <button
                           type="button"
-                          onClick={() => openEditAssetModal(selectedAsset)}
-                          className="size-7 rounded-full bg-neutral-500/20 grid place-items-center cursor-pointer"
-                          title="Modifier ce visuel"
+                          disabled={!canEdit}
+                          onClick={() => void handleToggleShowInGrid(asset)}
+                          className={cn(
+                            "mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold transition-colors",
+                            canEdit
+                              ? "cursor-pointer"
+                              : "cursor-not-allowed opacity-60",
+                            asset.show_in_main_grid !== false
+                              ? "border-border bg-primary/10 text-primary"
+                              : "border-border bg-muted text-muted-foreground"
+                          )}
+                          aria-pressed={asset.show_in_main_grid !== false}
+                          title="Afficher ou masquer ce Reel dans la grille principale"
                         >
-                          <Pencil size={13} />
+                          <Grid3X3 size={10} />
+                          <span>
+                            {asset.show_in_main_grid !== false
+                              ? "Grille principale : Oui"
+                              : "Grille principale : Non"}
+                          </span>
                         </button>
+                      )}
+                    </div>
+
+                    <div className="ms-auto flex shrink-0 items-center gap-1">
+                      {canEdit && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => void handleMoveAsset(index, -1)}
+                            className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-primary/15 hover:text-primary disabled:opacity-30 cursor-pointer"
+                            title="Monter dans la grille"
+                          >
+                            <ArrowUp size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === assets.length - 1}
+                            onClick={() => void handleMoveAsset(index, 1)}
+                            className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-primary/15 hover:text-primary disabled:opacity-30 cursor-pointer"
+                            title="Descendre dans la grille"
+                          >
+                            <ArrowDown size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditAssetModal(asset)}
+                            className="grid size-7 place-items-center rounded-lg text-primary hover:bg-primary/15 transition-colors cursor-pointer"
+                            title="Modifier ce visuel"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                        </>
                       )}
                       {canDelete && (
                         <button
                           type="button"
-                          onClick={() => void handleDelete(selectedAsset)}
-                          className="size-7 rounded-full bg-red-500/20 text-red-500 grid place-items-center cursor-pointer"
+                          onClick={() => void handleDelete(asset)}
+                          className="grid size-7 place-items-center rounded-lg text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
                           title="Supprimer ce visuel"
                         >
                           <Trash2 size={13} />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setSelectedAsset(null)}
-                        className="size-7 rounded-full bg-neutral-500/20 grid place-items-center cursor-pointer"
-                      >
-                        <X size={14} />
-                      </button>
                     </div>
                   </div>
-
-                  <div className="flex-1 flex items-center justify-center overflow-hidden rounded-2xl bg-black/5">
-                    <img
-                      src={selectedAsset.image_url}
-                      alt={selectedAsset.title || "Preview"}
-                      className={cn(
-                        "max-h-full w-full object-cover rounded-2xl",
-                        selectedAsset.asset_type === "reel"
-                          ? "aspect-[9/16] max-w-[230px]"
-                          : selectedAsset.asset_type === "highlight"
-                            ? "size-48 rounded-full"
-                            : "aspect-square"
-                      )}
-                    />
-                  </div>
-
-                  <div className="pt-3 pb-2 space-y-1.5">
-                    <div className="flex items-center gap-3">
-                      <Heart size={18} />
-                      <MessageCircle size={18} />
-                      <Send size={18} />
-                    </div>
-                    <p className="text-[11px] leading-snug">
-                      <span className="font-bold mr-1.5">
-                        {profile.handle || "teflook"}
-                      </span>
-                      {selectedAsset.caption ||
-                        selectedAsset.title ||
-                        "Aperçu visuel prêt pour publication."}
-                    </p>
-                  </div>
-                </div>
-              )}
+                );
+              })}
             </div>
-          </div>
+          )}
         </div>
-      </div>
+      </section>
 
       {/* Edit Asset Modal */}
       {editingAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-3xl bg-white border border-[#4B9393]/20 shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#4B9393]/15">
-              <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
+          <div className={cn(settingsCard, "max-h-[90dvh] w-full max-w-lg overflow-y-auto shadow-2xl")}>
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Modifier le visuel
               </h2>
               <button
@@ -1622,7 +1661,8 @@ export default function AdminInstagramPreviewPage() {
                   if (editSwapPreviewUrl) URL.revokeObjectURL(editSwapPreviewUrl);
                   setEditingAsset(null);
                 }}
-                className="size-8 rounded-full bg-[#F3EFE6] text-[#1A3C34] grid place-items-center cursor-pointer"
+                aria-label="Fermer l’éditeur"
+                className="size-8 rounded-full bg-muted text-foreground grid place-items-center cursor-pointer"
               >
                 <X size={15} />
               </button>
@@ -1634,7 +1674,7 @@ export default function AdminInstagramPreviewPage() {
                   src={editSwapPreviewUrl || editingAsset.image_url}
                   alt={editTitle || "Aperçu"}
                   className={cn(
-                    "size-20 object-cover border border-[#4B9393]/20 shrink-0",
+                    "size-20 object-cover border border-border shrink-0",
                     editType === "highlight" ? "rounded-full" : "rounded-2xl"
                   )}
                 />
@@ -1658,25 +1698,26 @@ export default function AdminInstagramPreviewPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => editFileInputRef.current?.click()}
-                    className="rounded-xl text-xs font-bold cursor-pointer"
+                    className={settingsAction}
                   >
                     <Upload size={13} className="me-1.5" />
                     Remplacer l&apos;image
                   </Button>
-                  <p className="text-[11px] text-[#1A3C34]/60">
+                  <p className="text-[11px] text-muted-foreground">
                     Image de remplacement facultative.
                   </p>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-edit-type" className="block text-xs font-bold text-foreground mb-1">
                   Type de visuel
                 </label>
                 <select
+                  id="instagram-edit-type"
                   value={editType}
                   onChange={(e) => setEditType(e.target.value as AssetType)}
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/40 text-xs font-semibold text-[#1A3C34] outline-none focus:border-[#4B9393]"
+                  className={cn(settingsField, "h-11 px-3")}
                 >
                   {ASSET_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -1687,43 +1728,45 @@ export default function AdminInstagramPreviewPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-edit-title" className="block text-xs font-bold text-foreground mb-1">
                   Titre / Label Highlight
                 </label>
                 <input
+                  id="instagram-edit-title"
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                   placeholder="Titre ou label du Highlight"
-                  className="w-full h-10 px-3 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393]"
+                  className={cn(settingsField, "h-11 px-3")}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                <label htmlFor="instagram-edit-caption" className="block text-xs font-bold text-foreground mb-1">
                   Légende / Note
                 </label>
                 <textarea
+                  id="instagram-edit-caption"
                   rows={2}
                   value={editCaption}
                   onChange={(e) => setEditCaption(e.target.value)}
                   placeholder="Légende du post ou Reel..."
-                  className="w-full p-3 rounded-xl border border-[#4B9393]/25 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#4B9393]"
+                  className={cn(settingsField, "resize-y p-3")}
                 />
               </div>
 
               {editType === "reel" && (
                 <label
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/45 px-3.5 py-2.5 text-xs",
+                    "flex items-center justify-between gap-3 rounded-2xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs",
                     canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-60"
                   )}
                 >
                   <div>
-                    <span className="font-bold text-[#1A3C34] block">
+                    <span className="font-bold text-foreground block">
                       Afficher aussi dans la grille principale
                     </span>
-                    <span className="text-[11px] text-[#1A3C34]/65">
+                    <span className="text-[11px] text-muted-foreground">
                       Toujours visible dans l&apos;onglet Reels (9:16).
                     </span>
                   </div>
@@ -1732,7 +1775,7 @@ export default function AdminInstagramPreviewPage() {
                     disabled={!canEdit}
                     checked={editShowInMainGrid}
                     onChange={(e) => setEditShowInMainGrid(e.target.checked)}
-                    className="accent-[#4B9393] size-4 cursor-pointer disabled:cursor-not-allowed"
+                    className="accent-primary size-4 cursor-pointer disabled:cursor-not-allowed"
                   />
                 </label>
               )}
@@ -1740,19 +1783,19 @@ export default function AdminInstagramPreviewPage() {
               <div className="flex items-center justify-end gap-2 pt-2">
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   onClick={() => {
                     if (editSwapPreviewUrl) URL.revokeObjectURL(editSwapPreviewUrl);
                     setEditingAsset(null);
                   }}
-                  className="rounded-xl text-xs font-bold cursor-pointer"
+                  className={settingsAction}
                 >
                   Annuler
                 </Button>
                 <Button
                   type="submit"
                   disabled={isSavingAsset}
-                  className="rounded-xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white text-xs font-bold px-5 cursor-pointer"
+                  className="rounded-xl bg-primary hover:bg-[var(--primary-hover)] text-primary-foreground shadow-none text-xs font-bold px-5 cursor-pointer"
                 >
                   {isSavingAsset ? (
                     <LoaderCircle className="animate-spin size-4" />
