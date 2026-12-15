@@ -7,7 +7,6 @@ import {
   ArrowUp,
   CheckCircle2,
   Clock,
-  Copy,
   Database,
   ExternalLink,
   Film,
@@ -140,43 +139,11 @@ const TEFLOOK_PALETTE = [
   { name: "Sand", hex: "#F3EFE6" },
 ];
 
-const IG_SQL_MIGRATION = `CREATE TABLE IF NOT EXISTS public.instagram_preview_assets (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  asset_type TEXT NOT NULL CHECK (asset_type IN ('highlight', 'post', 'reel')),
-  title TEXT NOT NULL DEFAULT '',
-  caption TEXT NOT NULL DEFAULT '',
-  image_url TEXT NOT NULL,
-  storage_path TEXT,
-  original_size INTEGER NOT NULL DEFAULT 0,
-  compressed_size INTEGER NOT NULL DEFAULT 0,
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  show_in_main_grid BOOLEAN NOT NULL DEFAULT true,
-  created_by TEXT,
-  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-ALTER TABLE public.instagram_preview_assets ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE public.instagram_preview_assets ADD COLUMN IF NOT EXISTS show_in_main_grid BOOLEAN NOT NULL DEFAULT true;
-ALTER TABLE public.instagram_preview_assets ENABLE ROW LEVEL SECURITY;
-
-CREATE TABLE IF NOT EXISTS public.instagram_preview_profile (
-  id TEXT PRIMARY KEY DEFAULT 'default',
-  handle TEXT NOT NULL DEFAULT 'teflook',
-  display_name TEXT NOT NULL DEFAULT 'Maison TefLook 🇲🇦',
-  bio TEXT NOT NULL DEFAULT E'Éveil Montessori & Jouets en Bois Durable\\nLivraison Cash on Delivery partout au Maroc 🚚',
-  bio_link TEXT NOT NULL DEFAULT 'teflook.com',
-  avatar_url TEXT,
-  avatar_storage_path TEXT,
-  posts_count TEXT NOT NULL DEFAULT '12',
-  followers_count TEXT NOT NULL DEFAULT '14,2 K',
-  following_count TEXT NOT NULL DEFAULT '48',
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-ALTER TABLE public.instagram_preview_profile
-  ADD COLUMN IF NOT EXISTS posts_count TEXT NOT NULL DEFAULT '12',
-  ADD COLUMN IF NOT EXISTS followers_count TEXT NOT NULL DEFAULT '14,2 K',
-  ADD COLUMN IF NOT EXISTS following_count TEXT NOT NULL DEFAULT '48';
-ALTER TABLE public.instagram_preview_profile ENABLE ROW LEVEL SECURITY;`;
+function studioRequestError(res: Response, error: unknown, action: string): string {
+  if (typeof error === "string" && error) return error;
+  if (res.status === 413) return "Le fichier dépasse la limite d’envoi du serveur. Choisissez une image plus légère.";
+  return `${action} (HTTP ${res.status}). Consultez les journaux du Studio Instagram si l’erreur persiste.`;
+}
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 Ko";
@@ -312,7 +279,6 @@ export default function AdminInstagramPreviewPage() {
   const [profile, setProfile] = useState<InstagramProfileConfig>(DEFAULT_PROFILE);
   const [isLoading, setIsLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   // Simulator controls
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>("iphone-16-pro");
@@ -364,7 +330,8 @@ export default function AdminInstagramPreviewPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(json?.error || "Impossible de charger le studio Instagram.", "error");
+        if (json?.needsMigration) setNeedsMigration(true);
+        showToast(studioRequestError(res, json?.error, "Chargement du Studio impossible"), "error");
         return;
       }
       setAssets(Array.isArray(json.assets) ? json.assets : []);
@@ -397,44 +364,40 @@ export default function AdminInstagramPreviewPage() {
     void loadAssets();
   }, [loadAssets]);
 
-  async function saveProfileToServer(options?: {
-    avatarFile?: File;
-    removeAvatar?: boolean;
-  }) {
+  async function saveProfileToServer(avatarFile?: File) {
     if (!canEdit) return;
-    const fd = new FormData();
-    fd.append("handle", profile.handle);
-    fd.append("display_name", profile.display_name);
-    fd.append("bio", profile.bio);
-    fd.append("bio_link", profile.bio_link);
-    fd.append("posts_count", profile.posts_count);
-    fd.append("followers_count", profile.followers_count);
-    fd.append("following_count", profile.following_count);
-    if (options?.removeAvatar) {
-      fd.append("remove_avatar", "true");
-    } else if (options?.avatarFile) {
-      const { blob } = await compressImageForInstagram(options.avatarFile, 400);
-      const compressedAvatar = new File(
-        [blob],
-        options.avatarFile.name.replace(/\.[^.]+$/, "") + ".webp",
-        { type: blob.type || "image/webp" }
-      );
-      fd.append("avatar", compressedAvatar);
+    let request: RequestInit;
+    if (avatarFile) {
+      const { blob } = await compressImageForInstagram(avatarFile, 400);
+      const form = new FormData();
+      form.append("avatar", blob, avatarFile.name);
+      request = { body: form };
+    } else {
+      const { handle, display_name, bio, bio_link, posts_count, followers_count, following_count } = profile;
+      request = {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ handle, display_name, bio, bio_link, posts_count, followers_count, following_count }),
+      };
     }
 
     const res = await adminFetch("/api/admin/instagram-preview", {
       method: "PUT",
       credentials: "same-origin",
-      body: fd,
+      ...request,
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (json?.needsMigration) setNeedsMigration(true);
-      showToast(json?.error || "Impossible d'enregistrer le profil.", "error");
+      const action = avatarFile ? "Téléversement de l’avatar impossible" : "Enregistrement du profil impossible";
+      showToast(studioRequestError(res, json?.error, action), "error");
       return false;
     }
 
     if (json.profile) {
+      if (avatarFile) {
+        setProfile((current) => ({ ...current, avatar_url: json.profile.avatar_url ?? null }));
+        return true;
+      }
       setProfile({
         handle: json.profile.handle || DEFAULT_PROFILE.handle,
         display_name: json.profile.display_name ?? DEFAULT_PROFILE.display_name,
@@ -451,7 +414,7 @@ export default function AdminInstagramPreviewPage() {
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!canEdit || isSavingProfile) return;
+    if (!canEdit || isSavingProfile || isUploadingAvatar) return;
     setIsSavingProfile(true);
     try {
       const ok = await saveProfileToServer();
@@ -464,18 +427,20 @@ export default function AdminInstagramPreviewPage() {
   async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !canEdit || isUploadingAvatar) return;
+    if (!file || !canEdit || isUploadingAvatar || isSavingProfile) return;
     setIsUploadingAvatar(true);
     try {
-      const ok = await saveProfileToServer({ avatarFile: file });
+      const ok = await saveProfileToServer(file);
       if (ok) showToast("Photo de profil mise à jour et compressée !");
+    } catch {
+      showToast("Impossible de préparer la photo de profil. Choisissez une image JPG, PNG, WebP ou AVIF.", "error");
     } finally {
       setIsUploadingAvatar(false);
     }
   }
 
   async function handleRemoveAvatar() {
-    if (!canDelete || !profile.avatar_url || isUploadingAvatar) return;
+    if (!canDelete || !profile.avatar_url || isUploadingAvatar || isSavingProfile) return;
     if (!window.confirm("Supprimer la photo de profil actuelle ?")) return;
     setIsUploadingAvatar(true);
     try {
@@ -487,7 +452,9 @@ export default function AdminInstagramPreviewPage() {
         setProfile((prev) => ({ ...prev, avatar_url: null }));
         showToast("Photo de profil supprimée (avatar par défaut rétabli).");
       } else {
-        showToast("Impossible de supprimer la photo de profil.", "error");
+        const json = await res.json().catch(() => ({}));
+        if (json?.needsMigration) setNeedsMigration(true);
+        showToast(studioRequestError(res, json?.error, "Suppression de l’avatar impossible"), "error");
       }
     } finally {
       setIsUploadingAvatar(false);
@@ -524,7 +491,6 @@ export default function AdminInstagramPreviewPage() {
       fd.append("caption", caption.trim());
       fd.append("show_in_main_grid", String(assetType === "reel" ? showInMainGrid : true));
       fd.append("original_size", String(originalSize));
-      fd.append("compressed_size", String(compressedSize));
 
       const res = await adminFetch("/api/admin/instagram-preview", {
         method: "POST",
@@ -534,7 +500,7 @@ export default function AdminInstagramPreviewPage() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (json?.needsMigration) setNeedsMigration(true);
-        showToast(json?.error || "Échec du téléversement.", "error");
+        showToast(studioRequestError(res, json?.error, "Téléversement du visuel impossible"), "error");
         return;
       }
 
@@ -614,7 +580,7 @@ export default function AdminInstagramPreviewPage() {
 
       if (editSwapFile) {
         const maxDim = editType === "highlight" ? 480 : editType === "post" ? 1080 : 1280;
-        const { blob, originalSize, compressedSize } =
+        const { blob, originalSize } =
           await compressImageForInstagram(editSwapFile, maxDim);
         const compressedFile = new File(
           [blob],
@@ -623,7 +589,6 @@ export default function AdminInstagramPreviewPage() {
         );
         fd.append("file", compressedFile);
         fd.append("original_size", String(originalSize));
-        fd.append("compressed_size", String(compressedSize));
       }
 
       const res = await adminFetch("/api/admin/instagram-preview", {
@@ -633,7 +598,8 @@ export default function AdminInstagramPreviewPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(json?.error || "Impossible de modifier ce visuel.", "error");
+        if (json?.needsMigration) setNeedsMigration(true);
+        showToast(studioRequestError(res, json?.error, "Modification du visuel impossible"), "error");
         return;
       }
 
@@ -648,6 +614,8 @@ export default function AdminInstagramPreviewPage() {
       if (editSwapPreviewUrl) URL.revokeObjectURL(editSwapPreviewUrl);
       setEditingAsset(null);
       showToast("Visuel mis à jour !");
+    } catch {
+      showToast("Impossible de préparer le visuel. Choisissez une image JPG, PNG, WebP ou AVIF.", "error");
     } finally {
       setIsSavingAsset(false);
     }
@@ -1116,31 +1084,14 @@ export default function AdminInstagramPreviewPage() {
         {!canEdit && <AdminReadOnlyBanner />}
 
         {needsMigration && (
-          <div className="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                <Database size={17} className="text-primary" />
-                <span>
-                  Tables Supabase <code className="text-[#F67D56]">instagram_preview_assets</code> &amp; <code className="text-[#F67D56]">instagram_preview_profile</code> requises
-                </span>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  void navigator.clipboard.writeText(IG_SQL_MIGRATION);
-                  setCopiedSql(true);
-                  setTimeout(() => setCopiedSql(false), 2500);
-                }}
-                className="rounded-xl bg-primary text-primary-foreground shadow-none text-xs font-bold cursor-pointer"
-              >
-                <Copy size={13} className="me-1.5" />
-                {copiedSql ? "SQL copié !" : "Copier le SQL"}
-              </Button>
+          <div className="space-y-2 rounded-xl border border-border bg-card p-4 sm:p-6">
+            <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+              <Database size={17} className="text-primary" />
+              Migration Studio Instagram requise
             </div>
-            <pre className="rounded-2xl bg-muted text-foreground p-3.5 text-[11px] whitespace-pre-wrap break-words">
-              {IG_SQL_MIGRATION}
-            </pre>
+            <p className="break-words text-sm text-muted-foreground">
+              Appliquez <code>supabase/migrations/20261215000000_repair_instagram_studio.sql</code> sur Supabase Account 3, puis actualisez le Studio.
+            </p>
           </div>
         )}
 
@@ -1161,7 +1112,7 @@ export default function AdminInstagramPreviewPage() {
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={isSavingProfile}
+                  disabled={isSavingProfile || isUploadingAvatar}
                   className="rounded-xl bg-primary hover:bg-[var(--primary-hover)] text-primary-foreground shadow-none text-xs font-bold cursor-pointer"
                 >
                   {isSavingProfile ? (
@@ -1210,7 +1161,7 @@ export default function AdminInstagramPreviewPage() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={isUploadingAvatar}
+                      disabled={isUploadingAvatar || isSavingProfile}
                       onClick={() => avatarInputRef.current?.click()}
                       className="h-8 rounded-xl border-border bg-card text-foreground hover:bg-muted hover:text-foreground text-xs font-bold cursor-pointer"
                     >
@@ -1227,7 +1178,7 @@ export default function AdminInstagramPreviewPage() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={isUploadingAvatar}
+                      disabled={isUploadingAvatar || isSavingProfile}
                       onClick={() => void handleRemoveAvatar()}
                       className="h-8 rounded-xl border-border text-destructive hover:bg-destructive/10 hover:text-destructive text-xs font-bold cursor-pointer"
                     >

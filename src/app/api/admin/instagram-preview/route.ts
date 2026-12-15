@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import {
   createServiceRoleSupabaseClient,
   requireAdminApiAuth,
@@ -12,7 +13,10 @@ export const revalidate = 0;
 
 const BUCKET_NAME = "instagram-preview-assets";
 const R2_STORAGE_PREFIX = `r2:${BUCKET_NAME}/`;
+const STUDIO_MIGRATION = "20261215000000_repair_instagram_studio.sql";
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const PROFILE_FIELDS =
+  "handle, display_name, bio, bio_link, avatar_url, posts_count, followers_count, following_count";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
@@ -50,9 +54,71 @@ function isMissingTableError(err: { code?: string; message?: string } | null): b
   return (
     err.code === "42P01" ||
     err.code === "PGRST205" ||
-    msg.includes("does not exist") ||
     msg.includes("could not find the table")
   );
+}
+
+class StudioRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly needsMigration = false) {
+    super(message);
+  }
+}
+
+function studioErrorResponse(error: unknown, action: string) {
+  if (error instanceof StudioRequestError) {
+    return NextResponse.json(
+      { error: error.message, needsMigration: error.needsMigration },
+      { status: error.status, headers: NO_STORE_HEADERS }
+    );
+  }
+  console.error(`Studio Instagram — ${action}:`, error);
+  const code = error instanceof Error ? error.name : "UNKNOWN";
+  return NextResponse.json(
+    { error: `${action} : erreur inattendue (${code}). Consultez les journaux de la route Studio Instagram.` },
+    { status: 500, headers: NO_STORE_HEADERS }
+  );
+}
+
+function databaseError(
+  action: string,
+  error: { code?: string; message: string } | null
+) {
+  if (isMissingTableError(error) || (error && ["42703", "PGRST204", "42P10"].includes(error.code || ""))) {
+    return new StudioRequestError(
+      `${action} : ${error?.message} Appliquez ${STUDIO_MIGRATION} sur Supabase Account 3.`,
+      503,
+      true
+    );
+  }
+  if (error?.code === "42501" || /invalid api key|invalid jwt|permission denied/i.test(error?.message || "")) {
+    return new StudioRequestError(
+      `${action} : accès Supabase refusé. Vérifiez que SUPABASE_SERVICE_ROLE_KEY appartient au projet NEXT_PUBLIC_SUPABASE_URL et dispose des droits Studio.`,
+      503
+    );
+  }
+  return new StudioRequestError(
+    `${action} : ${error?.message || "Supabase n’a renvoyé aucune ligne."}${error?.code ? ` (${error.code})` : ""}`,
+    502
+  );
+}
+
+function studioSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!url || !URL.canParse(url) || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    throw new StudioRequestError(
+      "Supabase Studio : renseignez NEXT_PUBLIC_SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY du projet Account 3.",
+      503
+    );
+  }
+  return createServiceRoleSupabaseClient();
+}
+
+async function readFormData(req: NextRequest) {
+  try {
+    return await req.formData();
+  } catch {
+    throw new StudioRequestError("Formulaire illisible. Renvoyez le formulaire multipart depuis le Studio Instagram.", 400);
+  }
 }
 
 function isMissingColumnError(err: { code?: string; message?: string } | null, col: string): boolean {
@@ -113,80 +179,69 @@ async function removeStoredImages(
     }
   }
   if (supabasePaths.length > 0) {
-    await supabaseAdmin.storage.from(BUCKET_NAME).remove(supabasePaths).catch(() => {});
+    try {
+      const { error } = await supabaseAdmin.storage.from(BUCKET_NAME).remove(supabasePaths);
+      if (error) console.warn("Failed to delete Instagram preview image from Supabase:", error.message);
+    } catch (error) {
+      console.warn("Failed to delete Instagram preview image from Supabase:", error);
+    }
   }
 }
 
-async function ensureStorageBucket(
-  supabaseAdmin: ReturnType<typeof createServiceRoleSupabaseClient>
-): Promise<boolean> {
-  try {
-    const { data: buckets, error } = await supabaseAdmin.storage.listBuckets();
-    if (error) return false;
-    if (buckets?.some((b) => b.name === BUCKET_NAME)) return true;
-
-    const { error: createErr } = await supabaseAdmin.storage.createBucket(
-      BUCKET_NAME,
-      {
-        public: true,
-        fileSizeLimit: 10 * 1024 * 1024,
-        allowedMimeTypes: ["image/webp", "image/jpeg", "image/png", "image/avif"],
-      }
-    );
-    return !createErr;
-  } catch {
-    return false;
+function describeR2Error(error: unknown): string {
+  const failure = error as { code?: string; name?: string; message?: string; cause?: { code?: string } } | null;
+  const code = failure?.code || failure?.cause?.code || failure?.name || "UNKNOWN";
+  if (code === "R2_CONFIG" && failure?.message) return failure.message;
+  if (code === "NoSuchBucket" || code === "InvalidBucketName") {
+    return `Cloudflare R2 (${code}) : vérifiez R2_BUCKET_NAME et le compte associé à R2_ENDPOINT.`;
   }
+  if (["AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch"].includes(code)) {
+    return `Cloudflare R2 (${code}) : vérifiez les identifiants R2 et les droits d’écriture sur le bucket.`;
+  }
+  return `Cloudflare R2 (${code}) : vérifiez l’URL S3 R2_ENDPOINT et la connexion HTTPS au compte R2.`;
 }
 
 async function uploadImageToStorage(
   supabaseAdmin: ReturnType<typeof createServiceRoleSupabaseClient>,
   file: File,
   folder: string
-): Promise<{ imageUrl: string; storagePath: string | null; byteLength: number }> {
+): Promise<{ imageUrl: string; storagePath: string; byteLength: number }> {
   const { buffer, contentType } = await compressImageForStorage(
     Buffer.from(await file.arrayBuffer()),
     file.type
   );
   const ext = extensionFromMime(contentType);
-  const storagePath = `${folder}/${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}${ext}`;
+  const storagePath = `${folder}/${randomUUID()}${ext}`;
 
+  let r2Failure = "";
   if (r2Configured) {
     const key = `${BUCKET_NAME}/${storagePath}`;
-    const imageUrl = await uploadToR2({ buffer, key, contentType });
-    return { imageUrl, storagePath: `r2:${key}`, byteLength: buffer.length };
-  }
-
-  let imageUrl = "";
-  let savedStoragePath: string | null = null;
-
-  const bucketReady = await ensureStorageBucket(supabaseAdmin);
-  if (bucketReady) {
-    const { error: uploadErr } = await supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .upload(storagePath, buffer, {
-        contentType,
-        upsert: false,
+    try {
+      const imageUrl = await uploadToR2({
+        buffer, key, contentType, signal: AbortSignal.timeout(8000),
       });
-
-    if (!uploadErr) {
-      const { data: publicUrlData } = supabaseAdmin.storage
-        .from(BUCKET_NAME)
-        .getPublicUrl(storagePath);
-      if (publicUrlData?.publicUrl) {
-        imageUrl = publicUrlData.publicUrl;
-        savedStoragePath = storagePath;
-      }
+      return { imageUrl, storagePath: `r2:${key}`, byteLength: buffer.length };
+    } catch (error) {
+      r2Failure = `${describeR2Error(error)} `;
+      console.warn("Studio Instagram utilise Supabase Storage :", r2Failure);
     }
   }
 
-  if (!imageUrl) {
-    imageUrl = `data:${contentType};base64,${buffer.toString("base64")}`;
+  const bucket = supabaseAdmin.storage.from(BUCKET_NAME);
+  const { error } = await bucket.upload(storagePath, buffer, { contentType, upsert: false });
+  if (error) {
+    const missingBucket = /bucket not found|nosuchbucket/i.test(error.message) ||
+      ("error" in error && error.error === "NoSuchBucket");
+    throw new StudioRequestError(
+      missingBucket
+        ? `${r2Failure}Supabase Storage : bucket ${BUCKET_NAME} introuvable. Appliquez ${STUDIO_MIGRATION} sur Supabase Account 3.`
+        : `${r2Failure}Supabase Storage (${BUCKET_NAME}) : ${error.message}. Vérifiez la configuration du bucket et la clé service role du projet Account 3.`,
+      missingBucket ? 503 : 502,
+      missingBucket
+    );
   }
 
-  return { imageUrl, storagePath: savedStoragePath, byteLength: buffer.length };
+  return { imageUrl: bucket.getPublicUrl(storagePath).data.publicUrl, storagePath, byteLength: buffer.length };
 }
 
 function validateImageFile(file: File): string | null {
@@ -199,6 +254,7 @@ function validateImageFile(file: File): string | null {
   if (!validTypes.has(file.type)) {
     return "Format non supporté. Utilisez JPG, PNG, WebP ou AVIF.";
   }
+  if (file.size === 0) return "Le fichier image est vide.";
   if (file.size > 10 * 1024 * 1024) {
     return "L'image dépasse 10 Mo.";
   }
@@ -217,7 +273,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = studioSupabase();
 
     // Automatically purge assets older than 30 days on load
     const deletedExpiredCount = await cleanupExpiredAssets(supabaseAdmin);
@@ -276,7 +332,7 @@ export async function GET(req: NextRequest) {
     const { data: profileRow, error: profileErr } = await supabaseAdmin
       .from("instagram_preview_profile")
       .select(
-        "handle, display_name, bio, bio_link, avatar_url, posts_count, followers_count, following_count"
+        PROFILE_FIELDS
       )
       .eq("id", "default")
       .maybeSingle();
@@ -310,23 +366,21 @@ export async function GET(req: NextRequest) {
           avatar_url: fallbackProfile.avatar_url || null,
         };
       }
+    } else if (profileErr) {
+      return studioErrorResponse(databaseError("Lecture du profil Instagram", profileErr), "Lecture du profil Instagram");
     }
 
     return NextResponse.json(
       {
         assets: assetsRes.data || [],
         profile,
-        needsMigration: false,
+        needsMigration: Boolean(profileErr),
         deletedExpiredCount,
       },
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (err) {
-    console.error("GET /api/admin/instagram-preview exception:", err);
-    return NextResponse.json(
-      { error: "Erreur serveur lors du chargement du studio Instagram." },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return studioErrorResponse(err, "Chargement du Studio Instagram");
   }
 }
 
@@ -342,22 +396,20 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const formData = await req.formData();
-    const file = formData.get("file") as File | null;
+    const formData = await readFormData(req);
+    const file = formData.get("file");
     const rawType = String(formData.get("asset_type") || "").trim();
     const title = String(formData.get("title") || "").trim().slice(0, 80);
     const caption = String(formData.get("caption") || "").trim().slice(0, 400);
     const showInMainGrid =
       String(formData.get("show_in_main_grid") ?? "true") !== "false";
-    const originalSize = Number(formData.get("original_size") || file?.size || 0);
-    const compressedSize = Number(formData.get("compressed_size") || file?.size || 0);
-
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json(
         { error: "Aucun fichier image reçu." },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
+    const originalSize = Number(formData.get("original_size") || file.size);
 
     if (rawType !== "highlight" && rawType !== "post" && rawType !== "reel") {
       return NextResponse.json(
@@ -375,7 +427,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = studioSupabase();
     await cleanupExpiredAssets(supabaseAdmin);
 
     const { imageUrl, storagePath: savedStoragePath, byteLength } =
@@ -393,7 +445,7 @@ export async function POST(req: NextRequest) {
           image_url: imageUrl,
           storage_path: savedStoragePath,
           original_size: Number.isFinite(originalSize) ? Math.round(originalSize) : 0,
-          compressed_size: Number.isFinite(compressedSize) ? Math.round(compressedSize) : byteLength,
+          compressed_size: byteLength,
           sort_order: 0,
           show_in_main_grid: showInMainGrid,
           created_by: auth.email,
@@ -409,20 +461,7 @@ export async function POST(req: NextRequest) {
       if (savedStoragePath) {
         await removeStoredImages(supabaseAdmin, [savedStoragePath]);
       }
-      if (isMissingTableError(insertErr)) {
-        return NextResponse.json(
-          {
-            error:
-              "La table Supabase instagram_preview_assets est introuvable. Exécutez la migration SQL.",
-            needsMigration: true,
-          },
-          { status: 503, headers: NO_STORE_HEADERS }
-        );
-      }
-      return NextResponse.json(
-        { error: insertErr?.message || "Erreur lors de l'enregistrement du visuel." },
-        { status: 500, headers: NO_STORE_HEADERS }
-      );
+      throw databaseError("Enregistrement du visuel Instagram", insertErr);
     }
 
     return NextResponse.json(
@@ -430,11 +469,7 @@ export async function POST(req: NextRequest) {
       { status: 201, headers: NO_STORE_HEADERS }
     );
   } catch (err) {
-    console.error("POST /api/admin/instagram-preview exception:", err);
-    return NextResponse.json(
-      { error: "Erreur serveur lors du téléversement." },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return studioErrorResponse(err, "Téléversement du visuel Instagram");
   }
 }
 
@@ -451,7 +486,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const contentType = req.headers.get("content-type") || "";
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = studioSupabase();
 
     // JSON body -> reorder assets OR quick toggle show_in_main_grid
     if (contentType.includes("application/json")) {
@@ -498,7 +533,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     // FormData -> edit asset metadata and/or swap image
-    const formData = await req.formData();
+    const formData = await readFormData(req);
     const id = String(formData.get("id") || "").trim();
     if (!id) {
       return NextResponse.json(
@@ -513,7 +548,8 @@ export async function PATCH(req: NextRequest) {
       .eq("id", id)
       .maybeSingle();
 
-    if (fetchErr || !existing) {
+    if (fetchErr) throw databaseError("Lecture du visuel Instagram", fetchErr);
+    if (!existing) {
       return NextResponse.json(
         { error: "Visuel introuvable." },
         { status: 404, headers: NO_STORE_HEADERS }
@@ -531,7 +567,7 @@ export async function PATCH(req: NextRequest) {
     const title = String(formData.get("title") ?? "").trim().slice(0, 80);
     const caption = String(formData.get("caption") ?? "").trim().slice(0, 400);
     const showInMainGridRaw = formData.get("show_in_main_grid");
-    const file = formData.get("file") as File | null;
+    const file = formData.get("file");
 
     const updates: Record<string, unknown> = {
       asset_type: rawType,
@@ -543,7 +579,8 @@ export async function PATCH(req: NextRequest) {
     }
 
     let replacement: Awaited<ReturnType<typeof uploadImageToStorage>> | undefined;
-    if (file && file.size > 0) {
+    if (file !== null) {
+      if (!(file instanceof File)) throw new StudioRequestError("Le visuel doit être un fichier image.", 400);
       const fileError = validateImageFile(file);
       if (fileError) {
         return NextResponse.json(
@@ -553,33 +590,35 @@ export async function PATCH(req: NextRequest) {
       }
 
       const originalSize = Number(formData.get("original_size") || file.size);
-      const compressedSize = Number(formData.get("compressed_size") || file.size);
-
       replacement = await uploadImageToStorage(supabaseAdmin, file, rawType);
 
       updates.image_url = replacement.imageUrl;
       updates.storage_path = replacement.storagePath;
       updates.original_size = Number.isFinite(originalSize) ? Math.round(originalSize) : 0;
-      updates.compressed_size = Number.isFinite(compressedSize) ? Math.round(compressedSize) : replacement.byteLength;
+      updates.compressed_size = replacement.byteLength;
     }
 
-    const { data: updated, error: updateErr } = await supabaseAdmin
+    let update = supabaseAdmin
       .from("instagram_preview_assets")
       .update(updates)
-      .eq("id", id)
+      .eq("id", id);
+    if (replacement) {
+      update = existing.storage_path === null
+        ? update.is("storage_path", null)
+        : update.eq("storage_path", existing.storage_path);
+    }
+    const { data: updated, error: updateErr } = await update
       .select(
         "id, asset_type, title, caption, image_url, storage_path, original_size, compressed_size, sort_order, show_in_main_grid, created_by, expires_at, created_at"
       )
-      .single();
+      .maybeSingle();
 
     if (updateErr || !updated) {
       if (replacement?.storagePath) {
         await removeStoredImages(supabaseAdmin, [replacement.storagePath]);
       }
-      return NextResponse.json(
-        { error: updateErr?.message || "Erreur lors de la mise à jour du visuel." },
-        { status: 500, headers: NO_STORE_HEADERS }
-      );
+      if (updateErr) throw databaseError("Mise à jour du visuel Instagram", updateErr);
+      throw new StudioRequestError("Ce visuel a changé pendant l’envoi. Rechargez le Studio et réessayez.", 409);
     }
 
     if (replacement && existing.storage_path) {
@@ -591,11 +630,7 @@ export async function PATCH(req: NextRequest) {
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (err) {
-    console.error("PATCH /api/admin/instagram-preview exception:", err);
-    return NextResponse.json(
-      { error: "Erreur serveur lors de la modification." },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return studioErrorResponse(err, "Modification du visuel Instagram");
   }
 }
 
@@ -611,106 +646,87 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
-    const formData = await req.formData();
-    const handle = String(formData.get("handle") || "teflook")
-      .trim()
-      .replace(/^@+/, "")
-      .slice(0, 40) || "teflook";
-    const displayName = String(formData.get("display_name") ?? "").trim().slice(0, 80);
-    const bio = String(formData.get("bio") ?? "").slice(0, 300);
-    const bioLink = String(formData.get("bio_link") ?? "").trim().slice(0, 120);
-    const postsCount = String(formData.get("posts_count") ?? "12").trim().slice(0, 24);
-    const followersCount = String(formData.get("followers_count") ?? "14,2 K").trim().slice(0, 24);
-    const followingCount = String(formData.get("following_count") ?? "48").trim().slice(0, 24);
-    const removeAvatar = String(formData.get("remove_avatar") || "") === "true";
-    const avatarFile = formData.get("avatar") as File | null;
+    const isJson = req.headers.get("content-type")?.includes("application/json");
+    const form = isJson ? null : await readFormData(req);
+    const body: unknown = isJson ? await req.json().catch(() => null) : null;
+    if (isJson && (!body || typeof body !== "object" || Array.isArray(body))) {
+      throw new StudioRequestError("Le profil doit être envoyé sous forme d’objet JSON valide.", 400);
+    }
+    const avatarFile = form?.get("avatar") ?? null;
+    const removeAvatar = form?.get("remove_avatar") === "true";
+    if (removeAvatar && !auth.isSuperAdmin && !auth.permissions.instagram_preview.delete) {
+      throw new StudioRequestError("La permission instagram_preview.delete est requise pour supprimer l’avatar.", 403);
+    }
+    if (avatarFile !== null) {
+      if (!(avatarFile instanceof File)) throw new StudioRequestError("L’avatar doit être un fichier image.", 400);
+      const fileError = validateImageFile(avatarFile);
+      if (fileError) throw new StudioRequestError(fileError, 400);
+    }
 
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const limits = {
+      handle: 40, display_name: 80, bio: 300, bio_link: 120,
+      posts_count: 24, followers_count: 24, following_count: 24,
+    };
+    const updates: Record<string, string | null> = {};
+    for (const [key, limit] of Object.entries(limits)) {
+      const value = form ? form.get(key) : (body as Record<string, unknown>)[key];
+      if (value === null || value === undefined) continue;
+      if (typeof value !== "string") {
+        throw new StudioRequestError(`Le champ ${key} doit être du texte.`, 400);
+      }
+      const text = key === "bio" ? value : value.trim();
+      updates[key] = key === "handle"
+        ? text.replace(/^@+/, "").slice(0, limit) || DEFAULT_PROFILE.handle
+        : text.slice(0, limit) || (key.endsWith("_count") ? "0" : "");
+    }
+    const changesAvatar = removeAvatar || avatarFile instanceof File;
+    if (!changesAvatar && Object.keys(updates).length === 0) {
+      throw new StudioRequestError("Aucun champ de profil à enregistrer.", 400);
+    }
+    updates.updated_at = new Date().toISOString();
 
-    const { data: existingProfile } = await supabaseAdmin
-      .from("instagram_preview_profile")
-      .select("avatar_url, avatar_storage_path")
+    const supabaseAdmin = studioSupabase();
+    const profiles = supabaseAdmin.from("instagram_preview_profile");
+    const action = changesAvatar ? "Mise à jour de l’avatar Instagram" : "Enregistrement du profil Instagram";
+
+    if (!changesAvatar) {
+      const { data, error } = await profiles
+        .upsert({ id: "default", ...updates }, { onConflict: "id", defaultToNull: false })
+        .select(PROFILE_FIELDS)
+        .single();
+      if (error || !data) throw databaseError(action, error);
+      return NextResponse.json({ profile: data }, { headers: NO_STORE_HEADERS });
+    }
+
+    const { data: existing, error: lookupError } = await profiles
+      .select("avatar_storage_path")
       .eq("id", "default")
       .maybeSingle();
+    if (lookupError) throw databaseError("Lecture de l’avatar Instagram", lookupError);
 
-    let nextAvatarUrl: string | null = existingProfile?.avatar_url || null;
-    const previousAvatarStoragePath: string | null = existingProfile?.avatar_storage_path || null;
-    let nextAvatarStoragePath = previousAvatarStoragePath;
+    const uploaded = !removeAvatar && avatarFile instanceof File
+      ? await uploadImageToStorage(supabaseAdmin, avatarFile, "avatar")
+      : null;
+    updates.avatar_url = uploaded?.imageUrl ?? null;
+    updates.avatar_storage_path = uploaded?.storagePath ?? null;
 
-    if (removeAvatar) {
-      nextAvatarUrl = null;
-      nextAvatarStoragePath = null;
-    } else if (avatarFile && avatarFile.size > 0) {
-      const fileError = validateImageFile(avatarFile);
-      if (fileError) {
-        return NextResponse.json(
-          { error: fileError },
-          { status: 400, headers: NO_STORE_HEADERS }
-        );
-      }
-
-      const uploaded = await uploadImageToStorage(supabaseAdmin, avatarFile, "avatar");
-      nextAvatarUrl = uploaded.imageUrl;
-      nextAvatarStoragePath = uploaded.storagePath;
+    const previousPath = existing?.avatar_storage_path ?? null;
+    let write = existing ? profiles.update(updates).eq("id", "default") : profiles.insert({ id: "default", ...updates });
+    if (existing) {
+      write = previousPath === null ? write.is("avatar_storage_path", null) : write.eq("avatar_storage_path", previousPath);
     }
+    const { data, error } = await write.select(PROFILE_FIELDS).maybeSingle();
 
-    const { data: savedProfile, error: upsertErr } = await supabaseAdmin
-      .from("instagram_preview_profile")
-      .upsert(
-        {
-          id: "default",
-          handle,
-          display_name: displayName,
-          bio,
-          bio_link: bioLink,
-          avatar_url: nextAvatarUrl,
-          avatar_storage_path: nextAvatarStoragePath,
-          posts_count: postsCount || "0",
-          followers_count: followersCount || "0",
-          following_count: followingCount || "0",
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" }
-      )
-      .select(
-        "handle, display_name, bio, bio_link, avatar_url, posts_count, followers_count, following_count"
-      )
-      .single();
-
-    if (upsertErr || !savedProfile) {
-      if (nextAvatarStoragePath && nextAvatarStoragePath !== previousAvatarStoragePath) {
-        await removeStoredImages(supabaseAdmin, [nextAvatarStoragePath]);
-      }
-      if (isMissingTableError(upsertErr)) {
-        return NextResponse.json(
-          {
-            error:
-              "La table Supabase instagram_preview_profile est introuvable. Exécutez la migration SQL.",
-            needsMigration: true,
-          },
-          { status: 503, headers: NO_STORE_HEADERS }
-        );
-      }
-      return NextResponse.json(
-        { error: upsertErr?.message || "Erreur lors de l'enregistrement du profil." },
-        { status: 500, headers: NO_STORE_HEADERS }
-      );
+    if (error || !data) {
+      if (uploaded) await removeStoredImages(supabaseAdmin, [uploaded.storagePath]);
+      if (error && error.code !== "23505") throw databaseError(action, error);
+      throw new StudioRequestError("L’avatar a changé pendant l’envoi. Rechargez le Studio et réessayez.", 409);
     }
+    if (previousPath) await removeStoredImages(supabaseAdmin, [previousPath]);
 
-    if (previousAvatarStoragePath && previousAvatarStoragePath !== nextAvatarStoragePath) {
-      await removeStoredImages(supabaseAdmin, [previousAvatarStoragePath]);
-    }
-
-    return NextResponse.json(
-      { profile: savedProfile },
-      { status: 200, headers: NO_STORE_HEADERS }
-    );
+    return NextResponse.json({ profile: data }, { headers: NO_STORE_HEADERS });
   } catch (err) {
-    console.error("PUT /api/admin/instagram-preview exception:", err);
-    return NextResponse.json(
-      { error: "Erreur serveur lors de la sauvegarde du profil." },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return studioErrorResponse(err, "Enregistrement du profil Instagram");
   }
 }
 
@@ -728,16 +744,19 @@ export async function DELETE(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const removeAvatar = url.searchParams.get("profile_avatar") === "true";
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = studioSupabase();
 
     if (removeAvatar) {
-      const { data: existingProfile } = await supabaseAdmin
+      const { data: existingProfile, error: lookupError } = await supabaseAdmin
         .from("instagram_preview_profile")
         .select("avatar_storage_path")
         .eq("id", "default")
         .maybeSingle();
 
-      const { error: updateError } = await supabaseAdmin
+      if (lookupError) throw databaseError("Lecture de l’avatar Instagram", lookupError);
+
+      const previousPath = existingProfile?.avatar_storage_path ?? null;
+      const update = supabaseAdmin
         .from("instagram_preview_profile")
         .update({
           avatar_url: null,
@@ -745,11 +764,15 @@ export async function DELETE(req: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq("id", "default");
-      if (updateError) throw updateError;
-
-      if (existingProfile?.avatar_storage_path) {
-        await removeStoredImages(supabaseAdmin, [existingProfile.avatar_storage_path]);
+      const { data: removed, error: updateError } = await (previousPath === null
+        ? update.is("avatar_storage_path", null)
+        : update.eq("avatar_storage_path", previousPath)).select("id").maybeSingle();
+      if (updateError) throw databaseError("Suppression de l’avatar Instagram", updateError);
+      if (existingProfile && !removed) {
+        throw new StudioRequestError("L’avatar a changé. Rechargez le Studio et réessayez.", 409);
       }
+
+      if (previousPath) await removeStoredImages(supabaseAdmin, [previousPath]);
 
       return NextResponse.json({ success: true }, { status: 200, headers: NO_STORE_HEADERS });
     }
@@ -793,10 +816,6 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true }, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err) {
-    console.error("DELETE /api/admin/instagram-preview exception:", err);
-    return NextResponse.json(
-      { error: "Erreur serveur lors de la suppression." },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return studioErrorResponse(err, "Suppression dans le Studio Instagram");
   }
 }
