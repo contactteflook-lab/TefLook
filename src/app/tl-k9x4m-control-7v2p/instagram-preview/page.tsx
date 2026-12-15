@@ -16,6 +16,7 @@ import {
   ImagePlus,
   Link as LinkIcon,
   LoaderCircle,
+  Maximize2,
   MessageCircle,
   Moon,
   Pencil,
@@ -252,12 +253,61 @@ function normalizeDisplayHref(rawLink: string): string {
   return `https://${trimmed}`;
 }
 
+function InstagramPreviewSurface({
+  fullView,
+  isDark,
+  onClose,
+  children,
+}: {
+  fullView: boolean;
+  isDark: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (fullView && dialog && !dialog.open) dialog.showModal();
+  }, [fullView]);
+
+  if (!fullView) {
+    return <div className="flex justify-center px-1 pt-1 pb-8 sm:pt-2">{children}</div>;
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-label="Aperçu Instagram en plein écran"
+      onClose={onClose}
+      className={cn(
+        "fixed inset-0 z-50 m-0 h-dvh max-h-none w-full max-w-none justify-center overflow-hidden overscroll-none open:flex",
+        "pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:bg-transparent md:p-0 md:backdrop:bg-black/75",
+        isDark ? "bg-black" : "bg-white"
+      )}
+    >
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => dialogRef.current?.close()}
+        className="absolute top-[calc(env(safe-area-inset-top)+0.25rem)] right-[calc(env(safe-area-inset-right)+0.5rem)] z-30 h-10 gap-1.5 rounded-full border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-900 shadow-sm hover:bg-neutral-100 hover:text-neutral-900 md:top-4 md:right-4"
+      >
+        <X size={16} aria-hidden="true" />
+        Fermer
+      </Button>
+      {children}
+    </dialog>
+  );
+}
+
 export default function AdminInstagramPreviewPage() {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const canEdit = isSuperAdmin || permissions.instagram_preview.edit;
   const canDelete = isSuperAdmin || permissions.instagram_preview.delete;
 
   const [studioTab, setStudioTab] = useState<StudioTab>("preview");
+  const [fullView, setFullView] = useState(false);
+  const fullViewButtonRef = useRef<HTMLButtonElement>(null);
   const [assets, setAssets] = useState<InstagramPreviewAsset[]>([]);
   const [profile, setProfile] = useState<InstagramProfileConfig>(DEFAULT_PROFILE);
   const [isLoading, setIsLoading] = useState(true);
@@ -676,61 +726,84 @@ export default function AdminInstagramPreviewPage() {
         </div>
       )}
 
-      <div
-        role="tablist"
-        aria-label="Studio Instagram"
-        className="mx-auto grid w-full max-w-md grid-cols-2 gap-1 rounded-xl border border-border bg-muted p-1"
-      >
-        {STUDIO_TABS.map(({ id, label, icon: Icon }, index) => (
-          <button
-            key={id}
-            id={`instagram-studio-tab-${id}`}
-            type="button"
-            role="tab"
-            aria-selected={studioTab === id}
-            aria-controls={`instagram-studio-panel-${id}`}
-            tabIndex={studioTab === id ? 0 : -1}
-            onClick={() => setStudioTab(id)}
-            onKeyDown={(event) => {
-              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-              event.preventDefault();
-              const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
-              const next = STUDIO_TABS[nextIndex].id;
-              setStudioTab(next);
-              document.getElementById(`instagram-studio-tab-${next}`)?.focus();
-            }}
-            className={cn(
-              "flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-1.5 py-2.5 text-center text-xs font-semibold leading-tight transition-colors sm:gap-2 sm:px-3 sm:text-sm",
-              studioTab === id
-                ? "border-border bg-card text-foreground shadow-xs"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Icon size={16} className="shrink-0" aria-hidden="true" />
-            {label}
-          </button>
-        ))}
+      <div className="mx-auto flex w-full max-w-xl items-center gap-2">
+        <div
+          role="tablist"
+          aria-label="Studio Instagram"
+          className="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-xl border border-border bg-muted p-1"
+        >
+          {STUDIO_TABS.map(({ id, label, icon: Icon }, index) => (
+            <button
+              key={id}
+              id={`instagram-studio-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={studioTab === id}
+              aria-controls={`instagram-studio-panel-${id}`}
+              tabIndex={studioTab === id ? 0 : -1}
+              onClick={() => setStudioTab(id)}
+              onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+                const next = STUDIO_TABS[nextIndex].id;
+                setStudioTab(next);
+                document.getElementById(`instagram-studio-tab-${next}`)?.focus();
+              }}
+              className={cn(
+                "flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-1.5 py-2.5 text-center text-xs font-semibold leading-tight transition-colors sm:gap-2 sm:px-3 sm:text-sm",
+                studioTab === id
+                  ? "border-border bg-card text-foreground shadow-xs"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Icon size={16} className="shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+        <Button
+          ref={fullViewButtonRef}
+          type="button"
+          variant="outline"
+          aria-haspopup="dialog"
+          onClick={() => setFullView(true)}
+          className={cn(settingsAction, "shrink-0 gap-1.5 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm")}
+        >
+          <Maximize2 size={16} aria-hidden="true" />
+          Plein écran
+        </Button>
       </div>
 
       <section
         id="instagram-studio-panel-preview"
         role="tabpanel"
         aria-labelledby="instagram-studio-tab-preview"
-        hidden={studioTab !== "preview"}
+        hidden={studioTab !== "preview" && !fullView}
       >
-        <div className="flex justify-center px-1 pt-1 pb-8 sm:pt-2">
+        <InstagramPreviewSurface
+          fullView={fullView}
+          isDark={isIgDark}
+          onClose={() => {
+            setFullView(false);
+            fullViewButtonRef.current?.focus();
+          }}
+        >
           <div
-            style={{
+            style={fullView ? undefined : {
               width: `min(100%, ${device.width}px, max(290px, calc((100dvh - 10rem) * ${phoneAspectRatio})))`,
               aspectRatio: phoneAspectRatio,
             }}
             className={cn(
-              "relative rounded-[36px] border-[8px] sm:rounded-[44px] sm:border-[10px] border-[#1A2421] shadow-2xl overflow-hidden flex flex-col select-none transition-colors duration-200",
+              "relative flex flex-col overflow-hidden select-none transition-colors duration-200",
+              fullView
+                ? "h-full w-full md:w-[402px] md:rounded-[44px] md:border-[10px] md:border-[#1A2421] md:shadow-2xl"
+                : "rounded-[36px] border-[8px] border-[#1A2421] shadow-2xl sm:rounded-[44px] sm:border-[10px]",
               isIgDark ? "bg-black text-white" : "bg-white text-neutral-900"
             )}
           >
             {/* Device Top Notch / Status Bar */}
-            <div className="px-6 pt-3 pb-2 flex items-center justify-between text-[11px] font-bold shrink-0">
+            <div className={cn("px-6 pt-3 pb-2 flex items-center justify-between text-[11px] font-bold shrink-0", fullView && "max-md:hidden")}>
               <span>20:42</span>
               {device.notch === "island" && (
                 <div className="w-24 h-5 rounded-full bg-black border border-neutral-800" />
@@ -748,6 +821,7 @@ export default function AdminInstagramPreviewPage() {
             <div
               className={cn(
                 "px-4 py-2 flex items-center justify-between border-b shrink-0",
+                fullView && "max-md:min-h-12 max-md:pr-28",
                 isIgDark ? "border-neutral-800" : "border-neutral-100"
               )}
             >
@@ -955,7 +1029,7 @@ export default function AdminInstagramPreviewPage() {
                   isIgDark ? "bg-black/95 text-white" : "bg-white/98 text-neutral-900"
                 )}
               >
-                <div className="flex items-center justify-between pt-4 pb-2">
+                <div className={cn("flex items-center justify-between pt-4 pb-2", fullView && "max-md:pr-24 max-md:pt-0")}>
                   <div className="flex items-center gap-2">
                     {profile.avatar_url ? (
                       <img
@@ -1015,7 +1089,7 @@ export default function AdminInstagramPreviewPage() {
               </div>
             )}
           </div>
-        </div>
+        </InstagramPreviewSurface>
       </section>
 
       <section
