@@ -1,5 +1,6 @@
 "use client";
 
+import { requireAdminConnection } from "@/lib/admin-offline";
 import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -60,6 +61,7 @@ export function AdminSiteSettingsForm({ section }: { section: "general" | "whats
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!requireAdminConnection()) return;
     if (!canEditSettings) return;
     setIsSaving(true);
 
@@ -257,6 +259,9 @@ export function AdminSiteSettingsForm({ section }: { section: "general" | "whats
 
                   <a
                     href={testWhatsAppUrl}
+                    onClick={(event) => {
+                      if (!requireAdminConnection()) event.preventDefault();
+                    }}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-border text-xs font-bold text-foreground hover:border-[#25D366] hover:text-[#25D366] transition-colors shadow-2xs sm:w-auto"

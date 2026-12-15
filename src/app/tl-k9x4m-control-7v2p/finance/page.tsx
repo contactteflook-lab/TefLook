@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -315,7 +316,7 @@ export default function AdminFinancePage() {
     if (simulatedExtraAds <= 0 || savingQuickAdSpend) return;
     setSavingQuickAdSpend(true);
     try {
-      const res = await fetch("/api/admin/finance", {
+      const res = await adminFetch("/api/admin/finance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -408,7 +409,7 @@ export default function AdminFinancePage() {
 
   async function handleDeleteExpense(id: string) {
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/finance?id=${encodeURIComponent(id)}`,
         {
           method: "DELETE",
@@ -584,7 +585,7 @@ export default function AdminFinancePage() {
                 Renseignez le champ COGS pour affiner votre marge nette réelle.
               </span>
             </div>
-            <Link
+            <Link prefetch={false}
               href={ADMIN_PRODUCTS_PATH}
               className="text-[#2A7B7B] font-bold hover:underline shrink-0"
             >

@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -170,7 +171,7 @@ export default function AdminResearchDossierPage() {
       if (!entryId || !productName.trim() || saving) return;
       setSaving(true);
       try {
-        const res = await fetch("/api/research", {
+        const res = await adminFetch("/api/research", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -280,7 +281,7 @@ export default function AdminResearchDossierPage() {
       const fd = new FormData();
       fd.append("file", compressed.file);
       fd.append("entryId", entryId);
-      const res = await fetch("/api/research/assets", {
+      const res = await adminFetch("/api/research/assets", {
         method: "POST",
         body: fd,
       });
@@ -309,7 +310,7 @@ export default function AdminResearchDossierPage() {
     setThumbnailUrl("");
     markDirty();
     try {
-      await fetch("/api/research/assets", {
+      await adminFetch("/api/research/assets", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: prev, entryId }),
@@ -398,7 +399,7 @@ export default function AdminResearchDossierPage() {
     if (!entryId || deleting) return;
     setDeleting(true);
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/research?id=${encodeURIComponent(entryId)}`,
         { method: "DELETE" }
       );
@@ -435,7 +436,7 @@ export default function AdminResearchDossierPage() {
           Dossier introuvable
         </h1>
         <p className="text-sm text-muted-foreground">{loadError}</p>
-        <Link href="/tl-k9x4m-control-7v2p/research">
+        <Link prefetch={false} href="/tl-k9x4m-control-7v2p/research">
           <Button className="bg-[#2A7B7B] text-white rounded-xl text-xs gap-1.5 cursor-pointer">
             <ArrowLeft size={14} />
             Retour au Hub Research
@@ -467,7 +468,7 @@ export default function AdminResearchDossierPage() {
       {/* Top Sticky Action Bar */}
       <div className="flex flex-col gap-3 border-b border-border pb-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
         <div className="admin-page-actions flex flex-wrap items-center gap-3">
-          <Link
+          <Link prefetch={false}
             href="/tl-k9x4m-control-7v2p/research"
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:border-[#2A7B7B] hover:text-[#2A7B7B] transition"
           >

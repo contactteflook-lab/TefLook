@@ -493,7 +493,7 @@ export function AdminSidebar({
               : item.badge;
 
             return (
-              <Link
+              <Link prefetch={false}
                 key={`${item.href}-${item.label}`}
                 href={item.href}
                 onClick={onCloseMobileSidebar}
@@ -569,7 +569,7 @@ export function AdminSidebar({
                     : null;
 
                 return (
-                  <Link
+                  <Link prefetch={false}
                     key={`${item.href}-${item.label}`}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
@@ -658,7 +658,7 @@ export function AdminSidebar({
           {/* Direct Overview Link */}
           {canViewOverview &&
             (collapsed ? (
-              <Link
+              <Link prefetch={false}
                 href={ADMIN_BASE_PATH}
                 aria-current={pathname === ADMIN_BASE_PATH ? "page" : undefined}
                 onClick={onCloseMobileSidebar}
@@ -677,7 +677,7 @@ export function AdminSidebar({
                 <LayoutDashboard size={18} />
               </Link>
             ) : (
-              <Link
+              <Link prefetch={false}
                 href={ADMIN_BASE_PATH}
                 aria-current={pathname === ADMIN_BASE_PATH ? "page" : undefined}
                 onClick={onCloseMobileSidebar}
@@ -711,7 +711,7 @@ export function AdminSidebar({
           <div className="pt-2 border-t border-border space-y-1.5">
             {collapsed ? (
               <>
-                <Link
+                <Link prefetch={false}
                   href="/"
                   target="_blank"
                   onMouseEnter={(e) =>
@@ -741,7 +741,7 @@ export function AdminSidebar({
               </>
             ) : (
               <>
-                <Link
+                <Link prefetch={false}
                   href="/"
                   target="_blank"
                   className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold admin-nav-idle transition-colors"

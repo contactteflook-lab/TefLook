@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -371,7 +372,7 @@ export default function AdminInstagramPreviewPage() {
       fd.append("avatar", compressedAvatar);
     }
 
-    const res = await fetch("/api/admin/instagram-preview", {
+    const res = await adminFetch("/api/admin/instagram-preview", {
       method: "PUT",
       credentials: "same-origin",
       body: fd,
@@ -428,7 +429,7 @@ export default function AdminInstagramPreviewPage() {
     if (!window.confirm("Supprimer la photo de profil actuelle ?")) return;
     setIsUploadingAvatar(true);
     try {
-      const res = await fetch("/api/admin/instagram-preview?profile_avatar=true", {
+      const res = await adminFetch("/api/admin/instagram-preview?profile_avatar=true", {
         method: "DELETE",
         credentials: "same-origin",
       });
@@ -475,7 +476,7 @@ export default function AdminInstagramPreviewPage() {
       fd.append("original_size", String(originalSize));
       fd.append("compressed_size", String(compressedSize));
 
-      const res = await fetch("/api/admin/instagram-preview", {
+      const res = await adminFetch("/api/admin/instagram-preview", {
         method: "POST",
         credentials: "same-origin",
         body: fd,
@@ -523,7 +524,7 @@ export default function AdminInstagramPreviewPage() {
       prev.map((a) => (a.id === asset.id ? { ...a, show_in_main_grid: nextVal } : a))
     );
 
-    const res = await fetch("/api/admin/instagram-preview", {
+    const res = await adminFetch("/api/admin/instagram-preview", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
@@ -575,7 +576,7 @@ export default function AdminInstagramPreviewPage() {
         fd.append("compressed_size", String(compressedSize));
       }
 
-      const res = await fetch("/api/admin/instagram-preview", {
+      const res = await adminFetch("/api/admin/instagram-preview", {
         method: "PATCH",
         credentials: "same-origin",
         body: fd,
@@ -612,7 +613,7 @@ export default function AdminInstagramPreviewPage() {
     reordered.splice(targetIndex, 0, moved);
     setAssets(reordered);
 
-    await fetch("/api/admin/instagram-preview", {
+    await adminFetch("/api/admin/instagram-preview", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
@@ -626,7 +627,7 @@ export default function AdminInstagramPreviewPage() {
       return;
     }
 
-    const res = await fetch(
+    const res = await adminFetch(
       `/api/admin/instagram-preview?id=${encodeURIComponent(asset.id)}`,
       { method: "DELETE", credentials: "same-origin" }
     );

@@ -1,5 +1,6 @@
 "use client";
 
+import { requireAdminConnection } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -162,6 +163,7 @@ export default function AdminCheckoutFieldsPage() {
       const expectedVersion = mutationVersionRef.current;
 
       const task = saveQueueRef.current.then(async () => {
+        if (!requireAdminConnection()) return false;
         setIsSaving(true);
         const res = await saveCheckoutFields(normalizedSnapshot);
         setIsSaving(false);
@@ -301,6 +303,7 @@ export default function AdminCheckoutFieldsPage() {
   }
 
   async function handleConfirmDeleteField() {
+    if (!requireAdminConnection()) return;
     if (!fieldToDelete || isDeleting) return;
     const target = fieldToDelete;
     setIsDeleting(true);
@@ -363,6 +366,7 @@ export default function AdminCheckoutFieldsPage() {
 
   async function handleCreateField(e: React.FormEvent) {
     e.preventDefault();
+    if (!requireAdminConnection()) return;
     const labelFr = newField.label_fr.trim();
     if (!labelFr) {
       showToast("Veuillez saisir un libellé en français.", "error");
@@ -436,6 +440,7 @@ export default function AdminCheckoutFieldsPage() {
   }
 
   async function handleSaveAll() {
+    if (!requireAdminConnection()) return;
     await persistFields(latestFieldsRef.current, {
       force: true,
       successMessage:
@@ -444,6 +449,7 @@ export default function AdminCheckoutFieldsPage() {
   }
 
   function handleResetDefaults() {
+    if (!requireAdminConnection()) return;
     requestReset({
       message:
         "Voulez-vous vraiment réinitialiser cette section par défaut ? Vos champs actuels du formulaire checkout seront remplacés.",

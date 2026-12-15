@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, MessageCircle, ShoppingBag, Star, X } from "lucide-react";
@@ -59,6 +60,7 @@ export function AdminNotificationsBell() {
   );
 
   const syncNotifications = useCallback(async () => {
+    if (!navigator.onLine) return;
     try {
       const [local, whatsapp] = await Promise.all([
         fetchRecentAdminNotifications(),
@@ -222,7 +224,7 @@ export function AdminNotificationsBell() {
   const unreadCount = whatsappUnread + notifications.filter((n) => n.type !== "whatsapp" && !n.isRead).length;
 
   function acknowledgeWhatsApp(id?: string) {
-    void fetch("/api/admin/whatsapp-notifications", {
+    void adminFetch("/api/admin/whatsapp-notifications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(id ? { id: id.slice("whatsapp:".length) } : {}),

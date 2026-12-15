@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Radar, Save, Search, Sparkles } from "lucide-react";
@@ -44,7 +45,7 @@ function notesHtml(evidence: RadarEvidence, analysis: RadarAnalysis | null, topi
 }
 
 async function post<T>(path: string, data: object): Promise<T> {
-  const response = await fetch(path, {
+  const response = await adminFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -189,7 +190,7 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
             <Button type="button" variant="outline" disabled={!hasEvidence || Boolean(pending) || Boolean(savedId)} onClick={save} className="gap-2">
               <Save size={16} /> {pending === "save" ? "Enregistrement…" : "Enregistrer note"}
             </Button>
-            {savedId && <Link href={`${ADMIN_RESEARCH_PATH}/${savedId}`} className="text-sm font-semibold text-brand-teal underline">Ouvrir la note</Link>}
+            {savedId && <Link prefetch={false} href={`${ADMIN_RESEARCH_PATH}/${savedId}`} className="text-sm font-semibold text-brand-teal underline">Ouvrir la note</Link>}
           </div>
           {analysis && (
             <section className="grid gap-4 lg:grid-cols-2">

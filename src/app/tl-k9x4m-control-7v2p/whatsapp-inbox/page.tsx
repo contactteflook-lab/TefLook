@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import { type FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -62,7 +63,7 @@ function ThreadBadges({ thread }: { thread: WhatsAppConversation }) {
 }
 
 async function request<T>(path = "", options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, { cache: "no-store", ...options });
+  const res = await adminFetch(`${API}${path}`, { cache: "no-store", ...options });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Le service WhatsApp est indisponible.");
   return data;
@@ -97,7 +98,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
     if (signal?.aborted) return;
     setPage({ ...data, loadedAt: Date.now() });
     const revision = data.thread.inbound_revision;
-    if (data.thread.unread_count > 0 && lastRead.current !== revision) {
+    if (navigator.onLine && data.thread.unread_count > 0 && lastRead.current !== revision) {
       await mutate({ action: "read", id, revision });
       lastRead.current = revision;
       refreshList();
@@ -110,7 +111,9 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
       if (!abort.signal.aborted) setError(err.message);
     });
     refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 7000);
+    const timer = setInterval(() => {
+      if (navigator.onLine && document.visibilityState === "visible") refresh();
+    }, 7000);
     return () => { abort.abort(); clearInterval(timer); };
   }, [load]);
 
@@ -121,6 +124,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
   }, [lastMessageId]);
 
   async function perform(action: { action: string } & Record<string, unknown>) {
+    if (!requireAdminConnection()) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -199,7 +203,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
           <p className="text-xs text-muted-foreground">
             {thread.mode === "human" ? "Conseiller" : "Bot"}
             {linkedOrder && canViewOrder && (
-              <> · <Link className="underline" href={`${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(linkedOrder)}`}>#{linkedOrder}</Link></>
+              <> · <Link prefetch={false} className="underline" href={`${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(linkedOrder)}`}>#{linkedOrder}</Link></>
             )}
           </p>
           <ThreadBadges thread={thread} />
@@ -419,7 +423,9 @@ function Inbox() {
         .finally(() => { if (!signal.aborted) setLoading(false); });
     }
     const first = setTimeout(refresh, 200);
-    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 7000);
+    const timer = setInterval(() => {
+      if (navigator.onLine && document.visibilityState === "visible") refresh();
+    }, 7000);
     return () => { pending?.abort(); clearTimeout(first); clearInterval(timer); };
   }, [filters, phone, refreshRevision]);
 

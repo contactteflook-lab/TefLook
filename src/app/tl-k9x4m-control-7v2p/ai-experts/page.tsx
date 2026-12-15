@@ -5,6 +5,7 @@ import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext"
 import { AdminThemeContext } from "@/components/admin/AdminThemeContext";
 import { ADMIN_AI_EXPERTS_PATH } from "@/lib/admin-config";
 import { canAccessAdminPath } from "@/lib/admin-rbac";
+import { ADMIN_CONNECTION_REQUIRED, adminFetch } from "@/lib/admin-offline";
 
 const tokenEndpoint = "/api/admin/ai-experts-token";
 
@@ -25,8 +26,12 @@ function AiExpertsWorkspace() {
     const controller = new AbortController();
 
     async function load() {
+      if (!navigator.onLine) {
+        setError(ADMIN_CONNECTION_REQUIRED);
+        return;
+      }
       try {
-        const response = await fetch(tokenEndpoint, {
+        const response = await adminFetch(tokenEndpoint, {
           cache: "no-store",
           signal: controller.signal,
         });

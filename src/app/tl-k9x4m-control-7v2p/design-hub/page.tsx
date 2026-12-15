@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -210,7 +211,7 @@ export default function AdminDesignHubPage() {
       });
       const fd = new FormData();
       fd.append("file", compressed.file);
-      const res = await fetch("/api/upload?folder=catalog", {
+      const res = await adminFetch("/api/upload?folder=catalog", {
         method: "POST",
         body: fd,
       });
@@ -284,7 +285,7 @@ export default function AdminDesignHubPage() {
     if (!assetToDelete || deleting) return;
     setDeleting(true);
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/design-hub?id=${encodeURIComponent(assetToDelete.id)}`,
         { method: "DELETE" }
       );

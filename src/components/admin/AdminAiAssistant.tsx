@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -39,7 +40,7 @@ const historyDate = new Intl.DateTimeFormat("fr-FR", {
 });
 
 async function chatRequest<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, { credentials: "same-origin", cache: "no-store", ...options });
+  const res = await adminFetch(url, { credentials: "same-origin", cache: "no-store", ...options });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body) {
     throw new Error(
@@ -142,10 +143,11 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
   }
 
   async function deleteConversation(id: string) {
+    if (!requireAdminConnection()) return;
     setHistoryAction(id);
     setHistoryError("");
     try {
-      const res = await fetch(`${CONVERSATIONS_URL}/${id}`, {
+      const res = await adminFetch(`${CONVERSATIONS_URL}/${id}`, {
         method: "DELETE",
         credentials: "same-origin",
       });
@@ -166,6 +168,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
   }
 
   async function sendMessage(text: string) {
+    if (!requireAdminConnection()) return;
     const question = text.trim();
     if (!question || busy) return;
 

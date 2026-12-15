@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
@@ -113,7 +114,7 @@ export default function AdminPixelsPage() {
     setConfig(cleaned);
     setSaving(true);
     try {
-      const res = await fetch("/api/pixels", {
+      const res = await adminFetch("/api/pixels", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(cleaned),

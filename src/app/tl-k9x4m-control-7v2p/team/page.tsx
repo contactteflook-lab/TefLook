@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -315,7 +316,7 @@ export default function AdminTeamPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/staff", {
+      const res = await adminFetch("/api/admin/staff", {
         method: editingMember ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
@@ -364,7 +365,7 @@ export default function AdminTeamPage() {
     if (!canEdit || busyId) return;
     setBusyId(member.id);
     try {
-      const res = await fetch("/api/admin/staff", {
+      const res = await adminFetch("/api/admin/staff", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
@@ -405,7 +406,7 @@ export default function AdminTeamPage() {
 
     setBusyId(member.id);
     try {
-      const res = await fetch(`/api/admin/staff?id=${encodeURIComponent(member.id)}`, {
+      const res = await adminFetch(`/api/admin/staff?id=${encodeURIComponent(member.id)}`, {
         method: "DELETE",
         credentials: "same-origin",
       });
@@ -432,7 +433,7 @@ export default function AdminTeamPage() {
 
     setPwdSaving(true);
     try {
-      const res = await fetch("/api/admin/staff", {
+      const res = await adminFetch("/api/admin/staff", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",

@@ -9,6 +9,12 @@ import {
   normalizePermissions,
 } from "./admin-rbac";
 import { supabaseClient } from "./supabaseClient";
+import {
+  ADMIN_CONNECTION_REQUIRED,
+  ADMIN_LAST_SYNC_KEY,
+  clearAdminOfflineData,
+  requireAdminConnection,
+} from "./admin-offline";
 
 const LEGACY_ADMIN_TOKEN_KEY = "teflook_admin_token";
 
@@ -21,6 +27,7 @@ export interface AdminSessionStatus {
   isSuperAdmin?: boolean;
   permissions?: AdminPermissions;
   canUseModeSwitcher?: boolean;
+  connectionRequired?: boolean;
   error?: string;
 }
 
@@ -58,10 +65,11 @@ export async function checkAdminSession(): Promise<AdminSessionStatus> {
 
     return {
       authenticated: false,
+      connectionRequired: res.status === 503,
       error: typeof data?.error === "string" ? data.error : undefined,
     };
   } catch {
-    return { authenticated: false };
+    return { authenticated: false, connectionRequired: true };
   }
 }
 
@@ -69,6 +77,7 @@ export async function signInAdmin(
   email: string,
   password: string
 ): Promise<SignInAdminResult> {
+  if (!requireAdminConnection()) return { success: false, error: ADMIN_CONNECTION_REQUIRED };
   const cleanEmail = email.trim().toLowerCase();
 
   if (!cleanEmail || !password) {
@@ -79,6 +88,7 @@ export async function signInAdmin(
   }
 
   try {
+    await clearAdminOfflineData();
     const { data, error } = await supabaseClient.auth.signInWithPassword({
       email: cleanEmail,
       password,
@@ -127,8 +137,10 @@ export async function signInAdmin(
 
 export async function logoutAdmin(): Promise<void> {
   if (typeof window !== "undefined") {
+    await clearAdminOfflineData();
     try {
       localStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
+      localStorage.removeItem(ADMIN_LAST_SYNC_KEY);
       document.cookie =
         "teflook_admin_auth=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
       document.cookie =

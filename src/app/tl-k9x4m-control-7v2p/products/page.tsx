@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -248,7 +249,7 @@ export default function AdminProductsPage() {
     if (isMigratingImages) return;
     setIsMigratingImages(true);
     try {
-      const res = await fetch("/api/admin/migrate-images", {
+      const res = await adminFetch("/api/admin/migrate-images", {
         method: "POST",
       });
       const json = await res.json().catch(() => ({}));
@@ -508,7 +509,7 @@ export default function AdminProductsPage() {
         compressedItems.map(async ({ file }) => {
           const uploadData = new FormData();
           uploadData.append("file", file);
-          const res = await fetch("/api/upload", {
+          const res = await adminFetch("/api/upload", {
             method: "POST",
             body: uploadData,
           });
@@ -717,7 +718,7 @@ export default function AdminProductsPage() {
 
     setIsSavingProduct(true);
     try {
-      const res = await fetch("/api/products", {
+      const res = await adminFetch("/api/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(productPayload),
@@ -772,7 +773,7 @@ export default function AdminProductsPage() {
       prev.map((p) => (p.id === prod.id ? { ...p, isActive: nextActive } : p))
     );
     try {
-      const res = await fetch("/api/products", {
+      const res = await adminFetch("/api/products", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: prod.id, isActive: nextActive }),
@@ -834,7 +835,7 @@ export default function AdminProductsPage() {
         })
         .filter(Boolean);
 
-      const res = await fetch("/api/products", {
+      const res = await adminFetch("/api/products", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ updates }),
@@ -878,7 +879,7 @@ export default function AdminProductsPage() {
   async function handleDelete(id: string, title: string) {
     if (window.confirm(`Supprimer définitivement "${title}" ?`)) {
       try {
-        const res = await fetch(`/api/products?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+        const res = await adminFetch(`/api/products?id=${encodeURIComponent(id)}`, { method: "DELETE" });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || json?.error) {
           console.error("Failed to delete product:", { status: res.status, json });
@@ -906,7 +907,7 @@ export default function AdminProductsPage() {
   // Clear all products (Fresh database start)
   async function handleConfirmClearAll() {
     try {
-      const res = await fetch("/api/products?all=true", { method: "DELETE" });
+      const res = await adminFetch("/api/products?all=true", { method: "DELETE" });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json?.error) {
         console.error("Clear all API error:", { status: res.status, json });
@@ -931,7 +932,7 @@ export default function AdminProductsPage() {
       confirmLabel: "Oui, réinitialiser",
       successMessage: "Paramètres réinitialisés par défaut",
       onConfirm: async () => {
-        const res = await fetch("/api/products?reset=true", { method: "DELETE" });
+        const res = await adminFetch("/api/products?reset=true", { method: "DELETE" });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || json?.error) {
           throw new Error(

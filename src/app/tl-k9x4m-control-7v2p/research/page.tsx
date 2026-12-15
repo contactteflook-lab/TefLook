@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -247,7 +248,7 @@ export default function AdminResearchPage() {
         .map((k) => k.trim())
         .filter(Boolean)
         .slice(0, 10);
-      const res = await fetch("/api/research/settings", {
+      const res = await adminFetch("/api/research/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -279,6 +280,7 @@ export default function AdminResearchPage() {
 
   async function handleRunManualScan(e?: React.FormEvent) {
     e?.preventDefault();
+    if (!requireAdminConnection()) return;
     if (scanning) return;
     const keywords = scanKeywordsInput
       .split(/[\n,;]+/)
@@ -294,7 +296,7 @@ export default function AdminResearchPage() {
     setScanning(true);
     setScanNotices([]);
     try {
-      const res = await fetch("/api/research/scrape", {
+      const res = await adminFetch("/api/research/scrape", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -334,7 +336,7 @@ export default function AdminResearchPage() {
     if (addingScanId) return;
     setAddingScanId(opp.id);
     try {
-      const res = await fetch("/api/research", {
+      const res = await adminFetch("/api/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -380,7 +382,7 @@ export default function AdminResearchPage() {
       prev.map((e) => (e.id === entry.id ? { ...e, status: nextStatus } : e))
     );
     try {
-      const res = await fetch("/api/research", {
+      const res = await adminFetch("/api/research", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: entry.id, status: nextStatus }),
@@ -398,7 +400,7 @@ export default function AdminResearchPage() {
     if (!newForm.product_name.trim() || creating) return;
     setCreating(true);
     try {
-      const res = await fetch("/api/research", {
+      const res = await adminFetch("/api/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -429,7 +431,7 @@ export default function AdminResearchPage() {
     if (!entryToDelete || deleting) return;
     setDeleting(true);
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/research?id=${encodeURIComponent(entryToDelete.id)}`,
         { method: "DELETE" }
       );
@@ -531,7 +533,7 @@ export default function AdminResearchPage() {
     if (importRowsPreview.length === 0 || importingCsv) return;
     setImportingCsv(true);
     try {
-      const res = await fetch("/api/research", {
+      const res = await adminFetch("/api/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ entries: importRowsPreview }),
@@ -909,7 +911,7 @@ export default function AdminResearchPage() {
                         </div>
 
                         {savedEntryId ? (
-                          <Link href={`/tl-k9x4m-control-7v2p/research/${savedEntryId}`}>
+                          <Link prefetch={false} href={`/tl-k9x4m-control-7v2p/research/${savedEntryId}`}>
                             <Button
                               type="button"
                               size="sm"
@@ -1279,7 +1281,7 @@ export default function AdminResearchPage() {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1.5">
-                          <Link
+                          <Link prefetch={false}
                             href={`/tl-k9x4m-control-7v2p/research/${entry.id}`}
                             className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold text-[#2A7B7B] hover:border-[#2A7B7B]"
                           >
@@ -1401,7 +1403,7 @@ export default function AdminResearchPage() {
                   <span className="text-[11px] text-muted-foreground">
                     {(entry.updated_at || entry.created_at || "").slice(0, 10)}
                   </span>
-                  <Link
+                  <Link prefetch={false}
                     href={`/tl-k9x4m-control-7v2p/research/${entry.id}`}
                     onClick={(e) => e.stopPropagation()}
                     className="inline-flex items-center gap-1 font-bold text-[#2A7B7B] hover:underline"

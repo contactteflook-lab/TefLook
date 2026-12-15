@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -148,7 +149,7 @@ export default function AdminFunnelAnalyticsPage() {
     if (!canEditFunnel) return;
     setIsSavingMetrics(true);
     try {
-      const res = await fetch("/api/analytics/metrics", {
+      const res = await adminFetch("/api/analytics/metrics", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...metricsForm, range }),

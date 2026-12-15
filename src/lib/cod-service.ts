@@ -489,7 +489,7 @@ export async function fetchSyncedCODOrders(): Promise<CODOrder[]> {
   if (typeof window !== "undefined") {
     try {
       const res = await fetch("/api/orders", { cache: "no-store" });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401 || res.status === 403 || res.headers.has("X-Teflook-Admin-Offline")) {
         return [];
       }
       if (res.ok) {
@@ -503,6 +503,7 @@ export async function fetchSyncedCODOrders(): Promise<CODOrder[]> {
     } catch {}
   }
 
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
   const { data, error } = await supabase
     .from("orders")
     .select("*")
@@ -544,7 +545,7 @@ export async function deleteCODOrder(orderId: string): Promise<boolean> {
       const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`, {
         method: "DELETE",
       });
-      if (res.status === 401 || res.status === 403) return false;
+      if (res.status === 401 || res.status === 403 || res.headers.has("X-Teflook-Admin-Offline")) return false;
       if (res.ok) return true;
     } catch {}
   }

@@ -1839,7 +1839,7 @@ export function HunterStageTables({
                   <td role="cell" data-label="Actions & Promotion" className={cn(TD_CLASS, "border-r-0")}>
                     <div className="flex items-center justify-end gap-2">
                       {promotedEntryId ? (
-                        <Link
+                        <Link prefetch={false}
                           href={`${ADMIN_RESEARCH_PATH}/${promotedEntryId}`}
                           className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
                         >

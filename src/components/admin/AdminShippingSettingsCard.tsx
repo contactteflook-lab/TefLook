@@ -1,5 +1,6 @@
 "use client";
 
+import { requireAdminConnection } from "@/lib/admin-offline";
 import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -97,6 +98,7 @@ export function AdminShippingSettingsCard() {
   }, []);
 
   async function handleAddCityRate() {
+    if (!requireAdminConnection()) return;
     const cleanCity = formatCustomCityName(newCity);
     const fee = Math.round(Number(newCityFee) * 100) / 100;
     if (!cleanCity || !Number.isFinite(fee) || fee < 0) {
@@ -145,6 +147,7 @@ export function AdminShippingSettingsCard() {
   }
 
   async function handleRemoveCityRate(cityName: string) {
+    if (!requireAdminConnection()) return;
     const prevShipping = shipping;
     const nextShipping: ShippingSettings = {
       ...prevShipping,
@@ -169,6 +172,7 @@ export function AdminShippingSettingsCard() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!requireAdminConnection()) return;
     if (!canEdit || saving) return;
     setSaving(true);
     try {

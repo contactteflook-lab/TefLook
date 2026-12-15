@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -232,7 +233,7 @@ export default function AdminUpsellsPage() {
         is_active: form.is_active,
       };
 
-      const res = await fetch("/api/upsells", {
+      const res = await adminFetch("/api/upsells", {
         method: editingOffer ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -266,7 +267,7 @@ export default function AdminUpsellsPage() {
     );
 
     try {
-      const res = await fetch("/api/upsells", {
+      const res = await adminFetch("/api/upsells", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: offer.id, is_active: nextActive }),
@@ -293,7 +294,7 @@ export default function AdminUpsellsPage() {
     if (!canDelete || !offerToDelete || deleting) return;
     setDeleting(true);
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/upsells?id=${encodeURIComponent(offerToDelete.id)}`,
         { method: "DELETE" }
       );

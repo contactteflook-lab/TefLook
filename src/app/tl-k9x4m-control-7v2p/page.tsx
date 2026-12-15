@@ -173,7 +173,7 @@ export default function AdminDashboardPage() {
               Commandes récentes
             </h2>
           </div>
-          <Link
+          <Link prefetch={false}
             href={ADMIN_ORDERS_PATH}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-teal hover:text-brand-orange transition-colors"
           >
@@ -206,7 +206,7 @@ export default function AdminDashboardPage() {
                   return (
                     <tr role="row" key={order.id} className="hover:bg-secondary/30 transition-colors">
                       <td data-label="N° Commande" role="cell" className="py-4 px-4 sm:px-6 font-bold text-foreground">
-                        <Link href={`${ADMIN_ORDERS_PATH}?search=${encodeURIComponent(order.id)}`} className="hover:text-brand-teal">
+                        <Link prefetch={false} href={`${ADMIN_ORDERS_PATH}?search=${encodeURIComponent(order.id)}`} className="hover:text-brand-teal">
                           #{order.id}
                         </Link>
                         <span className="block text-[10px] text-muted-foreground font-normal">

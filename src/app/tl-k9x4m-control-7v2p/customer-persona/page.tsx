@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import { Database, LayoutGrid, Sparkles, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { comparePersonaPriority, PRIORITY_TIERS, type BoardItem, type EnrichmentResult, type Persona, type PersonaAction, type PersonaBoard, type Position, type Prediction, type PriorityTier, type RawData, type Remark, type Routine } from "@/lib/customer-persona";
@@ -24,7 +25,7 @@ const tabs = [
 type Tab = (typeof tabs)[number]["key"];
 
 async function request(url: string, options?: RequestInit) {
-  const response = await fetch(url, { cache: "no-store", ...options });
+  const response = await adminFetch(url, { cache: "no-store", ...options });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(data?.error || "Le tableau est momentanément indisponible.");
   return data;

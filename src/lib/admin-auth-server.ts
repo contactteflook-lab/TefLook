@@ -293,6 +293,7 @@ export async function verifyAdminRequestSession(req: NextRequest): Promise<{
   isAdmin: boolean;
   hasAnyUser: boolean;
   email: string | null;
+  userId?: string;
   identity: ResolvedAdminIdentity | null;
   resWithRefreshedCookies: NextResponse;
 }> {
@@ -342,6 +343,7 @@ export async function verifyAdminRequestSession(req: NextRequest): Promise<{
     isAdmin,
     hasAnyUser: true,
     email: user.email,
+    userId: user.id,
     identity,
     resWithRefreshedCookies: res,
   };

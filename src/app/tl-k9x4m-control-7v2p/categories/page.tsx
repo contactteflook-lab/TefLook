@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -182,7 +183,7 @@ export default function AdminCategoriesPage() {
       const uploadData = new FormData();
       uploadData.append("file", compressed.file);
 
-      const res = await fetch("/api/upload?folder=categories", {
+      const res = await adminFetch("/api/upload?folder=categories", {
         method: "POST",
         body: uploadData,
       });
@@ -230,7 +231,7 @@ export default function AdminCategoriesPage() {
     };
 
     try {
-      const res = await fetch("/api/categories", {
+      const res = await adminFetch("/api/categories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -277,7 +278,7 @@ export default function AdminCategoriesPage() {
     if (!window.confirm(`Supprimer le pilier « ${cat.name} » ?`)) return;
 
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/categories?id=${encodeURIComponent(cat.id)}&slug=${encodeURIComponent(cat.slug)}`,
         { method: "DELETE" }
       );
@@ -305,7 +306,7 @@ export default function AdminCategoriesPage() {
       onConfirm: async () => {
         setIsSyncingDefaults(true);
         try {
-          const res = await fetch("/api/categories", {
+          const res = await adminFetch("/api/categories", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "sync_official_pillars" }),

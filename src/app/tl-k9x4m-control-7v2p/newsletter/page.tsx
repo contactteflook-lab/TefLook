@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
@@ -149,7 +150,7 @@ export default function AdminNewsletterPage() {
       prev.map((s) => (s.id === sub.id ? { ...s, status: nextStatus } : s))
     );
 
-    const res = await fetch("/api/newsletter", {
+    const res = await adminFetch("/api/newsletter", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: sub.id, status: nextStatus }),
@@ -171,7 +172,7 @@ export default function AdminNewsletterPage() {
     if (!canDeleteMessages) return;
     if (!window.confirm(`Supprimer l'abonné ${sub.email} ?`)) return;
 
-    const res = await fetch(`/api/newsletter?id=${encodeURIComponent(sub.id)}`, {
+    const res = await adminFetch(`/api/newsletter?id=${encodeURIComponent(sub.id)}`, {
       method: "DELETE",
     });
 

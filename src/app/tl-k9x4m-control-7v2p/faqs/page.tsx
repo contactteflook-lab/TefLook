@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -230,7 +231,7 @@ export default function AdminFaqsPage() {
         show_whatsapp_cta: form.show_whatsapp_cta,
       };
 
-      const res = await fetch("/api/faqs", {
+      const res = await adminFetch("/api/faqs", {
         method: editingFaq ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -264,7 +265,7 @@ export default function AdminFaqsPage() {
 
   async function handleToggleActive(item: FaqRecord) {
     if (!canEdit) return;
-    const res = await fetch("/api/faqs", {
+    const res = await adminFetch("/api/faqs", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: item.id, is_active: !item.is_active }),
@@ -281,7 +282,7 @@ export default function AdminFaqsPage() {
     if (!canDelete || !faqToDelete || deletingFaq) return;
     setDeletingFaq(true);
     try {
-      const res = await fetch(`/api/faqs?id=${encodeURIComponent(faqToDelete.id)}`, {
+      const res = await adminFetch(`/api/faqs?id=${encodeURIComponent(faqToDelete.id)}`, {
         method: "DELETE",
       });
       const json = await res.json().catch(() => ({}));

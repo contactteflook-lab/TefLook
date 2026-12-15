@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -178,7 +179,7 @@ export default function AdminReviewsPage() {
     );
 
     try {
-      const res = await fetch("/api/reviews", {
+      const res = await adminFetch("/api/reviews", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, is_active: newActive }),
@@ -220,7 +221,7 @@ export default function AdminReviewsPage() {
     );
 
     try {
-      const res = await fetch("/api/reviews", {
+      const res = await adminFetch("/api/reviews", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, is_verified: newStatus }),
@@ -250,7 +251,7 @@ export default function AdminReviewsPage() {
       const prevReviews = reviews;
       setReviews((prev) => prev.filter((r) => r.id !== id));
       try {
-        const res = await fetch(`/api/reviews?id=${encodeURIComponent(id)}`, {
+        const res = await adminFetch(`/api/reviews?id=${encodeURIComponent(id)}`, {
           method: "DELETE",
         });
         const data = await res.json().catch(() => ({}));
@@ -280,7 +281,7 @@ export default function AdminReviewsPage() {
       const selectedProd = products.find((p) => p.id === formData.productId);
 
       if (editingReview) {
-        const res = await fetch("/api/reviews", {
+        const res = await adminFetch("/api/reviews", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -310,7 +311,7 @@ export default function AdminReviewsPage() {
         showToast("Avis mis à jour avec succès !");
         router.refresh();
       } else {
-        const res = await fetch("/api/reviews", {
+        const res = await adminFetch("/api/reviews", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

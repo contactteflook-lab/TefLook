@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlignCenter,
@@ -374,7 +375,7 @@ export function ResearchRichEditor({
             formData.append("researchId", researchId);
           }
 
-          const res = await fetch(uploadEndpoint, {
+          const res = await adminFetch(uploadEndpoint, {
             method: "POST",
             body: formData,
           });
@@ -431,7 +432,7 @@ export function ResearchRichEditor({
       syncStatsAndEmit();
 
       // Immediately delete from Supabase research-assets Storage bucket + DB image_urls
-      const res = await fetch(uploadEndpoint, {
+      const res = await adminFetch(uploadEndpoint, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: urlToRemove, researchId, entryId: researchId }),

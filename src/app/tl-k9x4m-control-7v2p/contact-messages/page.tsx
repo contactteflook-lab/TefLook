@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -116,7 +117,7 @@ export default function AdminContactMessagesPage() {
       setSelectedMessage({ ...selectedMessage, status: nextStatus });
     }
 
-    const res = await fetch("/api/contact", {
+    const res = await adminFetch("/api/contact", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: msg.id, status: nextStatus }),
@@ -160,7 +161,7 @@ export default function AdminContactMessagesPage() {
       return;
     }
 
-    const res = await fetch(`/api/contact?id=${encodeURIComponent(msg.id)}`, {
+    const res = await adminFetch(`/api/contact?id=${encodeURIComponent(msg.id)}`, {
       method: "DELETE",
     });
 

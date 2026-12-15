@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import { HunterEvaluation } from "@/components/admin/hunter/HunterEvaluation";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -332,6 +333,7 @@ export default function ProductHunterPage() {
 
   // Multi-Engine Scrape Handler (Keywords optional: autonomous Google Trends discovery when empty)
   const executeScrape = async (overrideKeywords?: string[]) => {
+    if (!requireAdminConnection()) return;
     if (!canEdit || scraping) return;
 
     const kws = Array.isArray(overrideKeywords)
@@ -362,7 +364,7 @@ export default function ProductHunterPage() {
     const fetchTimeout = setTimeout(() => controller.abort(), 58000);
 
     try {
-      const res = await fetch("/api/hunter/scrape", {
+      const res = await adminFetch("/api/hunter/scrape", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
@@ -483,7 +485,7 @@ export default function ProductHunterPage() {
     if (!canEdit) return;
     setBusyRowId(id);
     try {
-      const res = await fetch("/api/hunter", {
+      const res = await adminFetch("/api/hunter", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table, id, fields }),
@@ -512,7 +514,7 @@ export default function ProductHunterPage() {
     if (!canEdit) return;
     setBusyRowId(id);
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/hunter?table=${encodeURIComponent(table)}&id=${encodeURIComponent(
           id
         )}`,
@@ -658,7 +660,7 @@ export default function ProductHunterPage() {
     }
 
     try {
-      const res = await fetch("/api/hunter", {
+      const res = await adminFetch("/api/hunter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table, row }),
@@ -843,7 +845,7 @@ export default function ProductHunterPage() {
     }
 
     try {
-      const res = await fetch("/api/hunter", {
+      const res = await adminFetch("/api/hunter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table: targetTable, row: nextPayload }),
@@ -878,7 +880,7 @@ export default function ProductHunterPage() {
     if (!canEdit) return;
     setBusyRowId(row.id);
     try {
-      const res = await fetch("/api/hunter", {
+      const res = await adminFetch("/api/hunter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -982,7 +984,7 @@ export default function ProductHunterPage() {
       const table = mapped[0].table;
       const rows = mapped.map((m) => m.row);
 
-      const res = await fetch("/api/hunter", {
+      const res = await adminFetch("/api/hunter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table, rows }),
@@ -1031,7 +1033,7 @@ export default function ProductHunterPage() {
             Actualiser
           </Button>
           <Button asChild variant="outline" size="sm" className="gap-1.5 rounded-xl">
-            <Link href="/tl-k9x4m-control-7v2p/research">
+            <Link prefetch={false} href="/tl-k9x4m-control-7v2p/research">
               <Sparkles size={14} aria-hidden="true" />
               Études marché
             </Link>

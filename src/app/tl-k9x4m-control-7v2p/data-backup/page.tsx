@@ -1,5 +1,7 @@
 "use client";
 
+import { requireAdminConnection } from "@/lib/admin-offline";
+
 import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -144,6 +146,7 @@ export default function AdminDataBackupPage() {
       const res = await fetch("/api/admin/data-backup?format=counts", {
         cache: "no-store",
       });
+      if (res.headers.has("X-Teflook-Admin-Offline")) return;
       if (res.ok) {
         const data = await res.json();
         if (data?.counts) {
@@ -191,6 +194,7 @@ export default function AdminDataBackupPage() {
   };
 
   const handleDownloadFullJson = async () => {
+    if (!requireAdminConnection()) return;
     setDownloadingSnapshot(true);
     setStatusBanner(null);
     try {
@@ -218,6 +222,7 @@ export default function AdminDataBackupPage() {
   };
 
   const handleQuickExportCsv = async (entity: TransferEntity) => {
+    if (!requireAdminConnection()) return;
     setExportingEntity(entity);
     setStatusBanner(null);
     try {

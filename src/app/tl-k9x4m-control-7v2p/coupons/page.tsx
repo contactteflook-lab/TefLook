@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -121,7 +122,7 @@ export default function AdminCouponsPage() {
         is_active: form.is_active,
       };
 
-      const res = await fetch("/api/coupons", {
+      const res = await adminFetch("/api/coupons", {
         method: editingCoupon ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -142,7 +143,7 @@ export default function AdminCouponsPage() {
 
   async function handleToggleActive(c: CouponRecord) {
     if (!canEdit) return;
-    const res = await fetch("/api/coupons", {
+    const res = await adminFetch("/api/coupons", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: c.id, is_active: !c.is_active }),
@@ -157,7 +158,7 @@ export default function AdminCouponsPage() {
 
   async function handleDelete(c: CouponRecord) {
     if (!canDelete) return;
-    const res = await fetch(`/api/coupons?id=${encodeURIComponent(c.id)}`, {
+    const res = await adminFetch(`/api/coupons?id=${encodeURIComponent(c.id)}`, {
       method: "DELETE",
     });
     if (res.ok) {

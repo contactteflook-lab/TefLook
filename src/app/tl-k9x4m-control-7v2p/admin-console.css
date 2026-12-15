@@ -89,6 +89,29 @@
   overflow-x: clip;
 }
 
+.admin-console .admin-offline-status {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.45rem 0.85rem;
+  background: var(--admin-warning-soft);
+  color: var(--admin-warning);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.admin-shell .admin-offline-status {
+  position: sticky;
+  top: var(--admin-topbar-height);
+  z-index: 39;
+}
+
+.admin-console .admin-offline-notice {
+  font-weight: 700;
+}
+
 .admin-console .admin-desktop-sidebar {
   display: none;
   flex: none;

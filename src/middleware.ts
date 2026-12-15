@@ -12,6 +12,18 @@ import {
   verifyAdminRequestSession,
 } from "@/lib/admin-auth-server";
 
+async function markAdminRead(
+  response: NextResponse,
+  userId: string,
+  identity: { permissions: object; isSuperAdmin: boolean; role: string }
+) {
+  const policy = JSON.stringify([userId, identity.role, identity.isSuperAdmin, identity.permissions]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(policy));
+  const cacheOwner = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  response.headers.set("X-Teflook-Admin-Cache-User", cacheOwner);
+  response.headers.set("Cache-Control", "private, no-store");
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const isApiRoute = pathname.startsWith("/api/");
@@ -31,7 +43,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const { isAdmin, hasAnyUser, identity, resWithRefreshedCookies } =
+  const { isAdmin, hasAnyUser, userId, identity, resWithRefreshedCookies } =
     await verifyAdminRequestSession(req);
 
   if (isLoginPage) {
@@ -86,6 +98,7 @@ export async function middleware(req: NextRequest) {
       }
     }
 
+    if (userId && req.method === "GET") await markAdminRead(resWithRefreshedCookies, userId, identity);
     return resWithRefreshedCookies;
   }
 
@@ -127,6 +140,9 @@ export async function middleware(req: NextRequest) {
       return unauthorizedRes;
     }
 
+    if (userId && identity && req.method === "GET") {
+      await markAdminRead(resWithRefreshedCookies, userId, identity);
+    }
     return resWithRefreshedCookies;
   }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -563,6 +564,7 @@ function AdminOrdersPage() {
   }
 
   async function handleStatusChange(orderId: string, newStatus: OrderStatus) {
+    if (!requireAdminConnection()) return;
     const previousOrder = orders.find((o) => o.id === orderId);
     setOrders((prev) =>
       prev.map((order) =>
@@ -590,6 +592,7 @@ function AdminOrdersPage() {
   }
 
   async function handleDelete(orderId: string) {
+    if (!requireAdminConnection()) return;
     if (window.confirm("Êtes-vous sûr de vouloir supprimer cette commande ?")) {
       const ok = await deleteCODOrder(orderId);
       if (ok) {
@@ -606,11 +609,12 @@ function AdminOrdersPage() {
   }
 
   async function handleBulkStatusChange(newStatus: OrderStatus) {
+    if (!requireAdminConnection()) return;
     if (!canEditOrders || selectedOrderIds.length === 0 || isBulkProcessing) return;
     setIsBulkProcessing(true);
     const idsToUpdate = [...selectedOrderIds];
     try {
-      const res = await fetch("/api/orders/bulk", {
+      const res = await adminFetch("/api/orders/bulk", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderIds: idsToUpdate, status: newStatus }),
@@ -645,11 +649,12 @@ function AdminOrdersPage() {
   }
 
   async function handleBulkDeleteConfirm() {
+    if (!requireAdminConnection()) return;
     if (!canDeleteOrders || selectedOrderIds.length === 0 || isBulkProcessing) return;
     setIsBulkProcessing(true);
     const idsToDelete = [...selectedOrderIds];
     try {
-      const res = await fetch("/api/orders/bulk", {
+      const res = await adminFetch("/api/orders/bulk", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderIds: idsToDelete }),

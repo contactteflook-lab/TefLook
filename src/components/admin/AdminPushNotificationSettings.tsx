@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Bell,
@@ -203,6 +204,7 @@ export function AdminPushNotificationSettings() {
   }, [loadPushState]);
 
   async function handleEnablePush() {
+    if (!requireAdminConnection()) return;
     const activePublicKey =
       publicKey || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null;
     if (!supported || !activePublicKey || busy) return;
@@ -244,7 +246,7 @@ export function AdminPushNotificationSettings() {
         applicationServerKey,
       });
 
-      const res = await fetch("/api/admin/push", {
+      const res = await adminFetch("/api/admin/push", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
@@ -280,6 +282,7 @@ export function AdminPushNotificationSettings() {
   }
 
   async function handleDisablePush() {
+    if (!requireAdminConnection()) return;
     if (busy) return;
     setBusy(true);
     try {
@@ -296,7 +299,7 @@ export function AdminPushNotificationSettings() {
       const url = currentEndpoint
         ? `/api/admin/push?endpoint=${encodeURIComponent(currentEndpoint)}`
         : "/api/admin/push";
-      await fetch(url, { method: "DELETE", credentials: "same-origin" });
+      await adminFetch(url, { method: "DELETE", credentials: "same-origin" });
 
       setIsSubscribed(false);
       setCurrentEndpoint(null);
@@ -309,10 +312,11 @@ export function AdminPushNotificationSettings() {
   async function handleTogglePreference(
     key: keyof Omit<PushPreferences, "is_enabled">
   ) {
+    if (!requireAdminConnection()) return;
     const nextPrefs = { ...prefs, [key]: !prefs[key] };
     setPrefs(nextPrefs);
 
-    const res = await fetch("/api/admin/push", {
+    const res = await adminFetch("/api/admin/push", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
@@ -325,10 +329,11 @@ export function AdminPushNotificationSettings() {
   }
 
   async function handleSendTest() {
+    if (!requireAdminConnection()) return;
     if (!currentEndpoint || testing) return;
     setTesting(true);
     try {
-      const res = await fetch("/api/admin/push", {
+      const res = await adminFetch("/api/admin/push", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",

@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import { useEffect, useState } from "react";
 import { FileJson, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ const SCOPE_DETAILS: Record<AiBridgeScope, { label: string; description: string 
 };
 
 async function requestBridge<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...options, cache: "no-store" });
+  const response = await adminFetch(url, { ...options, cache: "no-store" });
   if (!response.ok) throw new Error(`AI Access request failed (${response.status})`);
   return response.json();
 }

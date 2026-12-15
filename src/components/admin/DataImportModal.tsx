@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -173,7 +174,7 @@ export function DataImportPanel({
         .filter((r) => r.valid)
         .map((r) => r.normalized);
 
-      const res = await fetch("/api/admin/data-backup", {
+      const res = await adminFetch("/api/admin/data-backup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

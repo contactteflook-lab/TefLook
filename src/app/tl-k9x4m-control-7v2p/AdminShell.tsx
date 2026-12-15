@@ -17,10 +17,17 @@ import {
   ShieldCheck,
   Truck,
   Wallet,
+  WifiOff,
 } from "lucide-react";
 import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
 import { ADMIN_AI_EXPERTS_PATH, ADMIN_LOGIN_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import { connectAdminFcmBridge } from "@/lib/admin-fcm-client";
+import {
+  ADMIN_CONNECTION_REQUIRED,
+  ADMIN_LAST_SYNC_KEY,
+  ADMIN_OFFLINE_ACTION_EVENT,
+  requireAdminConnection,
+} from "@/lib/admin-offline";
 import {
   type AdminPermissions,
   type AdminRole,
@@ -83,7 +90,48 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [assistantSlot, setAssistantSlot] = useState<HTMLDivElement | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const [isOffline, setIsOffline] = useState(false);
+  const [showConnectionNotice, setShowConnectionNotice] = useState(false);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const [sessionRetry, setSessionRetry] = useState(0);
   const fcmBridge = useRef<ReturnType<typeof connectAdminFcmBridge> | null>(null);
+
+  useEffect(() => {
+    let noticeTimeout: ReturnType<typeof setTimeout> | undefined;
+    const handleOnline = () => {
+      setIsOffline(false);
+      setShowConnectionNotice(false);
+      if (sessionUnavailable) setSessionRetry((value) => value + 1);
+    };
+    const handleOffline = () => setIsOffline(true);
+    const handleNotice = () => {
+      setShowConnectionNotice(true);
+      clearTimeout(noticeTimeout);
+      noticeTimeout = setTimeout(() => setShowConnectionNotice(false), 3500);
+    };
+    const handleWorkerMessage = (event: MessageEvent) => {
+      if (event.source !== navigator.serviceWorker?.controller) return;
+      if (event.data?.type === "teflook-admin-offline") handleOffline();
+      if (event.data?.type === "teflook-admin-synced" && navigator.onLine) {
+        setIsOffline(false);
+        try {
+          localStorage.setItem(ADMIN_LAST_SYNC_KEY, new Date().toISOString());
+        } catch {}
+      }
+    };
+    if (!navigator.onLine) handleOffline();
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener(ADMIN_OFFLINE_ACTION_EVENT, handleNotice);
+    navigator.serviceWorker?.addEventListener("message", handleWorkerMessage);
+    return () => {
+      clearTimeout(noticeTimeout);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener(ADMIN_OFFLINE_ACTION_EVENT, handleNotice);
+      navigator.serviceWorker?.removeEventListener("message", handleWorkerMessage);
+    };
+  }, [sessionUnavailable]);
 
   const toggleSidebarCollapsed = React.useCallback(() => {
     setIsSidebarCollapsed((prev) => {
@@ -200,6 +248,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       const status = await checkAdminSession();
       if (cancelled) return;
 
+      setSessionUnavailable(Boolean(status.connectionRequired));
+      if (status.connectionRequired) {
+        setIsOffline(true);
+        return;
+      }
+
       if (!status.authenticated) {
         setSessionState((prev) => ({
           ...prev,
@@ -208,6 +262,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         }));
         router.replace(ADMIN_LOGIN_PATH);
         return;
+      }
+
+      if (navigator.onLine && !navigator.serviceWorker?.controller) {
+        try {
+          localStorage.setItem(ADMIN_LAST_SYNC_KEY, new Date().toISOString());
+        } catch {}
       }
 
       const role: AdminRole = status.role ?? "viewer";
@@ -279,7 +339,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return () => {
       cancelled = true;
     };
-  }, [isLoginRoute, pathname, router]);
+  }, [isLoginRoute, pathname, router, sessionRetry]);
 
   // Fetch live pending COD orders count badge for Commandes COD nav link
   useEffect(() => {
@@ -318,7 +378,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   }, [isLoginRoute, router, sessionState.authenticated, sessionState.email]);
 
   async function handleLogout() {
-    if (isLoggingOut) return;
+    if (isLoggingOut || !requireAdminConnection()) return;
     setIsLoggingOut(true);
     await fcmBridge.current?.unregister().catch(() => {
       console.warn("Could not remove this device's Android push registration");
@@ -334,10 +394,19 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return (
       <div className="admin-console min-h-dvh grid place-items-center" data-admin-theme={theme}>
         <div className="flex flex-col items-center gap-3">
-          <div className="size-8 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
-          <span className="text-xs font-medium text-muted-foreground">
-            Vérification de session…
-          </span>
+          {sessionUnavailable ? (
+            <p role="status" className="admin-offline-status rounded-lg">
+              <WifiOff size={15} aria-hidden="true" />
+              {ADMIN_CONNECTION_REQUIRED}
+            </p>
+          ) : (
+            <>
+              <div className="size-8 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
+              <span className="text-xs font-medium text-muted-foreground">
+                Vérification de session…
+              </span>
+            </>
+          )}
         </div>
       </div>
     );
@@ -532,6 +601,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   </div>
                 </div>
               </header>
+
+              <div role="status" className={isOffline || showConnectionNotice ? "admin-offline-status" : "sr-only"}>
+                {(isOffline || showConnectionNotice) && <WifiOff size={15} aria-hidden="true" />}
+                {isOffline && <span>Hors connexion · Aperçu en cache</span>}
+                {showConnectionNotice && <span className="admin-offline-notice">{ADMIN_CONNECTION_REQUIRED}</span>}
+              </div>
 
               <main className="admin-main">
                 <AdminThemeContext.Provider value={theme}>
