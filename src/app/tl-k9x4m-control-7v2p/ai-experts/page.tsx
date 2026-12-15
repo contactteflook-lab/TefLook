@@ -1,7 +1,6 @@
 "use client";
 
 import { useContext, useEffect, useRef, useState } from "react";
-import { ExternalLink } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminThemeContext } from "@/components/admin/AdminThemeContext";
 import { ADMIN_AI_EXPERTS_PATH } from "@/lib/admin-config";
@@ -46,29 +45,11 @@ function AiExpertsWorkspace() {
     return () => controller.abort();
   }, []);
 
+  if (iframeUrl) return <ThemedWorkspaceFrame url={iframeUrl} />;
+  if (error) return <p role="alert" className="p-3 text-sm">{error}</p>;
+
   return (
-    <section className="min-w-0 space-y-3 md:space-y-5">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <h1>AI Experts</h1>
-        {iframeUrl && (
-          <a
-            href={`${tokenEndpoint}?open=1`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 self-start items-center justify-center gap-2 rounded-lg border border-current px-3 text-sm font-medium hover:underline md:min-h-9 md:w-auto"
-          >
-            Open new tab <ExternalLink size={14} aria-hidden="true" />
-          </a>
-        )}
-      </div>
-      {iframeUrl ? (
-        <ThemedWorkspaceFrame url={iframeUrl} />
-      ) : error ? (
-        <p role="alert" className="text-sm">{error}</p>
-      ) : (
-        <p role="status" className="text-sm">Connecting to AI Experts…</p>
-      )}
-    </section>
+    <p role="status" className="p-3 text-sm">Connecting to AI Experts…</p>
   );
 }
 
@@ -93,7 +74,7 @@ function ThemedWorkspaceFrame({ url }: { url: string }) {
       onLoad={() => iframe.current?.contentWindow?.postMessage({ type: "teflook-theme", theme }, "*")}
       title="AI Experts Team workspace"
       referrerPolicy="no-referrer"
-      className="block h-[max(20rem,calc(100dvh-10rem))] w-full min-w-0 rounded-xl border-0 bg-card lg:h-[max(30rem,calc(100dvh-9rem))]"
+      className="block h-full w-full rounded-none border-0"
     />
   );
 }

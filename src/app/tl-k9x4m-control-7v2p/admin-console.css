@@ -288,8 +288,15 @@
   color: var(--foreground);
 }
 
-.admin-shell-inbox {
+.admin-shell-inbox,
+.admin-shell-ai-experts {
   height: 100dvh;
+}
+
+.admin-console.admin-shell-ai-experts .admin-main {
+  min-height: 0;
+  max-width: none;
+  padding: 0;
 }
 
 .admin-shell-inbox .admin-main,

@@ -19,7 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
-import { ADMIN_LOGIN_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
+import { ADMIN_AI_EXPERTS_PATH, ADMIN_LOGIN_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import { connectAdminFcmBridge } from "@/lib/admin-fcm-client";
 import {
   type AdminPermissions,
@@ -190,6 +190,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   const isLoginRoute = pathname === ADMIN_LOGIN_PATH;
   const isInboxRoute = pathname === ADMIN_WHATSAPP_INBOX_PATH;
+  const isAiExpertsRoute = pathname === ADMIN_AI_EXPERTS_PATH;
 
   useEffect(() => {
     if (isLoginRoute) return;
@@ -416,6 +417,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <div
             className={"admin-console admin-shell" +
               (isInboxRoute ? " admin-shell-inbox" : "") +
+              (isAiExpertsRoute ? " admin-shell-ai-experts" : "") +
               (theme === "dark" ? " dark" : "")}
             data-admin-theme={theme}
           >
