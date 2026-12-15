@@ -205,15 +205,12 @@ export default function AdminPixelsPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
               <Activity size={26} className="text-[#2A7B7B]" />
-              <span>Pixels &amp; Tracking Marketing</span>
+              <span>Pixels marketing</span>
             </h1>
             <span className="rounded-full bg-[#F67D56]/15 text-[#C8532F] px-2.5 py-0.5 text-[11px] font-extrabold">
               {activeCount} actif{activeCount > 1 ? "s" : ""} sur teflook.com
             </span>
           </div>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Connectez Meta Pixel, TikTok Ads, Google Ads, GA4 et Snapchat pour optimiser vos campagnes sur vos vraies commandes COD.
-          </p>
         </div>
 
         {canEdit && (

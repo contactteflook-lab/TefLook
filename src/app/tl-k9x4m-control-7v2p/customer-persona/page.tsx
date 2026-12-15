@@ -167,7 +167,7 @@ export default function CustomerPersonaPage() {
     <div className="persona-page min-w-0">
       <header className="persona-heading">
         <div className="persona-heading-icon"><Users size={26} /></div>
-        <div><h1>Customer Persona</h1><p>Documentez vos profils clients et validez vos hypothèses pour TefLook.</p></div>
+        <h1>Customer Persona</h1>
       </header>
       <div className="persona-tabbar" role="tablist" aria-label="Customer Persona">
         {tabs.map(({ key, label, Icon }, index) => <button key={key} id={`persona-tab-${key}`} type="button" role="tab"

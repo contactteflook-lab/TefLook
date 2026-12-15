@@ -476,9 +476,6 @@ export default function AdminTeamPage() {
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1A3C34]">
             Équipe &amp; Accès
           </h1>
-          <p className="text-xs sm:text-sm text-[#1A3C34]/70 mt-1">
-            Créez des comptes Managers ou Viewers et configurez précisément leurs droits par module.
-          </p>
         </div>
 
         {canEdit && (

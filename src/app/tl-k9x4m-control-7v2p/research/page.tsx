@@ -574,15 +574,9 @@ export default function AdminResearchPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
               <FlaskConical size={26} className="text-[#2A7B7B]" />
-              <span>Business &amp; Market Research</span>
+              <span>Études de marché</span>
             </h1>
-            <span className="rounded-full bg-teal-500/15 text-[#2A7B7B] px-2.5 py-0.5 text-[10px] font-extrabold">
-              Project 2 Isolé · MA &amp; FR
-            </span>
           </div>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Grille Matrix structurée, veille automatisée SerpApi + Gemini Google Search Grounding et dossiers complets avec images compressées WebP.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -702,10 +696,10 @@ export default function AdminResearchPage() {
               </div>
               <div>
                 <h2 className="font-display text-base font-bold text-foreground">
-                  Scanner Marché Live (SerpApi Multi-Clés + Gemini Google Search Grounding)
+                  Analyse de marché
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Analysez jusqu&apos;à 5 mots-clés par lot au Maroc &amp; en France : tendances, prix concurrents, hooks &amp; douleurs parents.
+                  Jusqu’à 5 mots-clés par recherche au Maroc ou en France.
                 </p>
               </div>
             </div>

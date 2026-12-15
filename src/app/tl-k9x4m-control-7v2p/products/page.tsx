@@ -978,11 +978,8 @@ export default function AdminProductsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Catalogue Produits ({products.length})
+            Catalogue ({products.length})
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Gestion des prix en MAD, téléversement d'images, stocks et synchronisation instantanée avec le site public.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Batch Inventory Save Button */}

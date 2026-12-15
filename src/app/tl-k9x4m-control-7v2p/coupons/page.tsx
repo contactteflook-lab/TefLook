@@ -184,11 +184,8 @@ export default function AdminCouponsPage() {
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
             <Tag size={26} className="text-[#F47B56]" />
-            <span>Codes Promo &amp; Coupons</span>
+            <span>Codes promo</span>
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Créez des réductions en pourcentage ou montant fixe (MAD) applicables directement au panier et au checkout COD.
-          </p>
         </div>
 
         {canEdit && (

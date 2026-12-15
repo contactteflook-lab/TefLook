@@ -321,15 +321,9 @@ export default function AdminDesignHubPage() {
           <div className="flex items-center gap-2.5">
             <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
               <Palette size={26} className="text-[#2A7B7B]" />
-              <span>Design Hub &amp; Assets</span>
+              <span>Design Hub</span>
             </h1>
-            <span className="rounded-full bg-[#2A7B7B]/15 text-[#2A7B7B] px-2.5 py-0.5 text-[10px] font-extrabold">
-              Brand Lab
-            </span>
           </div>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Bibliothèque centralisée Canva / Figma, packaging, guidebooks, visuels sociaux et codes couleurs officiels TefLook.
-          </p>
         </div>
 
         <Button

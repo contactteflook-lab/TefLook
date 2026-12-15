@@ -320,11 +320,8 @@ export default function AdminFaqsPage() {
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
             <HelpCircle size={26} className="text-[#3D998A]" />
-            <span>Gestion des FAQs Dynamiques</span>
+            <span>FAQ</span>
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Gérez séparément les questions de la page d&apos;accueil et les FAQs spécifiques à chaque produit.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

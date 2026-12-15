@@ -39,6 +39,7 @@ import {
 } from "@/lib/csuite-modes";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
+import { AdminThemeContext, type AdminTheme } from "@/components/admin/AdminThemeContext";
 import { AdminPwaInstallBanner } from "@/components/admin/AdminPwaInstallBanner";
 import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
 import { ArabicKeyboardProvider } from "@/components/admin/ArabicVirtualKeyboard";
@@ -47,8 +48,6 @@ import {
   AdminCommandPalette,
   AdminSidebar,
 } from "@/components/admin/AdminSidebar";
-
-type AdminTheme = "light" | "default" | "dark";
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -511,7 +510,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                                 <ModeIcon size={16} className="shrink-0" />
                                 <span className="min-w-0 flex-1">
                                   <span className="block font-semibold">{mode.label}</span>
-                                  <span className="block text-xs text-muted-foreground">{mode.description}</span>
                                 </span>
                                 {selected && <Check size={15} className="shrink-0" />}
                               </button>
@@ -532,7 +530,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               <AdminPwaInstallBanner />
 
               <main className="admin-main">
-                {children}
+                <AdminThemeContext.Provider value={theme}>
+                  {children}
+                </AdminThemeContext.Provider>
               </main>
             </div>
 

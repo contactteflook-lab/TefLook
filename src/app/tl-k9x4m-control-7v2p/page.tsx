@@ -223,9 +223,6 @@ export default function AdminDashboardPage() {
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
             Vue d?ensemble
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Pilotage des flux Cash on Delivery (COD), expéditions au Maroc et catalogue d'éveil.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <Link href={ADMIN_UPSELLS_PATH}>
@@ -300,7 +297,7 @@ export default function AdminDashboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="font-display text-base font-extrabold text-foreground">
-                Module Upsell &amp; Cross-sell
+                Upsell &amp; Cross-sell
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -323,11 +320,8 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
           <div>
             <h2 className="font-display text-base sm:text-lg font-bold text-foreground">
-              Dernières commandes Cash on Delivery (COD)
+              Dernières commandes COD
             </h2>
-            <p className="text-xs text-muted-foreground">
-              Flux des commandes passées avec règlement en espèces à la livraison
-            </p>
           </div>
           <Link
             href={ADMIN_ORDERS_PATH}
@@ -610,12 +604,9 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Column 1 & 2: Process Steps */}
         <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 shadow-xs">
-          <h3 className="font-display text-base font-bold text-foreground mb-1">
-            Circuit Opérationnel Cash on Delivery (Maroc)
+          <h3 className="font-display text-base font-bold text-foreground mb-5">
+            Étapes du paiement à la livraison
           </h3>
-          <p className="text-xs text-muted-foreground mb-6">
-            Procédure standard pour garantir 0 impayé et un taux de livraison maximal
-          </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
             <div className="rounded-xl border border-border p-4 bg-[#F9F8F6] relative">
@@ -663,12 +654,9 @@ export default function AdminDashboardPage() {
         {/* Column 3: Quick Shortcuts */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs flex flex-col justify-between">
           <div>
-            <h3 className="font-display text-base font-bold text-foreground mb-1">
-              Raccourcis Administrateur
+            <h3 className="font-display text-base font-bold text-foreground mb-4">
+              Raccourcis
             </h3>
-            <p className="text-xs text-muted-foreground mb-4">
-              Accès rapide aux modules de gestion
-            </p>
 
             <div className="space-y-2.5">
               <Link

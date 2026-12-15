@@ -578,11 +578,8 @@ export default function AdminCheckoutFieldsPage() {
             ) : null}
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-            Champs du Formulaire de Commande
+            Formulaire de commande
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-            Modifiez, réordonnez, activez/désactivez ou supprimez chaque champ : toute modification est synchronisée avec Supabase et le formulaire client.
-          </p>
         </div>
 
         {canEditCheckout && (

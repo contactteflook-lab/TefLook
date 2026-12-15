@@ -100,7 +100,7 @@ export default function AiAccessPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Accès IA</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Choisissez les indicateurs agrégés qu’AI Experts Hub peut consulter en lecture seule.
+            Indicateurs agrégés accessibles à AI Experts Hub en lecture seule.
           </p>
         </div>
       </header>

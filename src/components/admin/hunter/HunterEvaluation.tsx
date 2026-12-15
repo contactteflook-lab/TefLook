@@ -35,7 +35,7 @@ function FitScore({ ratings, onRate }: { ratings: Record<string, string>; onRate
           {count ? score : "—"} / 100
         </output>
       </div>
-      <p className="text-xs text-muted-foreground">Évaluez le produit à partir de son usage réel. Âge et sans écran valent 25 points chacun. Les six piliers se partagent 50 points.</p>
+      <p className="text-xs text-muted-foreground">Âge et sans écran : 25 points chacun. Piliers : 50 points au total.</p>
       <div className="grid gap-2.5 sm:grid-cols-2">
         {criteria.map(({ id, label }) => (
           <label key={id} className="grid gap-1.5 text-xs font-medium">
@@ -92,7 +92,7 @@ function CodSimulator({ initialCost }: { initialCost?: number }) {
   return (
     <>
       <h3 className="flex items-center gap-2 font-bold"><Calculator size={18} className="shrink-0 text-brand-teal" /> Simulateur COD Maroc</h3>
-      <p className="text-xs text-muted-foreground">Les valeurs préremplies sont des exemples, sauf le coût rendu lorsqu’il provient du candidat. Appliquez le CPA à chaque commande expédiée.</p>
+      <p className="text-xs text-muted-foreground">Vérifiez les montants préremplis. Le CPA s’applique à chaque envoi.</p>
       <div className="grid gap-2.5 sm:grid-cols-2">
         {moneyFields.map(({ name, label }) => (
           <label key={name} className="grid gap-1.5 text-xs font-medium">
@@ -116,7 +116,7 @@ function CodSimulator({ initialCost }: { initialCost?: number }) {
       {!valid && <p className="text-xs text-muted-foreground">Renseignez tous les montants avec des valeurs positives ou nulles et un taux de 0 à 100 %.</p>}
       {results && inputs.refusalRate === 100 && <p className="text-xs text-muted-foreground">Aucune commande livrée à 100 % de retours ou refus.</p>}
       {results && inputs.refusalRate < 100 && !results.profitableBeforeAds && <p className="text-xs text-rose-700 dark:text-rose-300">Aucune marge publicitaire disponible avant le CPA.</p>}
-      <p className="text-xs text-muted-foreground">L’expédition est facturée sur chaque tentative. Le stock refusé ou retourné est récupérable. Incluez les frais transporteur moyens de retour dans le coût d’expédition. Le ROAS utilise le chiffre d’affaires encaissé.</p>
+      <p className="text-xs text-muted-foreground">Incluez les frais moyens de retour dans l’expédition. Le calcul suppose que le stock est récupéré et utilise le chiffre d’affaires encaissé pour le ROAS.</p>
     </>
   );
 }

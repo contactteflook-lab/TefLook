@@ -222,11 +222,8 @@ export default function AdminContactMessagesPage() {
             <span>Boîte de Réception Client</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-            Messages de Contact
+            Messages de contact
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-            Consultez et traitez les demandes envoyées depuis la page Contactez-Nous.
-          </p>
         </div>
 
         <Button

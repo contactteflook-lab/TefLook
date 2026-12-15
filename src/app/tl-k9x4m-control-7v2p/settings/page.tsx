@@ -95,9 +95,6 @@ export default function AdminSettingsPage() {
         <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
           Param?tres
         </h1>
-        <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-          Gérez le numéro de téléphone WhatsApp de la boutique affiché aux visiteurs sur le storefront public.
-        </p>
       </div>
 
       {!canEditSettings && <AdminReadOnlyBanner />}
@@ -118,11 +115,8 @@ export default function AdminSettingsPage() {
                 </div>
                 <div>
                   <h2 className="font-display text-lg font-bold text-foreground">
-                    Support Client WhatsApp
+                    Support WhatsApp
                   </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Bouton flottant et liens de contact direct pour les clients
-                  </p>
                 </div>
               </div>
 

@@ -3,7 +3,7 @@
 import { type FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, MessageCircle, Reply, Send, X } from "lucide-react";
+import { ChevronLeft, MessageCircle, Reply, Search, Send, SlidersHorizontal, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
@@ -13,12 +13,18 @@ import {
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+const listTimeLabel = (time: string) => {
+  const date = new Date(time);
+  const today = date.toDateString() === new Date().toDateString();
+  return date.toLocaleString("fr-FR", today ? { timeStyle: "short" } : { day: "numeric", month: "short" });
+};
 const senderLabels = { customer: "Client", bot: "Bot", admin: "Conseiller", template: "Modèle" };
 const templateLabels: Record<OrderTemplate, string> = { confirmation: "Confirmation", reminder: "Rappel", shipped: "Expédition" };
 const quoteStyle = "min-w-0 rounded-md border-s-4 border-emerald-600 bg-emerald-500/10 px-2.5 py-1.5";
 const templateSelectStyle = "mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm";
 
 type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean; orders: WhatsAppInboxOrder[] };
+type ThreadSummary = WhatsAppConversation & { preview: string | null };
 type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
 type MutationResult = { success: boolean; source?: "gemini" | "fallback" };
 
@@ -188,9 +194,6 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
         <div>
-          <Link href={ADMIN_WHATSAPP_INBOX_PATH} className="mb-1 flex min-h-11 items-center gap-1 text-sm text-muted-foreground md:hidden">
-            <ChevronLeft size={14} /> Conversations
-          </Link>
           <h2 dir="auto" className="break-words font-semibold">{contactName(thread)}</h2>
           <p className="text-xs text-muted-foreground">+{thread.phone}</p>
           <p className="text-xs text-muted-foreground">
@@ -381,13 +384,16 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
 function Inbox() {
   const router = useRouter();
   const selected = useSearchParams().get("conversation") ?? "";
-  const [threads, setThreads] = useState<WhatsAppConversation[]>([]);
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [personaTypes, setPersonaTypes] = useState<string[]>([]);
   const [filters, setFilters] = useState<Partial<Record<ClassificationField, string>>>({});
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshRevision, setRefreshRevision] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const listNavigation = useRef(false);
+  const activeFilters = Object.values(filters).filter(Boolean).length;
   const refreshList = useCallback(() => setRefreshRevision((revision) => revision + 1), []);
 
   useEffect(() => {
@@ -402,7 +408,7 @@ function Inbox() {
       const controller = new AbortController();
       pending = controller;
       const { signal } = controller;
-      void request<{ threads: WhatsAppConversation[]; personaTypes: string[] }>(`?${params}`, { signal })
+      void request<{ threads: ThreadSummary[]; personaTypes: string[] }>(`?${params}`, { signal })
         .then((data) => {
           if (signal.aborted) return;
           setThreads(data.threads);
@@ -420,12 +426,30 @@ function Inbox() {
   return (
     <div className="space-y-4">
       <h1 className="text-foreground">WhatsApp Inbox</h1>
-      <div className="grid min-h-[32rem] min-w-0 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-[minmax(13rem,17rem)_minmax(0,1fr)]">
-        <aside className={`border-border md:block md:border-r ${selected ? "hidden" : ""}`}>
-          <div className="space-y-2 border-b border-border p-3">
-            <input type="tel" aria-label="Rechercher un numéro" placeholder="Rechercher un numéro"
-              value={phone} onChange={(event) => setPhone(event.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+      <div className="grid h-[max(25rem,calc(100dvh-9rem))] min-w-0 overflow-hidden rounded-xl border border-border bg-card md:h-[clamp(30rem,calc(100dvh-10rem),54rem)] md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+        <aside aria-label="Conversations" className={`relative min-h-0 min-w-0 flex-col border-border md:flex md:border-r ${selected ? "hidden" : "flex"}`}>
+          <div className="flex shrink-0 items-center gap-2 border-b border-border p-3">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">Rechercher un numéro</span>
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input type="search" inputMode="tel" placeholder="Numéro"
+                value={phone} onChange={(event) => setPhone(event.target.value)}
+                className="h-10 w-full rounded-lg border border-border bg-background pe-2 ps-9 text-sm" />
+            </label>
+            <button type="button" aria-expanded={filtersOpen} aria-controls="whatsapp-filters"
+              onClick={() => setFiltersOpen((open) => !open)}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-sm font-medium hover:bg-secondary">
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              Filtres
+              {activeFilters > 0 && (
+                <span className="rounded-full bg-secondary px-1.5 text-xs font-semibold tabular-nums">
+                  {activeFilters}<span className="sr-only"> actifs</span>
+                </span>
+              )}
+            </button>
+          </div>
+          <div id="whatsapp-filters" hidden={!filtersOpen}
+            className="max-h-[60%] shrink-0 space-y-3 overflow-y-auto border-b border-border p-3">
             {WHATSAPP_CLASSIFICATION_FILTERS.map(({ field, label }) => {
               const options = field === "situation" ? WHATSAPP_SITUATIONS
                 : field === "funnel_stage" ? WHATSAPP_FUNNEL_STAGES : personaTypes;
@@ -433,7 +457,10 @@ function Inbox() {
               return (
                 <label key={field} className="block text-xs font-medium text-muted-foreground">
                   {label}
-                  <select value={value} onChange={(event) => setFilters({ ...filters, [field]: event.target.value })}
+                  <select value={value} onChange={(event) => {
+                    const next = event.target.value;
+                    setFilters((current) => ({ ...current, [field]: next }));
+                  }}
                     className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm text-foreground">
                     <option value="">Tout afficher</option>
                     {value && !options.some((option) => option === value) && <option value={value}>{value}</option>}
@@ -442,26 +469,58 @@ function Inbox() {
                 </label>
               );
             })}
+            {activeFilters > 0 && (
+              <button type="button" onClick={() => setFilters({})} className="text-xs font-medium text-foreground underline underline-offset-2">
+                Réinitialiser les filtres
+              </button>
+            )}
           </div>
           {error && <p role="alert" className="p-3 text-sm text-rose-600">{error}</p>}
           {threads.length === 0 && !error && <p className="p-4 text-sm text-muted-foreground">{loading ? "Chargement…" : "Aucune conversation."}</p>}
-          <div className="max-h-[65vh] divide-y divide-border overflow-y-auto">
-            {threads.map((thread) => (
-              <button key={thread.id} type="button" aria-current={selected === thread.id ? "true" : undefined}
-                onClick={() => router.replace(`${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${thread.id}`)}
-                className={`flex w-full items-center justify-between gap-2 p-3 text-left hover:bg-secondary ${selected === thread.id ? "bg-secondary" : ""}`}>
-                <span className="min-w-0">
-                  <span dir="auto" className="block break-words text-sm font-semibold">{contactName(thread)}</span>
-                  <span className="block text-xs text-muted-foreground">+{thread.phone}</span>
-                  <span className="block text-xs text-muted-foreground">{thread.mode === "bot" ? "Bot" : "Conseiller"} · {timeLabel(thread.last_message_at)}</span>
-                  <ThreadBadges thread={thread} />
-                </span>
-                {thread.unread_count > 0 && <span className="rounded-full bg-[#2A7B7B] px-2 py-0.5 text-xs font-semibold text-white">{thread.unread_count}</span>}
-              </button>
-            ))}
+          <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain">
+            {threads.map((thread) => {
+              const name = thread.manual_contact_name ?? thread.ai_contact_name;
+              const unread = thread.unread_count > 0;
+              return (
+                <Link key={thread.id} href={`${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${encodeURIComponent(thread.id)}`}
+                  scroll={false} replace={Boolean(selected)} prefetch={false}
+                  onNavigate={() => { if (!selected) listNavigation.current = true; }}
+                  aria-current={selected === thread.id ? "true" : undefined}
+                  className={`block px-3 py-2.5 hover:bg-secondary focus-visible:bg-secondary ${selected === thread.id ? "bg-secondary" : ""}`}>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span dir="auto" className="min-w-0 truncate text-sm font-semibold">{name || `+${thread.phone}`}</span>
+                    <time dateTime={thread.last_message_at} title={timeLabel(thread.last_message_at)}
+                      className="shrink-0 text-xs tabular-nums text-muted-foreground">{listTimeLabel(thread.last_message_at)}</time>
+                  </span>
+                  {name && <span className="block truncate text-xs tabular-nums text-muted-foreground">+{thread.phone}</span>}
+                  <span className="mt-1 flex items-center justify-between gap-2">
+                    <span dir="auto" className={`min-w-0 truncate text-xs ${unread ? "font-semibold" : "text-muted-foreground"}`}>
+                      {thread.preview || "Aucun message"}
+                    </span>
+                    {unread && (
+                      <span className="size-2 shrink-0 rounded-full bg-primary">
+                        <span className="sr-only">{thread.unread_count} non lu(s)</span>
+                      </span>
+                    )}
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         </aside>
-        <section className={`min-w-0 flex-col md:flex ${selected ? "flex h-[min(72dvh,54rem)]" : "hidden"}`}>
+        <section className={`min-h-0 min-w-0 flex-col md:flex ${selected ? "flex" : "hidden"}`}>
+          {selected && (
+            <button type="button" onClick={() => {
+              if (listNavigation.current) {
+                listNavigation.current = false;
+                router.back();
+              } else {
+                router.replace(ADMIN_WHATSAPP_INBOX_PATH, { scroll: false });
+              }
+            }} className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-3 text-sm text-muted-foreground md:hidden">
+              <ChevronLeft size={16} aria-hidden="true" /> Conversations
+            </button>
+          )}
           {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} /> : (
             <div className="m-auto flex items-center gap-2 p-6 text-sm text-muted-foreground">
               <MessageCircle size={18} /> Sélectionnez une conversation.

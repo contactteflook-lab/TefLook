@@ -1016,14 +1016,7 @@ export default function ProductHunterPage() {
 
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Product Hunter
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Veille, sourcing et validation des opportunit?s produit.
-          </p>
-        </div>
+        <h1>Product Hunter</h1>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -1039,8 +1032,8 @@ export default function ProductHunterPage() {
           </Button>
           <Link href="/tl-k9x4m-control-7v2p/research">
             <Button type="button" variant="outline" size="sm" className="gap-1.5 rounded-xl">
-              <Sparkles size={14} className="text-amber-500" />
-              Business &amp; Market Research
+              <Sparkles size={14} aria-hidden="true" />
+              Études de marché
             </Button>
           </Link>
         </div>
@@ -1113,20 +1106,21 @@ export default function ProductHunterPage() {
       {/* Global Country Selector + Multi-Engine Scraper Bar */}
       <form
         onSubmit={handleRunScrape}
-        className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0F172A]/90"
+        className="rounded-2xl border border-border bg-card p-5 sm:p-6"
       >
-        <div className="grid gap-5 lg:grid-cols-12">
+        <div className="grid gap-6 lg:grid-cols-12">
           {/* Country Selector */}
           <div className="lg:col-span-4 space-y-2.5">
-            <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              <Globe2 size={14} className="text-teal-500" />
-              Pays Cible Global ({activeCountry})
-            </label>
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Globe2 size={15} className="text-muted-foreground" aria-hidden="true" />
+              Pays cible
+            </div>
             <div className="flex flex-wrap gap-2">
               {HUNTER_QUICK_COUNTRIES.map((c) => (
                 <button
                   key={c.code}
                   type="button"
+                  aria-pressed={countryMode === c.code}
                   onClick={() => setCountryMode(c.code as "MA" | "FR")}
                   className={cn(
                     "rounded-xl border px-3 py-2 text-xs font-bold transition",
@@ -1140,6 +1134,7 @@ export default function ProductHunterPage() {
               ))}
               <button
                 type="button"
+                aria-pressed={countryMode === "CUSTOM"}
                 onClick={() => setCountryMode("CUSTOM")}
                 className={cn(
                   "rounded-xl border px-3 py-2 text-xs font-bold transition",
@@ -1148,7 +1143,7 @@ export default function ProductHunterPage() {
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                 )}
               >
-                Autre Pays / Custom
+                Autre pays
               </button>
             </div>
 
@@ -1157,6 +1152,7 @@ export default function ProductHunterPage() {
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
+                    aria-label="Code pays"
                     value={customCountry}
                     onChange={(e) => setCustomCountry(e.target.value.toUpperCase())}
                     placeholder="Ex: SA, AE, US, ES..."
@@ -1164,6 +1160,7 @@ export default function ProductHunterPage() {
                     className="h-9 w-28 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold uppercase text-slate-900 outline-none focus:border-teal-500 dark:border-white/15 dark:bg-slate-900 dark:text-white"
                   />
                   <select
+                    aria-label="Pays suggérés"
                     value={customCountry}
                     onChange={(e) => setCustomCountry(e.target.value)}
                     className="h-9 flex-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-700 outline-none focus:border-teal-500 dark:border-white/15 dark:bg-slate-900 dark:text-slate-200"
@@ -1182,13 +1179,14 @@ export default function ProductHunterPage() {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div>
                 <span className="mb-1 block text-[11px] font-semibold text-slate-500">
-                  Période Trends / Ads
+                  Période
                 </span>
                 <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-white/10 dark:bg-white/5">
                   {(["24h", "7j", "1m"] as HunterTimeframe[]).map((tf) => (
                     <button
                       key={tf}
                       type="button"
+                      aria-pressed={timeframe === tf}
                       onClick={() => setTimeframe(tf)}
                       className={cn(
                         "rounded-lg py-1 text-xs font-bold transition",
@@ -1204,10 +1202,11 @@ export default function ProductHunterPage() {
               </div>
 
               <div>
-                <span className="mb-1 block text-[11px] font-semibold text-slate-500">
-                  Orientation Niche
-                </span>
+                <label htmlFor="hunter-niche" className="mb-1 block text-[11px] font-semibold text-muted-foreground">
+                  Niche
+                </label>
                 <select
+                  id="hunter-niche"
                   value={nicheMode}
                   onChange={(e) => setNicheMode(e.target.value as HunterNicheMode)}
                   className="h-[38px] w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-teal-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-200"
@@ -1221,12 +1220,12 @@ export default function ProductHunterPage() {
           </div>
 
           {/* Seed Keywords + Action */}
-          <div className="lg:col-span-8 flex flex-col justify-between gap-3">
-            <div className="space-y-1.5">
+          <div className="lg:col-span-8 flex flex-col justify-between gap-4">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <Radar size={14} className="text-[#F47B56]" />
-                  Mots-clés &amp; Niches (Optionnel — Autonome si vide)
+                <label htmlFor="hunter-keywords" className="flex items-center gap-2 text-sm font-semibold">
+                  <Radar size={15} className="text-muted-foreground" aria-hidden="true" />
+                  Mots-clés
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -1234,7 +1233,7 @@ export default function ProductHunterPage() {
                     onClick={() => setSeedKeywords("")}
                     className="rounded-lg bg-teal-500/15 px-2 py-0.5 text-[11px] font-semibold text-teal-700 hover:bg-teal-500/25 dark:text-teal-300"
                   >
-                    Mode Autonome (Vider)
+                    Effacer
                   </button>
                   <button
                     type="button"
@@ -1245,7 +1244,7 @@ export default function ProductHunterPage() {
                     }
                     className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-300"
                   >
-                    Preset TefLook
+                    TefLook
                   </button>
                   <button
                     type="button"
@@ -1256,70 +1255,22 @@ export default function ProductHunterPage() {
                     }
                     className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-300"
                   >
-                    Preset Winning COD
+                    Winning COD
                   </button>
                 </div>
               </div>
 
               <textarea
+                id="hunter-keywords"
                 rows={2}
                 value={seedKeywords}
                 onChange={(e) => setSeedKeywords(e.target.value)}
-                placeholder="Optionnel : laissez vide pour auto-découvrir les mots-clés en tendance sur Google Trends (MA / FR)..."
+                placeholder="Laissez vide pour la recherche automatique"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-500 focus:bg-white dark:border-white/15 dark:bg-slate-900 dark:text-white"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* 1-Click Direct Intelligence Deep Links */}
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="font-semibold text-slate-400">
-                  Liens 1-Clic ({primaryQuickKeyword} / {activeCountry}) :
-                </span>
-                <a
-                  href={buildFbAdLibraryUrl(primaryQuickKeyword, activeCountry)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 font-bold text-blue-700 hover:bg-blue-500/20 dark:text-blue-300"
-                >
-                  FB Ad Library <ExternalLink size={11} />
-                </a>
-                <a
-                  href={buildTikTokCreativeCenterUrl(
-                    primaryQuickKeyword,
-                    activeCountry
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-pink-500/30 bg-pink-500/10 px-2.5 py-1 font-bold text-pink-700 hover:bg-pink-500/20 dark:text-pink-300"
-                >
-                  TikTok Creative <ExternalLink size={11} />
-                </a>
-                <a
-                  href={buildSemrushKeywordOverviewUrl(
-                    primaryQuickKeyword,
-                    activeCountry
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 px-2.5 py-1 font-bold text-orange-700 hover:bg-orange-500/20 dark:text-orange-300"
-                >
-                  Semrush <ExternalLink size={11} />
-                </a>
-                <a
-                  href={buildGoogleTrendsUrl(
-                    primaryQuickKeyword,
-                    activeCountry,
-                    timeframe
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                >
-                  Google Trends <ExternalLink size={11} />
-                </a>
-              </div>
-
               <Button
                 type="submit"
                 disabled={!canEdit || scraping}
@@ -1333,13 +1284,28 @@ export default function ProductHunterPage() {
                 ) : (
                   <>
                     <Bot size={16} />
-                    Lancer le Scraping Complet
+                    Lancer la recherche
                   </>
                 )}
               </Button>
             </div>
           </div>
         </div>
+
+        <nav aria-label={`Outils de veille · ${primaryQuickKeyword} · ${activeCountry}`}
+          className="mt-6 flex flex-wrap gap-2 border-t border-border pt-5">
+          {[
+            { label: "FB Ad Library", href: buildFbAdLibraryUrl(primaryQuickKeyword, activeCountry) },
+            { label: "TikTok Creative", href: buildTikTokCreativeCenterUrl(primaryQuickKeyword, activeCountry) },
+            { label: "Semrush", href: buildSemrushKeywordOverviewUrl(primaryQuickKeyword, activeCountry) },
+            { label: "Google Trends", href: buildGoogleTrendsUrl(primaryQuickKeyword, activeCountry, timeframe) },
+          ].map(({ label, href }) => (
+            <a key={label} href={href} target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary">
+              {label} <ExternalLink size={12} aria-hidden="true" className="text-muted-foreground" />
+            </a>
+          ))}
+        </nav>
 
         {/* Scrape Result Banner */}
         {scrapeBanner && (
@@ -1413,13 +1379,10 @@ export default function ProductHunterPage() {
       {discoveredTrends.length > 0 && (
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-              <TrendingUp size={15} />
-              Tendances Google Trends détectées ({activeCountry} • {timeframe})
-            </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Cliquez sur un mot-clé pour lancer un scan approfondi en 1 clic
-            </span>
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <TrendingUp size={15} aria-hidden="true" className="text-muted-foreground" />
+              Tendances · {activeCountry} · {timeframe}
+            </h2>
           </div>
           <div className="flex flex-wrap gap-2">
             {discoveredTrends.map((trend) => {

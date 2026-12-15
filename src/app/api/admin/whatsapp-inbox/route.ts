@@ -8,7 +8,8 @@ import {
   sendInboxOrderTemplate, whatsappDb, whatsappReplyReference,
 } from "@/lib/whatsapp-server";
 import {
-  normalizeMoroccanPhone, ORDER_TEMPLATES, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, type WhatsAppConversation,
+  normalizeMoroccanPhone, ORDER_TEMPLATES, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, whatsAppReplyPreview,
+  type WhatsAppConversation,
 } from "@/lib/whatsapp-types";
 
 export const maxDuration = 60;
@@ -59,7 +60,13 @@ export async function GET(req: NextRequest) {
         matched_persona_type: params.get("matched_persona_type") ?? undefined,
       });
       if (!filters.success) return NextResponse.json({ error: "Filtres invalides." }, { status: 400 });
-      let query = db.from("whatsapp_conversations").select("*").order("last_message_at", { ascending: false }).limit(100);
+      let query = db.from("whatsapp_conversations")
+        .select("*,latest_message:whatsapp_messages(body)")
+        .order("last_message_at", { ascending: false })
+        .limit(100)
+        .order("created_at", { ascending: false, referencedTable: "latest_message" })
+        .order("id", { ascending: false, referencedTable: "latest_message" })
+        .limit(1, { referencedTable: "latest_message" });
       const phone = (params.get("phone") || "").replace(/\D/g, "").replace(/^(?:00212|212|0)/, "");
       if (phone) query = query.ilike("phone", `%${phone}%`);
       for (const [field, value] of Object.entries(filters.data)) {
@@ -68,7 +75,13 @@ export async function GET(req: NextRequest) {
       const [threads, personaTypes] = await Promise.all([query, db.rpc("teflook_whatsapp_persona_types")]);
       checkDb(threads.error);
       checkDb(personaTypes.error);
-      return NextResponse.json({ threads: threads.data, personaTypes: personaTypes.data });
+      return NextResponse.json({
+        threads: (threads.data ?? []).map(({ latest_message, ...thread }) => ({
+          ...thread,
+          preview: latest_message[0] ? whatsAppReplyPreview(latest_message[0].body) : null,
+        })),
+        personaTypes: personaTypes.data,
+      });
     }
 
     const messages = db.from("whatsapp_messages")

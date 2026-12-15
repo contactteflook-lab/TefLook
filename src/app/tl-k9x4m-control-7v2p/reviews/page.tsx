@@ -402,12 +402,8 @@ export default function AdminReviewsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Avis &amp; Témoignages Parents ({reviews.length})
+            Avis clients ({reviews.length})
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Contrôlez la visibilité (<strong>Visible</strong> vs <strong>Masqué</strong>), le badge{" "}
-            <strong>Acheteur vérifié</strong> et la synchronisation avec le site.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">

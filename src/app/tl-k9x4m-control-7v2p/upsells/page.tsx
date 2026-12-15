@@ -361,11 +361,8 @@ export default function AdminUpsellsPage() {
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
             <Sparkles size={26} className="text-[#F67D56]" />
-            <span>Gestion Upsell &amp; Cross-sell</span>
+            <span>Upsell &amp; Cross-sell</span>
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Boostez le panier moyen avec des offres sur fiche produit, tiroir panier et post-commande COD 1-clic.
-          </p>
         </div>
 
         {canEdit && (

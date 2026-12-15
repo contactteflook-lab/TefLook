@@ -340,16 +340,9 @@ export default function AdminDataBackupPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-bold text-gray-900">
-                Import / Export &amp; Centre de Sauvegarde
+                Sauvegardes et transferts
               </h1>
-              <span className="px-2 py-0.5 rounded-full bg-[#2A7B7B]/10 text-[#2A7B7B] text-[11px] font-bold">
-                UTF-8 BOM + JSON
-              </span>
             </div>
-            <p className="text-xs text-gray-500 mt-1">
-              Exportez vos données compatibles Excel / Google Sheets (Français &amp; Arabe),
-              téléchargez une sauvegarde complète JSON ou importez des mises à jour transporteur en masse.
-            </p>
           </div>
         </div>
 

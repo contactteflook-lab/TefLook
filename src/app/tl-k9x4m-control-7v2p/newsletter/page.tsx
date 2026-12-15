@@ -341,11 +341,8 @@ export default function AdminNewsletterPage() {
             <span>Base E-mailing TefLook</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-            Newsletter / Inscriptions
+            Newsletter
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-            Consultez, filtrez par date ou provenance (Checkout, Footer, Contact Us) et exportez vos inscrits.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">

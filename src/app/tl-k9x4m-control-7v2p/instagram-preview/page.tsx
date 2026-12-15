@@ -664,10 +664,10 @@ export default function AdminInstagramPreviewPage() {
             <span>Studio Visuel @teflook</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-            Instagram Preview &amp; Assets Studio
+            Aperçu Instagram
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-            Personnalisez le profil @{profile.handle}, testez vos Highlights, Posts 1:1 et Reels 9:16 sur écrans smartphones (rétention auto 30 jours).
+            Les médias sont conservés 30 jours.
           </p>
         </div>
 

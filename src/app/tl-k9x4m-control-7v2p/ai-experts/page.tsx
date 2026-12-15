@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
+import { AdminThemeContext } from "@/components/admin/AdminThemeContext";
 import { ADMIN_AI_EXPERTS_PATH } from "@/lib/admin-config";
 import { canAccessAdminPath } from "@/lib/admin-rbac";
 
@@ -46,7 +47,7 @@ function AiExpertsWorkspace() {
   }, []);
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-semibold">AI Experts Team</h1>
         {iframeUrl && (
@@ -61,17 +62,38 @@ function AiExpertsWorkspace() {
         )}
       </div>
       {iframeUrl ? (
-        <iframe
-          src={iframeUrl}
-          title="AI Experts Team workspace"
-          referrerPolicy="no-referrer"
-          className="block min-h-[calc(100vh-80px)] w-full rounded-xl border-0 bg-white"
-        />
+        <ThemedWorkspaceFrame url={iframeUrl} />
       ) : error ? (
         <p role="alert" className="text-sm">{error}</p>
       ) : (
         <p role="status" className="text-sm">Connecting to AI Experts Hub…</p>
       )}
     </section>
+  );
+}
+
+function ThemedWorkspaceFrame({ url }: { url: string }) {
+  const theme = useContext(AdminThemeContext);
+  const iframe = useRef<HTMLIFrameElement>(null);
+  // Set the initial theme before navigation, then sync without reloading the workspace.
+  const [src] = useState(() => {
+    const themedUrl = new URL(url);
+    themedUrl.searchParams.set("theme", theme);
+    return themedUrl.toString();
+  });
+
+  useEffect(() => {
+    iframe.current?.contentWindow?.postMessage({ type: "teflook-theme", theme }, "*");
+  }, [theme]);
+
+  return (
+    <iframe
+      ref={iframe}
+      src={src}
+      onLoad={() => iframe.current?.contentWindow?.postMessage({ type: "teflook-theme", theme }, "*")}
+      title="AI Experts Team workspace"
+      referrerPolicy="no-referrer"
+      className="block min-h-[calc(100dvh-80px)] w-full rounded-xl border-0 bg-card"
+    />
   );
 }

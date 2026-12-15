@@ -557,11 +557,8 @@ export default function AdminFunnelAnalyticsPage() {
               <span>Analytics TefLook</span>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-              Funnel Analytics (4 Étapes · 19 KPIs)
+              Funnel Analytics
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-[#1A3C34]/70">
-              Visualisez l&apos;acquisition Meta/Google Ads, le comportement boutique, les conversions COD et la fidélisation client.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">

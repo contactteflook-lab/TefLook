@@ -521,11 +521,8 @@ export default function AdminFinancePage() {
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
             <Wallet size={26} className="text-[#2A7B7B]" />
-            <span>Finance &amp; KPIs COD Maroc</span>
+            <span>Finance COD</span>
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Tableau de bord financier en temps réel calculé depuis vos commandes Supabase &amp; coûts produits (COGS).
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
