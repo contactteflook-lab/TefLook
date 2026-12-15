@@ -116,7 +116,7 @@ export function PersonaAudioCollection({ busy, onAudio, onWhatsApp }: {
         if (input.current) input.current.value = "";
       }
     }}>
-      <h2>Collecte audio et WhatsApp</h2>
+      <h2>Audio et WhatsApp</h2>
       <label>Fichier audio · 4 Mo maximum
         <input ref={input} type="file" accept={PERSONA_AUDIO_EXTENSIONS.join(",")} disabled={busy || micState !== "idle"}
           onChange={(event) => selectAudio(event.target.files?.[0])} />

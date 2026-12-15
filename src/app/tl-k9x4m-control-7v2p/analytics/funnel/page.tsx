@@ -446,7 +446,7 @@ export default function AdminFunnelAnalyticsPage() {
                   id="edit-metrics-title"
                   className="font-display text-lg font-bold text-[#1A3C34]"
                 >
-                  Éditer données Ads / Campagnes
+                  Modifier les campagnes
                 </h2>
                 <p className="text-xs text-[#1A3C34]/65 mt-0.5">
                   Période active :{" "}
@@ -464,7 +464,7 @@ export default function AdminFunnelAnalyticsPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block font-bold text-[#1A3C34] mb-1">
                   Budget Ads dépensé (MAD)
@@ -561,7 +561,7 @@ export default function AdminFunnelAnalyticsPage() {
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="admin-page-actions flex flex-wrap items-center gap-2.5 shrink-0">
             <Button
               type="button"
               variant="outline"
@@ -596,7 +596,7 @@ export default function AdminFunnelAnalyticsPage() {
               )}
             >
               <Sparkles size={14} className="me-1.5" />
-              Éditer données Ads / Campagnes
+              Modifier les campagnes
             </Button>
           </div>
         </div>
@@ -700,7 +700,7 @@ export default function AdminFunnelAnalyticsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
                 {data.stages.map((stage, idx) => {
                   const barPct = Math.max(
                     8,
@@ -792,7 +792,7 @@ export default function AdminFunnelAnalyticsPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {stage.kpis.map((kpi) => (
                       <div
                         key={kpi.number}

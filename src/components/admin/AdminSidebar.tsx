@@ -118,7 +118,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (p, sa) => sa || p.orders.view,
       },
       {
-        label: "Catalogue Produits",
+        label: "Catalogue",
         href: ADMIN_PRODUCTS_PATH,
         icon: Package,
         keywords: "products catalogue kits stock cogs storage",
@@ -132,7 +132,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (p, sa) => sa || p.categories.view,
       },
       {
-        label: "Formulaire Checkout",
+        label: "Formulaire COD",
         href: ADMIN_CHECKOUT_FIELDS_PATH,
         icon: ClipboardList,
         badge: "Builder",
@@ -180,14 +180,14 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
           sa || p.funnel_analytics.view || p.whatsapp_support.view || p.orders.view,
       },
       {
-        label: "Newsletter / Inscriptions",
+        label: "Newsletter",
         href: ADMIN_NEWSLETTER_PATH,
         icon: Mail,
         keywords: "newsletter emails subscribers",
         isVisible: (p, sa) => sa || p.newsletter.view,
       },
       {
-        label: "Studio Social Media",
+        label: "Studio Instagram",
         href: ADMIN_INSTAGRAM_PREVIEW_PATH,
         icon: Camera,
         badge: "IG",
@@ -202,7 +202,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     icon: Wallet,
     items: [
       {
-        label: "Finance & Bénéfice Net",
+        label: "Finance COD",
         href: ADMIN_FINANCE_PATH,
         icon: Wallet,
         keywords: "finance benefice net cogs depenses roas kpis",
@@ -232,21 +232,21 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     icon: MessageCircle,
     items: [
       {
-        label: "Avis & Témoignages",
+        label: "Avis clients",
         href: ADMIN_REVIEWS_PATH,
         icon: MessageSquare,
         keywords: "avis reviews temoignages moderation",
         isVisible: (p, sa) => sa || p.reviews.view,
       },
       {
-        label: "Messages de Contact",
+        label: "Messages clients",
         href: ADMIN_CONTACT_MESSAGES_PATH,
         icon: Inbox,
         keywords: "messages contact support inbox",
         isVisible: (p, sa) => sa || p.contact_messages.view,
       },
       {
-        label: "FAQs Dynamiques",
+        label: "FAQ",
         href: ADMIN_FAQS_PATH,
         icon: HelpCircle,
         keywords: "faqs questions reponses",
@@ -275,14 +275,14 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     icon: FlaskConical,
     items: [
       {
-        label: "AI Experts Team",
+        label: "AI Experts",
         href: ADMIN_AI_EXPERTS_PATH,
         icon: Sparkles,
         keywords: "ai experts team hub chat intelligence artificielle",
         isVisible: (p, sa) => canAccessAdminPath(ADMIN_AI_EXPERTS_PATH, p, sa),
       },
       {
-        label: "Product Hunter & Scraping",
+        label: "Product Hunter",
         href: ADMIN_HUNTER_PATH,
         icon: Crosshair,
         badge: "8 Étapes",
@@ -292,7 +292,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (p, sa) => sa || p.products.view || p.categories.view || p.overview.view,
       },
       {
-        label: "Business & Market Research",
+        label: "Études de marché",
         href: ADMIN_RESEARCH_PATH,
         icon: Lightbulb,
         badge: "R&D",
@@ -309,7 +309,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (p, sa) => canAccessAdminPath(ADMIN_CUSTOMER_PERSONA_PATH, p, sa),
       },
       {
-        label: "Design Hub & Assets",
+        label: "Design Hub",
         href: ADMIN_DESIGN_HUB_PATH,
         icon: Palette,
         badge: "Lab",
@@ -326,7 +326,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     pinnedBottom: true,
     items: [
       {
-        label: "Équipe & Accès (RBAC)",
+        label: "Équipe & Accès",
         href: ADMIN_TEAM_PATH,
         icon: Users,
         badge: "RBAC",
@@ -341,7 +341,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         isVisible: (_, isSuperAdmin) => isSuperAdmin,
       },
       {
-        label: "Import / Export & Backup",
+        label: "Import et sauvegarde",
         href: ADMIN_DATA_BACKUP_PATH,
         icon: Database,
         badge: "CSV/JSON",
@@ -352,7 +352,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
           sa || p.orders.view || p.products.view || p.overview.view,
       },
       {
-        label: "Paramètres Généraux",
+        label: "Paramètres généraux",
         href: ADMIN_SETTINGS_PATH,
         icon: Settings,
         exact: true,
@@ -365,7 +365,7 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
 
 export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
   {
-    label: "Vue d'ensemble (Tableau de bord)",
+    label: "Vue d'ensemble",
     href: ADMIN_BASE_PATH,
     group: "Navigation principale",
     keywords: "overview accueil dashboard",
@@ -373,7 +373,7 @@ export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
     isVisible: (p, sa) => sa || p.overview.view,
   },
   {
-    label: "Market Research (Concurrents & Insights)",
+    label: "Études de marché",
     href: `${ADMIN_RESEARCH_PATH}?tab=market_research`,
     group: "Brand Lab & R&D",
     badge: "Tab",
@@ -382,7 +382,7 @@ export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
     isVisible: (p, sa) => sa || p.products.view || p.overview.view,
   },
   {
-    label: "Product Development (Pipeline Kits)",
+    label: "Développement produit",
     href: `${ADMIN_RESEARCH_PATH}?tab=product_development`,
     group: "Brand Lab & R&D",
     badge: "Pipeline",
@@ -391,7 +391,7 @@ export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
     isVisible: (p, sa) => sa || p.products.view || p.overview.view,
   },
   {
-    label: "Design Hub — Packaging & Guidebooks",
+    label: "Packaging et guides",
     href: `${ADMIN_DESIGN_HUB_PATH}?tab=packaging_guidebooks`,
     group: "Brand Lab & R&D",
     badge: "Design",
@@ -400,7 +400,7 @@ export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
     isVisible: (p, sa) => sa || p.products.view || p.overview.view,
   },
   {
-    label: "Design Hub — Social Media Designs",
+    label: "Visuels sociaux",
     href: `${ADMIN_DESIGN_HUB_PATH}?tab=social_media`,
     group: "Brand Lab & R&D",
     badge: "Design",
@@ -409,7 +409,7 @@ export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
     isVisible: (p, sa) => sa || p.products.view || p.overview.view,
   },
   {
-    label: "Design Hub — Website Design",
+    label: "Design web",
     href: `${ADMIN_DESIGN_HUB_PATH}?tab=website_design`,
     group: "Brand Lab & R&D",
     badge: "Design",
@@ -418,7 +418,7 @@ export const EXTRA_COMMAND_PALETTE_ACTIONS: CommandPaletteAction[] = [
     isVisible: (p, sa) => sa || p.products.view || p.overview.view,
   },
   {
-    label: "Design Hub — Product Design",
+    label: "Design produit",
     href: `${ADMIN_DESIGN_HUB_PATH}?tab=product_design`,
     group: "Brand Lab & R&D",
     badge: "Design",
@@ -659,12 +659,12 @@ export function AdminSidebar({
                         size={16}
                         className="shrink-0"
                       />
-                      <span className="truncate">{item.label}</span>
+                      <span className="min-w-0 break-words">{item.label}</span>
                     </div>
 
                     {displayBadge && (
                       <span
-                        className="admin-count"
+                        className="admin-count shrink-0"
                       >
                         {displayBadge}
                       </span>
@@ -1003,7 +1003,7 @@ export function AdminCommandPalette({
                       size={15}
                       className={cn("shrink-0", isSelected ? "text-white" : "opacity-75")}
                     />
-                    <div className="truncate">
+                    <div className="min-w-0 break-words">
                       <span>{entry.label}</span>
                       <span
                         className={cn(

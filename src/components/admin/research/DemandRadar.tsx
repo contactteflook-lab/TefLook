@@ -143,7 +143,7 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="space-y-4">
       <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-        <h2 className="flex items-center gap-2 text-xl font-bold"><Radar size={22} className="text-brand-teal" /> Demand &amp; AI Radar</h2>
+        <h2 className="flex items-center gap-2 text-xl font-bold"><Radar size={22} className="text-brand-teal" /> Radar de demande</h2>
         <p className="mt-1 text-sm text-muted-foreground">Maroc · Parents d’enfants de 5 à 15 ans · Jeux et activités sans écran</p>
         <form onSubmit={collect} className="mt-5">
           <fieldset disabled={Boolean(pending)} className="space-y-4">

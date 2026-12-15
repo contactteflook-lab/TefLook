@@ -266,7 +266,7 @@ export function DataImportPanel({
       </div>
 
       {/* Mode Selection */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => {
@@ -434,29 +434,29 @@ export function DataImportPanel({
           </div>
 
           <div className="overflow-x-auto max-h-64">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-gray-50/90 sticky top-0 border-b border-gray-200">
-                <tr>
-                  <th className="px-3 py-2 font-semibold text-gray-600 w-10">#</th>
-                  <th className="px-3 py-2 font-semibold text-gray-600">Statut</th>
+            <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
+              <thead role="rowgroup" className="bg-gray-50/90 sticky top-0 border-b border-gray-200">
+                <tr role="row">
+                  <th role="columnheader" className="px-3 py-2 font-semibold text-gray-600 w-10">#</th>
+                  <th role="columnheader" className="px-3 py-2 font-semibold text-gray-600">Statut</th>
                   {validation.previewColumns.map((col) => (
-                    <th key={col.key} className="px-3 py-2 font-semibold text-gray-600">
+                    <th role="columnheader" key={col.key} className="px-3 py-2 font-semibold text-gray-600">
                       {col.label}
                     </th>
                   ))}
-                  <th className="px-3 py-2 font-semibold text-gray-600">Validation</th>
+                  <th role="columnheader" className="px-3 py-2 font-semibold text-gray-600">Validation</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody role="rowgroup" className="divide-y divide-gray-100">
                 {previewRows.map((row) => (
-                  <tr
+                  <tr role="row"
                     key={row.index}
                     className={row.valid ? "bg-white" : "bg-red-50/50"}
                   >
-                    <td className="px-3 py-2 text-gray-400 font-mono">
+                    <td role="cell" data-label="Ligne" className="px-3 py-2 text-gray-400 font-mono">
                       {row.index + 1}
                     </td>
-                    <td className="px-3 py-2">
+                    <td role="cell" data-label="Statut" className="px-3 py-2">
                       {row.valid ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-medium">
                           Prêt
@@ -474,7 +474,7 @@ export function DataImportPanel({
                         ? val.join(", ")
                         : String(val);
                       return (
-                        <td
+                        <td role="cell" data-label={col.label}
                           key={col.key}
                           className="px-3 py-2 text-gray-700 max-w-[180px] truncate"
                           title={display}
@@ -483,7 +483,7 @@ export function DataImportPanel({
                         </td>
                       );
                     })}
-                    <td className="px-3 py-2 text-gray-500 max-w-[200px] truncate">
+                    <td role="cell" data-label="Validation" className="px-3 py-2 text-gray-500 max-w-[200px] truncate">
                       {row.error ? (
                         <span className="text-red-600 font-medium">{row.error}</span>
                       ) : (
@@ -653,9 +653,6 @@ export function DataImportModal({
               <h2 className="text-base font-bold text-gray-900">
                 Importer des données ({lockedEntity ? ENTITY_LABELS[lockedEntity] : "CSV / JSON"})
               </h2>
-              <p className="text-xs text-gray-500">
-                Prévisualisation sécurisée et validation avant écriture dans Supabase
-              </p>
             </div>
           </div>
           <button

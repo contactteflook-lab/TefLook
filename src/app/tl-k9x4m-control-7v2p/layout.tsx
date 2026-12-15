@@ -4,7 +4,7 @@ import AdminShell from "./AdminShell";
 import "./admin-console.css";
 
 export const metadata: Metadata = {
-  title: "Console de Gestion — TefLook",
+  title: "TefLook Admin",
   description: "Console de gestion de la boutique TefLook.",
   manifest: "/admin-manifest.json",
   icons: {

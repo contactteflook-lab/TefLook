@@ -671,16 +671,18 @@ export default function AdminInstagramPreviewPage() {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isLoading}
-          onClick={() => void loadAssets()}
-          className="rounded-2xl border-[#4B9393]/25 bg-white text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw size={14} className={cn("me-1.5", isLoading && "animate-spin")} />
-          Actualiser
-        </Button>
+        <div className="admin-page-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isLoading}
+            onClick={() => void loadAssets()}
+            className="rounded-2xl border-[#4B9393]/25 bg-white text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer self-start sm:self-auto"
+          >
+            <RefreshCw size={14} className={cn("me-1.5", isLoading && "animate-spin")} />
+            Actualiser
+          </Button>
+        </div>
       </div>
 
       {!canEdit && <AdminReadOnlyBanner />}
@@ -708,7 +710,7 @@ export default function AdminInstagramPreviewPage() {
               {copiedSql ? "SQL copié !" : "Copier le SQL"}
             </Button>
           </div>
-          <pre className="rounded-2xl bg-[#1A3C34] text-[#F3EFE6] p-3.5 text-[11px] overflow-x-auto">
+          <pre className="rounded-2xl bg-[#1A3C34] text-[#F3EFE6] p-3.5 text-[11px] whitespace-pre-wrap break-words">
             {IG_SQL_MIGRATION}
           </pre>
         </div>
@@ -727,7 +729,7 @@ export default function AdminInstagramPreviewPage() {
               <div className="flex items-center gap-2">
                 <UserCircle2 size={18} className="text-[#4B9393]" />
                 <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
-                  En-tête du profil Instagram (@{profile.handle || "teflook"})
+                  Profil Instagram (@{profile.handle || "teflook"})
                 </h2>
               </div>
               {canEdit && (
@@ -765,7 +767,7 @@ export default function AdminInstagramPreviewPage() {
 
               <div className="flex-1 min-w-[180px] space-y-1.5">
                 <p className="text-xs font-bold text-[#1A3C34]">
-                  Photo de profil (Avatar)
+                  Photo de profil
                 </p>
                 <p className="text-[11px] text-[#1A3C34]/65">
                   Compressée automatiquement (400×400 WebP).
@@ -812,7 +814,7 @@ export default function AdminInstagramPreviewPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#1A3C34] mb-1">
                   Nom affiché (Display Name)
@@ -867,7 +869,7 @@ export default function AdminInstagramPreviewPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
                 <label className="block text-xs font-bold text-[#1A3C34] mb-1">
                   Posts
@@ -928,7 +930,7 @@ export default function AdminInstagramPreviewPage() {
               <div className="flex items-center gap-2">
                 <ImagePlus size={18} className="text-[#4B9393]" />
                 <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
-                  Importer un visuel de prévisualisation
+                  Importer un visuel
                 </h2>
               </div>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#F3EFE6] px-2.5 py-1 text-[10px] font-bold text-[#1A3C34]/75">
@@ -942,7 +944,7 @@ export default function AdminInstagramPreviewPage() {
               <label className="block text-xs font-bold text-[#1A3C34] mb-2">
                 Type de contenu Instagram *
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                 {ASSET_TYPE_OPTIONS.map((opt) => {
                   const active = assetType === opt.value;
                   return (
@@ -976,7 +978,7 @@ export default function AdminInstagramPreviewPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#1A3C34] mb-1">
                   Titre / Label Highlight (optionnel)
@@ -1074,11 +1076,8 @@ export default function AdminInstagramPreviewPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-[#1A3C34]">
-                  Palette Officielle @teflook
+                  Palette TefLook
                 </h3>
-                <p className="text-[11px] text-[#1A3C34]/65">
-                  Vérifiez l&apos;harmonie visuelle de vos miniatures avec nos couleurs signatures.
-                </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 {TEFLOOK_PALETTE.map((c) => (
@@ -1102,7 +1101,7 @@ export default function AdminInstagramPreviewPage() {
           <div className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
-                Visuels en file de prévisualisation ({assets.length})
+                File de visuels ({assets.length})
               </h2>
               <span className="text-[11px] text-[#1A3C34]/60">
                 Stockage temporaire 30 jours
@@ -1119,7 +1118,7 @@ export default function AdminInstagramPreviewPage() {
                 Aucun visuel importé pour le moment. Téléversez un Highlight, Post 1:1 ou Reel 9:16 ci-dessus pour le tester dans le téléphone.
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {assets.map((asset, index) => {
                   const daysLeft = getDaysRemaining(asset.expires_at);
                   const isSelected = selectedAsset?.id === asset.id;
@@ -1401,7 +1400,7 @@ export default function AdminInstagramPreviewPage() {
                 </div>
 
                 {/* Story Highlights Row */}
-                <div className="px-4 py-2 flex items-center gap-3 overflow-x-auto no-scrollbar">
+                <div className="px-4 py-2 flex flex-wrap items-center gap-3">
                   {(highlights.length > 0
                     ? highlights
                     : [
@@ -1615,7 +1614,7 @@ export default function AdminInstagramPreviewPage() {
           <div className="w-full max-w-lg rounded-3xl bg-white border border-[#4B9393]/20 shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#4B9393]/15">
               <h2 className="font-display text-base font-extrabold text-[#1A3C34]">
-                Modifier le visuel Instagram
+                Modifier le visuel
               </h2>
               <button
                 type="button"
@@ -1665,7 +1664,7 @@ export default function AdminInstagramPreviewPage() {
                     Remplacer l&apos;image
                   </Button>
                   <p className="text-[11px] text-[#1A3C34]/60">
-                    Optionnel : sélectionnez une nouvelle image à compresser.
+                    Image de remplacement facultative.
                   </p>
                 </div>
               </div>

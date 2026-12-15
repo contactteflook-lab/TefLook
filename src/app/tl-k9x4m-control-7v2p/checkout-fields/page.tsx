@@ -583,7 +583,7 @@ export default function AdminCheckoutFieldsPage() {
         </div>
 
         {canEditCheckout && (
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="admin-page-actions flex flex-wrap items-center gap-2.5 shrink-0">
             <Button
               type="button"
               variant="outline"
@@ -653,7 +653,7 @@ export default function AdminCheckoutFieldsPage() {
         >
           <div className="flex items-center justify-between border-b border-[#4B9393]/15 pb-3">
             <h2 className="font-display text-lg font-bold text-[#1A3C34]">
-              Nouveau champ personnalisé
+              Nouveau champ
             </h2>
             <button
               type="button"
@@ -664,7 +664,7 @@ export default function AdminCheckoutFieldsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-[#1A3C34] mb-1.5">
                 Libellé (Français) *
@@ -787,7 +787,7 @@ export default function AdminCheckoutFieldsPage() {
             </div>
 
             {hasChoiceOptions(newField.field_type) && (
-              <div className="sm:col-span-2 lg:col-span-3">
+              <div className="md:col-span-2 lg:col-span-3">
                 <label className="block text-xs font-bold text-[#1A3C34] mb-1.5">
                   Options de choix (séparées par des virgules) *
                 </label>
@@ -1038,7 +1038,7 @@ export default function AdminCheckoutFieldsPage() {
 
                     {/* Inline Bilingual & Type Config Inputs */}
                     <fieldset disabled={!canEditCheckout} className="contents">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                       <div>
                         <label className="block font-semibold text-[#1A3C34]/70 mb-1">
                           Libellé (FR)
@@ -1123,8 +1123,8 @@ export default function AdminCheckoutFieldsPage() {
                       <div
                         className={cn(
                           hasChoiceOptions(field.field_type)
-                            ? "sm:col-span-1"
-                            : "sm:col-span-2"
+                            ? "md:col-span-1"
+                            : "md:col-span-2"
                         )}
                       >
                         <label className="block font-semibold text-[#1A3C34]/70 mb-1">
@@ -1319,7 +1319,7 @@ export default function AdminCheckoutFieldsPage() {
 
                 {enabledFields.length === 0 ? (
                   <p className="text-xs text-center text-slate-400 py-6">
-                    Aucun champ activé. Activez au moins un champ à gauche.
+                    Aucun champ activé.
                   </p>
                 ) : (
                   <div className="space-y-2.5">

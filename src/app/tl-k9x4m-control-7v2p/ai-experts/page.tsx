@@ -12,7 +12,7 @@ const tokenEndpoint = "/api/admin/ai-experts-token";
 export default function AiExpertsPage() {
   const { permissions, isSuperAdmin } = useAdminPermissions();
   if (!canAccessAdminPath(ADMIN_AI_EXPERTS_PATH, permissions, isSuperAdmin)) {
-    return <p role="alert" className="text-sm">AI Experts Team access is required.</p>;
+    return <p role="alert" className="text-sm">AI Experts access required.</p>;
   }
 
   return <AiExpertsWorkspace />;
@@ -33,12 +33,12 @@ function AiExpertsWorkspace() {
         });
         const data = await response.json();
         if (!response.ok || typeof data.iframeUrl !== "string") {
-          setError(data.error || "Could not open AI Experts Team.");
+          setError(data.error || "Could not open AI Experts.");
           return;
         }
         setIframeUrl(data.iframeUrl);
       } catch {
-        if (!controller.signal.aborted) setError("Could not open AI Experts Team.");
+        if (!controller.signal.aborted) setError("Could not open AI Experts.");
       }
     }
 
@@ -47,15 +47,15 @@ function AiExpertsWorkspace() {
   }, []);
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold">AI Experts Team</h1>
+    <section className="min-w-0 space-y-3 md:space-y-5">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <h1>AI Experts</h1>
         {iframeUrl && (
           <a
             href={`${tokenEndpoint}?open=1`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-current px-3 text-sm font-medium hover:underline"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-current px-3 text-sm font-medium hover:underline md:min-h-9 md:w-auto"
           >
             Open in New Tab <ExternalLink size={14} aria-hidden="true" />
           </a>
@@ -66,7 +66,7 @@ function AiExpertsWorkspace() {
       ) : error ? (
         <p role="alert" className="text-sm">{error}</p>
       ) : (
-        <p role="status" className="text-sm">Connecting to AI Experts Hub…</p>
+        <p role="status" className="text-sm">Connecting to AI Experts…</p>
       )}
     </section>
   );
@@ -93,7 +93,7 @@ function ThemedWorkspaceFrame({ url }: { url: string }) {
       onLoad={() => iframe.current?.contentWindow?.postMessage({ type: "teflook-theme", theme }, "*")}
       title="AI Experts Team workspace"
       referrerPolicy="no-referrer"
-      className="block min-h-[calc(100dvh-80px)] w-full rounded-xl border-0 bg-card"
+      className="block h-[max(20rem,calc(100dvh-10rem))] w-full min-w-0 rounded-xl border-0 bg-card lg:h-[max(30rem,calc(100dvh-9rem))]"
     />
   );
 }

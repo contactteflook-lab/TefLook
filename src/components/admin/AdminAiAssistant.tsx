@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Bot,
   History,
@@ -48,7 +49,7 @@ async function chatRequest<T>(url: string, options?: RequestInit): Promise<T> {
   return body;
 }
 
-export function AdminAiAssistant() {
+export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTMLElement | null }) {
   const { isSuperAdmin, role, permissions } = useAdminPermissions();
   const [open, setOpen] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -208,18 +209,24 @@ export function AdminAiAssistant() {
       ? "Manager"
       : "Viewer";
 
+  const launcher = (
+    <button
+      type="button"
+      onClick={() => setOpen((v) => !v)}
+      aria-label={open ? "Fermer l’assistant IA" : "Ouvrir l’assistant IA"}
+      aria-expanded={open}
+      className={cn(
+        "grid size-11 place-items-center rounded-xl border border-border bg-card text-[var(--admin-accent)] hover:bg-[var(--admin-accent-soft)] transition-colors cursor-pointer",
+        !launcherContainer && "fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-[calc(16px+env(safe-area-inset-right))] z-30"
+      )}
+    >
+      {open ? <X size={20} /> : <Sparkles size={20} />}
+    </button>
+  );
+
   return (
     <>
-      {/* Floating AI Assistant Action Button */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Ouvrir l'assistant IA TefLook"
-        title="Assistant IA TefLook"
-        className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-[calc(16px+env(safe-area-inset-right))] z-30 grid size-11 place-items-center rounded-xl border border-border bg-card text-[var(--admin-accent)] hover:bg-[var(--admin-accent-soft)] transition-colors cursor-pointer"
-      >
-        {open ? <X size={22} /> : <Sparkles size={22} />}
-      </button>
+      {launcherContainer ? createPortal(launcher, launcherContainer) : launcher}
 
       {/* Backdrop overlay in full-screen mode */}
       {open && isFullScreen && (
@@ -250,7 +257,7 @@ export function AdminAiAssistant() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-extrabold truncate">
-                  TefLook AI Assistant
+                  Assistant IA
                 </p>
                 <p className="text-[10px] text-muted-foreground flex items-center gap-1">
                   <ShieldCheck size={10} />
@@ -454,7 +461,7 @@ export function AdminAiAssistant() {
 
               {/* Quick Prompts */}
               {quickPrompts.length > 0 && (
-                <div className="px-3 py-2 border-t border-[#3D998A]/15 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                <div className="px-3 py-2 border-t border-[#3D998A]/15 bg-white flex flex-wrap items-center gap-1.5 shrink-0">
                   {quickPrompts.map((qp) => (
                     <button
                       key={qp}

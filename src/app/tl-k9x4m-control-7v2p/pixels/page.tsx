@@ -214,7 +214,7 @@ export default function AdminPixelsPage() {
         </div>
 
         {canEdit && (
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="admin-page-actions flex flex-wrap items-center gap-2.5">
             <Button
               type="button"
               variant="outline"
@@ -282,7 +282,7 @@ export default function AdminPixelsPage() {
                   </div>
                   <div>
                     <h2 className="font-display text-base font-bold text-foreground">
-                      Meta / Facebook &amp; Instagram Ads
+                      Meta Ads
                     </h2>
                     <p className="text-xs text-muted-foreground">
                       Retargeting dynamique, achats COD et Conversions API
@@ -381,9 +381,9 @@ export default function AdminPixelsPage() {
 
               <div className="pt-2 border-t border-border/70">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                  Événements suivis automatiquement
+                  Événements suivis
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
                   {STANDARD_EVENTS.map((ev) => (
                     <div
                       key={ev.key}
@@ -476,9 +476,9 @@ export default function AdminPixelsPage() {
 
               <div className="pt-2 border-t border-border/70">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                  Événements suivis automatiquement
+                  Événements suivis
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
                   {STANDARD_EVENTS.map((ev) => (
                     <div
                       key={ev.key}
@@ -508,7 +508,7 @@ export default function AdminPixelsPage() {
                   </div>
                   <div>
                     <h2 className="font-display text-base font-bold text-foreground">
-                      Google Ads &amp; Google Analytics 4
+                      Google Ads et GA4
                     </h2>
                     <p className="text-xs text-muted-foreground">
                       Suivi e-commerce GA4 et conversions Google Ads COD
@@ -554,7 +554,7 @@ export default function AdminPixelsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold mb-1">
                       Google Ads ID
@@ -658,7 +658,7 @@ export default function AdminPixelsPage() {
                 />
               </div>
 
-              <div className="pt-1 border-t border-border/70 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <div className="pt-1 border-t border-border/70 grid grid-cols-1 md:grid-cols-2 gap-1.5">
                 {STANDARD_EVENTS.map((ev) => (
                   <div
                     key={ev.key}
@@ -748,9 +748,9 @@ export default function AdminPixelsPage() {
 
               <div className="pt-2 border-t border-border/70">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                  Événements suivis automatiquement
+                  Événements suivis
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
                   {STANDARD_EVENTS.map((ev) => (
                     <div
                       key={ev.key}
@@ -782,7 +782,7 @@ export default function AdminPixelsPage() {
                 </div>
                 <div>
                   <h2 className="font-display text-base font-bold text-foreground">
-                    Vérification de Domaine &amp; Scripts Head
+                    Domaine et scripts
                   </h2>
                   <p className="text-xs text-muted-foreground">
                     Balise Meta Domain Verification (<code className="font-mono">&lt;meta name=&quot;facebook-domain-verification&quot; ... /&gt;</code>) ou snippet GTM

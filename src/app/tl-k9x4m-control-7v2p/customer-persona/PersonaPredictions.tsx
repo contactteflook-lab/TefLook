@@ -76,7 +76,7 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
             setQuestion("");
           }
         }}>
-          <div className="persona-panel-heading"><div><h2>Simuler une réaction</h2><p>Soumettez un hook, un Reel, une offre, un prix ou une question libre au persona choisi.</p></div>
+          <div className="persona-panel-heading"><div><h2>Simuler une réaction</h2><p>Testez un hook, un Reel, une offre, un prix ou une question.</p></div>
             <span className="persona-engine"><Sparkles size={15} /> {board.geminiConfigured ? "Gemini" : "Mode local"}</span>
           </div>
           <div className="persona-form-top">

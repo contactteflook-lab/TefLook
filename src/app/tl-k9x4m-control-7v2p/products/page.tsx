@@ -981,7 +981,7 @@ export default function AdminProductsPage() {
             Catalogue ({products.length})
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2.5">
           {/* Batch Inventory Save Button */}
           {canEditProducts && Object.keys(draftEdits).length > 0 && (
             <Button
@@ -1055,7 +1055,7 @@ export default function AdminProductsPage() {
               className="gap-2 rounded-lg text-xs sm:text-sm font-semibold"
             >
               <Plus size={16} />
-              Ajouter un nouveau produit
+              Nouveau produit
             </Button>
           )}
         </div>
@@ -1072,7 +1072,7 @@ export default function AdminProductsPage() {
             </div>
             <div>
               <h3 className="text-xs sm:text-sm font-extrabold text-foreground">
-                Optimisation Egress Supabase : Images Base64 détectées en base
+                Migration d’images Base64
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 <strong>{storageScan.totalBase64Images}</strong> image(s) Base64 (~
@@ -1126,8 +1126,7 @@ export default function AdminProductsPage() {
                 <AlertTriangle size={22} />
               </div>
               <div>
-                <h3 className="font-bold text-base text-foreground">Vider complètement le catalogue ?</h3>
-                <p className="text-xs text-muted-foreground">Action irréversible (remise à zéro)</p>
+                <h3 className="font-bold text-base text-foreground">Vider le catalogue ?</h3>
               </div>
             </div>
             <p className="text-xs sm:text-sm text-foreground/80 leading-relaxed">
@@ -1152,13 +1151,13 @@ export default function AdminProductsPage() {
       )}
 
       {/* Filters & Search */}
-      <div className="admin-product-filter flex flex-col sm:flex-row gap-3 p-3">
+      <div className="admin-product-filter flex flex-col gap-3 p-3 md:flex-row">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             aria-label="Rechercher un produit"
-            placeholder="Rechercher un produit?"
+            placeholder="Rechercher un produit"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full h-10 pl-10 pr-4 rounded-xl border border-border bg-card text-xs sm:text-sm outline-none focus:border-brand-teal transition-colors"
@@ -1166,7 +1165,7 @@ export default function AdminProductsPage() {
         </div>
 
         <select
-          aria-label="Filtrer par cat?gorie"
+          aria-label="Filtrer par catégorie"
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
           className="h-10 px-3.5 rounded-xl border border-border bg-card text-xs sm:text-sm font-medium outline-none focus:border-brand-teal transition-colors"
@@ -1202,7 +1201,7 @@ export default function AdminProductsPage() {
                 <tr role="row">
                   <td role="cell" colSpan={6} className="py-12 text-center text-muted-foreground">
                     <Package size={36} className="mx-auto mb-2 text-muted-foreground/40" />
-                    <p className="font-bold text-foreground">Aucun produit dans le catalogue</p>
+                    <p className="font-bold text-foreground">Aucun produit</p>
                     <p className="text-xs mt-1">
                       {searchTerm
                         ? "Aucun résultat ne correspond à votre recherche."
@@ -1463,7 +1462,7 @@ export default function AdminProductsPage() {
             </div>
 
             <form onSubmit={handleSave} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground mb-1">Titre du produit (FR) *</label>
                   <input
@@ -1486,7 +1485,7 @@ export default function AdminProductsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <label className="block font-bold text-foreground mb-1">Prix de vente (MAD) *</label>
                   <input
@@ -1557,7 +1556,7 @@ export default function AdminProductsPage() {
                 <div
                   role="group"
                   aria-label="Catégories d'éveil du produit"
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                  className="grid grid-cols-1 md:grid-cols-2 gap-2"
                 >
                   {categories.map((c) => {
                     const checked = formData.categorySlugs.includes(c.slug);
@@ -1653,7 +1652,7 @@ export default function AdminProductsPage() {
               </div>
 
               {/* Extended Specifications (Âge recommandé, Compétences développées, SKU) */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl border border-border/80 bg-muted/15">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 rounded-xl border border-border/80 bg-muted/15">
                 <div>
                   <label className="block font-bold text-foreground mb-1">
                     Âge recommandé
@@ -1830,7 +1829,7 @@ export default function AdminProductsPage() {
                 {/* Multi-Image Gallery Grid with Reorder & Remove */}
                 {formData.images.length > 0 && (
                   <div className="space-y-2 pt-1">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
                       {formData.images.map((imgUrl, idx) => (
                         <div
                           key={`${imgUrl}-${idx}`}
@@ -1946,7 +1945,7 @@ export default function AdminProductsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-foreground mb-1">
                     Points forts / Caractéristiques (séparés par virgule)

@@ -406,7 +406,7 @@ export default function AdminReviewsPage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <Button
             type="button"
             variant="outline"
@@ -443,10 +443,10 @@ export default function AdminReviewsPage() {
       {!canEditReviews && <AdminReadOnlyBanner />}
 
       {/* Metrics Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
           <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Note Moyenne Globale
+            Note moyenne
           </p>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="font-display text-3xl font-extrabold text-[#1A2D2A]">
@@ -461,7 +461,7 @@ export default function AdminReviewsPage() {
 
         <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
           <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Visibilité Boutique
+            Visibilité boutique
           </p>
           <div className="mt-2 flex items-center gap-2 flex-wrap">
             <span className="font-display text-3xl font-extrabold text-[#1A2D2A]">
@@ -887,7 +887,7 @@ export default function AdminReviewsPage() {
               </div>
 
               {/* Author & Role */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
                     Nom de l&apos;auteur *
@@ -941,7 +941,7 @@ export default function AdminReviewsPage() {
               </div>
 
               {/* Visibility & Verified Toggles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() =>

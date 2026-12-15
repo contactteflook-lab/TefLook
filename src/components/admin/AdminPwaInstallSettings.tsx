@@ -29,11 +29,8 @@ export function AdminPwaInstallSettings() {
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-foreground">
-              Installation de l&apos;application
+              Application Admin
             </h2>
-            <p className="text-xs text-muted-foreground">
-              Installez TefLook Admin sur votre appareil pour un accès rapide plein écran et des notifications push fiables.
-            </p>
           </div>
         </div>
 

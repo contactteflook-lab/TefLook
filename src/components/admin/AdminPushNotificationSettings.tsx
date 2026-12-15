@@ -354,11 +354,8 @@ export function AdminPushNotificationSettings() {
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-foreground">
-              Notifications Push en arrière-plan (PWA)
+              Notifications push
             </h2>
-            <p className="text-xs text-muted-foreground">
-              Recevez des alertes instantanées sur mobile ou ordinateur même lorsque l&apos;onglet est fermé.
-            </p>
           </div>
         </div>
 
@@ -484,9 +481,9 @@ export function AdminPushNotificationSettings() {
           {/* Granular Event Checkboxes */}
           <div className="space-y-2.5 pt-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Types d&apos;alertes à recevoir
+              Types d’alertes
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {PREF_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const enabled = prefs[item.key];

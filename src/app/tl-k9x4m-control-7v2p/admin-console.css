@@ -160,6 +160,7 @@
   top: 0;
   z-index: 40;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
@@ -287,7 +288,28 @@
   color: var(--foreground);
 }
 
-@media (min-width: 40rem) {
+.admin-shell-inbox {
+  height: 100dvh;
+}
+
+.admin-shell-inbox .admin-main,
+.admin-inbox-layout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.admin-shell-inbox .admin-main {
+  padding-bottom: clamp(12px, 2.5vw, 32px);
+}
+
+.admin-inbox-panes {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (min-width: 48rem) {
   .admin-console .admin-topbar :is(.admin-search, .admin-mode-button, .admin-theme-picker) {
     width: auto;
     height: 34px;
@@ -535,9 +557,83 @@
 }
 
 @media (max-width: 47.999rem) {
+  .admin-shell {
+    overflow-x: hidden;
+  }
+
+  .admin-console .admin-main {
+    padding: 12px 12px 64px;
+  }
+
+  .admin-console .admin-main h1 {
+    font-size: 1.375rem;
+  }
+
+  .admin-console .admin-main :has(> .admin-page-actions):has(h1) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .admin-console .admin-topbar :is(.admin-search, .admin-mode-button) :is(span, kbd, svg:not(:first-child)) {
+    display: none;
+  }
+
+  .admin-console .admin-main :is(.admin-page-actions, .admin-kpi-grid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .admin-console .admin-main :is(.admin-page-actions, .admin-order-card-actions) > :is(button, a:not(.hidden), label, select) {
+    width: 100%;
+    min-height: 44px;
+    height: auto;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .admin-console .admin-main :is(button, [role="button"]) {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .admin-console .admin-main :is(.truncate, .whitespace-nowrap) {
+    white-space: normal;
+  }
+
+  .admin-console .admin-main .truncate {
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .admin-console .admin-main :is(fieldset, input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .admin-console .admin-main .admin-responsive-table .line-clamp-1 {
+    display: block;
+    overflow: visible;
+  }
+
+  .admin-console .admin-main :is(.admin-order-card-actions, .admin-product-filter, .admin-research-filter) > * {
+    min-width: 0;
+  }
+
+  .admin-shell-inbox {
+    overflow: hidden;
+  }
+
+  .admin-shell-inbox .admin-main {
+    padding: 8px 8px 0;
+  }
+
   .admin-console .admin-responsive-table {
     position: relative;
     display: block;
+    min-width: 0;
   }
 
   .admin-console .admin-responsive-table thead {
@@ -551,6 +647,7 @@
 
   .admin-console .admin-responsive-table tbody {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     padding: 10px;
     background: var(--background);
@@ -567,9 +664,12 @@
   .admin-console .admin-responsive-table td {
     display: block;
     min-width: 0;
+    max-width: none;
     width: auto;
     padding: 9px 12px;
     white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
     border: 0;
   }
 
@@ -608,6 +708,7 @@
 
   .admin-console .admin-responsive-table td[colspan] {
     padding-block: 32px;
+    text-align: center;
   }
 }
 
@@ -669,7 +770,7 @@
 }
 
 @media (max-width: 47.999rem) {
-  .admin-console .admin-main a:has(> svg:only-child) {
+  .admin-console .admin-main a:is([aria-label], [title]):has(> svg:only-child) {
     display: inline-grid;
     min-width: 44px;
     min-height: 44px;

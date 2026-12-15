@@ -108,7 +108,6 @@ export default function AiAccessPage() {
       <section aria-labelledby="bridge-permissions" className="overflow-hidden rounded-2xl border border-border bg-card">
         <div className="border-b border-border px-5 py-4">
           <h2 id="bridge-permissions" className="font-semibold text-foreground">Autorisations de partage</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Chaque modification est enregistrée immédiatement.</p>
         </div>
         {permissions ? (
           <ul className="divide-y divide-border">

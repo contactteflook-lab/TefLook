@@ -96,9 +96,9 @@ function normalizePhoneDigits(phone: string): string {
 }
 
 const WHATSAPP_BADGES: Partial<Record<WhatsAppStatus, [string, string]>> = {
-  no_whatsapp: ["No WhatsApp", "bg-rose-100 text-rose-800"],
-  needs_call: ["Needs Call", "bg-amber-100 text-amber-900"],
-  confirmed_wa: ["Confirmed WA", "bg-emerald-100 text-emerald-800"],
+  no_whatsapp: ["Sans WhatsApp", "bg-rose-100 text-rose-800"],
+  needs_call: ["Appel requis", "bg-amber-100 text-amber-900"],
+  confirmed_wa: ["Confirmée sur WhatsApp", "bg-emerald-100 text-emerald-800"],
   awaiting_modification: ["Modification en cours", "bg-blue-100 text-blue-900"],
   awaiting_reconfirm: ["À reconfirmer", "bg-blue-100 text-blue-900"],
   reminder_sent: ["Rappel envoyé", "bg-slate-100 text-slate-800"],
@@ -120,18 +120,18 @@ function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }
   );
   const confirmationBadge = {
     confirmed: ["Confirmation reçue", "bg-emerald-100 text-emerald-800"],
-    pending: ["En attente de confirmation", "bg-slate-100 text-slate-800"],
+    pending: ["Confirmation en attente", "bg-slate-100 text-slate-800"],
     needs_review: ["Confirmation à vérifier", "bg-amber-100 text-amber-900"],
   }[confirmation];
   const riskBadge = order.riskLevel === "low" ? ["Fiable", "bg-emerald-100 text-emerald-800"]
-    : order.riskLevel === "high" ? ["À vérifier · risque élevé", "bg-rose-100 text-rose-800"]
+    : order.riskLevel === "high" ? ["Risque élevé", "bg-rose-100 text-rose-800"]
     : ["À vérifier", "bg-amber-100 text-amber-900"];
   return (
     <div className="mt-1.5 flex flex-wrap gap-1">
       <span className={`${badgeClass} ${riskBadge[1]}`}>{riskBadge[0]}</span>
       <span className={`${badgeClass} ${confirmationBadge[1]}`}>{confirmationBadge[0]}</span>
       {status && <span className={`${badgeClass} ${status[1]}`}>{status[0]}</span>}
-      {order.wasModifiedByCustomer && <span className={`${badgeClass} bg-violet-100 text-violet-900`}>Modified</span>}
+      {order.wasModifiedByCustomer && <span className={`${badgeClass} bg-violet-100 text-violet-900`}>Modifiée par le client</span>}
       {risk && (
         <span className={`${badgeClass} inline-flex items-center gap-1 bg-red-100 text-red-800`}>
           <AlertTriangle aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
@@ -816,7 +816,7 @@ function AdminOrdersPage() {
             Commandes COD
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <Button
             type="button"
             variant="outline"
@@ -1152,17 +1152,17 @@ function AdminOrdersPage() {
         )}
 
       {/* Mobile Select All Header + Card View */}
-      <div className="md:hidden space-y-3">
+      <div className="lg:hidden space-y-3">
         {paginatedOrders.length > 0 && (
-          <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
-            <label className="inline-flex items-center gap-2.5 font-bold cursor-pointer">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
+            <label className="inline-flex min-h-11 items-center gap-2.5 font-bold cursor-pointer">
               <input
                 type="checkbox"
                 checked={allFilteredSelected}
                 onChange={toggleSelectAll}
                 className="size-4 rounded accent-[#3D998A] cursor-pointer"
               />
-              <span>Tout sélectionner sur la page ({paginatedOrders.length})</span>
+              <span>Sélectionner la page ({paginatedOrders.length})</span>
             </label>
             {selectedOrderIds.length > 0 && (
               <span className="text-[11px] font-bold text-[#3D998A]">
@@ -1232,7 +1232,7 @@ function AdminOrdersPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+                <div className="admin-order-card-actions grid grid-cols-1 gap-2 border-t border-border/60 pt-2 md:flex md:flex-wrap md:items-center md:justify-between">
                   <select
                     value={order.status}
                     disabled={!canEditOrders}
@@ -1265,7 +1265,7 @@ function AdminOrdersPage() {
       </div>
 
       {/* Desktop Orders List Table with Sortable Headers */}
-      <div className="hidden md:block rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+      <div className="hidden lg:block rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -1302,7 +1302,7 @@ function AdminOrdersPage() {
                     {renderSortIcon("customer")}
                   </button>
                 </th>
-                <th className="py-3.5 px-4">Articles commandés</th>
+                <th className="py-3.5 px-4">Articles</th>
                 <th className="py-3.5 px-4">
                   <button
                     type="button"
@@ -1434,7 +1434,7 @@ function AdminOrdersPage() {
                       </td>
 
                       <td className="py-4 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <OrderWhatsAppAction order={order} showContact />
 
                           <Button
@@ -1623,7 +1623,6 @@ function AdminOrdersPage() {
                 <h3 className="font-bold text-base text-foreground">
                   Supprimer les commandes sélectionnées ?
                 </h3>
-                <p className="text-xs text-muted-foreground">Confirmation requise</p>
               </div>
             </div>
             <p className="text-xs sm:text-sm text-foreground/80 leading-relaxed">
@@ -1689,7 +1688,7 @@ function AdminOrdersPage() {
               <OrderWhatsAppAction order={selectedOrder} />
               {selectedOrder.wasModifiedByCustomer && Object.keys(selectedOrder.modifiedFields ?? {}).length > 0 && (
                 <section className="space-y-2 rounded-xl border border-violet-200 p-4">
-                  <h4 className="text-sm font-bold">Modifications du client sur WhatsApp</h4>
+                  <h4 className="text-sm font-bold">Modifications WhatsApp</h4>
                   {Object.entries(selectedOrder.modifiedFields ?? {}).map(([field, change]) => (
                     <div key={field}>
                       <p className="mb-1 font-semibold">{CHANGE_LABELS[field] || field}</p>
@@ -1708,7 +1707,7 @@ function AdminOrdersPage() {
               <div className="rounded-xl border border-border bg-secondary/30 p-4 space-y-2">
                 <h4 className="font-bold text-foreground text-sm flex items-center gap-2">
                   <User size={15} className="text-brand-teal" />
-                  Informations Client &amp; Expédition
+                  Client et livraison
                 </h4>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <div>
@@ -1744,7 +1743,7 @@ function AdminOrdersPage() {
                       <span className="text-muted-foreground block text-[11px] font-semibold">
                         Détails du formulaire checkout :
                       </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
                         {selectedOrder.customFieldsSummary.map((entry, idx) => (
                           <div
                             key={`${entry.key}-${idx}`}

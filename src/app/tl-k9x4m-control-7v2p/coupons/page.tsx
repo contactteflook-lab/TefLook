@@ -188,16 +188,18 @@ export default function AdminCouponsPage() {
           </h1>
         </div>
 
-        {canEdit && (
-          <Button
-            type="button"
-            onClick={openCreateModal}
-            className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl cursor-pointer"
-          >
-            <Plus size={16} className="mr-1.5" />
-            Nouveau Code Promo
-          </Button>
-        )}
+        <div className="admin-page-actions">
+          {canEdit && (
+              <Button
+                type="button"
+                onClick={openCreateModal}
+                className="bg-[#3D998A] hover:bg-[#2E7D70] text-white font-bold rounded-xl cursor-pointer"
+              >
+                <Plus size={16} className="mr-1.5" />
+                Nouveau Code Promo
+              </Button>
+          )}
+        </div>
       </div>
 
       {!canEdit && <AdminReadOnlyBanner />}
@@ -219,25 +221,25 @@ export default function AdminCouponsPage() {
         </div>
       ) : (
         <div className="rounded-2xl border border-border bg-card overflow-x-auto shadow-xs">
-          <table className="w-full text-left border-collapse min-w-[700px]">
-            <thead>
-              <tr className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase text-muted-foreground">
-                <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Réduction</th>
-                <th className="px-4 py-3">Min. Commande</th>
-                <th className="px-4 py-3">Utilisations</th>
-                <th className="px-4 py-3">Expiration</th>
-                <th className="px-4 py-3">Statut</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+          <table role="table" className="admin-responsive-table w-full text-left border-collapse md:min-w-[700px]">
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase text-muted-foreground">
+                <th role="columnheader" className="px-4 py-3">Code</th>
+                <th role="columnheader" className="px-4 py-3">Réduction</th>
+                <th role="columnheader" className="px-4 py-3">Min. Commande</th>
+                <th role="columnheader" className="px-4 py-3">Utilisations</th>
+                <th role="columnheader" className="px-4 py-3">Expiration</th>
+                <th role="columnheader" className="px-4 py-3">Statut</th>
+                <th role="columnheader" className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border text-xs">
+            <tbody role="rowgroup" className="divide-y divide-border text-xs">
               {coupons.map((c) => (
-                <tr key={c.id} className="hover:bg-muted/20">
-                  <td className="px-4 py-3.5 font-mono font-extrabold text-foreground">
+                <tr role="row" key={c.id} className="hover:bg-muted/20">
+                  <td role="cell" data-label="Code" className="px-4 py-3.5 font-mono font-extrabold text-foreground">
                     {c.code}
                   </td>
-                  <td className="px-4 py-3.5 font-bold text-[#3D998A]">
+                  <td role="cell" data-label="Réduction" className="px-4 py-3.5 font-bold text-[#3D998A]">
                     <span className="inline-flex items-center gap-1">
                       <Percent size={12} />
                       {c.discount_type === "percentage"
@@ -245,18 +247,18 @@ export default function AdminCouponsPage() {
                         : `-${c.discount_value} MAD`}
                     </span>
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td role="cell" data-label="Min. commande" className="px-4 py-3.5">
                     {c.min_order_amount > 0 ? `${c.min_order_amount} MAD` : "Aucun"}
                   </td>
-                  <td className="px-4 py-3.5 tabular-nums">
+                  <td role="cell" data-label="Utilisations" className="px-4 py-3.5 tabular-nums">
                     {c.used_count} / {c.usage_limit ?? "∞"}
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td role="cell" data-label="Expiration" className="px-4 py-3.5">
                     {c.expires_at
                       ? new Date(c.expires_at).toLocaleDateString("fr-FR")
                       : "Sans expiration"}
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td role="cell" data-label="Statut" className="px-4 py-3.5">
                     <button
                       type="button"
                       disabled={!canEdit}
@@ -271,7 +273,7 @@ export default function AdminCouponsPage() {
                       {c.is_active ? "Actif" : "Inactif"}
                     </button>
                   </td>
-                  <td className="px-4 py-3.5 text-right">
+                  <td role="cell" data-label="Actions" className="px-4 py-3.5 text-right">
                     {canEdit && (
                       <div className="inline-flex items-center gap-1.5">
                         <button
@@ -337,7 +339,7 @@ export default function AdminCouponsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-bold mb-1">Type de réduction</label>
                   <select
@@ -373,7 +375,7 @@ export default function AdminCouponsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-bold mb-1">
                     Commande min. (MAD)

@@ -478,15 +478,17 @@ export default function AdminTeamPage() {
           </h1>
         </div>
 
-        {canEdit && (
-          <Button
-            onClick={openCreateModal}
-            className="h-11 rounded-xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white font-display font-bold text-xs sm:text-sm px-5 shadow-md shadow-[#4B9393]/20 cursor-pointer shrink-0"
-          >
-            <UserPlus size={17} className="mr-2" />
-            Ajouter un membre
-          </Button>
-        )}
+        <div className="admin-page-actions">
+          {canEdit && (
+              <Button
+                onClick={openCreateModal}
+                className="h-11 rounded-xl bg-[#4B9393] hover:bg-[#3D7B7B] text-white font-display font-bold text-xs sm:text-sm px-5 shadow-md shadow-[#4B9393]/20 cursor-pointer shrink-0"
+              >
+                <UserPlus size={17} className="mr-2" />
+                Ajouter un membre
+              </Button>
+          )}
+        </div>
       </div>
 
       {!canEdit && <AdminReadOnlyBanner />}
@@ -533,7 +535,7 @@ export default function AdminTeamPage() {
           <div className="flex items-center gap-2">
             <Users size={17} className="text-[#4B9393]" />
             <h2 className="font-display text-sm font-extrabold text-[#1A3C34]">
-              Membres de l&apos;équipe ({staff.length})
+              Membres ({staff.length})
             </h2>
           </div>
         </div>
@@ -551,10 +553,7 @@ export default function AdminTeamPage() {
               <Users size={22} />
             </div>
             <p className="text-sm font-bold text-[#1A3C34]">
-              Aucun membre d&apos;équipe configuré
-            </p>
-            <p className="text-xs text-[#1A3C34]/60 mt-1 max-w-sm mx-auto">
-              Ajoutez un Manager ou un Viewer pour déléguer la gestion des commandes, produits ou avis.
+              Aucun membre
             </p>
             {canEdit && (
               <Button
@@ -730,7 +729,7 @@ export default function AdminTeamPage() {
                     : "Nouveau membre d'équipe"}
                 </h2>
                 <p className="text-xs text-[#1A3C34]/65 mt-0.5">
-                  Choisissez un profil de base puis ajustez chaque permission individuellement.
+                  Choisissez un rôle, puis ajustez ses permissions.
                 </p>
               </div>
               <button
@@ -749,7 +748,7 @@ export default function AdminTeamPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-[#1A3C34] mb-1.5">
                     Nom complet
@@ -780,7 +779,7 @@ export default function AdminTeamPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-[#1A3C34] mb-1.5">
                     {editingMember
@@ -978,7 +977,7 @@ export default function AdminTeamPage() {
             </div>
             <form onSubmit={handleResetPassword} className="mt-4 space-y-4">
               <p className="text-xs text-[#1A3C34]/70">
-                Définir un nouveau mot de passe pour{" "}
+                Nouveau mot de passe pour{" "}
                 <span className="font-bold text-[#1A3C34]">
                   {pwdModalMember.full_name}
                 </span>{" "}

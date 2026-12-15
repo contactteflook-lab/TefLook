@@ -326,14 +326,16 @@ export default function AdminDesignHubPage() {
           </div>
         </div>
 
-        <Button
-          type="button"
-          onClick={openCreateModal}
-          className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer"
-        >
-          <Plus size={15} className="mr-1.5" />
-          Nouvel Asset Design
-        </Button>
+        <div className="admin-page-actions">
+          <Button
+            type="button"
+            onClick={openCreateModal}
+            className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl text-xs cursor-pointer"
+          >
+            <Plus size={15} className="mr-1.5" />
+            Nouvel Asset Design
+          </Button>
+        </div>
       </div>
 
       {/* Brand Official Palette Reference Strip (Click to copy Hex) */}
@@ -425,7 +427,7 @@ export default function AdminDesignHubPage() {
         <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center space-y-3">
           <ImageIcon size={30} className="mx-auto text-[#2A7B7B]/60" />
           <p className="font-bold text-sm text-foreground">
-            Aucun asset dans cette catégorie pour le moment
+            Aucun visuel.
           </p>
           <Button
             type="button"
@@ -573,7 +575,7 @@ export default function AdminDesignHubPage() {
             </div>
 
             <form onSubmit={handleSave} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <label className="block font-bold mb-1">Section</label>
                   <select
@@ -627,7 +629,7 @@ export default function AdminDesignHubPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <label className="block font-bold mb-1">Outil / Type</label>
                   <input
@@ -818,7 +820,7 @@ export default function AdminDesignHubPage() {
               </div>
               <div>
                 <h3 className="font-bold text-base text-foreground">
-                  Supprimer cet asset design ?
+                  Supprimer ce visuel ?
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   {assetToDelete.title}

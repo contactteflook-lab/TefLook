@@ -345,7 +345,7 @@ export default function AdminNewsletterPage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2.5 shrink-0">
           <Button
             type="button"
             variant="outline"
@@ -421,7 +421,7 @@ export default function AdminNewsletterPage() {
       )}
 
       {/* Subscriber Counts Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-[#4B9393]/15 bg-white p-5 shadow-2xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
@@ -501,7 +501,7 @@ export default function AdminNewsletterPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 shrink-0">
             <div>
               <label
                 htmlFor="newsletter-date-from"
@@ -642,20 +642,20 @@ export default function AdminNewsletterPage() {
       {/* Subscribers Table */}
       <div className="rounded-2xl border border-[#4B9393]/20 bg-white overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[#4B9393]/15 bg-[#F3EFE6]/60 text-[11px] uppercase tracking-wider text-[#1A3C34]/70 font-bold">
-                <th className="py-3.5 px-5">Adresse E-mail</th>
-                <th className="py-3.5 px-4">Source</th>
-                <th className="py-3.5 px-4">Statut</th>
-                <th className="py-3.5 px-4">Date d&apos;inscription</th>
-                <th className="py-3.5 px-5 text-right">Actions</th>
+          <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-[#4B9393]/15 bg-[#F3EFE6]/60 text-[11px] uppercase tracking-wider text-[#1A3C34]/70 font-bold">
+                <th role="columnheader" className="py-3.5 px-5">Adresse E-mail</th>
+                <th role="columnheader" className="py-3.5 px-4">Source</th>
+                <th role="columnheader" className="py-3.5 px-4">Statut</th>
+                <th role="columnheader" className="py-3.5 px-4">Date d&apos;inscription</th>
+                <th role="columnheader" className="py-3.5 px-5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#4B9393]/10">
+            <tbody role="rowgroup" className="divide-y divide-[#4B9393]/10">
               {isLoading && subscribers.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
+                <tr role="row">
+                  <td role="cell" colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
                     <div className="inline-flex items-center gap-2">
                       <LoaderCircle size={16} className="animate-spin text-[#4B9393]" />
                       <span>Chargement des abonnés...</span>
@@ -663,8 +663,8 @@ export default function AdminNewsletterPage() {
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
+                <tr role="row">
+                  <td role="cell" colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
                     Aucun inscrit trouvé pour ces critères.
                   </td>
                 </tr>
@@ -674,11 +674,11 @@ export default function AdminNewsletterPage() {
                   const SourceIcon = sourceInfo.Icon;
 
                   return (
-                    <tr
+                    <tr role="row"
                       key={sub.id}
                       className="hover:bg-[#F3EFE6]/30 transition-colors"
                     >
-                      <td className="py-3.5 px-5 font-semibold text-[#1A3C34]">
+                      <td role="cell" data-label="E-mail" className="py-3.5 px-5 font-semibold text-[#1A3C34]">
                         <a
                           href={`mailto:${sub.email}`}
                           className="hover:text-[#4B9393] transition-colors"
@@ -686,7 +686,7 @@ export default function AdminNewsletterPage() {
                           {sub.email}
                         </a>
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td role="cell" data-label="Source" className="py-3.5 px-4">
                         <span
                           className={cn(
                             "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold border",
@@ -697,7 +697,7 @@ export default function AdminNewsletterPage() {
                           {sourceInfo.label}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td role="cell" data-label="Statut" className="py-3.5 px-4">
                         <button
                           type="button"
                           disabled={!canEditNewsletter}
@@ -722,7 +722,7 @@ export default function AdminNewsletterPage() {
                           {sub.status === "active" ? "Actif" : "Désabonné"}
                         </button>
                       </td>
-                      <td className="py-3.5 px-4 text-[#1A3C34]/75">
+                      <td role="cell" data-label="Inscription" className="py-3.5 px-4 text-[#1A3C34]/75">
                         {new Date(sub.created_at).toLocaleString("fr-FR", {
                           day: "2-digit",
                           month: "short",
@@ -731,7 +731,7 @@ export default function AdminNewsletterPage() {
                           minute: "2-digit",
                         })}
                       </td>
-                      <td className="py-3.5 px-5 text-right">
+                      <td role="cell" data-label="Actions" className="py-3.5 px-5 text-right">
                         {canDeleteMessages && (
                           <button
                             type="button"

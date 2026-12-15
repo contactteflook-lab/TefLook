@@ -30,13 +30,13 @@ function FitScore({ ratings, onRate }: { ratings: Record<string, string>; onRate
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-bold"><ClipboardCheck size={18} className="text-brand-teal" /> TefLook Fit Evaluator</h3>
+        <h3 className="flex items-center gap-2 font-bold"><ClipboardCheck size={18} className="text-brand-teal" /> Score TefLook</h3>
         <output aria-live="polite" className="rounded-lg bg-teal-500/10 px-2.5 py-1 text-sm font-bold tabular-nums">
           {count ? score : "—"} / 100
         </output>
       </div>
       <p className="text-xs text-muted-foreground">Âge et sans écran : 25 points chacun. Piliers : 50 points au total.</p>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <div className="grid gap-2.5 md:grid-cols-2">
         {criteria.map(({ id, label }) => (
           <label key={id} className="grid gap-1.5 text-xs font-medium">
             <span>{label}</span>
@@ -92,8 +92,8 @@ function CodSimulator({ initialCost }: { initialCost?: number }) {
   return (
     <>
       <h3 className="flex items-center gap-2 font-bold"><Calculator size={18} className="shrink-0 text-brand-teal" /> Simulateur COD Maroc</h3>
-      <p className="text-xs text-muted-foreground">Vérifiez les montants préremplis. Le CPA s’applique à chaque envoi.</p>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <p className="text-xs text-muted-foreground">CPA appliqué par envoi.</p>
+      <div className="grid gap-2.5 md:grid-cols-2">
         {moneyFields.map(({ name, label }) => (
           <label key={name} className="grid gap-1.5 text-xs font-medium">
             <span>{label}</span>

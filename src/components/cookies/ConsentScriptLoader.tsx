@@ -2,6 +2,8 @@
 
 import React, { useEffect } from "react";
 import Script from "next/script";
+import { usePathname } from "next/navigation";
+import { ADMIN_BASE_PATH } from "@/lib/admin-config";
 import { useCookieConsent } from "@/lib/cookies";
 import { CookieBanner } from "./CookieBanner";
 import { CookiePreferencesModal } from "./CookiePreferencesModal";
@@ -11,11 +13,13 @@ import { CookiePreferencesModal } from "./CookiePreferencesModal";
  * strictly when explicit user consent is granted.
  */
 export function ConsentScriptLoader() {
+  const pathname = usePathname();
+  const isAdmin = pathname === ADMIN_BASE_PATH || pathname?.startsWith(ADMIN_BASE_PATH + "/");
   const { consent, isMounted } = useCookieConsent();
 
   // Listen and react to consent changes to inform external trackers (e.g., GTM, Meta Pixel)
   useEffect(() => {
-    if (!isMounted) return;
+    if (!isMounted || isAdmin) return;
 
     // 1. Google Consent Mode v2 synchronization
     if (typeof window !== "undefined" && typeof (window as any).gtag === "function") {
@@ -42,7 +46,9 @@ export function ConsentScriptLoader() {
         },
       })
     );
-  }, [consent, isMounted]);
+  }, [consent, isAdmin, isMounted]);
+
+  if (isAdmin) return null;
 
   return (
     <>

@@ -260,8 +260,8 @@ export function HunterTabToolbar({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.02]">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative min-w-[220px]">
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-2.5 md:w-auto">
+        <div className="relative w-full md:w-auto md:min-w-[220px]">
           <Search
             size={14}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -280,7 +280,7 @@ export function HunterTabToolbar({
         {extraControls}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="admin-page-actions flex flex-wrap items-center gap-2">
         {canEdit && (
           <Button
             type="button"

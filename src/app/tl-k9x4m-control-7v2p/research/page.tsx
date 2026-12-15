@@ -579,7 +579,7 @@ export default function AdminResearchPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2">
           {/* Nightly Auto-Scan Toggle */}
           <button
             type="button"
@@ -595,7 +595,7 @@ export default function AdminResearchPage() {
           >
             <Moon size={13} />
             <span>
-              Auto-Scan Nuit :{" "}
+              Scan nocturne{" "}
               {scannerSettings.auto_scrape_enabled ? "ON" : "OFF"}
             </span>
           </button>
@@ -948,7 +948,7 @@ export default function AdminResearchPage() {
 
       {/* Filter Bar + View Mode Switcher */}
       <div className="admin-research-filter flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
+        <div className="grid flex-1 grid-cols-1 gap-2 md:flex md:flex-wrap md:items-center">
           <div className="relative flex-1 min-w-[min(100%,12rem)]">
             <Search
               size={14}
@@ -958,7 +958,8 @@ export default function AdminResearchPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Rechercher produit, pilier, hook, douleur parent..."
+              aria-label="Rechercher une fiche"
+              placeholder="Rechercher une fiche"
               className="w-full h-9 pl-9 pr-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-[#2A7B7B]"
             />
           </div>
@@ -979,7 +980,7 @@ export default function AdminResearchPage() {
           <select
             value={pillarFilter}
             onChange={(e) => setPillarFilter(e.target.value)}
-            className="h-9 px-2.5 rounded-xl border border-border bg-background text-xs font-semibold max-w-[180px]"
+            className="h-9 px-2.5 rounded-xl border border-border bg-background text-xs font-semibold md:max-w-[180px]"
           >
             <option value="all">Tous Piliers</option>
             {[...new Set([...TEFLOOK_PILLAR_OPTIONS, ...entries.map((entry) => entry.pillar_category).filter(Boolean)])].map((p) => (
@@ -1006,7 +1007,7 @@ export default function AdminResearchPage() {
         </div>
 
         {/* View Mode Switcher (`Grille Matrix` vs `Cartes Aperçu`) */}
-        <div className="inline-flex items-center rounded-xl border border-border bg-muted/40 p-1 shrink-0 self-start lg:self-auto">
+        <div className="admin-page-actions flex items-center gap-1 rounded-xl border border-border bg-muted/40 p-1 shrink-0 md:self-start lg:self-auto">
           <button
             type="button"
             onClick={() => switchViewMode("matrix")}
@@ -1018,7 +1019,7 @@ export default function AdminResearchPage() {
             )}
           >
             <Table2 size={14} />
-            <span>Grille Matrix</span>
+            <span>Tableau</span>
           </button>
           <button
             type="button"
@@ -1045,10 +1046,7 @@ export default function AdminResearchPage() {
         <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center space-y-3">
           <Globe2 size={32} className="mx-auto text-[#2A7B7B]/60" />
           <p className="font-bold text-sm text-foreground">
-            Aucune fiche de recherche trouvée dans Project 2
-          </p>
-          <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            Lancez le Scanner IA &amp; SerpApi pour découvrir des produits gagnants au Maroc/France ou créez votre premier dossier manuellement.
+            Aucune fiche de recherche
           </p>
           <div className="flex flex-wrap justify-center gap-2 pt-1">
             <Button
@@ -1424,7 +1422,7 @@ export default function AdminResearchPage() {
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h2 className="font-display text-lg font-bold">
-                Nouvelle Fiche Research Lab
+                Nouvelle fiche
               </h2>
               <button
                 type="button"
@@ -1459,7 +1457,7 @@ export default function AdminResearchPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <label className="block font-bold mb-1">Marché cible</label>
                   <select
@@ -1501,7 +1499,7 @@ export default function AdminResearchPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div>
                   <label className="block font-bold mb-1">Âge</label>
                   <select
@@ -1553,7 +1551,7 @@ export default function AdminResearchPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <label className="block font-bold mb-1">Statut</label>
                   <select
@@ -1626,7 +1624,7 @@ export default function AdminResearchPage() {
           <div className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h2 className="font-display text-lg font-bold">
-                Importer des fiches Research (CSV / JSON)
+                Importer des fiches
               </h2>
               <button
                 type="button"
@@ -1641,9 +1639,6 @@ export default function AdminResearchPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <p className="text-muted-foreground">
-                Importez vos recherches depuis Excel / Google Sheets (UTF-8).
-              </p>
               <Button
                 type="button"
                 variant="outline"
@@ -1674,7 +1669,7 @@ export default function AdminResearchPage() {
             >
               <FileUp size={22} className="mx-auto text-[#2A7B7B] mb-2" />
               <p className="text-xs font-bold">
-                Cliquez pour choisir un fichier .csv ou .json
+                Choisir un fichier CSV ou JSON
               </p>
             </div>
 
@@ -1731,7 +1726,7 @@ export default function AdminResearchPage() {
               </div>
               <div>
                 <h3 className="font-bold text-base text-foreground">
-                  Supprimer ce dossier Research ?
+                  Supprimer ce dossier ?
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   {entryToDelete.product_name} — Les images dans{" "}

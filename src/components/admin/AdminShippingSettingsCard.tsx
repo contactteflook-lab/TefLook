@@ -219,11 +219,8 @@ export function AdminShippingSettingsCard() {
               </div>
               <div>
                 <h2 className="font-display text-lg font-bold text-foreground">
-                  Paramètres de Livraison
+                  Tarifs de livraison
                 </h2>
-                <p className="text-xs text-muted-foreground">
-                  Tarifs COD, seuil de livraison gratuite et frais personnalisés par ville marocaine.
-                </p>
               </div>
             </div>
 
@@ -273,9 +270,6 @@ export function AdminShippingSettingsCard() {
                 />
                 <span className="text-xs font-bold text-muted-foreground shrink-0">MAD</span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                Appliqué par défaut sous le seuil de livraison gratuite (sauf tarif ville spécifique).
-              </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-background/60 p-4 space-y-2.5">
@@ -317,7 +311,7 @@ export function AdminShippingSettingsCard() {
                 <span className="text-xs font-bold text-muted-foreground shrink-0">MAD</span>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Sous-total minimum (après code promo) pour déclencher la livraison gratuite et la barre de progression.
+                Sous-total après remise.
               </p>
             </div>
           </div>
@@ -349,15 +343,12 @@ export function AdminShippingSettingsCard() {
                 <MapPin size={14} className="text-[#F47B56]" />
                 <span>Tarifs personnalisés par ville (Optionnel)</span>
               </h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Remplace le tarif standard lorsque le client choisit une de ces villes au checkout.
-              </p>
             </div>
 
             {canEdit && (
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px]">
+                  <div className="relative flex-1 min-w-0 md:min-w-[200px]">
                     <MapPin
                       size={14}
                       className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"

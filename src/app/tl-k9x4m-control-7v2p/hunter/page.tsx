@@ -1015,10 +1015,10 @@ export default function ProductHunterPage() {
       {!canEdit && <AdminReadOnlyBanner />}
 
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <h1>Product Hunter</h1>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -1030,12 +1030,12 @@ export default function ProductHunterPage() {
             <RefreshCw size={14} className={cn(loading && "animate-spin")} />
             Actualiser
           </Button>
-          <Link href="/tl-k9x4m-control-7v2p/research">
-            <Button type="button" variant="outline" size="sm" className="gap-1.5 rounded-xl">
+          <Button asChild variant="outline" size="sm" className="gap-1.5 rounded-xl">
+            <Link href="/tl-k9x4m-control-7v2p/research">
               <Sparkles size={14} aria-hidden="true" />
               Études de marché
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -1176,7 +1176,7 @@ export default function ProductHunterPage() {
             )}
 
             {/* Timeframe & Niche */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="grid grid-cols-1 gap-2 pt-1 md:grid-cols-2">
               <div>
                 <span className="mb-1 block text-[11px] font-semibold text-slate-500">
                   Période
@@ -1432,7 +1432,7 @@ export default function ProductHunterPage() {
 
       {/* 8 Structured Pipeline Tabs */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border bg-muted px-3 py-2">
+        <div className="grid grid-cols-1 gap-1 border-b border-border bg-muted px-3 py-2 md:flex md:flex-wrap">
           {HUNTER_TABS.map((tab) => {
             const active = activeTab === tab.id;
             const count = tabCounts[tab.id];
@@ -1443,16 +1443,16 @@ export default function ProductHunterPage() {
                 onClick={() => setActiveTab(tab.id)}
                 aria-pressed={active}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition",
+                  "flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition",
                   active
                     ? "admin-nav-active"
                     : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 )}
               >
-                <span>{tab.label}</span>
+                <span>{tab.shortLabel}</span>
                 <span
                   className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
+                    "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
                     active
                       ? "bg-card text-[var(--admin-accent)]"
                       : "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300"

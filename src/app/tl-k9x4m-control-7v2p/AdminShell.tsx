@@ -19,7 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { checkAdminSession, logoutAdmin } from "@/lib/admin-auth";
-import { ADMIN_LOGIN_PATH } from "@/lib/admin-config";
+import { ADMIN_LOGIN_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import { connectAdminFcmBridge } from "@/lib/admin-fcm-client";
 import {
   type AdminPermissions,
@@ -82,6 +82,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [theme, setTheme] = useState<AdminTheme>("default");
   const drawerRef = useRef<HTMLDialogElement>(null);
   const [cmdkOpen, setCmdkOpen] = useState(false);
+  const [assistantSlot, setAssistantSlot] = useState<HTMLDivElement | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const fcmBridge = useRef<ReturnType<typeof connectAdminFcmBridge> | null>(null);
 
@@ -189,6 +190,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   }, []);
 
   const isLoginRoute = pathname === ADMIN_LOGIN_PATH;
+  const isInboxRoute = pathname === ADMIN_WHATSAPP_INBOX_PATH;
 
   useEffect(() => {
     if (isLoginRoute) return;
@@ -334,7 +336,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <div className="flex flex-col items-center gap-3">
           <div className="size-8 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
           <span className="text-xs font-medium text-muted-foreground">
-            Vérification de la session admin...
+            Vérification de session…
           </span>
         </div>
       </div>
@@ -413,7 +415,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       <ArabicKeyboardProvider>
         <ResetConfirmProvider>
           <div
-            className={"admin-console admin-shell" + (theme === "dark" ? " dark" : "")}
+            className={"admin-console admin-shell" +
+              (isInboxRoute ? " admin-shell-inbox" : "") +
+              (theme === "dark" ? " dark" : "")}
             data-admin-theme={theme}
           >
             <aside className={"admin-desktop-sidebar " + (isSidebarCollapsed ? "w-16" : "w-60")}>
@@ -466,8 +470,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   </button>
                   <button type="button" className="admin-icon-button hidden lg:inline-flex"
                     onClick={toggleSidebarCollapsed}
-                    aria-label={isSidebarCollapsed ? "D?ployer le menu lat?ral" : "R?duire le menu lat?ral"}
-                    title="Menu lat?ral (Ctrl+B)">
+                    aria-label={isSidebarCollapsed ? "Déployer le menu" : "Réduire le menu"}
+                    title="Menu latéral (Ctrl+B)">
                     {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
                   </button>
                   <button type="button" className="admin-icon-button inline-flex admin-search"
@@ -476,12 +480,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     <span className="hidden sm:inline">Rechercher</span>
                     <kbd className="hidden sm:inline">Ctrl+K</kbd>
                   </button>
+                  {isInboxRoute && <div ref={setAssistantSlot} />}
                 </div>
 
                 <div className="flex min-w-0 items-center gap-1 sm:gap-2">
                   <label className="admin-theme-picker">
                     <Palette size={16} aria-hidden="true" />
-                    <select aria-label="Th?me de la console" value={theme}
+                    <select aria-label="Thème de la console" value={theme}
                       onChange={(event) => selectTheme(event.target.value as AdminTheme)}>
                       <option value="light">Light</option>
                       <option value="default">Default</option>
@@ -519,7 +524,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                       )}
                     </div>
                   )}
-                  <div className="admin-account" title={sessionState.fullName + " ? " + roleBadgeLabel}>
+                  <div className="admin-account" title={sessionState.fullName + " · " + roleBadgeLabel}>
                     <span aria-hidden="true" className="admin-avatar">{adminInitial}</span>
                     <span className="sr-only">{sessionState.fullName}</span>
                     <span className="sr-only xl:not-sr-only">{roleBadgeLabel}</span>
@@ -536,7 +541,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               </main>
             </div>
 
-            <AdminAiAssistant />
+            <AdminAiAssistant launcherContainer={isInboxRoute ? assistantSlot : null} />
 
             <AdminCommandPalette
               open={cmdkOpen}

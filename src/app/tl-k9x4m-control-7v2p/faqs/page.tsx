@@ -324,7 +324,7 @@ export default function AdminFaqsPage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -544,7 +544,7 @@ export default function AdminFaqsPage() {
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold mb-1">Emplacement</label>
                   <select
@@ -612,7 +612,7 @@ export default function AdminFaqsPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold mb-1">Question (Français) *</label>
                   <input
@@ -638,7 +638,7 @@ export default function AdminFaqsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold mb-1">Réponse (Français) *</label>
                   <textarea

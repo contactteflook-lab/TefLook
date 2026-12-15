@@ -135,11 +135,8 @@ export function RevenueProfitAreaChart({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-base font-bold text-foreground">
-            Courbe Revenu Encaissé vs. Bénéfice Net
+            Revenus et bénéfice
           </h2>
-          <p className="text-xs text-muted-foreground">
-            Évolution chronologique du CA brut, cash livré (Livrée) et bénéfice net
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
@@ -452,11 +449,8 @@ export function CodStatusDonutChart({
     <div className="space-y-4">
       <div>
         <h2 className="font-display text-base font-bold text-foreground">
-          Répartition Commandes COD
+          Statuts COD
         </h2>
-        <p className="text-xs text-muted-foreground">
-          Volume et valeur (MAD) par statut pour détecter les blocages
-        </p>
       </div>
 
       <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-5">
@@ -554,11 +548,8 @@ export function TopProductsProfitBarChart({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-base font-bold text-foreground">
-            Top Produits Rentables (Livrés)
+            Marge par produit
           </h2>
-          <p className="text-xs text-muted-foreground">
-            Classement des kits par chiffre d&apos;affaires encaissé et marge nette (hors COGS)
-          </p>
         </div>
         <div className="flex items-center gap-3 text-[11px] font-bold">
           <span className="inline-flex items-center gap-1.5">

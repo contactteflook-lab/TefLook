@@ -233,7 +233,7 @@ export function ProductCombobox({
       {isOpen && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-[70] min-w-[270px] rounded-2xl border border-[#3D998A]/25 bg-white shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150"
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-[70] md:min-w-[270px] rounded-2xl border border-[#3D998A]/25 bg-white shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150"
         >
           {/* Sticky Search Input */}
           <div className="p-2 border-b border-border bg-[#F9F8F6]">
@@ -567,7 +567,7 @@ export function ProductMultiSelectPicker({
         <div
           role="dialog"
           aria-label="Sélection multiple de produits"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-[70] min-w-[290px] rounded-2xl border border-[#3D998A]/30 bg-white shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150"
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-[70] md:min-w-[290px] rounded-2xl border border-[#3D998A]/30 bg-white shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150"
         >
           {/* Search Bar */}
           <div className="p-2 border-b border-border bg-[#F9F8F6] space-y-1.5">

@@ -3,7 +3,7 @@
 import React, { Suspense, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Eye, EyeOff, KeyRound, LoaderCircle, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, LoaderCircle, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { signInAdmin } from "@/lib/admin-auth";
@@ -106,22 +106,12 @@ function AdminLoginForm() {
 
         {/* Login Card */}
         <div className="rounded-3xl border border-[#4B9393]/15 bg-white p-7 sm:p-9 shadow-[0_20px_50px_-15px_rgba(26,60,52,0.12)]">
-          {/* Step Pill */}
-          <div className="flex justify-center mb-5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#4B9393]/20 bg-[#F3EFE6] px-3.5 py-1 text-[11px] font-bold text-[#1A3C34]">
-              <ShieldCheck size={13} className="text-[#4B9393]" />
-              Portail Admin · Connexion sécurisée
-            </span>
-          </div>
-
           {/* Logo & Header */}
           <div className="text-center mb-7 flex flex-col items-center">
             <div className="mb-3">
-              <BrandLogo size="lg" asLink={false} subtitle="Portail Admin" />
+              <BrandLogo size="lg" asLink={false} />
             </div>
-            <p className="mt-1 text-xs text-[#1A3C34]/70 leading-relaxed max-w-xs">
-              Connectez-vous avec votre adresse e-mail et votre mot de passe administrateur.
-            </p>
+            <h1 className="text-xl font-bold">Connexion Admin</h1>
           </div>
 
           {error && (
@@ -140,7 +130,7 @@ function AdminLoginForm() {
                 htmlFor="admin-email-input"
                 className="block font-display text-xs font-bold text-[#1A3C34] mb-1.5"
               >
-                Adresse e-mail administrateur
+                Adresse e-mail
               </label>
               <div className="relative">
                 <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#4B9393]">
@@ -190,9 +180,8 @@ function AdminLoginForm() {
                 />
                 <button
                   type="button"
-                  tabIndex={-1}
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#1A3C34]/50 hover:text-[#4B9393] transition-colors cursor-pointer"
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#1A3C34]/50 hover:text-[#4B9393] transition-colors cursor-pointer"
                   aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -216,10 +205,6 @@ function AdminLoginForm() {
             </Button>
           </form>
 
-          {/* Security Footer */}
-          <div className="mt-6 pt-5 border-t border-[#4B9393]/15 text-center text-[11px] text-[#1A3C34]/65">
-            <span>Accès strictement réservé à l&apos;équipe TefLook Maroc</span>
-          </div>
         </div>
       </div>
     </div>

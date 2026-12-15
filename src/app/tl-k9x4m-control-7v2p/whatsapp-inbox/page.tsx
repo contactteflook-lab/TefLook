@@ -192,8 +192,8 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
-        <div>
+      <div className="flex max-h-[45%] shrink-0 flex-wrap items-center justify-between gap-3 overflow-y-auto overscroll-contain border-b border-border p-3 lg:max-h-[55%] lg:p-4">
+        <div className="min-w-0">
           <h2 dir="auto" className="break-words font-semibold">{contactName(thread)}</h2>
           <p className="text-xs text-muted-foreground">+{thread.phone}</p>
           <p className="text-xs text-muted-foreground">
@@ -205,7 +205,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
           <ThreadBadges thread={thread} />
         </div>
         {editable && (
-          <div className="flex flex-wrap gap-2">
+          <div className="admin-page-actions flex flex-wrap gap-2">
             <button type="button" disabled={busy} aria-expanded={templateDraft !== null} onClick={() => {
               setTemplateDraft(templateDraft ? null : {
                 orderId: defaultOrder?.id ?? "", kind: "confirmation", locale: defaultOrder?.locale ?? thread.locale,
@@ -236,8 +236,8 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
               void perform({ action: "send_template", ...templateDraft });
             }
           }}>
-            <fieldset disabled={busy} className="flex flex-wrap items-end gap-2 disabled:opacity-60">
-              <label className="min-w-36 flex-1 text-xs font-medium">
+            <fieldset disabled={busy} className="grid grid-cols-1 gap-2 disabled:opacity-60 md:flex md:flex-wrap md:items-end">
+              <label className="flex-1 text-xs font-medium">
                 Commande
                 <select required value={templateDraft.orderId} className={templateSelectStyle} onChange={(event) => {
                   const order = orders.find(({ id }) => id === event.target.value);
@@ -267,13 +267,13 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
               </button>
             </fieldset>
           </form>
-        ) : <p className="w-full text-xs text-muted-foreground" role="status">Aucune commande à paiement à la livraison pour ce contact.</p>)}
+        ) : <p className="w-full text-xs text-muted-foreground" role="status">Aucune commande COD.</p>)}
         {editable && nameDraft !== null && (
-          <form className="flex w-full flex-wrap items-end gap-2" onSubmit={(event) => {
+          <form className="grid w-full grid-cols-1 gap-2 md:flex md:flex-wrap md:items-end" onSubmit={(event) => {
             event.preventDefault();
             if (nameDraft.trim() && !busy) void perform({ action: "contact_name", name: nameDraft.trim() });
           }}>
-            <label className="min-w-36 flex-1 text-xs font-medium">
+            <label className="flex-1 text-xs font-medium">
               Nom du contact
               <input value={nameDraft} onChange={(event) => setNameDraft(event.target.value)}
                 dir="auto" maxLength={120} required disabled={busy}
@@ -295,7 +295,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
         )}
         {notice && <p className="w-full text-xs text-muted-foreground" role="status">{notice}</p>}
       </div>
-      <div ref={feed} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-secondary/25 p-4" aria-label="Messages">
+      <div ref={feed} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-secondary/25 p-3 lg:p-4" aria-label="Messages">
         {(hasOlder ?? page.hasOlder) && (
           <button type="button" disabled={busy} onClick={() => void loadOlder()} className="mx-auto block text-xs underline disabled:opacity-50">
             Charger les messages précédents
@@ -345,7 +345,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
       </div>
       {error && <p className="px-4 pt-2 text-sm text-rose-600" role="alert">{error}</p>}
       {editable && (
-        <form onSubmit={send} className="border-t border-border p-4">
+        <form onSubmit={send} className="shrink-0 border-t border-border p-3 lg:p-4">
           {quotedMessage && (
             <div className={`${quoteStyle} mb-2 flex items-start justify-between gap-2`}>
               <div className="min-w-0 flex-1">
@@ -364,7 +364,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
             <textarea ref={composer} aria-label="Votre réponse" placeholder="Écrire une réponse…" rows={2} maxLength={4096}
               value={draft} onChange={(event) => setDraft(event.target.value)} readOnly={busy}
               disabled={!canReply || thread.mode !== "human"}
-              className="min-w-0 flex-1 resize-y rounded-lg border border-border bg-background p-2.5 text-sm disabled:opacity-55" />
+              className="max-h-[20dvh] min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-border bg-background p-2.5 text-sm disabled:opacity-55 lg:resize-y" />
             <button type="submit" disabled={!draft.trim() || busy || !canReply || thread.mode !== "human"}
               className="flex items-center gap-2 rounded-lg bg-[#2A7B7B] px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
               <Send size={15} /> Envoyer
@@ -372,7 +372,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
           </div>
           {(!canReply || thread.mode !== "human") && (
             <p className="mt-2 text-xs text-muted-foreground">
-              {canReply ? "Prenez le relais pour répondre au client." : "La fenêtre de réponse WhatsApp de 24 h est fermée."}
+              {canReply ? "Relais requis pour répondre." : "Fenêtre WhatsApp de 24 h fermée."}
             </p>
           )}
         </form>
@@ -424,10 +424,10 @@ function Inbox() {
   }, [filters, phone, refreshRevision]);
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-foreground">WhatsApp Inbox</h1>
-      <div className="grid h-[max(25rem,calc(100dvh-9rem))] min-w-0 overflow-hidden rounded-xl border border-border bg-card md:h-[clamp(30rem,calc(100dvh-10rem),54rem)] md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
-        <aside aria-label="Conversations" className={`relative min-h-0 min-w-0 flex-col border-border md:flex md:border-r ${selected ? "hidden" : "flex"}`}>
+    <div className="admin-inbox-layout gap-2 lg:gap-4">
+      <h1 className={selected ? "sr-only lg:not-sr-only" : "px-2 lg:px-0"}>WhatsApp Inbox</h1>
+      <div className="admin-inbox-panes grid min-w-0 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+        <aside aria-label="Conversations" className={`relative min-h-0 min-w-0 flex-col border-border lg:flex lg:border-r ${selected ? "hidden" : "flex"}`}>
           <div className="flex shrink-0 items-center gap-2 border-b border-border p-3">
             <label className="relative min-w-0 flex-1">
               <span className="sr-only">Rechercher un numéro</span>
@@ -488,13 +488,13 @@ function Inbox() {
                   aria-current={selected === thread.id ? "true" : undefined}
                   className={`block px-3 py-2.5 hover:bg-secondary focus-visible:bg-secondary ${selected === thread.id ? "bg-secondary" : ""}`}>
                   <span className="flex items-baseline justify-between gap-2">
-                    <span dir="auto" className="min-w-0 truncate text-sm font-semibold">{name || `+${thread.phone}`}</span>
+                    <span dir="auto" className="min-w-0 text-sm font-semibold">{name || `+${thread.phone}`}</span>
                     <time dateTime={thread.last_message_at} title={timeLabel(thread.last_message_at)}
                       className="shrink-0 text-xs tabular-nums text-muted-foreground">{listTimeLabel(thread.last_message_at)}</time>
                   </span>
-                  {name && <span className="block truncate text-xs tabular-nums text-muted-foreground">+{thread.phone}</span>}
+                  {name && <span className="block text-xs tabular-nums text-muted-foreground">+{thread.phone}</span>}
                   <span className="mt-1 flex items-center justify-between gap-2">
-                    <span dir="auto" className={`min-w-0 truncate text-xs ${unread ? "font-semibold" : "text-muted-foreground"}`}>
+                    <span dir="auto" className={`line-clamp-2 min-w-0 text-xs ${unread ? "font-semibold" : "text-muted-foreground"}`}>
                       {thread.preview || "Aucun message"}
                     </span>
                     {unread && (
@@ -508,7 +508,7 @@ function Inbox() {
             })}
           </div>
         </aside>
-        <section className={`min-h-0 min-w-0 flex-col md:flex ${selected ? "flex" : "hidden"}`}>
+        <section className={`min-h-0 min-w-0 flex-col lg:flex ${selected ? "flex" : "hidden"}`}>
           {selected && (
             <button type="button" onClick={() => {
               if (listNavigation.current) {
@@ -517,7 +517,7 @@ function Inbox() {
               } else {
                 router.replace(ADMIN_WHATSAPP_INBOX_PATH, { scroll: false });
               }
-            }} className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-3 text-sm text-muted-foreground md:hidden">
+            }} className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-3 text-sm text-muted-foreground lg:hidden">
               <ChevronLeft size={16} aria-hidden="true" /> Conversations
             </button>
           )}
@@ -533,5 +533,5 @@ function Inbox() {
 }
 
 export default function WhatsAppInboxPage() {
-  return <Suspense fallback={<p role="status">Chargement de WhatsApp Inbox…</p>}><Inbox /></Suspense>;
+  return <Suspense fallback={<p role="status">Chargement des conversations…</p>}><Inbox /></Suspense>;
 }

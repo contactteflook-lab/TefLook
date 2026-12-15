@@ -61,17 +61,17 @@ export function AdminPwaInstallBanner() {
               size="sm"
               disabled={installing}
               onClick={() => void promptInstall()}
-              className="h-8 rounded-xl bg-[#FAF8F5] hover:bg-white text-[#1F514C] text-xs font-bold px-3 shadow-sm cursor-pointer"
+              className="h-11 md:h-8 rounded-xl bg-[#FAF8F5] hover:bg-white text-[#1F514C] text-xs font-bold px-3 shadow-sm cursor-pointer"
             >
               <Download size={13} className="me-1.5" />
-              Installer l&apos;app
+              Installer
             </Button>
           )}
           <button
             type="button"
             onClick={handleDismiss}
             aria-label="Masquer la bannière d'installation"
-            className="grid size-7 place-items-center rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+            className="grid size-11 place-items-center rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer md:size-7"
           >
             <X size={14} />
           </button>

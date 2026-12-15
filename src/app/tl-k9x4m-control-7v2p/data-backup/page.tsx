@@ -340,13 +340,13 @@ export default function AdminDataBackupPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-bold text-gray-900">
-                Sauvegardes et transferts
+                Import et sauvegarde
               </h1>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -454,7 +454,7 @@ export default function AdminDataBackupPage() {
             </div>
             <div>
               <h2 className="text-sm font-bold text-gray-900">
-                Sauvegarde Globale JSON
+                Sauvegarde JSON
               </h2>
               <p className="text-xs text-gray-600 mt-0.5">
                 Inclut commandes, produits, catégories, avis, FAQs, codes promo,
@@ -492,11 +492,8 @@ export default function AdminDataBackupPage() {
             <ShieldCheck size={20} className="text-[#2A7B7B]" />
             <div>
               <h2 className="text-base font-bold text-gray-900">
-                Importer / Mettre à jour un fichier (.CSV ou .JSON)
+                Import CSV / JSON
               </h2>
-              <p className="text-xs text-gray-500">
-                Sélectionnez le jeu de données cible, prévisualisez chaque ligne et choisissez le mode d&apos;insertion sécurisée.
-              </p>
             </div>
           </div>
         </div>

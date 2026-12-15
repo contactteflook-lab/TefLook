@@ -432,7 +432,7 @@ export default function AdminResearchDossierPage() {
       <div className="max-w-xl mx-auto py-16 text-center space-y-4">
         <AlertTriangle size={34} className="mx-auto text-rose-500" />
         <h1 className="font-display text-xl font-bold">
-          Dossier Research introuvable
+          Dossier introuvable
         </h1>
         <p className="text-sm text-muted-foreground">{loadError}</p>
         <Link href="/tl-k9x4m-control-7v2p/research">
@@ -465,14 +465,14 @@ export default function AdminResearchDossierPage() {
       )}
 
       {/* Top Sticky Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col gap-3 border-b border-border pb-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div className="admin-page-actions flex flex-wrap items-center gap-3">
           <Link
             href="/tl-k9x4m-control-7v2p/research"
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:border-[#2A7B7B] hover:text-[#2A7B7B] transition"
           >
             <ArrowLeft size={14} />
-            <span>Retour aux recherches</span>
+            <span>Retour aux études</span>
           </Link>
 
           <span className="text-xs text-muted-foreground">
@@ -483,19 +483,17 @@ export default function AdminResearchDossierPage() {
               </span>
             ) : dirty ? (
               <span className="text-amber-600 font-semibold">
-                Modifications non enregistrées
+                Modifications en attente
               </span>
             ) : lastSavedAt ? (
               <span className="text-emerald-700 font-medium">
                 Enregistré à {lastSavedAt}
               </span>
-            ) : (
-              <span>Dossier Project 2 prêt</span>
-            )}
+            ) : null}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2">
           <div className="relative">
             <Button
               type="button"
@@ -503,19 +501,19 @@ export default function AdminResearchDossierPage() {
               size="sm"
               disabled={Boolean(exportingKind)}
               onClick={() => setExportMenuOpen((v) => !v)}
-              className="rounded-xl text-xs gap-1.5 cursor-pointer"
+              className="w-full rounded-xl text-xs gap-1.5 cursor-pointer md:w-auto"
             >
               {exportingKind ? (
                 <LoaderCircle size={14} className="animate-spin" />
               ) : (
                 <Download size={14} className="text-[#2A7B7B]" />
               )}
-              <span>Exporter le dossier complet</span>
+              <span>Exporter le dossier</span>
               <ChevronDown size={13} />
             </Button>
 
             {exportMenuOpen && (
-              <div className="absolute right-0 top-10 z-30 w-64 rounded-2xl border border-border bg-card p-1.5 shadow-xl space-y-1 text-xs">
+              <div className="absolute right-0 top-full z-30 mt-1 w-full rounded-2xl border border-border bg-card p-1.5 shadow-xl space-y-1 text-xs md:w-64">
                 <button
                   type="button"
                   onClick={() => void handleExport("pdf")}
@@ -523,9 +521,9 @@ export default function AdminResearchDossierPage() {
                 >
                   <Printer size={15} className="text-[#2A7B7B]" />
                   <div>
-                    <p>Imprimer / Sauver en PDF</p>
+                    <p>Imprimer / PDF</p>
                     <p className="text-[10px] font-normal text-muted-foreground">
-                      Dossier + images haute résolution
+                      Images haute résolution
                     </p>
                   </div>
                 </button>
@@ -567,7 +565,7 @@ export default function AdminResearchDossierPage() {
             className="rounded-xl text-xs text-rose-600 border-rose-200 hover:bg-rose-50 gap-1 cursor-pointer"
           >
             <Trash2 size={14} />
-            <span className="hidden sm:inline">Supprimer</span>
+            <span>Supprimer</span>
           </Button>
 
           <Button
@@ -648,7 +646,7 @@ export default function AdminResearchDossierPage() {
               className="w-full font-display text-2xl sm:text-3xl font-black text-foreground bg-transparent outline-none border-b border-transparent focus:border-[#2A7B7B]/40 pb-1"
             />
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
               <div>
                 <label className="block font-bold text-muted-foreground mb-1">
                   Marché

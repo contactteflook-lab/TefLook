@@ -222,24 +222,26 @@ export default function AdminContactMessagesPage() {
             <span>Boîte de Réception Client</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-            Messages de contact
+            Messages clients
           </h1>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isLoading}
-          onClick={() => void loadMessages()}
-          className="rounded-2xl border-[#4B9393]/25 bg-white text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer self-start sm:self-auto"
-        >
-          {isLoading ? (
-            <LoaderCircle size={14} className="animate-spin me-1.5" />
-          ) : (
-            <RefreshCw size={14} className="me-1.5" />
-          )}
-          Actualiser
-        </Button>
+        <div className="admin-page-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isLoading}
+            onClick={() => void loadMessages()}
+            className="rounded-2xl border-[#4B9393]/25 bg-white text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer self-start sm:self-auto"
+          >
+            {isLoading ? (
+              <LoaderCircle size={14} className="animate-spin me-1.5" />
+            ) : (
+              <RefreshCw size={14} className="me-1.5" />
+            )}
+            Actualiser
+          </Button>
+        </div>
       </div>
 
       {!canEditMessages && <AdminReadOnlyBanner />}
@@ -314,20 +316,20 @@ export default function AdminContactMessagesPage() {
       {/* Messages Table */}
       <div className="rounded-2xl border border-[#4B9393]/20 bg-white overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[#4B9393]/15 bg-[#F3EFE6]/60 text-[11px] uppercase tracking-wider text-[#1A3C34]/70 font-bold">
-                <th className="py-3.5 px-5">Nom &amp; Contact</th>
-                <th className="py-3.5 px-4">Message</th>
-                <th className="py-3.5 px-4">Date</th>
-                <th className="py-3.5 px-4">Statut</th>
-                <th className="py-3.5 px-5 text-right">Actions</th>
+          <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-[#4B9393]/15 bg-[#F3EFE6]/60 text-[11px] uppercase tracking-wider text-[#1A3C34]/70 font-bold">
+                <th role="columnheader" className="py-3.5 px-5">Nom &amp; Contact</th>
+                <th role="columnheader" className="py-3.5 px-4">Message</th>
+                <th role="columnheader" className="py-3.5 px-4">Date</th>
+                <th role="columnheader" className="py-3.5 px-4">Statut</th>
+                <th role="columnheader" className="py-3.5 px-5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#4B9393]/10">
+            <tbody role="rowgroup" className="divide-y divide-[#4B9393]/10">
               {isLoading && messages.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
+                <tr role="row">
+                  <td role="cell" colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
                     <div className="inline-flex items-center gap-2">
                       <LoaderCircle size={16} className="animate-spin text-[#4B9393]" />
                       <span>Chargement des messages...</span>
@@ -335,8 +337,8 @@ export default function AdminContactMessagesPage() {
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
+                <tr role="row">
+                  <td role="cell" colSpan={5} className="py-12 text-center text-[#1A3C34]/60">
                     Aucun message de contact trouvé.
                   </td>
                 </tr>
@@ -344,7 +346,7 @@ export default function AdminContactMessagesPage() {
                 filtered.map((msg) => {
                   const isUnread = msg.status === "unread";
                   return (
-                    <tr
+                    <tr role="row"
                       key={msg.id}
                       className={cn(
                         "transition-colors",
@@ -353,7 +355,7 @@ export default function AdminContactMessagesPage() {
                           : "hover:bg-[#F3EFE6]/25"
                       )}
                     >
-                      <td className="py-4 px-5 align-top">
+                      <td role="cell" data-label="Contact" className="py-4 px-5 align-top">
                         <div className="flex items-center gap-2">
                           {isUnread && (
                             <span
@@ -385,7 +387,7 @@ export default function AdminContactMessagesPage() {
                         </div>
                       </td>
 
-                      <td className="py-4 px-4 align-top max-w-md">
+                      <td role="cell" data-label="Message" className="py-4 px-4 align-top max-w-md">
                         <button
                           type="button"
                           onClick={() => void handleOpenMessage(msg)}
@@ -406,7 +408,7 @@ export default function AdminContactMessagesPage() {
                         </button>
                       </td>
 
-                      <td className="py-4 px-4 align-top whitespace-nowrap text-[#1A3C34]/75">
+                      <td role="cell" data-label="Date" className="py-4 px-4 align-top whitespace-nowrap text-[#1A3C34]/75">
                         {new Date(msg.created_at).toLocaleString("fr-FR", {
                           day: "2-digit",
                           month: "short",
@@ -416,7 +418,7 @@ export default function AdminContactMessagesPage() {
                         })}
                       </td>
 
-                      <td className="py-4 px-4 align-top whitespace-nowrap">
+                      <td role="cell" data-label="Statut" className="py-4 px-4 align-top whitespace-nowrap">
                         <span
                           className={cn(
                             "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border",
@@ -439,7 +441,7 @@ export default function AdminContactMessagesPage() {
                         </span>
                       </td>
 
-                      <td className="py-4 px-5 align-top text-right whitespace-nowrap">
+                      <td role="cell" data-label="Actions" className="py-4 px-5 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
                           {canEditMessages && (
                             <button

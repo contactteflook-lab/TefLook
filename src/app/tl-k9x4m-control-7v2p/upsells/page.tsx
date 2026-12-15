@@ -365,16 +365,18 @@ export default function AdminUpsellsPage() {
           </h1>
         </div>
 
-        {canEdit && (
-          <Button
-            type="button"
-            onClick={openCreateModal}
-            className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl cursor-pointer"
-          >
-            <Plus size={16} className="mr-1.5" />
-            Nouvelle Offre
-          </Button>
-        )}
+        <div className="admin-page-actions">
+          {canEdit && (
+              <Button
+                type="button"
+                onClick={openCreateModal}
+                className="bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold rounded-xl cursor-pointer"
+              >
+                <Plus size={16} className="mr-1.5" />
+                Nouvelle Offre
+              </Button>
+          )}
+        </div>
       </div>
 
       {!canEdit && <AdminReadOnlyBanner />}
@@ -391,7 +393,7 @@ export default function AdminUpsellsPage() {
       )}
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -426,7 +428,7 @@ export default function AdminUpsellsPage() {
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Revenu Extra Généré
+              Revenu additionnel
             </p>
             <p className="mt-1.5 font-display text-3xl font-black text-[#F67D56] tabular-nums">
               {totalExtraRevenue.toLocaleString("fr-FR")}{" "}
@@ -481,7 +483,7 @@ export default function AdminUpsellsPage() {
         <div className="rounded-3xl border border-dashed border-border bg-card/60 p-10 text-center space-y-3">
           <Sparkles size={32} className="mx-auto text-[#F67D56]/70" />
           <p className="text-sm font-bold text-foreground">
-            Aucune offre upsell configurée dans cette catégorie.
+            Aucune offre.
           </p>
           {canEdit && (
             <Button
@@ -755,7 +757,7 @@ export default function AdminUpsellsPage() {
                 <label className="block font-bold text-foreground">
                   Emplacement &amp; Type d&apos;offre *
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   {OFFER_TYPE_OPTIONS.map((opt) => {
                     const active = form.offer_type === opt.value;
                     return (
@@ -783,7 +785,7 @@ export default function AdminUpsellsPage() {
               </div>
 
               {/* Title FR / AR */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold mb-1">Titre de l&apos;offre (FR) *</label>
                   <input
@@ -807,7 +809,7 @@ export default function AdminUpsellsPage() {
               </div>
 
               {/* Subtitle FR / AR */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold mb-1">Accroche / Sous-titre (FR)</label>
                   <input
@@ -832,8 +834,8 @@ export default function AdminUpsellsPage() {
               </div>
 
               {/* Target Offered Product & Discount */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl border border-border bg-background/60">
-                <div className="sm:col-span-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-2xl border border-border bg-background/60">
+                <div className="md:col-span-3">
                   <label className="block font-bold mb-1">
                     Produit proposé en Upsell / Cross-sell *
                   </label>
@@ -902,7 +904,7 @@ export default function AdminUpsellsPage() {
                 <label className="block font-bold text-foreground">
                   Règle de déclenchement
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                   {[
                     { id: "all_products" as const, label: "Tous les produits" },
                     {
@@ -979,7 +981,7 @@ export default function AdminUpsellsPage() {
               </div>
 
               {/* Priority & Active Toggle */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
                 <div>
                   <label className="block font-bold mb-1">
                     Priorité d&apos;affichage (1 = premier)

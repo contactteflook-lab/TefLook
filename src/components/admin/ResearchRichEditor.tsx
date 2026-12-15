@@ -893,7 +893,7 @@ export function ResearchRichEditor({
               value={linkUrlInput}
               onChange={(e) => setLinkUrlInput(e.target.value)}
               placeholder="https://source-ou-concurrent.com"
-              className="h-8 px-2.5 rounded-lg border border-border bg-background flex-1 min-w-[200px] outline-none focus:border-[#2A7B7B]"
+              className="h-8 px-2.5 rounded-lg border border-border bg-background flex-1 min-w-0 md:min-w-[200px] outline-none focus:border-[#2A7B7B]"
             />
             <Button
               type="submit"
@@ -1013,7 +1013,7 @@ export function ResearchRichEditor({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 md:grid-cols-5 gap-3">
             {docImages.map((imgUrl, idx) => {
               const isCover =
                 (coverImageUrl || docImages[0]) === imgUrl;

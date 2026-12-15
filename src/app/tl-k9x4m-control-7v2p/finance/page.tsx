@@ -525,7 +525,7 @@ export default function AdminFinancePage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="admin-page-actions flex flex-wrap items-center gap-2.5">
           <Button
             type="button"
             variant="outline"
@@ -736,7 +736,7 @@ export default function AdminFinancePage() {
         effectiveMetrics && (
           <>
             {/* 1. Primary 6 COD Financial KPIs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Card 1: Chiffre d'Affaires Brut */}
               <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -908,7 +908,7 @@ export default function AdminFinancePage() {
             </div>
 
             {/* 2. COD Operational Health Ratios (Green / Orange / Red indicators) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {(() => {
                 const confBadge = getRatioBadge(kpis.confirmationRatePct, {
                   good: 70,
@@ -1017,7 +1017,7 @@ export default function AdminFinancePage() {
                   <div className="flex items-center gap-2">
                     <Megaphone size={16} className="text-[#F47B56]" />
                     <h2 className="font-display text-base font-bold">
-                      Journal des Dépenses ({expenses.length})
+                      Dépenses ({expenses.length})
                     </h2>
                   </div>
                   <Button
@@ -1031,19 +1031,19 @@ export default function AdminFinancePage() {
                   </Button>
                 </div>
                 <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase text-muted-foreground">
-                        <th className="px-4 py-2.5">Date</th>
-                        <th className="px-3 py-2.5">Libellé &amp; Catégorie</th>
-                        <th className="px-3 py-2.5 text-right">Montant</th>
-                        <th className="px-4 py-2.5 text-right">Actions</th>
+                  <table role="table" className="admin-responsive-table w-full text-left text-xs">
+                    <thead role="rowgroup">
+                      <tr role="row" className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase text-muted-foreground">
+                        <th role="columnheader" className="px-4 py-2.5">Date</th>
+                        <th role="columnheader" className="px-3 py-2.5">Libellé &amp; Catégorie</th>
+                        <th role="columnheader" className="px-3 py-2.5 text-right">Montant</th>
+                        <th role="columnheader" className="px-4 py-2.5 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border">
+                    <tbody role="rowgroup" className="divide-y divide-border">
                       {expenses.length === 0 ? (
-                        <tr>
-                          <td
+                        <tr role="row">
+                          <td role="cell"
                             colSpan={4}
                             className="py-10 text-center text-muted-foreground"
                           >
@@ -1052,11 +1052,11 @@ export default function AdminFinancePage() {
                         </tr>
                       ) : (
                         expenses.map((exp) => (
-                          <tr key={exp.id} className="hover:bg-muted/20">
-                            <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                          <tr role="row" key={exp.id} className="hover:bg-muted/20">
+                            <td role="cell" data-label="Date" className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                               {exp.expense_date}
                             </td>
-                            <td className="px-3 py-3">
+                            <td role="cell" data-label="Dépense" className="px-3 py-3">
                               <p className="font-bold text-foreground">
                                 {exp.title}
                               </p>
@@ -1064,10 +1064,10 @@ export default function AdminFinancePage() {
                                 {CATEGORY_LABELS[exp.category]}
                               </span>
                             </td>
-                            <td className="px-3 py-3 text-right font-bold text-[#F47B56] whitespace-nowrap">
+                            <td role="cell" data-label="Montant" className="px-3 py-3 text-right font-bold text-[#F47B56] whitespace-nowrap">
                               {Number(exp.amount).toLocaleString("fr-FR")} MAD
                             </td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <td role="cell" data-label="Actions" className="px-4 py-3 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
@@ -1103,11 +1103,8 @@ export default function AdminFinancePage() {
                   <FileSpreadsheet size={18} className="text-[#2A7B7B]" />
                   <div>
                     <h2 className="font-display text-base font-bold text-foreground">
-                      Grand Livre Financier ({filteredLedger.length} commandes finalisées)
+                      Grand livre ({filteredLedger.length} commandes finalisées)
                     </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Détail par commande livrée ou retournée (RTO) : Revenu, COGS, Livraison &amp; Marge Nette
-                    </p>
                   </div>
                 </div>
 
@@ -1148,23 +1145,23 @@ export default function AdminFinancePage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-3">Commande &amp; Date</th>
-                      <th className="px-3 py-3">Client / Ville</th>
-                      <th className="px-3 py-3">Articles</th>
-                      <th className="px-3 py-3">Statut</th>
-                      <th className="px-3 py-3 text-right">Revenu Encaissé</th>
-                      <th className="px-3 py-3 text-right">COGS</th>
-                      <th className="px-3 py-3 text-right">Livraison / RTO</th>
-                      <th className="px-4 py-3 text-right">Marge Nette</th>
+                <table role="table" className="admin-responsive-table w-full text-left text-xs">
+                  <thead role="rowgroup">
+                    <tr role="row" className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <th role="columnheader" className="px-4 py-3">Commande &amp; Date</th>
+                      <th role="columnheader" className="px-3 py-3">Client / Ville</th>
+                      <th role="columnheader" className="px-3 py-3">Articles</th>
+                      <th role="columnheader" className="px-3 py-3">Statut</th>
+                      <th role="columnheader" className="px-3 py-3 text-right">Revenu Encaissé</th>
+                      <th role="columnheader" className="px-3 py-3 text-right">COGS</th>
+                      <th role="columnheader" className="px-3 py-3 text-right">Livraison / RTO</th>
+                      <th role="columnheader" className="px-4 py-3 text-right">Marge Nette</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody role="rowgroup" className="divide-y divide-border">
                     {filteredLedger.length === 0 ? (
-                      <tr>
-                        <td
+                      <tr role="row">
+                        <td role="cell"
                           colSpan={8}
                           className="py-10 text-center text-muted-foreground"
                         >
@@ -1173,8 +1170,8 @@ export default function AdminFinancePage() {
                       </tr>
                     ) : (
                       filteredLedger.map((row) => (
-                        <tr key={row.id} className="hover:bg-muted/20">
-                          <td className="px-4 py-3 whitespace-nowrap">
+                        <tr role="row" key={row.id} className="hover:bg-muted/20">
+                          <td role="cell" data-label="Commande" className="px-4 py-3 whitespace-nowrap">
                             <p className="font-mono font-bold text-foreground">
                               #{row.id.slice(-8)}
                             </p>
@@ -1182,7 +1179,7 @@ export default function AdminFinancePage() {
                               {row.createdAt ? row.createdAt.slice(0, 10) : "—"}
                             </p>
                           </td>
-                          <td className="px-3 py-3">
+                          <td role="cell" data-label="Client / Ville" className="px-3 py-3">
                             <p className="font-bold text-foreground">
                               {row.customerName}
                             </p>
@@ -1190,12 +1187,12 @@ export default function AdminFinancePage() {
                               {row.customerCity}
                             </p>
                           </td>
-                          <td className="px-3 py-3 max-w-[220px]">
+                          <td role="cell" data-label="Articles" className="px-3 py-3 max-w-[220px]">
                             <p className="truncate font-medium text-foreground">
                               {row.itemsSummary}
                             </p>
                           </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
+                          <td role="cell" data-label="Statut" className="px-3 py-3 whitespace-nowrap">
                             {row.status === "delivered" ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
                                 <CheckCircle2 size={10} /> Livrée
@@ -1206,18 +1203,18 @@ export default function AdminFinancePage() {
                               </span>
                             )}
                           </td>
-                          <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
+                          <td role="cell" data-label="Revenu encaissé" className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
                             {row.collectedRevenueMad.toLocaleString("fr-FR")} MAD
                           </td>
-                          <td className="px-3 py-3 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                          <td role="cell" data-label="COGS" className="px-3 py-3 text-right text-muted-foreground tabular-nums whitespace-nowrap">
                             {row.cogsMad.toLocaleString("fr-FR")} MAD
                           </td>
-                          <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap text-amber-700 dark:text-amber-400">
+                          <td role="cell" data-label="Livraison / RTO" className="px-3 py-3 text-right tabular-nums whitespace-nowrap text-amber-700 dark:text-amber-400">
                             {row.status === "delivered"
                               ? `${row.shippingCostMad} MAD`
                               : `-${row.rtoLossMad} MAD`}
                           </td>
-                          <td
+                          <td role="cell" data-label="Marge nette"
                             className={cn(
                               "px-4 py-3 text-right font-extrabold tabular-nums whitespace-nowrap",
                               row.netMarginMad >= 0
@@ -1276,7 +1273,7 @@ export default function AdminFinancePage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <label className="block text-xs font-bold mb-1">
                     Catégorie *

@@ -221,45 +221,45 @@ export default function AdminDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Vue d?ensemble
+            Vue d’ensemble
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link href={ADMIN_UPSELLS_PATH}>
-            <Button
+        <div className="admin-page-actions flex flex-wrap items-center gap-2.5">
+          <Button asChild
               variant="outline"
               size="sm"
               className="gap-2 rounded-xl text-xs border-[#2A7B7B]/40 text-[#2A7B7B] hover:bg-[#2A7B7B]/10"
             >
+            <Link href={ADMIN_UPSELLS_PATH}>
               <Sparkles size={14} className="text-[#F67D56]" />
               <span>Upsell &amp; Cross-sell</span>
-            </Button>
-          </Link>
-          <Link href={ADMIN_PRODUCTS_PATH}>
-            <Button variant="outline" size="sm" className="gap-2 rounded-xl text-xs">
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm" className="gap-2 rounded-xl text-xs">
+            <Link href={ADMIN_PRODUCTS_PATH}>
               <Plus size={15} />
-              Ajouter un produit
-            </Button>
-          </Link>
-          <Link href={ADMIN_ORDERS_PATH}>
-            <Button size="sm" className="gap-2 rounded-xl text-xs">
+              Catalogue produits
+            </Link>
+          </Button>
+          <Button asChild size="sm" className="gap-2 rounded-xl text-xs">
+            <Link href={ADMIN_ORDERS_PATH}>
               <Truck size={15} />
-              Gérer les commandes ({stats.pendingOrders} en attente)
-            </Button>
-          </Link>
+              Commandes ({stats.pendingOrders} en attente)
+            </Link>
+          </Button>
         </div>
       </div>
 
-      <section aria-label="Indicateurs cl?s" className="admin-kpi-grid">
+      <section aria-label="Indicateurs clés" className="admin-kpi-grid">
         {[
           {
-            label: "Chiffre d?affaires COD",
+            label: "Chiffre d’affaires COD",
             value: stats.totalRevenue.toLocaleString("fr-FR") + " MAD",
-            detail: "Commandes livr?es et encaiss?es",
+            detail: "Livrées et encaissées",
             icon: Coins,
           },
           {
-            label: "Commandes re?ues",
+            label: "Commandes reçues",
             value: stats.totalOrdersCount.toLocaleString("fr-FR"),
             detail: stats.pendingOrders.toLocaleString("fr-FR") + " en attente de confirmation",
             icon: Truck,
@@ -267,13 +267,13 @@ export default function AdminDashboardPage() {
           {
             label: "Taux de confirmation",
             value: stats.confirmationRate + "%",
-            detail: "Validation t?l?phonique des commandes COD",
+            detail: "Confirmations COD",
             icon: CheckCircle2,
           },
           {
             label: "Produits au catalogue",
             value: stats.productsCount.toLocaleString("fr-FR"),
-            detail: "Sur 6 piliers de d?veloppement et d??veil",
+            detail: "6 piliers",
             icon: Package,
           },
         ].map(({ label, value, detail, icon: Icon }) => (
@@ -320,7 +320,7 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
           <div>
             <h2 className="font-display text-base sm:text-lg font-bold text-foreground">
-              Dernières commandes COD
+              Commandes récentes
             </h2>
           </div>
           <Link
@@ -413,245 +413,184 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 4. Configuration Support WhatsApp */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-        <form onSubmit={handleSaveSettings} className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-[#4B9393]/15 text-foreground">
-                <WhatsAppIcon size={18} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs md:p-6 lg:col-span-2">
+          <form onSubmit={handleSaveSettings} className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+              <div className="flex items-center gap-3">
+                <div className="grid size-10 place-items-center rounded-xl bg-[#4B9393]/15 text-foreground">
+                  <WhatsAppIcon size={18} />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-foreground">
+                    Support WhatsApp
+                  </h3>
+                </div>
               </div>
-              <div>
-                <h3 className="font-display text-base font-bold text-foreground">
-                  Support Client WhatsApp
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Configurez le numéro WhatsApp pour le bouton flottant de support et les commandes directes
+
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                    siteSettings.whatsapp_enabled
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      : "bg-muted text-muted-foreground border border-border"
+                  }`}
+                >
+                  <span
+                    className={`size-2 rounded-full ${
+                      siteSettings.whatsapp_enabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
+                    }`}
+                  />
+                  {siteSettings.whatsapp_enabled ? "Actif sur le site" : "Désactivé"}
+                </span>
+
+                <label className="relative inline-flex items-center cursor-pointer ml-2">
+                  <input
+                    type="checkbox"
+                    checked={siteSettings.whatsapp_enabled}
+                    onChange={(e) =>
+                      setSiteSettings({ ...siteSettings, whatsapp_enabled: e.target.checked })
+                    }
+                    className="sr-only peer"
+                  />
+                  <div className="w-10 h-5.5 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-[#25D366]" />
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-end">
+              <div className="md:col-span-5 space-y-1">
+                <label className="block text-xs font-bold text-foreground">
+                  Numéro WhatsApp / WhatsApp Phone *
+                </label>
+                <div className="relative">
+                  <Phone aria-hidden="true" size={16} strokeWidth={1.75} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    required
+                    value={siteSettings.whatsapp_phone}
+                    onChange={(e) =>
+                      setSiteSettings({ ...siteSettings, whatsapp_phone: e.target.value })
+                    }
+                    placeholder="+212600000000 ou 0661234567"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-border bg-background text-xs sm:text-sm font-semibold outline-none focus:border-[#25D366]"
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-3 space-y-1">
+                <label className="block text-xs font-bold text-foreground">
+                  Position du bouton
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-background p-1 h-10">
+                  <button
+                    type="button"
+                    onClick={() => setSiteSettings({ ...siteSettings, whatsapp_position: "left" })}
+                    className={`rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      siteSettings.whatsapp_position === "left"
+                        ? "bg-[#25D366] text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Bas à gauche
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSiteSettings({ ...siteSettings, whatsapp_position: "right" })}
+                    className={`rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      siteSettings.whatsapp_position !== "left"
+                        ? "bg-[#25D366] text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Bas à droite
+                  </button>
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  Haut de page placé à l&apos;opposé.
                 </p>
               </div>
-            </div>
 
-            <div className="flex items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                  siteSettings.whatsapp_enabled
-                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    : "bg-muted text-muted-foreground border border-border"
-                }`}
-              >
-                <span
-                  className={`size-2 rounded-full ${
-                    siteSettings.whatsapp_enabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
-                  }`}
-                />
-                {siteSettings.whatsapp_enabled ? "Bouton Actif sur le site" : "Désactivé"}
-              </span>
-
-              <label className="relative inline-flex items-center cursor-pointer ml-2">
-                <input
-                  type="checkbox"
-                  checked={siteSettings.whatsapp_enabled}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, whatsapp_enabled: e.target.checked })
-                  }
-                  className="sr-only peer"
-                />
-                <div className="w-10 h-5.5 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-[#25D366]" />
-              </label>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4 items-end">
-            <div className="sm:col-span-5 space-y-1">
-              <label className="block text-xs font-bold text-foreground">
-                Numéro WhatsApp / WhatsApp Phone *
-              </label>
-              <div className="relative">
-                <Phone aria-hidden="true" size={16} strokeWidth={1.75} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type="text"
-                  required
-                  value={siteSettings.whatsapp_phone}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, whatsapp_phone: e.target.value })
-                  }
-                  placeholder="+212600000000 ou 0661234567"
-                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-border bg-background text-xs sm:text-sm font-semibold outline-none focus:border-[#25D366]"
-                />
-              </div>
-              <p className="text-[10px] text-muted-foreground">
-                Format marocain local ou international supporté.
-              </p>
-            </div>
-
-            <div className="sm:col-span-3 space-y-1">
-              <label className="block text-xs font-bold text-foreground">
-                Position du bouton
-              </label>
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-background p-1 h-10">
-                <button
-                  type="button"
-                  onClick={() => setSiteSettings({ ...siteSettings, whatsapp_position: "left" })}
-                  className={`rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    siteSettings.whatsapp_position === "left"
-                      ? "bg-[#25D366] text-white shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+              <div className="md:col-span-2 flex items-center sm:pb-4">
+                <a
+                  href={`https://wa.me/${cleanWhatsAppNumber(siteSettings.whatsapp_phone)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-10 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-border hover:border-[#25D366] hover:text-[#25D366] text-xs font-bold text-foreground bg-secondary/50 transition-colors"
                 >
-                  Bas à gauche
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSiteSettings({ ...siteSettings, whatsapp_position: "right" })}
-                  className={`rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    siteSettings.whatsapp_position !== "left"
-                      ? "bg-[#25D366] text-white shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Bas à droite
-                </button>
+                  <WhatsAppIcon />
+                  <span>Tester</span>
+                </a>
               </div>
-              <p className="text-[10px] text-muted-foreground">
-                Haut de page placé à l&apos;opposé.
-              </p>
+
+              <div className="md:col-span-2 flex items-center sm:pb-4">
+                <Button
+                  type="submit"
+                  disabled={isSavingSettings}
+                  className="w-full h-10 bg-brand-orange text-white hover:bg-brand-orange/90 font-bold text-xs sm:text-sm cursor-pointer"
+                >
+                  {isSavingSettings ? (
+                    <>
+                      <LoaderCircle size={14} className="animate-spin mr-1.5" />
+                      ...
+                    </>
+                  ) : (
+                    <>
+                      <Save size={14} className="mr-1.5" />
+                      Enregistrer
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
 
-            <div className="sm:col-span-2 flex items-center sm:pb-4">
-              <a
-                href={`https://wa.me/${cleanWhatsAppNumber(siteSettings.whatsapp_phone)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full h-10 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-border hover:border-[#25D366] hover:text-[#25D366] text-xs font-bold text-foreground bg-secondary/50 transition-colors"
-              >
-                <WhatsAppIcon />
-                <span>Tester</span>
-              </a>
-            </div>
-
-            <div className="sm:col-span-2 flex items-center sm:pb-4">
-              <Button
-                type="submit"
-                disabled={isSavingSettings}
-                className="w-full h-10 bg-brand-orange text-white hover:bg-brand-orange/90 font-bold text-xs sm:text-sm cursor-pointer"
-              >
-                {isSavingSettings ? (
-                  <>
-                    <LoaderCircle size={14} className="animate-spin mr-1.5" />
-                    ...
-                  </>
-                ) : (
-                  <>
-                    <Save size={14} className="mr-1.5" />
-                    Enregistrer
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-
-          {/* Instagram URL Row */}
-          <div className="pt-3 border-t border-border/70 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4 items-end">
-            <div className="sm:col-span-9 space-y-1">
-              <label className="block text-xs font-bold text-foreground">
-                Lien Instagram / Instagram URL
-              </label>
-              <div className="relative">
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
-                  <span className="grid size-5 place-items-center rounded-md bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white">
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="size-3.5 fill-none stroke-current stroke-[2.2]"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                    </svg>
-                  </span>
+            {/* Instagram URL Row */}
+            <div className="pt-3 border-t border-border/70 grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-end">
+              <div className="md:col-span-9 space-y-1">
+                <label className="block text-xs font-bold text-foreground">
+                  Lien Instagram / Instagram URL
+                </label>
+                <div className="relative">
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+                    <span className="grid size-5 place-items-center rounded-md bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white">
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="size-3.5 fill-none stroke-current stroke-[2.2]"
+                        xmlns="http://www.w3.org/2000/svg"
+                      >
+                        <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                        <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                      </svg>
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={siteSettings.instagram_url}
+                    onChange={(e) =>
+                      setSiteSettings({ ...siteSettings, instagram_url: e.target.value })
+                    }
+                    placeholder="https://instagram.com/teflook"
+                    className="w-full h-10 pl-11 pr-3 rounded-xl border border-border bg-background text-xs sm:text-sm font-medium outline-none focus:border-[#dc2743]"
+                  />
                 </div>
-                <input
-                  type="text"
-                  value={siteSettings.instagram_url}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, instagram_url: e.target.value })
-                  }
-                  placeholder="https://instagram.com/teflook"
-                  className="w-full h-10 pl-11 pr-3 rounded-xl border border-border bg-background text-xs sm:text-sm font-medium outline-none focus:border-[#dc2743]"
-                />
               </div>
-              <p className="text-[10px] text-muted-foreground">
-                Affiché dans le pied de page de la boutique. Laissez vide pour utiliser le compte officiel par défaut.
-              </p>
-            </div>
 
-            <div className="sm:col-span-3 flex items-center sm:pb-4">
-              <a
-                href={normalizeInstagramUrl(siteSettings.instagram_url) || DEFAULT_INSTAGRAM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full h-10 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-border hover:border-[#dc2743] hover:text-[#dc2743] text-xs font-bold text-foreground bg-secondary/50 transition-colors"
-              >
-                <ExternalLink size={13} />
-                <span>Ouvrir Instagram</span>
-              </a>
-            </div>
-          </div>
-        </form>
-      </div>
-
-      {/* 5. Delivery Pipeline & Moroccan Coverage */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Column 1 & 2: Process Steps */}
-        <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 shadow-xs">
-          <h3 className="font-display text-base font-bold text-foreground mb-5">
-            Étapes du paiement à la livraison
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-            <div className="rounded-xl border border-border p-4 bg-[#F9F8F6] relative">
-              <div className="size-6 rounded-full bg-brand-teal text-white font-bold grid place-items-center mb-3 text-[11px]">
-                1
+              <div className="md:col-span-3 flex items-center sm:pb-4">
+                <a
+                  href={normalizeInstagramUrl(siteSettings.instagram_url) || DEFAULT_INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-10 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-border hover:border-[#dc2743] hover:text-[#dc2743] text-xs font-bold text-foreground bg-secondary/50 transition-colors"
+                >
+                  <ExternalLink size={13} />
+                  <span>Ouvrir Instagram</span>
+                </a>
               </div>
-              <h4 className="font-bold text-foreground">Commande en ligne</h4>
-              <p className="mt-1 text-muted-foreground text-[11px]">
-                Le client valide son panier sans payer d'avance.
-              </p>
             </div>
-
-            <div className="rounded-xl border border-border p-4 bg-[#F9F8F6] relative">
-              <div className="size-6 rounded-full bg-brand-teal text-white font-bold grid place-items-center mb-3 text-[11px]">
-                2
-              </div>
-              <h4 className="font-bold text-foreground">Appel de confirmation</h4>
-              <p className="mt-1 text-muted-foreground text-[11px]">
-                Validation de l'adresse et de l'heure idéale de livraison.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-border p-4 bg-[#F9F8F6] relative">
-              <div className="size-6 rounded-full bg-brand-teal text-white font-bold grid place-items-center mb-3 text-[11px]">
-                3
-              </div>
-              <h4 className="font-bold text-foreground">Expédition 24/48h</h4>
-              <p className="mt-1 text-muted-foreground text-[11px]">
-                Prise en charge par le transporteur local partout au Maroc.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-emerald-300 p-4 bg-emerald-50/50 relative">
-              <div className="size-6 rounded-full bg-emerald-600 text-white font-bold grid place-items-center mb-3 text-[11px]">
-                4
-              </div>
-              <h4 className="font-bold text-emerald-950">Paiement en espèces</h4>
-              <p className="mt-1 text-emerald-800 text-[11px]">
-                Remise du colis et encaissement direct par le livreur.
-              </p>
-            </div>
-          </div>
+          </form>
         </div>
 
-        {/* Column 3: Quick Shortcuts */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs flex flex-col justify-between">
           <div>
             <h3 className="font-display text-base font-bold text-foreground mb-4">
@@ -661,42 +600,42 @@ export default function AdminDashboardPage() {
             <div className="space-y-2.5">
               <Link
                 href={ADMIN_ORDERS_PATH}
-                className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
+                className="flex items-center justify-between min-h-11 rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <Truck size={16} className="text-brand-orange" />
-                  <span>Traiter les commandes COD</span>
+                  <span>Commandes COD</span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />
               </Link>
 
               <Link
                 href={ADMIN_CHECKOUT_FIELDS_PATH}
-                className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
+                className="flex items-center justify-between min-h-11 rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <ClipboardList size={16} className="text-brand-teal" />
-                  <span>Personnaliser le formulaire COD</span>
+                  <span>Formulaire COD</span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />
               </Link>
 
               <Link
                 href={ADMIN_PRODUCTS_PATH}
-                className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
+                className="flex items-center justify-between min-h-11 rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <Package size={16} className="text-brand-teal" />
-                  <span>Ajouter / Modifier des produits</span>
+                  <span>Catalogue produits</span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />
               </Link>
 
               <Link
                 href={ADMIN_UPSELLS_PATH}
-                className="flex items-center justify-between rounded-xl border border-[#F67D56]/30 bg-[#F67D56]/5 p-3 hover:border-[#2A7B7B] hover:bg-[#2A7B7B]/10 transition-all text-xs font-bold text-foreground"
+                className="flex items-center justify-between min-h-11 rounded-xl border border-[#F67D56]/30 bg-[#F67D56]/5 p-3 hover:border-[#2A7B7B] hover:bg-[#2A7B7B]/10 transition-all text-xs font-bold text-foreground"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <Sparkles size={16} className="text-[#F67D56]" />
                   <span>Upsell &amp; Cross-sell</span>
                 </div>
@@ -705,31 +644,31 @@ export default function AdminDashboardPage() {
 
               <Link
                 href={ADMIN_CATEGORIES_PATH}
-                className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
+                className="flex items-center justify-between min-h-11 rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <FolderTree size={16} className="text-brand-teal" />
-                  <span>Configurer les 6 catégories</span>
+                  <span>Catégories</span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />
               </Link>
 
               <Link
                 href={ADMIN_REVIEWS_PATH}
-                className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
+                className="flex items-center justify-between min-h-11 rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <CheckCircle2 size={16} className="text-emerald-600" />
-                  <span>Modérer les avis & Acheteurs vérifiés</span>
+                  <span>Avis clients</span>
                 </div>
                 <ArrowRight size={14} className="text-muted-foreground" />
               </Link>
 
               <Link
                 href={ADMIN_SETTINGS_PATH}
-                className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
+                className="flex items-center justify-between min-h-11 rounded-xl border border-border p-3 hover:border-brand-teal hover:bg-brand-mist/30 transition-all text-xs font-bold text-foreground"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <WhatsAppIcon />
                   <span>Support & Numéro WhatsApp</span>
                 </div>

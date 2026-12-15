@@ -342,7 +342,7 @@ export default function AdminCategoriesPage() {
         </div>
 
         {canEditCategories && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="admin-page-actions flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -389,7 +389,7 @@ export default function AdminCategoriesPage() {
           Chargement des piliers depuis Supabase...
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {categories.map((cat) => {
             const theme = resolvePillarColorTheme(cat.badgeColor);
             return (
@@ -549,7 +549,7 @@ export default function AdminCategoriesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground mb-1">
                     Sous-titre / Badge orange *
@@ -648,7 +648,7 @@ export default function AdminCategoriesPage() {
                 </div>
 
                 {iconMode === "preset" ? (
-                  <div className="grid grid-cols-5 sm:grid-cols-7 gap-2">
+                  <div className="grid grid-cols-5 md:grid-cols-7 gap-2">
                     {PILLAR_ICON_OPTIONS.map(({ name, label, Icon }) => {
                       const selected = formData.iconName === name;
                       return (
