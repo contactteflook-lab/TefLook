@@ -53,7 +53,7 @@ import { ResetConfirmProvider } from "@/components/admin/ResetConfirmBanner";
 import {
   AdminCommandPalette,
   AdminSidebar,
-} from "@/components/admin/AdminSidebar";
+} from "./AdminSidebar";
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

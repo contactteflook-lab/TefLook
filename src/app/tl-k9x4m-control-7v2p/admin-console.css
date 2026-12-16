@@ -1039,3 +1039,13 @@
     place-items: center;
   }
 }
+
+.admin-console .admin-main:has(> [data-cod-finance]) {
+  padding: 0.75rem 1rem 6rem;
+}
+
+@media (min-width: 768px) {
+  .admin-console .admin-main:has(> [data-cod-finance]) {
+    padding: 1.5rem;
+  }
+}
