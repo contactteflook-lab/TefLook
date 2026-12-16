@@ -220,7 +220,7 @@ export default function AdminClientsPage() {
                   className="h-10 w-full rounded-lg border border-input pe-3 ps-9 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                 />
               </label>
-              <div role="group" aria-label="Filtrer les clients" className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label="Filtrer les clients" className="flex flex-wrap gap-1.5 max-md:gap-2">
                 {filters.map((option) => (
                   <button
                     key={option}
@@ -228,7 +228,7 @@ export default function AdminClientsPage() {
                     aria-pressed={option === filter}
                     onClick={() => { setFilter(option); setPage(1); }}
                     className={cn(
-                      "min-h-9 cursor-pointer rounded-full px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring",
+                      "min-h-9 cursor-pointer rounded-full px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring max-md:py-1.5",
                       option === filter ? "bg-(--admin-accent-soft) text-(--admin-accent)" : "bg-muted text-muted-foreground hover:text-foreground"
                     )}
                   >

@@ -45,9 +45,9 @@ export default function AdminDashboardPage() {
               type="button"
               aria-pressed={period === id}
               onClick={() => setPeriod(id)}
-              className="admin-overview-period rounded-full font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:shrink-0 md:whitespace-nowrap md:px-3.5 md:py-2 md:text-sm"
+              className="admin-overview-period rounded-full font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:shrink-0 md:shrink-0 md:whitespace-nowrap md:px-3.5 md:py-2 md:text-sm"
             >
-              <span className="rounded-full max-md:px-[2px] max-md:py-1.5 max-md:text-[11px] max-md:leading-4 max-md:tracking-[-0.015em] min-[360px]:max-md:px-1.5 min-[384px]:max-md:px-2 min-[416px]:max-md:px-2.5 md:contents">
+              <span className="rounded-full max-md:px-3 max-md:py-1.5 max-md:text-xs md:contents">
                 {label}
               </span>
             </button>

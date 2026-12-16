@@ -931,7 +931,7 @@ function AdminOrdersPage() {
       >
         {/* Row 1: Date & Time Range Presets + Custom DateTime Pickers */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 max-md:gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground mr-1">
               <Calendar size={13} className="text-[#3D998A]" />
               Date :
@@ -1001,7 +1001,7 @@ function AdminOrdersPage() {
         </div>
 
         {/* Row 2: Multi-Select Status Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60">
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60 max-md:gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground mr-1">
             <Filter size={13} className="text-[#3D998A]" />
             Statuts :

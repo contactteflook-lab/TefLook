@@ -81,7 +81,7 @@ function AdminLoginForm() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#F3EFE6] px-4 pt-3 pb-24 text-[#1A3C34] md:p-4">
+    <div className="admin-login relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#F3EFE6] px-4 pt-3 pb-24 text-[#1A3C34] md:p-4">
       {/* Subtle Ambient TefLook Glows */}
       <div
         aria-hidden="true"
