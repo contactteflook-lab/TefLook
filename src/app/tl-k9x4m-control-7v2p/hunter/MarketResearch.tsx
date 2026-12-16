@@ -1,24 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, ChartNoAxesCombined, Database, Filter, ListTree, MapPin, Search, Sparkles } from "lucide-react";
+import { AudioLines, Bot, ChartNoAxesCombined, Database, Filter, Library, ListTree, MapPin, Search, Sparkles } from "lucide-react";
 import { exportPayloadToJson } from "@/lib/data-transfer";
 import { Action } from "./market-fields";
 import { CitiesStep, FilterStep } from "./market-cities";
 import { MonthlyStep, TrendsStep } from "./market-keywords";
 import { SemrushStep } from "./market-semrush";
+import { MarketAdsStep } from "./market-ads";
 import { activeTrends, countries, keyOf, parseKeywordImport, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
-import { classifyKeywords, mergeIntake, requestWithBackoff, runResearchStep, type RequestAssistant } from "./market-pipeline";
+import { classifyKeywords, mergeIntake, requestWithBackoff, runResearchStep, type RequestAssistant, type ResearchStep } from "./market-pipeline";
 import { marketEndpoint, marketRequest, useMarketWorkspace } from "./use-market-workspace";
 import "./market.css";
 
-const steps = [
+const researchSteps = [
   ["trends", "Google Trends Keyword", ChartNoAxesCombined],
   ["monthly", "Keyword 1m", ListTree],
   ["cities", "Cities Google Trends Keyword", MapPin],
   ["filter", "FILTRE", Filter],
   ["semrush", "Semrush", Search],
 ] as const;
+const steps = [...researchSteps, ["tiktok", "TikTok Top Ads", AudioLines], ["facebook", "Facebook Library", Library]] as const;
 type Step = typeof steps[number][0];
 type Preferences = { scope: MarketScope; userId: string; canEdit: boolean };
 
@@ -115,7 +117,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     });
   }
 
-  function research(selected: readonly Step[]) {
+  function research(selected: readonly ResearchStep[]) {
     const initial = workspace.market;
     if (!initial) return;
     runJob(async (signal, request) => {
@@ -137,7 +139,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
 
   const shared = workspace.market && {
     market: workspace.market, scope, update: workspace.update, notify,
-    autoFill: () => research([step]), autoFillDisabled: !canStart,
+    autoFill: () => { if (step !== "tiktok" && step !== "facebook") research([step]); }, autoFillDisabled: !canStart,
   };
   const ai = { runAssistant, requestAssistant, assistantBusy };
   const candidates = workspace.market ? activeTrends(workspace.market) : [];
@@ -218,7 +220,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
         </label>
       </div>
       <div className="market-actions">
-        <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(steps.map(([key]) => key))}>
+        <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(researchSteps.map(([key]) => key))}>
           <Sparkles size={15} aria-hidden /> Lancer Recherche Complète (Étapes 1 → 5)
         </Action>
         <Action disabled={!canStart || !candidates.length} onClick={filterKeywords}>
@@ -251,12 +253,14 @@ function Workspace({ prefs, select, switching, step, setStep }: {
       }</p>
       {assistantBusy && <Action disabled={cancelling} onClick={() => { setCancelling(true); job.current?.abort(); }}>Annuler</Action>}
     </div>}
-    {shared && <fieldset className="market-stage" disabled={!canEdit || Boolean(workspace.conflict) || switching || assistantBusy}>
+    {shared && (step === "tiktok" || step === "facebook"
+      ? <MarketAdsStep key={step} platform={step} {...shared} canEdit={canEdit && !workspace.conflict && !switching && !assistantBusy} />
+      : <fieldset className="market-stage" disabled={!canEdit || Boolean(workspace.conflict) || switching || assistantBusy}>
       {step === "trends" && <TrendsStep {...shared} {...ai} intake={classify} />}
       {step === "monthly" && <MonthlyStep {...shared} />}
       {step === "cities" && <CitiesStep {...shared} />}
       {step === "filter" && <FilterStep {...shared} />}
       {step === "semrush" && <SemrushStep {...shared} {...ai} />}
-    </fieldset>}
+    </fieldset>)}
   </>;
 }

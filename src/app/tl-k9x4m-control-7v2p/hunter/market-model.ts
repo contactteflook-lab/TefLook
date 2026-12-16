@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseCsvText } from "@/lib/data-transfer";
+import { facebookAd, tiktokAd } from "./market-ad-model";
 
 export const countries = [
   ["MA", "Maroc"], ["SA", "Arabie saoudite"], ["AE", "Émirats arabes unis"],
@@ -74,6 +75,8 @@ export const marketSchema = z.object({
       rationale: field, keywords: z.array(term), questions: z.array(term),
     }).optional(),
   })),
+  tiktokAds: z.array(z.object({ keyword: term, ads: z.array(tiktokAd) })).optional(),
+  facebookAds: z.array(z.object({ keyword: term, ads: z.array(facebookAd) })).optional(),
 });
 export type Market = z.infer<typeof marketSchema>;
 export type Trend = z.infer<typeof trend>;
@@ -176,9 +179,9 @@ function rankedTerms(value: string) {
 }
 
 export const extractedTerms = (value: string) => unique(rankedTerms(value).map(({ keyword }) => keyword));
-export const activeTrends = (market: Market) => market.trends.filter((row) => row.verdict !== "off-topic");
+export const activeTrends = (market: Pick<Market, "trends">) => market.trends.filter((row) => row.verdict !== "off-topic");
 
-export function monthlyRows(market: Market) {
+export function monthlyRows(market: Pick<Market, "trends" | "monthly">) {
   const research = new Map(market.monthly.map((row) => [keyOf(row.keyword), row]));
   return unique([
     ...activeTrends(market).flatMap((row) => extractedTerms(row.rising)),
@@ -186,7 +189,9 @@ export function monthlyRows(market: Market) {
   ]).map((keyword): Monthly => research.get(keyOf(keyword)) ?? { keyword, final: "", questions: "", manual: false });
 }
 
-export function cityRows(market: Market, source: CitySource): CityResearch[] {
+type FilterSource = Pick<Market, "trends" | "monthly" | "cities">;
+
+export function cityRows(market: FilterSource, source: CitySource): CityResearch[] {
   const rows = new Map(market.cities[source].map((row) => [keyOf(row.keyword), row]));
   const monthly = source === "trends" ? [] : monthlyRows(market);
   const keywords = source === "trends" ? activeTrends(market).map((row) => row.keyword) :
@@ -206,7 +211,7 @@ export function finalCityTerms(row: CityResearch) {
     .sort((a, b) => b.score - a.score || a.keyword.localeCompare(b.keyword)).map(({ keyword }) => keyword));
 }
 
-export function filterRows(market: Market, includeProductIdeas = false) {
+export function filterRows(market: FilterSource, includeProductIdeas = false) {
   const linkedQuestions = new Map<string, string[]>();
   function link(keyword: string, questions: string[]) {
     const key = keyOf(keyword);

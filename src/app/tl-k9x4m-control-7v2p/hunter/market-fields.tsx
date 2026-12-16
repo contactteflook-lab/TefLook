@@ -39,8 +39,8 @@ export function Action({ children, className = "", type = "button", ...props }: 
   return <button type={type} className={`market-action ${className}`} {...props}>{children}</button>;
 }
 
-export function Outbound({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="market-action" href={href} target="_blank" rel="noreferrer">{children}<ExternalLink size={14} aria-hidden /></a>;
+export function Outbound({ href, children, onClick }: { href: string; children: ReactNode; onClick?: () => void }) {
+  return <a className="market-action" href={href} target="_blank" rel="noreferrer" onClick={onClick}>{children}<ExternalLink size={14} aria-hidden /></a>;
 }
 
 export function Editor({ label, value, onChange, placeholder, compact = false, maxLength = 40_000 }: {
