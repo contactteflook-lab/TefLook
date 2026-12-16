@@ -4,6 +4,7 @@ import {
   ADMIN_ANALYTICS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_CATEGORIES_PATH,
+  ADMIN_CLIENTS_PATH,
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
@@ -227,7 +228,7 @@ export function canAccessAdminPath(
   if (pathname === ADMIN_BASE_PATH) {
     return permissions.overview.view;
   }
-  if (pathname.startsWith(ADMIN_ORDERS_PATH)) {
+  if (pathname.startsWith(ADMIN_ORDERS_PATH) || pathname === ADMIN_CLIENTS_PATH) {
     return permissions.orders.view;
   }
   if (pathname === ADMIN_WHATSAPP_INBOX_PATH) return permissions.whatsapp_support.view;

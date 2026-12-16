@@ -492,6 +492,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           >
             <aside className={"admin-desktop-sidebar " + (isSidebarCollapsed ? "w-16" : "w-60")}>
               <AdminSidebar
+                key={effectiveWorkspaceMode}
                 pathname={pathname}
                 permissions={sessionState.permissions}
                 isSuperAdmin={sessionState.isSuperAdmin}
@@ -518,6 +519,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               }}
             >
               <AdminSidebar
+                key={effectiveWorkspaceMode}
                 pathname={pathname}
                 permissions={sessionState.permissions}
                 isSuperAdmin={sessionState.isSuperAdmin}

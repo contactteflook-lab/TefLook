@@ -250,7 +250,7 @@ function parseBoolField(val: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
-export function mapCourierStatusToInternal(raw: unknown): string | null {
+export function mapCourierStatusToInternal(raw: unknown) {
   const s = String(raw || "")
     .trim()
     .toLowerCase()

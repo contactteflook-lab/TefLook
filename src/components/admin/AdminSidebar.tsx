@@ -42,6 +42,7 @@ import {
   ADMIN_AI_EXPERTS_PATH,
   ADMIN_BASE_PATH,
   ADMIN_CATEGORIES_PATH,
+  ADMIN_CLIENTS_PATH,
   ADMIN_CHECKOUT_FIELDS_PATH,
   ADMIN_CONTACT_MESSAGES_PATH,
   ADMIN_COUPONS_PATH,
@@ -83,7 +84,6 @@ export interface AdminNavGroup {
   id: string;
   label: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
-  defaultExpanded?: boolean;
   pinnedBottom?: boolean;
   items: AdminNavChildItem[];
 }
@@ -102,7 +102,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     id: "sales",
     label: "Ventes & Catalogue",
     icon: ShoppingBag,
-    defaultExpanded: true,
     items: [
       {
         label: "Commandes COD",
@@ -196,6 +195,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
     label: "Relation Client",
     icon: MessageCircle,
     items: [
+      {
+        label: "Clients",
+        href: ADMIN_CLIENTS_PATH,
+        icon: Users,
+        keywords: "clients customers fidélité historique commandes téléphone ville",
+        isVisible: (p, sa) => canAccessAdminPath(ADMIN_CLIENTS_PATH, p, sa),
+      },
       {
         label: "WhatsApp Inbox",
         href: ADMIN_WHATSAPP_INBOX_PATH,
@@ -454,17 +460,30 @@ export function AdminSidebar({
     const hasActiveChild = visibleItems.some((item) =>
       isHrefActive(pathname, searchSection, item)
     );
-    const isExpanded = workspaceMode !== "admin" ||
-      (expandedGroups[group.id] ?? (hasActiveChild || Boolean(group.defaultExpanded)));
+    const isExpanded = expandedGroups[group.id] === true;
+    const toggleGroup = () => setExpandedGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }));
 
-    // Compact centered icon-only layout when desktop sidebar is collapsed (`w-20`)
     if (collapsed) {
       return (
         <div
           key={group.id}
           className="space-y-1.5 pt-2 border-t border-border first:border-t-0 first:pt-0"
         >
-          {visibleItems.map((item) => {
+          <button
+            type="button"
+            onClick={toggleGroup}
+            onMouseEnter={(event) => showCollapsedTooltip(event, group.label)}
+            onMouseLeave={hideCollapsedTooltip}
+            aria-label={group.label}
+            aria-expanded={isExpanded}
+            className={cn(
+              "mx-auto flex size-10 cursor-pointer items-center justify-center rounded-lg transition-colors",
+              isExpanded || hasActiveChild ? "admin-nav-active" : "admin-nav-idle"
+            )}
+          >
+            <GroupIcon size={18} />
+          </button>
+          {isExpanded && visibleItems.map((item) => {
             const active = isHrefActive(pathname, searchSection, item);
             const Icon = item.icon;
             const isPendingOrders =
@@ -508,7 +527,7 @@ export function AdminSidebar({
       <div key={group.id} className="space-y-1">
         <button
           type="button"
-          onClick={() => setExpandedGroups((prev) => ({ ...prev, [group.id]: !isExpanded }))}
+          onClick={toggleGroup}
           aria-expanded={isExpanded}
           className={cn(
             "flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-wide transition-all duration-150 cursor-pointer",
