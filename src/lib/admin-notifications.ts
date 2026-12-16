@@ -9,6 +9,7 @@ export interface AdminNotificationItem {
   type: AdminNotificationType;
   summary: string;
   meta: string;
+  preview?: string;
   createdAt: string;
   href: string;
   isRead: boolean;
@@ -84,6 +85,7 @@ export function mapOrderToNotification(
     type: "order",
     summary: `Nouvelle commande COD • ${totalMad} MAD${citySuffix}`,
     meta: customerName ? `${customerName} • #${orderId}` : `#${orderId}`,
+    preview: [customerName || `#${orderId}`, `${totalMad} MAD`, city !== "-" && city].filter(Boolean).join(" · "),
     createdAt,
     href: ADMIN_ORDERS_PATH,
     isRead: readIds.has(notifId),
@@ -110,6 +112,7 @@ export function mapReviewToNotification(
     type: "review",
     summary: "Nouvel avis client soumis",
     meta: `${authorName} • ${rating}/5 ★`,
+    preview: `${authorName} · ${rating}/5`,
     createdAt,
     href: ADMIN_REVIEWS_PATH,
     isRead: readIds.has(notifId),
@@ -163,13 +166,13 @@ export function formatRelativeTimeFr(
   if (diffSeconds < 60) return "À l'instant";
 
   const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) return `Il y a ${diffMinutes} min`;
+  if (diffMinutes < 60) return `il y a ${diffMinutes} min`;
 
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `Il y a ${diffHours} h`;
+  if (diffHours < 24) return `il y a ${diffHours} h`;
 
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `Il y a ${diffDays} j`;
+  if (diffDays < 7) return `il y a ${diffDays} j`;
 
   return new Date(timestamp).toLocaleDateString("fr-FR", {
     day: "2-digit",

@@ -375,7 +375,14 @@
   .admin-console :is(.admin-workspace-menu, .admin-notification-panel) {
     position: absolute;
     inset: calc(100% + 6px) 0 auto auto;
+  }
+
+  .admin-console .admin-workspace-menu {
     width: 18rem;
+  }
+
+  .admin-console .admin-notification-panel {
+    width: 23rem;
   }
 }
 
@@ -937,8 +944,7 @@
 }
 
 .admin-console .admin-notification-panel {
-  max-height: calc(100dvh - var(--admin-topbar-height) - 18px);
-  overflow-y: auto;
+  max-height: calc(100dvh - var(--admin-topbar-height) - env(safe-area-inset-bottom) - 18px);
 }
 
 .admin-console .admin-sidebar-scroll {

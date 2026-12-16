@@ -19,15 +19,31 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { cn } from "@/lib/utils";
 
+const notificationTypes = {
+  order: { title: "Nouvelle commande", Icon: ShoppingBag },
+  whatsapp: { title: "Message WhatsApp", Icon: MessageCircle },
+  review: { title: "Nouvel avis client", Icon: Star },
+};
+
+const filters = [
+  { id: "all", label: "Tout" },
+  { id: "unread", label: "Non lues" },
+] as const;
+
+const panelActionClass = "grid size-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-[var(--muted)] hover:text-[var(--foreground)] aria-disabled:cursor-default aria-disabled:opacity-40 md:size-8";
+
 export function AdminNotificationsBell() {
   const router = useRouter();
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
   const [liveToast, setLiveToast] = useState<AdminNotificationItem | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [whatsappUnread, setWhatsappUnread] = useState(0);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const knownIdsRef = useRef<Set<string>>(new Set());
   const isInitializedRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -196,6 +212,11 @@ export function AdminNotificationsBell() {
     };
   }, [pushIncomingNotification, syncNotifications]);
 
+  const closePanel = useCallback(() => {
+    setIsOpen(false);
+    bellRef.current?.focus();
+  }, []);
+
   // Close dropdown on outside click or Escape
   useEffect(() => {
     if (!isOpen) return;
@@ -210,7 +231,7 @@ export function AdminNotificationsBell() {
     }
 
     function handleEscape(e: KeyboardEvent) {
-      if (e.key === "Escape") setIsOpen(false);
+      if (e.key === "Escape") closePanel();
     }
 
     document.addEventListener("mousedown", handleOutsideClick);
@@ -219,9 +240,12 @@ export function AdminNotificationsBell() {
       document.removeEventListener("mousedown", handleOutsideClick);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [isOpen]);
+  }, [closePanel, isOpen]);
 
   const unreadCount = whatsappUnread + notifications.filter((n) => n.type !== "whatsapp" && !n.isRead).length;
+  const visibleNotifications = filter === "unread"
+    ? notifications.filter((item) => !item.isRead)
+    : notifications;
 
   function acknowledgeWhatsApp(id?: string) {
     void adminFetch("/api/admin/whatsapp-notifications", {
@@ -261,12 +285,14 @@ export function AdminNotificationsBell() {
     <>
       <div ref={dropdownRef} className="relative shrink-0">
         <button
+          ref={bellRef}
           type="button"
           onClick={() => {
             setNowMs(Date.now());
             setIsOpen((prev) => !prev);
           }}
           aria-expanded={isOpen}
+          aria-controls={isOpen ? "admin-notification-panel" : undefined}
           aria-label="Notifications"
           title="Notifications"
           className="admin-icon-button relative inline-flex"
@@ -279,113 +305,118 @@ export function AdminNotificationsBell() {
           )}
         </button>
 
-        {/* Notifications Dropdown Card */}
         {isOpen && (
-          <div className="admin-notification-panel bg-card border border-border rounded-xl shadow-sm z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#4B9393]/15 bg-[#F3EFE6]/65">
-              <div className="flex items-center gap-2">
-                <span className="font-display text-sm font-bold text-[#1A3C34]">
+          <section
+            id="admin-notification-panel"
+            aria-labelledby="admin-notification-title"
+            className="admin-notification-panel flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-card shadow-lg"
+          >
+            <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-2 md:py-3">
+              <div className="flex items-center gap-2 whitespace-nowrap">
+                <h2 id="admin-notification-title" className="text-base font-semibold">
                   Notifications
-                </span>
+                </h2>
                 {unreadCount > 0 && (
-                  <span className="rounded-full bg-[#F67D56]/15 px-2 py-0.5 text-[10px] font-bold text-[#F67D56] tabular-nums">
-                    {unreadCount} non {unreadCount > 1 ? "lues" : "lue"}
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center whitespace-nowrap rounded-full bg-[var(--admin-accent-soft)] px-1.5 text-xs font-semibold tabular-nums text-[var(--admin-accent)]">
+                    {unreadCount}
+                    <span className="sr-only"> non {unreadCount === 1 ? "lue" : "lues"}</span>
                   </span>
                 )}
               </div>
 
-              <button
-                type="button"
-                disabled={unreadCount === 0}
-                onClick={handleMarkAllRead}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4B9393] hover:text-[#1A3C34] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-              >
-                <CheckCheck size={13} />
-                <span>Tout marquer comme lu</span>
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-disabled={unreadCount === 0}
+                  aria-label="Tout marquer comme lu"
+                  title="Tout marquer comme lu"
+                  onClick={handleMarkAllRead}
+                  className={panelActionClass}
+                >
+                  <CheckCheck size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Fermer les notifications"
+                  title="Fermer les notifications"
+                  onClick={closePanel}
+                  className={panelActionClass}
+                >
+                  <X size={17} aria-hidden="true" />
+                </button>
+              </div>
+            </header>
+
+            <div
+              role="group"
+              aria-label="Filtrer les notifications"
+              className="flex shrink-0 gap-4 border-b border-[var(--border)] px-4"
+            >
+              {filters.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={filter === id}
+                  onClick={() => {
+                    setFilter(id);
+                    if (listRef.current) listRef.current.scrollTop = 0;
+                  }}
+                  className="min-h-11 cursor-pointer whitespace-nowrap border-b-2 border-transparent px-1 text-sm font-medium text-muted-foreground transition-colors hover:text-[var(--foreground)] aria-pressed:border-[var(--admin-accent)] aria-pressed:text-[var(--admin-accent)]"
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
-            {/* Notification Items */}
-            {notifications.length === 0 ? (
-              <div className="py-10 px-4 text-center space-y-2">
-                <div className="mx-auto grid size-10 place-items-center rounded-full bg-[#F3EFE6] text-[#4B9393]">
-                  <Bell size={18} />
-                </div>
-                <p className="text-xs font-semibold text-[#1A3C34]/70">
-                  Aucune nouvelle notification
-                </p>
-              </div>
-            ) : (
-              <div>
-                {unreadCount === 0 && (
-                  <div className="px-4 py-2 bg-[#F3EFE6]/35 border-b border-[#4B9393]/10 text-[11px] font-medium text-[#4B9393]">
-                    Aucune nouvelle notification
+            <div ref={listRef} className="min-h-0 max-h-96 overflow-y-auto overscroll-contain motion-safe:scroll-smooth">
+              {visibleNotifications.length === 0 ? (
+                <div className="space-y-3 px-4 py-9 text-center text-muted-foreground">
+                  <div className="mx-auto grid size-10 place-items-center rounded-full bg-[var(--muted)]">
+                    <Bell size={18} aria-hidden="true" />
                   </div>
-                )}
-                <div className="max-h-[360px] overflow-y-auto divide-y divide-[#4B9393]/10">
-                {notifications.map((item) => {
-                  const isOrder = item.type === "order";
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleNotificationClick(item)}
-                      className={cn(
-                        "w-full text-left px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer",
-                        item.isRead
-                          ? "bg-white hover:bg-[#F3EFE6]/45"
-                          : "bg-[#F3EFE6]/45 hover:bg-[#F3EFE6]/75"
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          "grid size-9 shrink-0 place-items-center rounded-xl mt-0.5",
-                          isOrder
-                            ? "bg-[#F67D56]/15 text-[#F67D56]"
-                            : "bg-[#4B9393]/15 text-[#4B9393]"
-                        )}
-                      >
-                        {isOrder ? (
-                          <ShoppingBag size={16} />
-                        ) : item.type === "whatsapp" ? (
-                          <MessageCircle size={16} />
-                        ) : (
-                          <Star size={16} />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p
-                          className={cn(
-                            "text-xs text-[#1A3C34] leading-snug",
-                            item.isRead ? "font-medium" : "font-bold"
-                          )}
-                        >
-                          {item.summary}
-                        </p>
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#1A3C34]/60">
-                          <span className="truncate">{item.meta}</span>
-                          <span>•</span>
-                          <span className="shrink-0">
-                            {formatRelativeTimeFr(item.createdAt, nowMs)}
-                          </span>
-                        </div>
-                      </div>
-
-                      {!item.isRead && (
-                        <span
-                          aria-label="Non lu"
-                          className="size-2.5 shrink-0 rounded-full bg-[#F67D56] mt-1.5"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
+                  <p className="text-sm">
+                    {filter === "unread" ? "Aucune notification non lue" : "Aucune notification"}
+                  </p>
                 </div>
-              </div>
-            )}
-          </div>
+              ) : (
+                <ul className="space-y-0.5 p-2">
+                  {visibleNotifications.map((item) => {
+                    const { title, Icon } = notificationTypes[item.type];
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleNotificationClick(item)}
+                          className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-[var(--muted)] focus-visible:bg-[var(--muted)]"
+                        >
+                          <span className="relative grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--admin-accent-soft)] text-[var(--admin-accent)]">
+                            <Icon size={17} aria-hidden="true" />
+                            {!item.isRead && (
+                              <>
+                                <span aria-hidden="true" className="absolute -top-0.5 -left-0.5 size-2.5 rounded-full bg-[#F67D56] ring-2 ring-[var(--card)]" />
+                                <span className="sr-only">Non lue</span>
+                              </>
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="truncate text-sm font-semibold leading-5">{title}</span>
+                              <time dateTime={item.createdAt} className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                                {formatRelativeTimeFr(item.createdAt, nowMs)}
+                              </time>
+                            </span>
+                            <span dir="auto" className="block truncate text-xs leading-5 text-muted-foreground">
+                              {item.preview || item.meta || item.summary}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
         )}
       </div>
 

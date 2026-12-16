@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
       items: result.data?.map((row) => ({
         id: `whatsapp:${row.id}`, type: "whatsapp",
         summary: row.title, meta: [row.phone, row.order_id && `#${row.order_id}`, row.message].filter(Boolean).join(" · "),
+        preview: [row.message || row.title, row.phone].filter(Boolean).join(" · "),
         createdAt: row.created_at, isRead: row.is_read,
         href: row.conversation_id
           ? `${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${encodeURIComponent(row.conversation_id)}`
