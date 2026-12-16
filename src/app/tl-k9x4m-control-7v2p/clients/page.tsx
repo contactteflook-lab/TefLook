@@ -197,7 +197,7 @@ export default function AdminClientsPage() {
       {clients && (
         <dl className="grid grid-cols-2 gap-3 tabular-nums lg:grid-cols-4" aria-label="Indicateurs clients">
           {kpis.map(([label, value]) => (
-            <div key={label} className="admin-panel min-w-0 border border-border bg-card px-3 py-3 sm:px-4">
+            <div key={label} className="admin-panel min-w-0 border border-border bg-card p-3.5 md:px-4 md:py-3">
               <dt className="text-xs font-medium text-muted-foreground sm:text-sm">{label}</dt>
               <dd className="mt-1 text-xl font-semibold text-foreground sm:text-2xl">{value}</dd>
             </div>
@@ -246,7 +246,7 @@ export default function AdminClientsPage() {
                       type="button"
                       aria-haspopup="dialog"
                       onClick={() => setSelectedClient(client)}
-                      className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-3 py-3 text-start tabular-nums hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4 @3xl:grid-cols-[minmax(0,1fr)_7rem_minmax(0,2fr)_auto]"
+                      className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-3 text-start tabular-nums hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4 md:gap-3 @3xl:grid-cols-[minmax(0,1fr)_7rem_minmax(0,2fr)_auto]"
                     >
                       <span className="min-w-0 space-y-0.5">
                         <span className="block break-words text-sm font-semibold text-foreground">{client.name || "Client sans nom"}</span>

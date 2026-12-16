@@ -848,7 +848,7 @@ function AdminOrdersPage() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 pb-24 md:px-2 xl:px-4">
+    <div className="mx-auto max-w-7xl space-y-4 md:space-y-5 md:pb-24 md:px-2 xl:px-4">
       {!detailsOpen && toastNotification}
 
       {/* Header */}
@@ -925,7 +925,7 @@ function AdminOrdersPage() {
       <div
         id="admin-order-filters"
         className={cn(
-          "admin-orders-filter p-4 space-y-4",
+          "admin-orders-filter space-y-4 p-3.5 md:p-4",
           filtersOpenMobile ? "block" : "hidden lg:block"
         )}
       >
@@ -1257,7 +1257,7 @@ function AdminOrdersPage() {
                   {dayOrders.length} commande{dayOrders.length > 1 ? "s" : ""} · {orderAmount.format(totalMad)}
                 </p>
               </div>
-              <ul className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border/60">
+              <ul className="admin-order-rows overflow-hidden rounded-xl border border-border bg-card divide-y divide-border/60 max-md:rounded-2xl">
                 {dayOrders.map((order) => {
                   const isChecked = selectedSet.has(order.id);
                   return (

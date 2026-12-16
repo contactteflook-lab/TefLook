@@ -206,6 +206,24 @@
 @media (max-width: 780px) {
   .persona-prediction-layout { grid-template-columns: minmax(0, 1fr); }
 }
+@media (width < 48rem) {
+  .persona-page, .persona-panel {
+    padding: 0.875rem;
+    border-radius: 1rem;
+  }
+
+  .persona-heading, .persona-tabbar, .persona-audio-collection {
+    margin-bottom: 1rem;
+  }
+
+  .persona-collection, .persona-prediction-layout, .persona-prediction-main {
+    gap: 0.75rem;
+  }
+
+  .persona-heading, .persona-tabbar, .persona-actions, .persona-raw-actions {
+    gap: 0.625rem;
+  }
+}
 @media (max-width: 510px) {
   .persona-form-top, .persona-field-grid, .persona-editor-columns, .persona-collection-filters { grid-template-columns: minmax(0, 1fr); }
   .persona-tabbar button { padding-inline: 7px; font-size: .75rem; }

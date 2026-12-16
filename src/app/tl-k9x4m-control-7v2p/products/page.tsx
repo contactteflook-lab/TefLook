@@ -972,7 +972,7 @@ export default function AdminProductsPage() {
   const saveLabel = isUploading ? "Téléversement…" : isSavingProduct ? "Enregistrement…" : "Enregistrer";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -1219,7 +1219,7 @@ export default function AdminProductsPage() {
                 <button
                   type="button"
                   onClick={(event) => openEditor(prod, event.currentTarget)}
-                  className="group block h-full w-full overflow-hidden rounded-xl border border-border bg-card text-left text-foreground shadow-xs transition-colors hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="group block h-full w-full overflow-hidden rounded-xl max-md:rounded-2xl border border-border bg-card text-left text-foreground shadow-xs transition-colors hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <span className="relative block aspect-square overflow-hidden rounded-t-xl bg-muted">
                     <ProductImage src={normalizeProductImages(prod)[0]} />
@@ -1229,7 +1229,7 @@ export default function AdminProductsPage() {
                       </span>
                     )}
                   </span>
-                  <span className="block p-3">
+                  <span className="block p-3.5 md:p-3">
                     <span className="line-clamp-2 min-h-10 text-sm leading-5 font-semibold">{prod.title}</span>
                     <span className="mt-1 block text-sm tabular-nums text-muted-foreground">{formatMad(prod.priceMad)}</span>
                   </span>
@@ -1240,7 +1240,7 @@ export default function AdminProductsPage() {
         )}
 
         {canEditProducts && (
-          <div className="fixed inset-x-0 bottom-0 z-30 flex justify-end border-t border-border bg-background/95 px-4 pt-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-30 flex justify-end border-t border-border bg-background/95 pl-4 pr-[calc(4.5rem+env(safe-area-inset-right))] pt-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
             <button type="button" onClick={startCreate} className={productPrimaryActionClass + " w-full"}>
               <Plus size={18} /> Ajouter
             </button>
@@ -1250,7 +1250,7 @@ export default function AdminProductsPage() {
       </div>
 
       {editorOpen && (
-        <div className={"mx-auto max-w-6xl space-y-6 " + (arabicKbd?.isOpen ? "pb-72" : "pb-12 md:pb-0")}>
+        <div className={"mx-auto max-w-6xl space-y-4 md:space-y-6 " + (arabicKbd?.isOpen ? "pb-72" : "pb-12 md:pb-0")}>
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-2">
               <button type="button" onClick={closeEditor} disabled={isSavingProduct || isUploading} className={productActionClass}>

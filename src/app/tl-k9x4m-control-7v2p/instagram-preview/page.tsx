@@ -672,7 +672,7 @@ export default function AdminInstagramPreviewPage() {
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-4 sm:space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-4 md:space-y-6">
       {toast && (
         <div
           role="status"
@@ -1057,7 +1057,7 @@ export default function AdminInstagramPreviewPage() {
         role="tabpanel"
         aria-labelledby="instagram-studio-tab-settings"
         hidden={studioTab !== "settings"}
-        className="mx-auto max-w-5xl space-y-4 sm:space-y-6"
+        className="mx-auto max-w-5xl space-y-4 md:space-y-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-xl font-bold text-foreground">Studio Instagram</h1>
@@ -1081,7 +1081,7 @@ export default function AdminInstagramPreviewPage() {
           </p>
         )}
 
-        <div className="grid items-start gap-4 sm:gap-6 xl:grid-cols-2">
+        <div className="grid items-start gap-3 md:gap-6 xl:grid-cols-2">
           {/* Editable Instagram Profile Header Card */}
           <form
             onSubmit={handleSaveProfile}
@@ -1292,7 +1292,7 @@ export default function AdminInstagramPreviewPage() {
             </div>
           </form>
 
-          <div className="min-w-0 space-y-4 sm:space-y-6">
+          <div className="min-w-0 space-y-4 md:space-y-6">
             <AdminCollapsibleSection title="Simulateur mobile" icon={Smartphone} contentClassName="space-y-3">
               <button
                 type="button"

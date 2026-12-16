@@ -303,7 +303,7 @@ export default function AdminDesignHubPage() {
   );
 
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="space-y-4 md:space-y-6 max-w-6xl">
       {toast && (
         <div
           className={cn(
@@ -424,7 +424,7 @@ export default function AdminDesignHubPage() {
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
           {tabAssets.map((asset) => {
             const st = STATUS_BADGES[asset.status] || STATUS_BADGES.en_cours;
             return (
@@ -447,7 +447,7 @@ export default function AdminDesignHubPage() {
                     </div>
                   )}
 
-                  <div className="p-4 space-y-2.5">
+                  <div className="space-y-2.5 p-3.5 md:p-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#2A7B7B]">
                         {asset.asset_type}

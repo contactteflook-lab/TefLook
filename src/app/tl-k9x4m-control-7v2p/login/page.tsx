@@ -81,7 +81,7 @@ function AdminLoginForm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F3EFE6] text-[#1A3C34] flex flex-col justify-center items-center p-4 relative overflow-hidden">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#F3EFE6] px-4 pt-3 pb-24 text-[#1A3C34] md:p-4">
       {/* Subtle Ambient TefLook Glows */}
       <div
         aria-hidden="true"
@@ -94,10 +94,10 @@ function AdminLoginForm() {
 
       <div className="relative z-10 w-full max-w-md">
         {/* Back Link */}
-        <div className="mb-6">
+        <div className="mb-4 md:mb-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A3C34]/70 hover:text-[#4B9393] transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A3C34]/70 hover:text-[#4B9393] transition-colors max-md:min-h-11"
           >
             <ArrowLeft size={15} />
             Retour à la boutique
@@ -105,9 +105,9 @@ function AdminLoginForm() {
         </div>
 
         {/* Login Card */}
-        <div className="rounded-3xl border border-[#4B9393]/15 bg-white p-7 sm:p-9 shadow-[0_20px_50px_-15px_rgba(26,60,52,0.12)]">
+        <div className="rounded-3xl border border-[#4B9393]/15 bg-white p-3.5 md:p-9 shadow-[0_20px_50px_-15px_rgba(26,60,52,0.12)]">
           {/* Logo & Header */}
-          <div className="text-center mb-7 flex flex-col items-center">
+          <div className="text-center mb-4 md:mb-7 flex flex-col items-center">
             <div className="mb-3">
               <BrandLogo size="lg" asLink={false} />
             </div>

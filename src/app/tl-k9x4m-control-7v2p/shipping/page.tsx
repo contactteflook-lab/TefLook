@@ -10,7 +10,7 @@ export default function AdminShippingPage() {
   const canEdit = isSuperAdmin || permissions.whatsapp_support.edit || permissions.orders.edit;
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="admin-settings-cards max-w-4xl space-y-4 md:space-y-6">
       <div className="pb-4 border-b border-border">
         <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
           Livraison & tarifs

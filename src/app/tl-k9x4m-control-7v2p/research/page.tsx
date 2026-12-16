@@ -540,7 +540,7 @@ export default function AdminResearchPage() {
   }
 
   const workspace = (
-    <div hidden={section !== "workspace"} className="space-y-5">
+    <div hidden={section !== "workspace"} className="space-y-4 md:space-y-5">
       {toast && (
         <div
           className={cn(
@@ -732,7 +732,7 @@ export default function AdminResearchPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-3.5 lg:grid-cols-3">
               {scanResults.map((opp) => {
                 const { marginMad, marginPct } = computeEntryMargin(opp);
                 const savedEntryId = addedScanMap[opp.id];
@@ -1211,7 +1211,7 @@ export default function AdminResearchPage() {
         </div>
       ) : (
         /* ── VIEW 2: CARTES APERÇU (3-line excerpt + "Lire la suite →") ── */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 lg:grid-cols-3">
           {filteredEntries.map((entry) => {
             const thumb = getEntryThumbnail(entry);
             const { cogs, price, marginMad, marginPct } =
@@ -1242,7 +1242,7 @@ export default function AdminResearchPage() {
                     <div className="h-2 bg-gradient-to-r from-[#2A7B7B]/75 via-[#2A7B7B]/30 to-[#F47B56]/60" />
                   )}
 
-                  <div className="p-4 space-y-2.5">
+                  <div className="space-y-2.5 p-3.5 md:p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
@@ -1664,7 +1664,7 @@ export default function AdminResearchPage() {
   );
 
   return (
-    <div className="max-w-7xl space-y-5">
+    <div className="max-w-7xl space-y-4 md:space-y-5">
       <nav aria-label="Sections de Research" className="admin-page-actions flex flex-wrap items-center gap-2 border-b border-border md:pb-3">
         <Button type="button" size="sm" variant={section === "workspace" ? "teal" : "outline"}
           aria-pressed={section === "workspace"} onClick={() => setSection("workspace")}>

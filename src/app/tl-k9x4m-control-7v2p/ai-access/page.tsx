@@ -93,7 +93,7 @@ export default function AiAccessPage() {
   }
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="max-w-4xl space-y-4 md:space-y-6">
       <header className="flex items-start gap-4">
         <div className="rounded-2xl bg-[#2B7A6E]/10 p-3 text-[#2B7A6E]">
           <ShieldCheck size={24} aria-hidden="true" />
@@ -113,7 +113,7 @@ export default function AiAccessPage() {
         {permissions ? (
           <ul className="divide-y divide-border">
             {AI_BRIDGE_SCOPES.map((key) => (
-              <li key={key} className="flex items-center justify-between gap-4 px-5 py-4">
+              <li key={key} className="flex items-center justify-between gap-2.5 px-3.5 py-3 md:gap-4 md:px-5 md:py-4">
                 <div>
                   <label htmlFor={key} className="text-sm font-semibold text-foreground">
                     {SCOPE_DETAILS[key].label}

@@ -336,7 +336,7 @@ export default function AdminDataBackupPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs">
         <div className="flex items-start gap-3.5">
@@ -396,14 +396,14 @@ export default function AdminDataBackupPage() {
       )}
 
       {/* Full Backup Card Summary */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {datasetCards.map((card) => {
           const Icon = card.icon;
           const isExporting = exportingEntity === card.entity;
           return (
             <div
               key={card.entity}
-              className="bg-white border border-gray-200/80 min-w-0 rounded-2xl p-3 shadow-xs flex flex-col justify-between gap-2 sm:p-4"
+              className="bg-white border border-gray-200/80 min-w-0 rounded-2xl p-3.5 shadow-xs flex flex-col justify-between gap-2 md:p-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                 <div className="flex min-w-0 items-start gap-2">
@@ -453,7 +453,7 @@ export default function AdminDataBackupPage() {
         })}
 
         {/* Full JSON Snapshot Info Card */}
-        <div className="bg-gradient-to-br from-[#2A7B7B]/5 to-amber-50/60 border border-[#2A7B7B]/20 min-w-0 rounded-2xl p-3 shadow-xs flex flex-col justify-between gap-2 sm:p-4">
+        <div className="bg-gradient-to-br from-[#2A7B7B]/5 to-amber-50/60 border border-[#2A7B7B]/20 min-w-0 rounded-2xl p-3.5 shadow-xs flex flex-col justify-between gap-2 md:p-4">
           <div className="flex items-start gap-3">
             <div className="hidden size-8 shrink-0 items-center justify-center rounded-xl bg-[#2A7B7B] text-white sm:flex">
               <FileJson size={18} />

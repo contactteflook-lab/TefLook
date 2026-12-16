@@ -430,11 +430,11 @@ function Inbox() {
   }, [filters, phone, refreshRevision]);
 
   return (
-    <div className="admin-inbox-layout gap-2 lg:gap-4">
-      <h1 className={selected ? "sr-only lg:not-sr-only" : "px-2 lg:px-0"}>WhatsApp Inbox</h1>
-      <div className="admin-inbox-panes grid min-w-0 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+    <div className="admin-inbox-layout gap-4 md:gap-2 lg:gap-4">
+      <h1 className={selected ? "sr-only lg:not-sr-only" : "md:px-2 lg:px-0"}>WhatsApp Inbox</h1>
+      <div className="admin-inbox-panes grid min-w-0 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card max-md:rounded-2xl lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
         <aside aria-label="Conversations" className={`relative min-h-0 min-w-0 flex-col border-border lg:flex lg:border-r ${selected ? "hidden" : "flex"}`}>
-          <div className="flex shrink-0 items-center gap-2 border-b border-border p-3">
+          <div className="flex shrink-0 items-center gap-2.5 border-b border-border p-3 md:gap-2">
             <label className="relative min-w-0 flex-1">
               <span className="sr-only">Rechercher un numéro</span>
               <Search size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -492,7 +492,7 @@ function Inbox() {
                   scroll={false} replace={Boolean(selected)} prefetch={false}
                   onNavigate={() => { if (!selected) listNavigation.current = true; }}
                   aria-current={selected === thread.id ? "true" : undefined}
-                  className={`block px-3 py-2.5 hover:bg-secondary focus-visible:bg-secondary ${selected === thread.id ? "bg-secondary" : ""}`}>
+                  className={`block px-3 py-3 hover:bg-secondary max-md:min-h-11 md:py-2.5 focus-visible:bg-secondary ${selected === thread.id ? "bg-secondary" : ""}`}>
                   <span className="flex items-baseline justify-between gap-2">
                     <span dir="auto" className="min-w-0 text-sm font-semibold">{name || `+${thread.phone}`}</span>
                     <time dateTime={thread.last_message_at} title={timeLabel(thread.last_message_at)}

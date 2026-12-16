@@ -466,7 +466,7 @@ export default function AdminCheckoutFieldsPage() {
   const hasUnsavedChanges = Object.keys(dirtyFieldIds).length > 0;
 
   return (
-    <div className="space-y-8 max-w-6xl">
+    <div className="space-y-4 md:space-y-8 max-w-6xl">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -633,7 +633,7 @@ export default function AdminCheckoutFieldsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 lg:grid-cols-3">
             <div>
               <label className="block text-xs font-bold text-[#1A3C34] mb-1.5">
                 Libellé (Français) *

@@ -33,25 +33,23 @@ export default function AdminDashboardPage() {
   const [period, setPeriod] = useState<OverviewPeriod>(DEFAULT_OVERVIEW_PERIOD);
 
   return (
-    <div className="min-w-0 space-y-3 md:space-y-8">
-      <header className="space-y-3 border-b border-border pb-2 md:pb-4">
+    <div className="min-w-0 space-y-4 md:space-y-8">
+      <header className="space-y-4 border-b border-border pb-2 md:space-y-3 md:pb-4">
         <h1 className="font-display text-2xl font-black text-foreground sm:text-3xl">
           Bienvenue, {displayName && !displayName.includes("@") ? displayName : "Admin"}
         </h1>
-        <div role="group" aria-label="Période" className="flex flex-nowrap gap-2 overflow-x-auto p-1">
+        <div role="group" aria-label="Période" className="admin-overview-periods flex max-w-full flex-nowrap gap-0.5 overflow-x-auto px-0.5 py-1 max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden min-[360px]:gap-1 min-[360px]:px-1 min-[384px]:gap-1.5 md:gap-2">
           {OVERVIEW_PERIODS.map(({ id, label }) => (
             <button
               key={id}
               type="button"
               aria-pressed={period === id}
               onClick={() => setPeriod(id)}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                period === id
-                  ? "border-[#4B9393] bg-[#4B9393] text-[#061c1c]"
-                  : "border-border bg-card text-foreground hover:bg-muted"
-              }`}
+              className="admin-overview-period rounded-full font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:shrink-0 md:whitespace-nowrap md:px-3.5 md:py-2 md:text-sm"
             >
-              {label}
+              <span className="rounded-full max-md:px-[2px] max-md:py-1.5 max-md:text-[11px] max-md:leading-4 max-md:tracking-[-0.015em] min-[360px]:max-md:px-1.5 min-[384px]:max-md:px-2 min-[416px]:max-md:px-2.5 md:contents">
+                {label}
+              </span>
             </button>
           ))}
         </div>
@@ -119,7 +117,7 @@ function OverviewContent({ period }: { period: OverviewPeriod }) {
   return (
     <>
       {failed && <p role="status" className="text-sm text-muted-foreground">Impossible d’actualiser la vue d’ensemble.</p>}
-      <section aria-label="Indicateurs clés" aria-busy={loading} className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+      <section aria-label="Indicateurs clés" aria-busy={loading} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           {
             label: "Profit net",
@@ -170,7 +168,7 @@ function OverviewContent({ period }: { period: OverviewPeriod }) {
             icon: Package,
           },
         ].map(({ label, value, detail, icon: Icon }) => (
-          <article key={label} className="admin-kpi min-w-0 p-3 sm:p-4">
+          <article key={label} className="admin-kpi min-w-0 p-3.5 md:p-4">
             <div className="flex items-start justify-between gap-2">
               <h2 className="min-w-0 leading-tight">{label}</h2>
               <Icon size={17} aria-hidden="true" className="shrink-0 text-[var(--admin-accent)]" />
@@ -182,7 +180,7 @@ function OverviewContent({ period }: { period: OverviewPeriod }) {
       </section>
 
       <section aria-labelledby="recent-orders-title" className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border p-3.5 md:gap-3 md:p-5">
           <div>
             <h2 id="recent-orders-title" className="font-display text-base sm:text-lg font-bold text-foreground">
               Commandes récentes
@@ -190,7 +188,7 @@ function OverviewContent({ period }: { period: OverviewPeriod }) {
           </div>
           <Link prefetch={false}
             href={ADMIN_ORDERS_PATH}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-teal hover:text-brand-orange transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-teal hover:text-brand-orange transition-colors max-md:min-h-11"
           >
             <span>Voir toutes les commandes</span>
             <ArrowRight size={14} />
@@ -202,7 +200,7 @@ function OverviewContent({ period }: { period: OverviewPeriod }) {
             {loading ? "Chargement des commandes…" : !stats ? "Commandes indisponibles." : "Aucune commande sur cette période."}
           </p>
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ul className="admin-order-rows divide-y divide-border/60">
             {recentOrders.map((order) => (
               <li key={order.id} className="flex">
                 <AdminOrderRow

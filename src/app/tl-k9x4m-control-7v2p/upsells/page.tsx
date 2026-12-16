@@ -344,7 +344,7 @@ export default function AdminUpsellsPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {toast && (
         <div
           className={cn(
@@ -389,8 +389,8 @@ export default function AdminUpsellsPage() {
       )}
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs flex items-center justify-between gap-2">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Offres Actives
@@ -407,7 +407,7 @@ export default function AdminUpsellsPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs flex items-center justify-between gap-2">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Conversions
@@ -421,7 +421,7 @@ export default function AdminUpsellsPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs flex items-center justify-between gap-2">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Revenu upsell
@@ -494,7 +494,7 @@ export default function AdminUpsellsPage() {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-3 md:gap-4 lg:grid-cols-2">
           {filteredOffers.map((offer) => {
             const typeMeta =
               OFFER_TYPE_OPTIONS.find((t) => t.value === offer.offer_type) ||

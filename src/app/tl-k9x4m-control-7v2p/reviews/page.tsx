@@ -379,7 +379,7 @@ export default function AdminReviewsPage() {
   const hiddenCount = reviews.length - visibleCount;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -444,8 +444,8 @@ export default function AdminReviewsPage() {
       {!canEditReviews && <AdminReadOnlyBanner />}
 
       {/* Metrics Banner */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs">
           <p className="admin-kpi-label block text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Note moyenne
           </p>
@@ -460,7 +460,7 @@ export default function AdminReviewsPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs">
           <p className="admin-kpi-label block text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Avis visibles
           </p>
@@ -479,7 +479,7 @@ export default function AdminReviewsPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs">
+        <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs">
           <p className="admin-kpi-label block text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Avis Vérifiés
           </p>
@@ -587,7 +587,7 @@ export default function AdminReviewsPage() {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
           {filtered.map((rev) => {
             const matchedProduct = products.find(
               (p) => p.id === rev.product_id || p.handle === rev.product_handle
@@ -604,7 +604,7 @@ export default function AdminReviewsPage() {
             return (
               <div
                 key={rev.id}
-                className={`rounded-2xl border p-5 shadow-xs transition-all flex flex-col justify-between hover:shadow-md ${
+                className={`rounded-2xl border p-3.5 shadow-xs transition-all md:p-5 flex flex-col justify-between hover:shadow-md ${
                   isVisible
                     ? "border-border bg-card"
                     : "border-slate-200 bg-slate-50/70 opacity-85"

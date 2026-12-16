@@ -997,7 +997,7 @@ export default function ProductHunterPage() {
   }, [seedKeywords]);
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-4 md:space-y-6 md:pb-12">
       {!canEdit && <AdminReadOnlyBanner />}
 
       {/* Header */}
@@ -1385,7 +1385,7 @@ export default function ProductHunterPage() {
 
       {/* 8 Structured Pipeline Tabs */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 border-b border-border bg-muted p-2.5 sm:p-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 border-b border-border bg-muted p-2.5 sm:p-3">
           {HUNTER_TABS.map((tab) => {
             const active = activeTab === tab.id;
             const count = tabCounts[tab.id];

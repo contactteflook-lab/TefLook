@@ -448,7 +448,7 @@ export default function AdminResearchDossierPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 pb-20">
+    <div className="max-w-6xl mx-auto space-y-4 md:space-y-5 md:pb-20">
       <link
         rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Roboto+Mono:wght@400;500&display=swap"

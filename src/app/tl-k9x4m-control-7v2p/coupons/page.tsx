@@ -168,7 +168,7 @@ export default function AdminCouponsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {toast && (
         <div
           className={cn(

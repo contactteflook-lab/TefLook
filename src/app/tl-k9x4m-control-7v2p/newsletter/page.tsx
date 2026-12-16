@@ -308,7 +308,7 @@ export default function AdminNewsletterPage() {
   const contactCount = subscribers.filter((s) => s.source === "contact").length;
 
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="space-y-4 md:space-y-6 max-w-6xl">
       {/* Toast */}
       {toast && (
         <div
@@ -392,8 +392,8 @@ export default function AdminNewsletterPage() {
       )}
 
       {/* Subscriber Counts Row */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3.5 md:p-4 shadow-2xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <span className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
               Total Inscrits
@@ -407,7 +407,7 @@ export default function AdminNewsletterPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2">
+        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3.5 md:p-4 shadow-2xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <span className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
               Abonnés Actifs
@@ -421,7 +421,7 @@ export default function AdminNewsletterPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2">
+        <div className="rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3.5 md:p-4 shadow-2xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <span className="admin-kpi-label block text-[11px] font-bold uppercase tracking-wider text-[#1A3C34]/65">
               Nouveaux du mois

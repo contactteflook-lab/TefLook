@@ -334,7 +334,7 @@ export default function AdminCategoriesPage() {
   const previewTheme = resolvePillarColorTheme(formData.badgeColor);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
@@ -390,7 +390,7 @@ export default function AdminCategoriesPage() {
           Chargement des piliers…
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
           {categories.map((cat) => {
             const theme = resolvePillarColorTheme(cat.badgeColor);
             return (
@@ -398,7 +398,7 @@ export default function AdminCategoriesPage() {
                 key={cat.id || cat.slug}
                 className="group rounded-2xl border border-border bg-white overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
               >
-                <div className="p-5 space-y-3.5">
+                <div className="space-y-3.5 p-3.5 md:p-5">
                   {/* Pastel Pill Strip mirroring teflook.com CollectionCardsGrid */}
                   <div
                     className="w-full h-8 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.01]"

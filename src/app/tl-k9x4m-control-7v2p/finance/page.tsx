@@ -646,9 +646,9 @@ export default function AdminFinancePage() {
         effectiveMetrics && (
           <>
             {/* 1. Primary 6 COD Financial KPIs */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {/* Card 1: Chiffre d'Affaires Brut */}
-              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     CA brut
@@ -687,7 +687,7 @@ export default function AdminFinancePage() {
               </div>
 
               {/* Card 2: Revenu Encaissé Réel */}
-              <div className="rounded-2xl border border-[#2A7B7B]/30 bg-gradient-to-br from-[#2A7B7B]/8 via-card to-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+              <div className="rounded-2xl border border-[#2A7B7B]/30 bg-gradient-to-br from-[#2A7B7B]/8 via-card to-card min-w-0 p-3.5 md:p-4 shadow-xs space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-[#2A7B7B]">
                     CA encaissé
@@ -727,7 +727,7 @@ export default function AdminFinancePage() {
               </div>
 
               {/* Card 3: COD en transit */}
-              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Cash en Transit (Pending COD)
@@ -744,7 +744,7 @@ export default function AdminFinancePage() {
               </div>
 
               {/* Card 4: Coût des Produits Vendus (COGS) */}
-              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     COGS
@@ -760,7 +760,7 @@ export default function AdminFinancePage() {
               </div>
 
               {/* Card 5: Frais Livraison & Pertes RTO */}
-              <div className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1">
+              <div className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Livraison &amp; RTO
@@ -779,7 +779,7 @@ export default function AdminFinancePage() {
               {/* Card 6: Bénéfice Net Final & Marge Nette (%) */}
               <div
                 className={cn(
-                  "rounded-2xl border min-w-0 p-3 sm:p-4 shadow-xs space-y-1",
+                  "rounded-2xl border min-w-0 p-3.5 md:p-4 shadow-xs space-y-1",
                   effectiveMetrics.finalNetProfitMad >= 0
                     ? "border-emerald-500/35 bg-gradient-to-br from-emerald-500/10 via-card to-card"
                     : "border-rose-500/35 bg-gradient-to-br from-rose-500/10 via-card to-card"
@@ -817,7 +817,7 @@ export default function AdminFinancePage() {
             </div>
 
             <AdminCollapsibleSection title="Indicateurs opérationnels COD" icon={Truck} count="4 KPIs"
-              contentClassName="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+              contentClassName="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {(() => {
                 const confBadge = getRatioBadge(kpis.confirmationRatePct, {
                   good: 70,
@@ -871,7 +871,7 @@ export default function AdminFinancePage() {
                 return ratios.map((r) => (
                   <div
                     key={r.title}
-                    className="rounded-2xl border border-border bg-card min-w-0 p-3 sm:p-4 shadow-xs space-y-1.5"
+                    className="rounded-2xl border border-border bg-card min-w-0 p-3.5 md:p-4 shadow-xs space-y-1.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                       <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wide text-muted-foreground">

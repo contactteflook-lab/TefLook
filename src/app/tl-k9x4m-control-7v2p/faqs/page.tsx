@@ -304,7 +304,7 @@ export default function AdminFaqsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {toast && (
         <div
           className={cn(
@@ -444,7 +444,7 @@ export default function AdminFaqsPage() {
           {filteredFaqs.map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+              className="rounded-2xl border border-border bg-card p-3.5 shadow-xs flex flex-col md:p-5 sm:flex-row sm:items-start justify-between gap-4"
             >
               <div className="space-y-1.5 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

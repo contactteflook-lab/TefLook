@@ -722,13 +722,21 @@
   }
 }
 
-@media (max-width: 47.999rem) {
+@media (width < 48rem) {
+  .admin-console {
+    --admin-panel-radius: 1rem;
+  }
+
   .admin-shell {
     overflow-x: hidden;
   }
 
   .admin-console .admin-main {
-    padding: 12px 12px 64px;
+    padding: 0.75rem 1rem 6rem;
+  }
+
+  .admin-console.admin-shell-ai-experts .admin-main {
+    padding: 0.75rem 1rem 6rem;
   }
 
   .admin-console .admin-main h1 {
@@ -738,7 +746,7 @@
   .admin-console .admin-main :has(> .admin-page-actions):has(h1) {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 0.625rem;
   }
 
   .admin-console .admin-topbar :is(.admin-search, .admin-mode-button) :is(span, kbd, svg:not(:first-child)) {
@@ -749,7 +757,7 @@
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 8px;
+    gap: 0.625rem;
     min-width: 0;
     max-width: 100%;
     overflow-x: auto;
@@ -794,6 +802,28 @@
     text-overflow: clip;
   }
 
+  .admin-console .admin-main .admin-overview-period {
+    display: inline-grid;
+    place-items: center;
+    overflow-wrap: normal;
+  }
+
+  .admin-console .admin-overview-period > span {
+    border: 1px solid var(--period-border);
+    background: var(--period-background);
+    transition: color, background-color, border-color;
+    transition-duration: 150ms;
+  }
+
+  .admin-console .admin-main .admin-order-rows > li > :is(a, button) {
+    padding-block: 0.75rem;
+  }
+
+  .admin-console .admin-settings-cards :is(form, section).bg-card {
+    padding: 0.875rem;
+    border-radius: var(--admin-panel-radius);
+  }
+
   .admin-console .admin-main .admin-kpi-label {
     min-width: 0;
     overflow: hidden;
@@ -825,8 +855,8 @@
     overflow: hidden;
   }
 
-  .admin-shell-inbox .admin-main {
-    padding: 8px 8px 0;
+  .admin-console.admin-shell-inbox .admin-main {
+    padding: 0.75rem 1rem 0;
   }
 
   .admin-console .admin-responsive-table {
@@ -865,7 +895,7 @@
     min-width: 0;
     max-width: none;
     width: auto;
-    padding: 9px 12px;
+    padding: 0.75rem;
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: start;
@@ -950,6 +980,33 @@
 .admin-console .admin-sidebar-scroll {
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+
+.admin-console .admin-overview-period {
+  --period-border: var(--border);
+  --period-background: var(--card);
+  color: var(--foreground);
+}
+
+.admin-console .admin-overview-period[aria-pressed="true"] {
+  --period-border: #4b9393;
+  --period-background: #4b9393;
+  color: #061c1c;
+}
+
+@media (hover: hover) {
+  .admin-console .admin-overview-period[aria-pressed="false"]:hover {
+    --period-background: var(--muted);
+  }
+}
+
+@media (width >= 48rem) {
+  .admin-console .admin-overview-period {
+    border: 1px solid var(--period-border);
+    background: var(--period-background);
+    transition: color, background-color, border-color;
+    transition-duration: 150ms;
+  }
 }
 
 @media (max-width: 47.999rem) {

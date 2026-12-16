@@ -398,7 +398,7 @@ export default function AdminFunnelAnalyticsPage() {
   );
 
   return (
-    <div className="max-w-6xl space-y-3 md:space-y-8">
+    <div className="max-w-6xl space-y-4 md:space-y-8">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -669,7 +669,7 @@ export default function AdminFunnelAnalyticsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 items-stretch">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 items-stretch">
                 {data.stages.map((stage, idx) => {
                   const barPct = Math.max(
                     8,
@@ -684,7 +684,7 @@ export default function AdminFunnelAnalyticsPage() {
                   return (
                     <div
                       key={stage.key}
-                      className="relative rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-3 shadow-2xs"
+                      className="relative rounded-2xl border border-[#4B9393]/15 bg-white min-w-0 p-3.5 md:p-4 flex flex-col justify-between gap-1.5 sm:gap-3 shadow-2xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                         <span className="admin-kpi-label text-[11px] font-bold uppercase tracking-wider text-[#4B9393]">
@@ -740,11 +740,11 @@ export default function AdminFunnelAnalyticsPage() {
               >
                 <p className="text-xs text-muted-foreground">{stage.subtitle}</p>
 
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {stage.kpis.map((kpi) => (
                     <div
                       key={kpi.number}
-                      className="rounded-2xl border border-[#4B9393]/12 bg-[#F3EFE6]/45 min-w-0 p-3 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2.5 hover:border-[#4B9393]/35 transition-colors"
+                      className="rounded-2xl border border-[#4B9393]/12 bg-[#F3EFE6]/45 min-w-0 p-3.5 md:p-4 flex flex-col justify-between gap-1.5 sm:gap-2.5 hover:border-[#4B9393]/35 transition-colors"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="admin-kpi-label text-xs font-bold text-[#1A3C34]/85 leading-snug" title={kpi.label}>

@@ -14,14 +14,14 @@ export default async function AdminSettingsPage({
   const whatsappAvailable = Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 
   return (
-    <div className="space-y-5 lg:space-y-6">
+    <div className="space-y-4 md:space-y-5 lg:space-y-6">
       <div className="pb-4 border-b border-border">
         <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
           {isWhatsApp ? "WhatsApp & Notifications" : "Paramètres généraux"}
         </h1>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div className="admin-settings-cards grid grid-cols-1 items-start gap-3 md:gap-4 lg:grid-cols-2">
         <AdminSiteSettingsForm
           key={isWhatsApp ? "whatsapp" : "general"}
           section={isWhatsApp ? "whatsapp" : "general"}
