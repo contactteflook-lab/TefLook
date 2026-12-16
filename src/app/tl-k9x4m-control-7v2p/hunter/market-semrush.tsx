@@ -1,0 +1,95 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ClipboardPaste, Sparkles, X } from "lucide-react";
+import { Action, Editor, Outbound, ReadList, type MarketNotice, type UpdateMarket } from "./market-fields";
+import { filterRows, keyOf, lines, semrushLabels, upsertKeyword, type Market, type MarketScope, type Metrics } from "./market-model";
+import type { AssistantResult, RequestAssistant, RunAssistant } from "./market-keywords";
+import { parseSemrushPaste } from "./semrush-paste";
+
+const columns = Object.entries(semrushLabels) as [keyof Metrics, string][];
+
+function SemrushPaste({ keyword, onClose, onApply }: { keyword: string; onClose: () => void; onApply: (metrics: Metrics) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [text, setText] = useState("");
+  const parsed = parseSemrushPaste(text);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return <dialog ref={dialog} onCancel={onClose} aria-labelledby="semrush-paste-heading" className="market-dialog">
+    <div className="market-flow">
+      <div className="market-heading">
+        <h2 id="semrush-paste-heading">Coller depuis Semrush</h2>
+        <Action aria-label="Fermer" onClick={onClose}><X size={17} /></Action>
+      </div>
+      <p>{keyword}</p>
+      <Editor label="Texte copié depuis Keyword Overview" value={text} onChange={setText} />
+      {text.trim() && <div className="market-flow" aria-live="polite">
+        {columns.filter(([key]) => parsed[key]).map(([key, label]) =>
+          <div key={key}><p className="market-caption">{label}</p><ReadList items={lines(parsed[key] ?? "")} /></div>)}
+        {!Object.keys(parsed).length && <p className="market-muted">Aucun champ reconnu. Incluez les intitulés Semrush avec leurs valeurs.</p>}
+      </div>}
+      <div className="market-actions">
+        <Action disabled={!Object.keys(parsed).length} onClick={() => onApply(parsed)}>Appliquer les champs reconnus</Action>
+        <Action onClick={onClose}>Annuler</Action>
+      </div>
+    </div>
+  </dialog>;
+}
+
+export function SemrushStep({ market, scope, update, notify, runAssistant, requestAssistant, assistantBusy }: {
+  market: Market; scope: MarketScope; update: UpdateMarket; notify: MarketNotice;
+  runAssistant: RunAssistant; requestAssistant: RequestAssistant; assistantBusy: boolean;
+}) {
+  const [pasting, setPasting] = useState<string>();
+  const rows = filterRows(market);
+  const metricsByKeyword = new Map(market.semrush.map((row) => [keyOf(row.keyword), row]));
+  function patch(keyword: string, change: (row: Market["semrush"][number]) => Market["semrush"][number]) {
+    update((current) => ({
+      ...current,
+      semrush: upsertKeyword(current.semrush, change(current.semrush.find((row) => keyOf(row.keyword) === keyOf(keyword)) ?? { keyword, metrics: {} })),
+    }));
+  }
+  return <section className="market-panel">
+    <h2>Semrush - {scope.track}</h2>
+    {rows.length === 0 && <p className="market-muted">Les mots-clés de FILTRE apparaîtront ici.</p>}
+    {rows.map(({ keyword }) => {
+      const row = metricsByKeyword.get(keyOf(keyword));
+      return <article className="market-record market-flow" key={keyOf(keyword)}>
+        <div className="market-heading">
+          <div><p className="market-caption">Keyword Overview</p><h3>{keyword}</h3><p className="market-muted">Country · {scope.country}</p></div>
+          <div className="market-actions">
+            <Outbound href={`https://www.semrush.com/analytics/keywordoverview/?q=${encodeURIComponent(keyword)}&db=${scope.country.toLowerCase()}`}>Ouvrir Semrush</Outbound>
+            <Action onClick={() => setPasting(keyword)}><ClipboardPaste size={15} /> Coller depuis Semrush</Action>
+            <Action disabled={assistantBusy} onClick={() => runAssistant(async () => {
+              const result = await requestAssistant<AssistantResult>({ action: "estimate", keyword });
+              patch(keyword, (current) => ({ ...current, estimate: {
+                demand: result.demand, rationale: result.rationale, keywords: result.keywords, questions: result.questions,
+              } }));
+              notify(result.notice || "Estimation qualitative ajoutée.");
+            })}><Sparkles size={15} /> AI + Google Estimate</Action>
+          </div>
+        </div>
+        <div className="market-metrics">
+          {columns.map(([key, label]) => <Editor key={key} label={label} value={row?.metrics[key] ?? ""}
+            compact={key !== "keywords" && key !== "questionKeywords"}
+            placeholder={key === "variations" ? "84.7K / Total: 162.1K" : key === "questions" ? "3.0K / Total: 1.7K" : undefined}
+            onChange={(value) => patch(keyword, (current) => ({ ...current, metrics: { ...current.metrics, [key]: value } }))} />)}
+        </div>
+        {row?.estimate && <div className="market-city market-flow">
+          <h4>Estimation qualitative IA / Google · {row.estimate.demand}</h4>
+          <p>{row.estimate.rationale}</p>
+          <div className="market-two">
+            <div><p className="market-caption">Variations proposées · {row.estimate.keywords.length}</p><ReadList items={row.estimate.keywords} /></div>
+            <div><p className="market-caption">Questions proposées · {row.estimate.questions.length}</p><ReadList items={row.estimate.questions} /></div>
+          </div>
+        </div>}
+      </article>;
+    })}
+    {pasting && <SemrushPaste keyword={pasting} onClose={() => setPasting(undefined)} onApply={(metrics) => {
+      patch(pasting, (current) => ({ ...current, metrics: { ...current.metrics, ...metrics } }));
+      setPasting(undefined);
+      notify("Champs Semrush importés.");
+    }} />}
+  </section>;
+}

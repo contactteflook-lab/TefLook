@@ -1,0 +1,143 @@
+.market-research, .market-flow, .market-panel {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+}
+
+.market-flow, .market-panel { align-content: start; }
+.market-research { gap: 1rem; }
+.market-stage { min-width: 0; margin: 0; padding: 0; border: 0; }
+
+.market-panel, .market-record, .market-city, .market-dialog {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--admin-panel-radius);
+  background: var(--card);
+  color: var(--foreground);
+  padding: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.market-record, .market-city {
+  display: grid;
+  align-content: start;
+  gap: .75rem;
+}
+
+.market-record { background: var(--background); }
+.market-heading, .market-actions, .market-city h4, .market-save, .market-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.market-heading { justify-content: space-between; }
+.market-heading > *, .market-actions > * { min-width: 0; }
+.market-research :is(h2, h3, h4, p) { margin: 0; }
+.market-research h2 { font-size: 1.1rem; font-weight: 650; }
+.market-research h3 { font-size: 1rem; font-weight: 650; }
+.market-research h4 { font-size: .9rem; font-weight: 650; }
+.market-muted, .market-caption, .market-save { color: var(--muted-foreground); font-size: .82rem; }
+.market-caption { font-weight: 600; }
+.market-list { list-style: disc; padding-inline-start: 1.2rem; margin: .25rem 0 0; font-size: .875rem; }
+.market-actions, .market-nav { display: flex; gap: .45rem; }
+.market-add { align-items: end; }
+
+.market-nav {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: .15rem .15rem .3rem;
+}
+.market-nav::-webkit-scrollbar { display: none; }
+.market-nav .market-action { flex: 0 0 auto; }
+
+.market-field {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+  font-size: .82rem;
+  font-weight: 600;
+}
+
+.market-field :is(input, select, textarea), .market-action {
+  border: 1px solid var(--border);
+  border-radius: var(--admin-control-radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.market-field :is(input, select, textarea) {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: .5rem .65rem;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.market-field textarea { resize: vertical; }
+.market-action {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-self: start;
+  gap: .4rem;
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: .4rem .65rem;
+  font-size: .82rem;
+  font-weight: 600;
+  text-align: start;
+}
+.market-action svg { flex: none; }
+.market-action:disabled, .market-stage:disabled .market-upload { opacity: .55; cursor: default; }
+.market-action:not(:disabled):hover, .market-action[aria-pressed="true"] {
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+.market-action:focus-visible, .market-upload:focus-within, .market-field :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.market-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.market-stage:disabled .market-upload { pointer-events: none; }
+
+.market-controls, .market-import-grid, .market-two, .market-metrics {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+}
+.market-city-key { display: grid; gap: .4rem; border-top: 1px solid var(--border); padding-top: .65rem; }
+.market-alert, .market-notice {
+  padding: .65rem .8rem;
+  border-radius: var(--admin-control-radius);
+  background: var(--admin-warning-soft);
+  color: var(--admin-warning);
+  font-size: .875rem;
+}
+.market-notice { background: var(--admin-info-soft); color: var(--admin-info); }
+.market-alert .market-actions { margin-top: .5rem; }
+.market-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(36rem, calc(100% - 1.5rem));
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+.market-dialog::backdrop { background: rgb(0 0 0 / .55); }
+
+@media (min-width: 42rem) {
+  .market-panel, .market-record { padding: 1rem; }
+  .market-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .market-import-grid, .market-two, .market-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .market-field :is(input, select, textarea) { font-size: .875rem; }
+}
+
+@media (min-width: 66rem) {
+  .market-record-trend { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
+  .market-record-filter { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .market-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

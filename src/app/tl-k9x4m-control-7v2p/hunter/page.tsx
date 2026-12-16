@@ -57,6 +57,8 @@ import {
   type HunterTimeframe,
 } from "@/lib/hunter-types";
 import { cn } from "@/lib/utils";
+import { MarketResearch } from "./MarketResearch";
+import { Action } from "./market-fields";
 
 const EMPTY_DATASET: HunterPipelineDataset = {
   keywords: [],
@@ -67,6 +69,27 @@ const EMPTY_DATASET: HunterPipelineDataset = {
 };
 
 export default function ProductHunterPage() {
+  const [legacy, setLegacy] = useState(false);
+  const [openedLegacy, setOpenedLegacy] = useState(false);
+  return (
+    <div className="space-y-4 pb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1>Product Hunter</h1>
+        <Link className="market-action" prefetch={false} href="/tl-k9x4m-control-7v2p/research">
+          <Sparkles size={15} aria-hidden="true" /> Études marché
+        </Link>
+      </div>
+      <nav className="market-nav" aria-label="Phases Product Hunter">
+        <Action aria-pressed={!legacy} onClick={() => setLegacy(false)}>Phase 1 · Market Research</Action>
+        <Action aria-pressed={legacy} onClick={() => { setOpenedLegacy(true); setLegacy(true); }}>Phase 2 et recherches historiques</Action>
+      </nav>
+      <div hidden={legacy}><MarketResearch /></div>
+      {openedLegacy && <div hidden={!legacy}><LegacyHunter /></div>}
+    </div>
+  );
+}
+
+function LegacyHunter() {
   const { isSuperAdmin, role, permissions } = useAdminPermissions();
   const canEdit =
     isSuperAdmin ||
@@ -1002,7 +1025,7 @@ export default function ProductHunterPage() {
 
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <h1>Product Hunter</h1>
+        <h2>Pipeline historique</h2>
 
         <div className="admin-page-actions flex flex-wrap items-center gap-2">
           <Button
