@@ -20,8 +20,9 @@ export const scopeKey = (scope: MarketScope) => `${scope.track}:${scope.country}
 
 const field = z.string().max(40_000);
 const term = z.string().trim().min(1).max(250);
-export const filterBatchSize = 40;
+export const filterBatchSize = 20;
 export const researchBatchSize = 10;
+export const semrushBatchSize = 20;
 export const intakeEntry = z.object({
   keyword: term,
   volume: z.string().max(100).optional(),

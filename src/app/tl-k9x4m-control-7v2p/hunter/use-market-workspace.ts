@@ -13,8 +13,10 @@ export async function marketRequest<T>(url: string, method = "GET", body?: unkno
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw Object.assign(new Error(data?.error || "La recherche est indisponible."), {
+    throw Object.assign(new Error(data?.error || `La recherche est indisponible (HTTP ${response.status}).`), {
       status: response.status, current: data?.current as Snapshot | undefined,
+      retryable: data?.retryable ?? (!data && [429, 502, 503, 504].includes(response.status)),
+      retryAfterMs: data?.retryAfterMs, fallback: data?.fallback,
     });
   }
   return data as T;

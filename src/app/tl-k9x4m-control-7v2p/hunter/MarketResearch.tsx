@@ -8,7 +8,7 @@ import { CitiesStep, FilterStep } from "./market-cities";
 import { MonthlyStep, TrendsStep } from "./market-keywords";
 import { SemrushStep } from "./market-semrush";
 import { activeTrends, countries, keyOf, parseKeywordImport, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
-import { classifyKeywords, mergeIntake, runResearchStep, type RequestAssistant } from "./market-pipeline";
+import { classifyKeywords, mergeIntake, requestWithBackoff, runResearchStep, type RequestAssistant } from "./market-pipeline";
 import { marketEndpoint, marketRequest, useMarketWorkspace } from "./use-market-workspace";
 import "./market.css";
 
@@ -66,6 +66,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
   const [notice, notify] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
   const [progress, setProgress] = useState("");
+  const [retryNotice, setRetryNotice] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const busy = useRef(false);
   const job = useRef<AbortController | null>(null);
@@ -73,44 +74,44 @@ function Workspace({ prefs, select, switching, step, setStep }: {
   const canStart = Boolean(workspace.market && canEdit && !locked && !workspace.conflict && !workspace.failure);
   useEffect(() => () => job.current?.abort(), []);
 
-  async function runAssistant(task: () => Promise<void>) {
+  async function runAssistant(task: (signal: AbortSignal) => Promise<void>) {
     if (busy.current) return;
     busy.current = true;
+    const controller = new AbortController();
+    job.current = controller;
     setAssistantBusy(true);
     notify("");
     try {
-      await task();
+      await task(controller.signal);
     } catch (failure) {
-      notify((failure as Error).message);
+      notify(controller.signal.aborted && (failure as Error).name === "AbortError"
+        ? "Recherche annulée. Les résultats traités ont été enregistrés."
+        : (failure as Error).message);
     } finally {
+      job.current = null;
       busy.current = false;
       setAssistantBusy(false);
+      setProgress("");
+      setCancelling(false);
     }
   }
 
-  function requestAssistant<T>(body: object, signal?: AbortSignal) {
-    return marketRequest<T>(`${marketEndpoint}/assistant`, "POST", { ...body, scope }, signal);
+  async function requestAssistant<T>(body: Parameters<RequestAssistant>[0], signal = job.current?.signal) {
+    const send = (attemptSignal?: AbortSignal) =>
+      marketRequest<T>(`${marketEndpoint}/assistant`, "POST", { ...body, scope }, attemptSignal);
+    if (!signal || body.action === "auto-trends" || body.action === "deep-trends") return send(signal);
+    try {
+      return await requestWithBackoff(send, signal, setRetryNotice);
+    } finally {
+      setRetryNotice("");
+    }
   }
 
   function runJob(task: (signal: AbortSignal, request: RequestAssistant) => Promise<void>) {
     if (!canStart || busy.current) return;
-    void runAssistant(async () => {
-      const controller = new AbortController();
-      job.current = controller;
+    void runAssistant(async (signal) => {
       setProgress("Préparation…");
-      try {
-        await task(controller.signal, (body) => requestAssistant(body, controller.signal));
-      } catch (error) {
-        if (controller.signal.aborted && (error as Error).name === "AbortError") {
-          notify("Recherche annulée. Les résultats traités ont été enregistrés.");
-        } else {
-          throw error;
-        }
-      } finally {
-        job.current = null;
-        setProgress("");
-        setCancelling(false);
-      }
+      await task(signal, (body) => requestAssistant(body, signal));
     });
   }
 
@@ -246,9 +247,9 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     </nav>
     {(assistantBusy || notice) && <div className="market-actions">
       <p className="market-notice" role="status"><Sparkles size={16} aria-hidden /> {
-        cancelling ? "Annulation et sauvegarde…" : assistantBusy ? progress || "Recherche IA en cours…" : notice
+        cancelling ? "Annulation et sauvegarde…" : assistantBusy ? retryNotice || progress || "Recherche IA en cours…" : notice
       }</p>
-      {progress && <Action disabled={cancelling} onClick={() => { setCancelling(true); job.current?.abort(); }}>Annuler</Action>}
+      {assistantBusy && <Action disabled={cancelling} onClick={() => { setCancelling(true); job.current?.abort(); }}>Annuler</Action>}
     </div>}
     {shared && <fieldset className="market-stage" disabled={!canEdit || Boolean(workspace.conflict) || switching || assistantBusy}>
       {step === "trends" && <TrendsStep {...shared} {...ai} intake={classify} />}

@@ -1,25 +1,62 @@
 import { marketCities } from "./market-geography";
 import {
   activeTrends, cityRows, citySources, filterBatchSize, filterRows, keyOf, lines, monthlyRows, researchBatchSize,
-  unique, upsertKeyword, type CityResearch, type CitySource, type Estimate, type IntakeEntry, type Market,
+  semrushBatchSize, unique, upsertKeyword, type CityResearch, type CitySource, type Estimate, type IntakeEntry, type Market,
   type MarketScope, type Trend,
 } from "./market-model";
 
 export type ResearchStep = "trends" | "monthly" | "cities" | "filter" | "semrush";
-export type RequestAssistant = <T>(body: object) => Promise<T>;
+export type RequestAssistant = <T>(body: { action: string; [field: string]: unknown }) => Promise<T>;
+type AssistantFailure<T> = Error & { retryable?: boolean; retryAfterMs?: number; fallback?: T };
 type Verdict = NonNullable<Trend["verdict"]>;
 type Ideas = Pick<Estimate, "keywords" | "questions">;
 type CityIdeas = { related: string; product: string; local: { city: number; keyword: string }[] };
 type CityGroup = { keyword: string; rows: { source: CitySource; row: CityResearch }[] };
+type FilterIdeas = { product: string; question: string };
 
-export async function retryBatch<T>(request: () => Promise<T>, signal: AbortSignal) {
-  signal.throwIfAborted();
-  try {
-    return await request();
-  } catch (error) {
-    if ((error as { status?: number }).status !== 503) throw error;
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
-    return request();
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+export async function requestWithBackoff<T>(
+  request: (signal: AbortSignal) => Promise<T>, signal: AbortSignal, progress: (notice: string) => void,
+) {
+  const delays = [2_000, 4_000, 8_000];
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    const timeout = AbortSignal.timeout(50_000);
+    try {
+      const result = await request(AbortSignal.any([signal, timeout]));
+      signal.throwIfAborted();
+      return result;
+    } catch (error) {
+      signal.throwIfAborted();
+      const failure: AssistantFailure<T> = timeout.aborted
+        ? Object.assign(new Error("Délai de réponse de l’assistant Hunter dépassé (timeout)"), { retryable: true })
+        : error as AssistantFailure<T>;
+      if (!failure.retryable) throw failure;
+      const retryAfter = failure.retryAfterMs ?? 0;
+      if (attempt === delays.length || retryAfter > 60_000) {
+        if (failure.fallback !== undefined) return failure.fallback;
+        if (retryAfter > 0) throw new Error(`${failure.message}. Réessayez dans ${Math.ceil(retryAfter / 1000)} s.`);
+        throw failure;
+      }
+      const delay = Math.max(delays[attempt], retryAfter);
+      progress(`${failure.message} — pause ${Math.ceil(delay / 1000)} s avant la tentative ${attempt + 2}/4…`);
+      await pause(delay, signal);
+      progress("");
+    }
   }
 }
 
@@ -28,10 +65,11 @@ export async function classifyKeywords(
   onBatch: (batch: IntakeEntry[], verdicts: Verdict[], done: number) => Promise<void> | void,
 ) {
   for (let start = 0; start < rows.length; start += filterBatchSize) {
+    signal.throwIfAborted();
     const batch = rows.slice(start, start + filterBatchSize);
-    const { verdicts } = await retryBatch(() => request<{ verdicts: Verdict[] }>({
+    const { verdicts } = await request<{ verdicts: Verdict[] }>({
       action: "filter", keywords: batch.map(({ keyword }) => keyword),
-    }), signal);
+    });
     if (verdicts.length !== batch.length) throw new Error("Préfiltrage Gemini incomplet.");
     await onBatch(batch, verdicts, start + batch.length);
   }
@@ -108,17 +146,19 @@ export async function runResearchStep(step: ResearchStep, initial: Market, scope
   async function fill<T extends { keyword: string }, R>(
     rows: T[], apply: (batch: T[], results: R[]) => Market,
   ) {
+    const batchSize = step === "semrush" ? semrushBatchSize : step === "filter" ? filterBatchSize : researchBatchSize;
     progress(0, rows.length);
-    for (let start = 0; start < rows.length; start += researchBatchSize) {
-      const batch = rows.slice(start, start + researchBatchSize);
-      const { results, notice } = await retryBatch(() => request<{ results: R[]; notice: string }>({
+    for (let start = 0; start < rows.length; start += batchSize) {
+      signal.throwIfAborted();
+      const batch = rows.slice(start, start + batchSize);
+      const { results, notice } = await request<{ results: R[]; notice: string }>({
         action: "research", stage: step, keywords: batch.map(({ keyword }) => keyword),
-      }), signal);
+      });
       if (results.length !== batch.length) throw new Error("Recherche Gemini incomplète.");
       if (notice) warn(notice);
       market = apply(batch, results);
       progress(start + batch.length, rows.length);
-      if ((start / researchBatchSize + 1) % 5 === 0) await save();
+      if ((start / batchSize + 1) % 5 === 0) await save();
     }
   }
 
@@ -140,7 +180,6 @@ export async function runResearchStep(step: ResearchStep, initial: Market, scope
         break;
       case "monthly": {
         const rows = monthlyRows(market);
-        market = { ...market, monthly: mergeRows(market.monthly, rows) };
         await fill<typeof rows[number], Ideas>(rows.filter((row) => !row.final.trim() || !row.questions.trim()), (batch, results) => ({
           ...market, monthly: mergeRows(market.monthly, batch.map((row, index) => ({
             ...row, final: row.final.trim() ? row.final : results[index].keywords.join("\n"),
@@ -155,9 +194,9 @@ export async function runResearchStep(step: ResearchStep, initial: Market, scope
         for (const source of citySources) {
           for (const row of cityRows(market, source)) {
             const key = keyOf(row.keyword);
-            const complete = row.product.trim() && locations.every(([name]) => row.cities.some((city) =>
+            const complete = row.product.trim() && (row.ordered?.trim() || locations.every(([name]) => row.cities.some((city) =>
               keyOf(city.name) === keyOf(name) && city.keywords.trim() && city.related.some(({ value }) => value.trim()),
-            ));
+            )));
             if (complete) continue;
             const group = groups.get(key) ?? { keyword: row.keyword, rows: [] };
             group.rows.push({ source, row });
@@ -179,21 +218,31 @@ export async function runResearchStep(step: ResearchStep, initial: Market, scope
       }
       case "filter": {
         const rows = filterRows(market, true);
-        progress(rows.length, rows.length);
         const previous = new Map(market.curated.map((row) => [keyOf(row.keyword), row]));
-        const notes = rows.map(({ keyword, products }) => {
+        const copied: Market["curated"] = [];
+        const pending = rows.flatMap(({ keyword, products, questions }) => {
           const existing = previous.get(keyOf(keyword)) ?? { keyword, questions: "", product: "" };
-          return { ...existing, product: existing.product.trim() ? existing.product : products.slice(0, 3).join("\n") };
+          const note = { ...existing, product: existing.product.trim() ? existing.product : products.slice(0, 3).join("\n") };
+          const needsQuestion = !note.questions.trim() && !questions.length;
+          if (!note.product.trim() || needsQuestion) return [{ ...note, needsQuestion }];
+          if (note.product !== existing.product) copied.push(note);
+          return [];
         });
-        market = { ...market, curated: mergeRows(market.curated, notes) };
+        if (copied.length) market = { ...market, curated: mergeRows(market.curated, copied) };
+        await fill<typeof pending[number], FilterIdeas>(pending, (batch, results) => ({
+          ...market, curated: mergeRows(market.curated, batch.map(({ keyword, product, questions, needsQuestion }, index) => ({
+            keyword, product: product.trim() ? product : results[index].product,
+            questions: needsQuestion ? results[index].question : questions,
+          }))),
+        }));
         break;
       }
       case "semrush": {
         const previous = new Map(market.semrush.map((row) => [keyOf(row.keyword), row]));
         const rows = filterRows(market).map(({ keyword }): Market["semrush"][number] =>
           previous.get(keyOf(keyword)) ?? { keyword, metrics: {} });
-        market = { ...market, semrush: mergeRows(market.semrush, rows) };
-        await fill<Market["semrush"][number], Estimate>(rows.filter((row) => !row.estimate), (batch, results) => ({
+        const pending = rows.filter((row) => !row.estimate && !Object.values(row.metrics).some((value) => value?.trim()));
+        await fill<Market["semrush"][number], Estimate>(pending, (batch, results) => ({
           ...market, semrush: mergeRows(market.semrush, batch.map((row, index) => ({ ...row, estimate: results[index] }))),
         }));
         break;

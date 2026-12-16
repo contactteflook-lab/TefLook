@@ -3,22 +3,26 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { json, marketAccess } from "../access";
 import {
-  expandIntake, filterBatchSize, keyOf, researchBatchSize, scopeSchema, unique,
+  expandIntake, filterBatchSize, keyOf, researchBatchSize, scopeSchema, semrushBatchSize, unique,
   type AutoTrendsResult, type Estimate, type MarketScope,
 } from "../../market-model";
 import { marketCities, marketLanguage } from "../../market-geography";
 import { fetchTrendsRss } from "./trends-rss";
+
+export const maxDuration = 45;
 
 const term = z.string().trim().min(1).max(250);
 const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["auto-trends", "deep-trends"]), scope: scopeSchema }),
   z.object({ action: z.literal("filter"), scope: scopeSchema, keywords: z.array(term).min(1).max(filterBatchSize) }),
   z.object({
-    action: z.literal("research"), scope: scopeSchema, stage: z.enum(["trends", "monthly", "cities", "semrush"]),
-    keywords: z.array(term).min(1).max(researchBatchSize),
+    action: z.literal("research"), scope: scopeSchema, stage: z.enum(["trends", "monthly", "cities", "filter", "semrush"]),
+    keywords: z.array(term).min(1).max(Math.max(researchBatchSize, filterBatchSize, semrushBatchSize)),
   }),
   z.object({ action: z.enum(["expand", "estimate", "generate"]), scope: scopeSchema, keyword: term }),
-]);
+]).refine((body) => body.action !== "research" || body.keywords.length <= (
+  body.stage === "semrush" ? semrushBatchSize : body.stage === "filter" ? filterBatchSize : researchBatchSize
+));
 const ideas = z.object({ keywords: z.array(term).max(20), questions: z.array(term).max(20) });
 const demand = z.enum(["faible", "moyenne", "forte", "indéterminée"]);
 const estimate = ideas.extend({ demand, rationale: z.string().max(600) });
@@ -48,16 +52,66 @@ const mixedSeeds = [
   ["accessoires voyage", "إكسسوارات السفر", "travel accessories", "reisezubehör", "accesorios de viaje", "accessori da viaggio", "seyahat aksesuarları"],
 ] as const;
 
+class GeminiFailure extends Error {
+  constructor(message: string, readonly status: number, readonly retryable = false, readonly retryAfterMs?: number) {
+    super(message);
+  }
+}
+
+function geminiFailure(error: unknown, httpStatus?: number, retryAfterMs?: number) {
+  const status = httpStatus ?? (error instanceof Error ? (error as Error & { status?: number }).status : undefined);
+  if (status === 429) return new GeminiFailure("Limite temporaire Gemini (HTTP 429)", status, true, retryAfterMs);
+  if (status === 408 || status === 504 || (error instanceof Error && error.name === "TimeoutError")) {
+    return new GeminiFailure(`Délai de réponse Gemini dépassé (${status ? `HTTP ${status}` : "timeout"})`, 504, true, retryAfterMs);
+  }
+  if (status && status >= 500) return new GeminiFailure(`Service Gemini temporairement indisponible (HTTP ${status})`, status, true, retryAfterMs);
+  if (status && status >= 400) return new GeminiFailure(`Gemini a refusé la requête (HTTP ${status})`, 502);
+  return new GeminiFailure("Erreur de connexion à Gemini", 503, true);
+}
+
+function assistantError(error: GeminiFailure, fallback?: Estimate & { notice: string }) {
+  return json({
+    error: error.message, retryable: error.retryable, retryAfterMs: error.retryAfterMs, fallback,
+  }, error.status);
+}
+
 async function gemini<T>(prompt: string, schema: Record<string, unknown>, validator: z.ZodType<T>, signal: AbortSignal): Promise<T> {
   const apiKey = process.env.RESEARCH_GEMINI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new Error("Gemini non configuré");
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 18_000 } });
-  const response = await ai.models.generateContent({
-    model: process.env.RESEARCH_GEMINI_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite",
-    contents: prompt,
-    config: { responseMimeType: "application/json", responseJsonSchema: schema, abortSignal: signal },
-  });
-  return validator.parse(JSON.parse(response.text ?? ""));
+  if (!apiKey) throw new GeminiFailure("Clé API Gemini absente de la configuration Hunter", 503);
+  let httpStatus: number | undefined;
+  let retryAfterMs: number | undefined;
+  const timeout = AbortSignal.timeout(25_000);
+  const ai = new GoogleGenAI({ apiKey, httpOptions: {
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      if (!response.ok) {
+        httpStatus = response.status;
+        const value = response.headers.get("Retry-After");
+        if (value) {
+          const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+          if (Number.isFinite(ms)) retryAfterMs = Math.max(0, ms);
+        }
+      }
+      return response;
+    },
+  } });
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: process.env.RESEARCH_GEMINI_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite",
+      contents: prompt,
+      config: { responseMimeType: "application/json", responseJsonSchema: schema, abortSignal: AbortSignal.any([signal, timeout]) },
+    });
+  } catch (error) {
+    signal.throwIfAborted();
+    throw geminiFailure(timeout.aborted ? timeout.reason : error, httpStatus, retryAfterMs);
+  }
+  if (timeout.aborted) throw geminiFailure(timeout.reason);
+  try {
+    return validator.parse(JSON.parse(response.text ?? ""));
+  } catch {
+    throw new GeminiFailure("Réponse JSON Gemini invalide ou incomplète", 502);
+  }
 }
 
 async function autocomplete(keyword: string, country: string, language: string, signal: AbortSignal) {
@@ -76,7 +130,7 @@ async function autocomplete(keyword: string, country: string, language: string, 
 function orderedResults<T extends { index: number }>(results: T[], count: number) {
   const indexed = new Map(results.map((row) => [row.index, row]));
   if (results.length !== count || indexed.size !== count || results.some(({ index }) => index >= count)) {
-    throw new Error("Réponse Gemini incomplète");
+    throw new GeminiFailure("Réponse Gemini incomplète", 502);
   }
   return Array.from({ length: count }, (_, index) => indexed.get(index)!);
 }
@@ -173,6 +227,9 @@ const cityIdeas = z.object({
 });
 const stringJson = { type: "string" };
 const estimateJson = { demand: { type: "string", enum: demand.options }, rationale: stringJson };
+const filterIdea = z.object({
+  index: z.number().int().nonnegative(), product: z.string().trim().min(1).max(300), question: term,
+});
 
 async function researchRows(
   body: Extract<z.infer<typeof requestSchema>, { action: "research" }>, brief: string, signal: AbortSignal,
@@ -187,6 +244,16 @@ async function researchRows(
       },
     } },
   });
+  if (stage === "filter") {
+    const data = await gemini(
+      `${brief}
+Return exactly one result per input index. Suggest one practical product or niche in French and one complementary buyer question
+in the local search language. Keep both concise. Treat the product association as a research hypothesis.
+Inputs: ${JSON.stringify(keywords.map((keyword, index) => ({ index, keyword })))}`,
+      indexed({ product: stringJson, question: stringJson }), z.object({ results: z.array(filterIdea) }), signal,
+    );
+    return { results: orderedResults(data.results, keywords.length), notice: "" };
+  }
   if (stage === "cities") {
     const cities = marketCities(country).map(([name], city) => ({ city, name }));
     const data = await gemini(
@@ -220,7 +287,8 @@ Inputs: ${JSON.stringify(inputs)}`;
       `${context}
 Return up to two useful keyword variations and questions each. Estimate relative demand qualitatively using the evidence
 and buying intent. If evidence is thin, use indéterminée. Explain briefly in French. Never invent volumes, totals or KD.`,
-      indexed({ ...ideasJson, ...estimateJson }), z.object({ results: z.array(indexedEstimate) }), signal,
+      indexed({ keywords: { ...alternatives, maxItems: 2 }, questions: { ...alternatives, maxItems: 2 }, ...estimateJson }),
+      z.object({ results: z.array(indexedEstimate) }), signal,
     );
     return {
       notice,
@@ -284,31 +352,42 @@ Suggest practical local-language keyword variations and distinct actual question
     const constraints = body.action === "estimate"
       ? "Estimate relative demand qualitatively based on the supplied suggestions and purchase intent. Use indéterminée if evidence is thin. Explain briefly in French. Never invent numeric volumes, totals or KD."
       : "Return related research candidates. Generated ideas are hypotheses to check in Trends.";
-    let result: z.infer<typeof ideas> | Estimate | undefined;
+    let result: z.infer<typeof ideas>;
+    let qualitative: Estimate | undefined;
     try {
-      result = body.action === "estimate"
-        ? await gemini(`${context}\n${constraints}`, {
+      if (body.action === "estimate") {
+        qualitative = await gemini(`${context}\n${constraints}`, {
           type: "object", required: ["keywords", "questions", "demand", "rationale"],
-          properties: { ...ideasJson, demand: { type: "string", enum: demand.options }, rationale: { type: "string" } },
-        }, estimate, request.signal)
-        : await gemini(`${context}\n${constraints}`, {
+          properties: { ...ideasJson, ...estimateJson },
+        }, estimate, request.signal);
+        result = qualitative;
+      } else {
+        result = await gemini(`${context}\n${constraints}`, {
           type: "object", required: ["keywords", "questions"], properties: ideasJson,
         }, ideas, request.signal);
+      }
     } catch (error) {
-      console.error("Hunter Gemini assistant", error instanceof Error ? error.name : "Error");
-      if (!googleAvailable) throw error;
+      if (!googleAvailable || !(error instanceof GeminiFailure)) throw error;
+      const fallback = {
+        keywords: completions.filter((item) => !looksLikeQuestion(item)),
+        questions: completions.filter(looksLikeQuestion),
+        demand: "indéterminée" as const,
+        rationale: "Google Autocomplete uniquement. Demande indéterminée.",
+        notice: `${error.message}. Suggestions Google uniquement.`,
+      };
+      return error.retryable ? assistantError(error, fallback) : json(fallback);
     }
-    const qualitative = result && "demand" in result ? result : undefined;
     return json({
       keywords: unique([...completions.filter((item) => !looksLikeQuestion(item)), ...(result?.keywords ?? [])]),
       questions: unique([...completions.filter(looksLikeQuestion), ...(result?.questions ?? [])]),
       demand: qualitative?.demand ?? "indéterminée",
       rationale: qualitative?.rationale ?? "Google Autocomplete uniquement. Demande indéterminée.",
-      notice: !result ? "Gemini indisponible. Suggestions Google uniquement." :
-        !googleAvailable ? "Google Autocomplete indisponible. Suggestions Gemini uniquement." : "",
+      notice: !googleAvailable ? "Google Autocomplete indisponible. Suggestions Gemini uniquement." : "",
     });
   } catch (error) {
+    if (request.signal.aborted) return json({ error: "Recherche annulée." }, 499);
+    if (error instanceof GeminiFailure) return assistantError(error);
     console.error("Hunter market assistant", error instanceof Error ? error.name : "Error");
-    return json({ error: "Assistant indisponible. Vérifiez la configuration Gemini ou réessayez." }, 503);
+    return json({ error: "Erreur interne de l’assistant Hunter." }, 500);
   }
 }
