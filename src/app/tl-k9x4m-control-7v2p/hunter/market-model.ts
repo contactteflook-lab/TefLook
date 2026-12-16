@@ -20,11 +20,21 @@ export const scopeKey = (scope: MarketScope) => `${scope.track}:${scope.country}
 
 const field = z.string().max(40_000);
 const term = z.string().trim().min(1).max(250);
+export const filterBatchSize = 40;
+export const researchBatchSize = 10;
+export const intakeEntry = z.object({
+  keyword: term,
+  volume: z.string().max(100).optional(),
+  started: z.string().max(100).optional(),
+  breakdown: z.array(term).optional(),
+});
+export type IntakeEntry = z.infer<typeof intakeEntry>;
 const id = z.string().uuid();
 const trend = z.object({
   id, keyword: term, rising: field, questions: field, suggestions: field,
   origin: z.literal("ai").optional(),
   verdict: z.enum(["strong", "doubtful", "off-topic"]).optional(),
+  intake: intakeEntry.omit({ keyword: true }).optional(),
 });
 const monthly = z.object({ keyword: term, final: field, questions: field, manual: z.boolean() });
 const city = z.object({
@@ -67,8 +77,7 @@ export const marketSchema = z.object({
 export type Market = z.infer<typeof marketSchema>;
 export type Trend = z.infer<typeof trend>;
 export type AutoTrendsResult = {
-  scanned: number;
-  kept: { keyword: string; verdict: "strong" | "doubtful" }[];
+  entries: IntakeEntry[];
   notice: string;
 };
 export type Monthly = z.infer<typeof monthly>;
@@ -94,13 +103,54 @@ export const unique = (values: string[]) => {
 
 export function parseKeywordImport(value: string) {
   const header = lines(value.replace(/^\uFEFF/, ""))[0] ?? "";
-  const keywordHeader = /^(?:trends?|keyword\b[^,;]*|mot[- ]cl[ée]\b[^,;]*|requ[êe]te\b[^,;]*)$/i;
+  const keywordHeader = /^(?:trends?|tendances?|keyword\b[^,;]*|mot[- ]cl[ée]\b[^,;]*|requ[êe]te\b[^,;]*)$/i;
   const columns = header.split(/[,;]/).map((cell) => cell.trim().replace(/^"|"$/g, ""));
-  const index = columns.findIndex((cell) => keywordHeader.test(cell));
-  if (index >= 0) {
-    return unique(parseCsvText(value).map((row) => row[columns[index]] ?? ""));
+  const keywordColumn = columns.find((cell) => keywordHeader.test(cell));
+  if (keywordColumn) {
+    const column = (pattern: RegExp) => columns.find((cell) => pattern.test(cell)) ?? "";
+    const volume = column(/^(?:search volume|volume de recherche)$/i);
+    const started = column(/^(?:started|début|date de début)$/i);
+    const breakdown = column(/^(?:(?:trend )?breakdown|(?:répartition|détail) des tendances)$/i);
+    return {
+      csv: true,
+      entries: expandIntake(parseCsvText(value).map((row) => ({
+        keyword: row[keywordColumn] ?? "",
+        volume: row[volume]?.trim().slice(0, 100) || undefined,
+        started: row[started]?.trim().slice(0, 100) || undefined,
+        breakdown: unique((row[breakdown] ?? "").split(/[,;\r\n]+/).map((query) => query.trim()))
+          .filter((query) => query.length <= 250),
+      }))),
+    };
   }
-  return unique(lines(value.replace(/^\uFEFF/, "")).map((line) => line.replace(/^"|"$/g, "").replace(/""/g, '"')));
+  return {
+    csv: false,
+    entries: expandIntake(lines(value.replace(/^\uFEFF/, "")).map((line) => ({ keyword: line.replace(/^"|"$/g, "").replace(/""/g, '"') }))),
+  };
+}
+
+export function expandIntake(entries: IntakeEntry[]) {
+  const result = new Map<string, IntakeEntry>();
+  for (const entry of entries) {
+    const keyword = entry.keyword.trim();
+    if (!keyword || keyword.length > 250) continue;
+    const key = keyOf(keyword);
+    const previous = result.get(key);
+    const breakdown = unique([...(previous?.breakdown ?? []), ...(entry.breakdown ?? [])])
+      .filter((query) => keyOf(query) !== key);
+    result.set(key, {
+      keyword: previous?.keyword ?? keyword,
+      volume: previous?.volume ?? entry.volume,
+      started: previous?.started ?? entry.started,
+      breakdown: breakdown.length ? breakdown : undefined,
+    });
+  }
+  for (const { breakdown } of result.values()) {
+    for (const keyword of breakdown ?? []) {
+      const key = keyOf(keyword);
+      if (!result.has(key)) result.set(key, { keyword });
+    }
+  }
+  return [...result.values()];
 }
 
 export function upsertKeyword<T extends { keyword: string }>(rows: T[], row: T): T[] {
@@ -137,12 +187,9 @@ export function monthlyRows(market: Market) {
 
 export function cityRows(market: Market, source: CitySource): CityResearch[] {
   const rows = new Map(market.cities[source].map((row) => [keyOf(row.keyword), row]));
-  const monthly = monthlyRows(market);
-  const keywords = {
-    trends: activeTrends(market).map((row) => row.keyword),
-    monthly: monthly.map((row) => row.keyword),
-    final: monthly.flatMap((row) => extractedTerms(row.final)),
-  }[source];
+  const monthly = source === "trends" ? [] : monthlyRows(market);
+  const keywords = source === "trends" ? activeTrends(market).map((row) => row.keyword) :
+    source === "monthly" ? monthly.map((row) => row.keyword) : monthly.flatMap((row) => extractedTerms(row.final));
   return unique(keywords).map((keyword) => rows.get(keyOf(keyword)) ?? { keyword, cities: [], ordered: null, product: "", status: "" });
 }
 
@@ -154,10 +201,11 @@ function cityTerms(city: City) {
 
 export function finalCityTerms(row: CityResearch) {
   if (row.ordered !== null) return extractedTerms(row.ordered);
-  return unique(row.cities.flatMap(cityTerms).sort((a, b) => b.score - a.score).map(({ keyword }) => keyword));
+  return unique(row.cities.flatMap(cityTerms)
+    .sort((a, b) => b.score - a.score || a.keyword.localeCompare(b.keyword)).map(({ keyword }) => keyword));
 }
 
-export function filterRows(market: Market) {
+export function filterRows(market: Market, includeProductIdeas = false) {
   const linkedQuestions = new Map<string, string[]>();
   function link(keyword: string, questions: string[]) {
     const key = keyOf(keyword);
@@ -185,7 +233,9 @@ export function filterRows(market: Market) {
         const item = result.get(key) ?? { keyword, cities: [], questions: [], products: [] };
         item.cities = unique([...item.cities, ...(citiesByKeyword.get(key) ?? [])]);
         item.questions = unique([...item.questions, ...(linkedQuestions.get(key) ?? []), ...(linkedQuestions.get(keyOf(row.keyword)) ?? [])]);
-        if (row.status === "Win") item.products = unique([...item.products, ...lines(row.product)]);
+        if (row.status === "Win" || (includeProductIdeas && row.status !== "Drop")) {
+          item.products = unique([...item.products, ...lines(row.product)]);
+        }
         result.set(key, item);
       }
     }

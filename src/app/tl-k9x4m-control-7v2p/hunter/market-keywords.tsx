@@ -2,18 +2,18 @@
 
 import { useState } from "react";
 import { Plus, RefreshCw, Sparkles, Upload } from "lucide-react";
-import { Action, Editor, Outbound, ReadList, type MarketNotice, type UpdateMarket } from "./market-fields";
+import { Action, Editor, Outbound, ReadList, StepHeading, useMarketPage, type AutoFillProps, type MarketNotice, type UpdateMarket } from "./market-fields";
 import {
   activeTrends, extractedTerms, keyOf, lines, monthlyRows, parseKeywordImport, trackDate,
-  trendsLink, unique, upsertKeyword, type AutoTrendsResult, type Market, type MarketScope, type Monthly, type Trend,
+  trendsLink, unique, upsertKeyword, type Market, type MarketScope, type Monthly, type Trend,
 } from "./market-model";
+import type { RequestAssistant } from "./market-pipeline";
 
 export type AssistantResult = {
   keywords: string[]; questions: string[]; demand: "faible" | "moyenne" | "forte" | "indéterminée"; rationale: string; notice: string;
 };
 export type RunAssistant = (task: () => Promise<void>) => void;
-export type RequestAssistant = <T>(body: object) => Promise<T>;
-type Props = { market: Market; scope: MarketScope; update: UpdateMarket; notify: MarketNotice };
+type Props = { market: Market; scope: MarketScope; update: UpdateMarket; notify: MarketNotice } & AutoFillProps;
 type AIProps = {
   runAssistant: RunAssistant; requestAssistant: RequestAssistant; assistantBusy: boolean;
 };
@@ -21,7 +21,9 @@ type AIProps = {
 const verdictLabels = { strong: "Correspondance forte", doubtful: "À explorer", "off-topic": "Hors sujet" };
 const mergeLines = (value: string, additions: string[]) => unique([...lines(value), ...additions]).join("\n");
 
-export function TrendsStep({ market, scope, update, notify, runAssistant, requestAssistant, assistantBusy }: Props & AIProps) {
+export function TrendsStep({
+  market, scope, update, notify, runAssistant, requestAssistant, assistantBusy, intake, ...heading
+}: Props & AIProps & { intake: (source: "auto-trends" | "deep-trends" | { csv: string | File }) => void }) {
   const [input, setInput] = useState("");
   const [seed, setSeed] = useState("");
   const [showExcluded, setShowExcluded] = useState(false);
@@ -29,17 +31,20 @@ export function TrendsStep({ market, scope, update, notify, runAssistant, reques
   const [newName, setNewName] = useState("");
   const rows = activeTrends(market);
   const excluded = market.trends.filter((row) => row.verdict === "off-topic");
+  const page = useMarketPage(rows);
+  const excludedPage = useMarketPage(excluded);
+  const [deep, setDeep] = useState(false);
 
   function append(keywords: string[], origin?: "ai") {
     const existing = new Set(market.trends.map((row) => keyOf(row.keyword)));
     const additions = unique(keywords).filter((keyword) => keyword.length <= 250 && !existing.has(keyOf(keyword)));
     if (additions.length) {
-      update((current) => ({
-        ...current,
-        trends: [...current.trends, ...additions
-          .filter((keyword) => !current.trends.some((row) => keyOf(row.keyword) === keyOf(keyword)))
-          .map((keyword): Trend => ({ id: crypto.randomUUID(), keyword, rising: "", questions: "", suggestions: "", origin }))],
-      }));
+      update((current) => {
+        const keys = new Set(current.trends.map(({ keyword }) => keyOf(keyword)));
+        return { ...current, trends: [...current.trends, ...additions
+          .filter((keyword) => !keys.has(keyOf(keyword)))
+          .map((keyword): Trend => ({ id: crypto.randomUUID(), keyword, rising: "", questions: "", suggestions: "", origin }))] };
+      });
     }
     notify(additions.length ? `${additions.length} mot(s)-clé(s) ajouté(s).` : "Aucun nouveau mot-clé valide.");
   }
@@ -58,46 +63,39 @@ export function TrendsStep({ market, scope, update, notify, runAssistant, reques
     });
   }
 
-  function scanTrends() {
-    runAssistant(async () => {
-      const data = await requestAssistant<AutoTrendsResult>({ action: "auto-trends" });
-      if (data.kept.length) {
-        update((current) => {
-          const existing = new Set(current.trends.map((row) => keyOf(row.keyword)));
-          const additions = data.kept.filter(({ keyword }) => !existing.has(keyOf(keyword)))
-            .map(({ keyword, verdict }): Trend => ({
-              id: crypto.randomUUID(), keyword, verdict, origin: "ai", rising: "", questions: "", suggestions: "",
-            }));
-          return additions.length ? { ...current, trends: [...current.trends, ...additions] } : current;
-        });
-      }
-      notify([`${data.scanned} mot(s)-clé(s) analysé(s), ${data.kept.length} retenu(s) par Gemini.`, data.notice].filter(Boolean).join(" "));
-    });
-  }
-
   return (
     <section className="market-panel">
-      <div className="market-heading">
-        <h2>Google Trends Keyword · {scope.track}</h2>
-        <div className="market-actions">
-          <Outbound href={`https://trends.google.com/trending?geo=${scope.country}&hours=${scope.track === "24h" ? 24 : 168}`}>Trending now</Outbound>
-          <Action className="market-action-primary" disabled={assistantBusy} onClick={scanTrends}>
-            <Sparkles size={15} aria-hidden /> Scanner Trends Auto
-          </Action>
-        </div>
+      <StepHeading title={`Google Trends Keyword · ${scope.track}`} {...heading} />
+      <div className="market-actions">
+        <Outbound href={`https://trends.google.com/trending?geo=${scope.country}&hours=${scope.track === "24h" ? 24 : 168}`}>Trending now</Outbound>
+        <label className="market-actions market-muted"><input type="checkbox" checked={deep} onChange={(event) => setDeep(event.target.checked)} /> Scan profond SerpApi (1 crédit)</label>
+        <Action className="market-action-primary" disabled={heading.autoFillDisabled} onClick={() => intake(deep ? "deep-trends" : "auto-trends")}>
+          <Sparkles size={15} aria-hidden /> Scanner Trends Auto{deep ? " · SerpApi" : " · 0 crédit SerpApi"}
+        </Action>
       </div>
       <div className="market-import-grid">
-        <div className="market-flow">
-          <Editor label={`Keyword (Trends ${scope.track}) · saisie ou CSV`} value={input} onChange={setInput} placeholder="Un mot-clé par ligne, ou un CSV avec en-tête Keyword" />
+        <div className="market-flow" onPaste={(event) => {
+          if (heading.autoFillDisabled || !(event.target instanceof HTMLTextAreaElement)) return;
+          const csv = event.clipboardData.getData("text");
+          if (!parseKeywordImport(csv).csv) return;
+          event.preventDefault();
+          intake({ csv });
+        }}>
+          <Editor label={`Keyword (Trends ${scope.track}) · saisie ou CSV`} value={input} onChange={setInput}
+            maxLength={null} placeholder="Un mot-clé par ligne, ou un export CSV Google Trends" />
           <div className="market-actions">
-            <Action disabled={!input.trim()} onClick={() => { append(parseKeywordImport(input)); setInput(""); }}><Plus size={15} /> Ajouter</Action>
+            <Action disabled={!input.trim() || heading.autoFillDisabled} onClick={() => {
+              const parsed = parseKeywordImport(input);
+              if (parsed.csv) intake({ csv: input });
+              else append(parsed.entries.map(({ keyword }) => keyword));
+              setInput("");
+            }}><Plus size={15} /> Ajouter</Action>
             <label className="market-action market-upload">
               <Upload size={15} /> Importer CSV
-              <input type="file" accept=".csv,text/csv" aria-label="Importer CSV" onChange={async (event) => {
+              <input type="file" accept=".csv,text/csv" aria-label="Importer CSV" disabled={heading.autoFillDisabled} onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
-                if (!file) return;
-                try { append(parseKeywordImport(await file.text())); } catch { notify("Impossible de lire ce fichier CSV."); }
+                if (file) intake({ csv: file });
               }} />
             </label>
           </div>
@@ -115,13 +113,15 @@ export function TrendsStep({ market, scope, update, notify, runAssistant, reques
       </div>
       {excluded.length > 0 && <div className="market-flow">
         <Action aria-expanded={showExcluded} onClick={() => setShowExcluded(!showExcluded)}>Hors sujet ({excluded.length})</Action>
-        {showExcluded && excluded.map((row) => <div key={row.id} className="market-actions">
+        {showExcluded && excludedPage.controls}
+        {showExcluded && excludedPage.rows.map((row) => <div key={row.id} className="market-actions">
           <span>{row.keyword}</span><Action onClick={() => patch(row.id, (item) => ({ ...item, verdict: "doubtful" }))}>Rétablir</Action>
         </div>)}
       </div>}
       {rows.length === 0 && <p className="market-muted">Lancez le scan automatique ou ajoutez des mots-clés à analyser.</p>}
       <div className="market-flow">
-        {rows.map((row) => (
+        {page.controls}
+        {page.rows.map((row) => (
           <article className="market-record market-record-trend" key={row.id}>
             <div className="market-flow">
               <div>
@@ -129,6 +129,11 @@ export function TrendsStep({ market, scope, update, notify, runAssistant, reques
                 <h3>{row.keyword}</h3>
                 {row.verdict && <p className="market-muted">{verdictLabels[row.verdict]}</p>}
                 {row.origin && <p className="market-muted">Piste IA / Google à vérifier</p>}
+                {row.intake?.volume && <p className="market-muted">Search volume · {row.intake.volume}</p>}
+                {row.intake?.started && <p className="market-muted">Started · {row.intake.started}</p>}
+                {!!row.intake?.breakdown?.length && <details>
+                  <summary>Breakdown</summary><ReadList items={row.intake.breakdown} />
+                </details>}
               </div>
               {editing === row.id
                 ? <form className="market-flow" onSubmit={(event) => {
@@ -169,14 +174,15 @@ export function TrendsStep({ market, scope, update, notify, runAssistant, reques
   );
 }
 
-export function MonthlyStep({ market, scope, update, notify }: Props) {
+export function MonthlyStep({ market, scope, update, notify, ...heading }: Props) {
   const [input, setInput] = useState("");
   const rows = monthlyRows(market);
+  const page = useMarketPage(rows);
   function patch(row: Monthly, change: Partial<Monthly>) {
     update((current) => ({ ...current, monthly: upsertKeyword(current.monthly, { ...row, ...change }) }));
   }
   return <section className="market-panel">
-    <h2>Keyword 1m · {scope.track}</h2>
+    <StepHeading title={`Keyword 1m · ${scope.track}`} {...heading} />
     <form className="market-actions market-add" onSubmit={(event) => {
       event.preventDefault();
       const keyword = input.trim();
@@ -193,7 +199,8 @@ export function MonthlyStep({ market, scope, update, notify }: Props) {
       }}><RefreshCw size={15} /> Synchroniser depuis Trends</Action>
     </form>
     {rows.length === 0 && <p className="market-muted">Les mots-clés de « Keyword After Research » apparaîtront ici.</p>}
-    {rows.map((row) => <article className="market-record market-record-trend" key={keyOf(row.keyword)}>
+    {page.controls}
+    {page.rows.map((row) => <article className="market-record market-record-trend" key={keyOf(row.keyword)}>
       <div className="market-flow">
         <div><p className="market-caption">Keyword 1m research</p><h3>{row.keyword}</h3></div>
         <Outbound href={trendsLink(scope.country, row.keyword, trackDate(scope.track))}>Trends · {scope.track}</Outbound>

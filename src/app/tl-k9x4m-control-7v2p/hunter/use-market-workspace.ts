@@ -6,14 +6,16 @@ import { marketSchema, scopeKey, type Market, type MarketScope, type Snapshot } 
 
 export const marketEndpoint = "/tl-k9x4m-control-7v2p/hunter/market-data";
 
-export async function marketRequest<T>(url: string, method = "GET", body?: unknown): Promise<T> {
+export async function marketRequest<T>(url: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await adminFetch(url, {
-    method, cache: "no-store",
+    method, cache: "no-store", signal,
     ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw Object.assign(new Error(data?.error || "La recherche est indisponible."), { current: data?.current as Snapshot | undefined });
+    throw Object.assign(new Error(data?.error || "La recherche est indisponible."), {
+      status: response.status, current: data?.current as Snapshot | undefined,
+    });
   }
   return data as T;
 }
@@ -84,42 +86,48 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
     return () => { active = false; };
   }, [canEdit, loadingAttempt, query, storageKey]);
 
+  const persist = useCallback(async (pending: Draft) => {
+    session.current.sending = pending;
+    setSaving(true);
+    try {
+      const receipt = await marketRequest<Pick<Snapshot, "revision" | "receipt">>(marketEndpoint, "PUT", {
+        action: "workspace", scope: Object.fromEntries(new URLSearchParams(query)), ...pending,
+      });
+      const saved = { ...receipt, market: pending.market };
+      session.current.snapshot = saved;
+      session.current.uncertainReceipt = undefined;
+      setSnapshot(saved);
+      const latest = session.current.draft;
+      journal(latest && latest.receipt !== pending.receipt
+        ? { ...latest, revision: receipt.revision, predecessor: undefined }
+        : undefined);
+    } catch (failure) {
+      const error = failure as Error & { current?: Snapshot };
+      const latest = session.current.draft;
+      if (error.current && latest?.predecessor === error.current.receipt) {
+        journal({ ...latest, revision: error.current.revision, predecessor: undefined });
+      } else if (error.current) {
+        session.current.conflict = error.current;
+        setConflict(error.current);
+      } else {
+        session.current.uncertainReceipt = pending.receipt;
+        setFailure(error.message);
+      }
+      throw error;
+    } finally {
+      session.current.sending = undefined;
+      setSaving(false);
+    }
+  }, [journal, query]);
+
   useEffect(() => {
     if (!draft || !canEdit || saving || failure || conflict) return;
     const timer = window.setTimeout(() => {
       const pending = session.current.draft;
-      if (!pending || session.current.sending) return;
-      session.current.sending = pending;
-      setSaving(true);
-      marketRequest<Pick<Snapshot, "revision" | "receipt">>(marketEndpoint, "PUT", {
-        action: "workspace", scope: Object.fromEntries(new URLSearchParams(query)), ...pending,
-      }).then((receipt) => {
-        const saved = { ...receipt, market: pending.market };
-        session.current.snapshot = saved;
-        session.current.uncertainReceipt = undefined;
-        setSnapshot(saved);
-        const latest = session.current.draft;
-        journal(latest && latest.receipt !== pending.receipt
-          ? { ...latest, revision: receipt.revision, predecessor: undefined }
-          : undefined);
-      }).catch((error: Error & { current?: Snapshot }) => {
-        const latest = session.current.draft;
-        if (error.current && latest?.predecessor === error.current.receipt) {
-          journal({ ...latest, revision: error.current.revision, predecessor: undefined });
-        } else if (error.current) {
-          session.current.conflict = error.current;
-          setConflict(error.current);
-        } else {
-          session.current.uncertainReceipt = pending.receipt;
-          setFailure(error.message);
-        }
-      }).finally(() => {
-        session.current.sending = undefined;
-        setSaving(false);
-      });
+      if (pending && !session.current.sending) void persist(pending).catch(() => { /* Save status owns the error. */ });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [canEdit, conflict, draft, failure, journal, query, saving]);
+  }, [canEdit, conflict, draft, failure, persist, saving]);
 
   useEffect(() => {
     if (!draft) return;
@@ -146,6 +154,16 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
 
   return {
     market: draft?.market ?? snapshot?.market, draft, conflict, failure, storageFailure, saving, update,
+    async saveCheckpoint(market: Market) {
+      const base = session.current.snapshot;
+      if (!canEdit || !base || session.current.draft || session.current.sending || session.current.conflict) {
+        throw new Error("Attendez la synchronisation Supabase avant de poursuivre.");
+      }
+      if (base.market === market) return;
+      const pending = { market, revision: base.revision, receipt: crypto.randomUUID() };
+      journal(pending);
+      await persist(pending);
+    },
     retry() {
       setFailure("");
       if (!snapshot) reload((attempt) => attempt + 1);

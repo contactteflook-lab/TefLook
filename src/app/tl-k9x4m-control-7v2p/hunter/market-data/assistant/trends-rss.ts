@@ -48,10 +48,10 @@ export function parseTrendsRss(xml: string, track: MarketScope["track"], now = D
   return keywords;
 }
 
-export async function fetchTrendsRss({ country, track }: MarketScope) {
+export async function fetchTrendsRss(geo: string, track: MarketScope["track"], signal: AbortSignal) {
   const url = new URL("https://trends.google.com/trending/rss");
-  url.searchParams.set("geo", country);
-  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(6_000) });
+  url.searchParams.set("geo", geo);
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(6_000)]) });
   if (!response.ok) throw new Error("Flux Google Trends indisponible");
   return parseTrendsRss(await response.text(), track);
 }

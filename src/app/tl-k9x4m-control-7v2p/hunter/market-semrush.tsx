@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Sparkles, X } from "lucide-react";
-import { Action, Editor, Outbound, ReadList, type MarketNotice, type UpdateMarket } from "./market-fields";
+import { Action, Editor, Outbound, ReadList, StepHeading, useMarketPage, type AutoFillProps, type MarketNotice, type UpdateMarket } from "./market-fields";
 import { filterRows, keyOf, lines, semrushLabels, upsertKeyword, type Market, type MarketScope, type Metrics } from "./market-model";
-import type { AssistantResult, RequestAssistant, RunAssistant } from "./market-keywords";
+import type { AssistantResult, RunAssistant } from "./market-keywords";
+import type { RequestAssistant } from "./market-pipeline";
 import { parseSemrushPaste } from "./semrush-paste";
 
 const columns = Object.entries(semrushLabels) as [keyof Metrics, string][];
@@ -37,12 +38,13 @@ function SemrushPaste({ keyword, onClose, onApply }: { keyword: string; onClose:
   </dialog>;
 }
 
-export function SemrushStep({ market, scope, update, notify, runAssistant, requestAssistant, assistantBusy }: {
+export function SemrushStep({ market, scope, update, notify, runAssistant, requestAssistant, assistantBusy, ...heading }: {
   market: Market; scope: MarketScope; update: UpdateMarket; notify: MarketNotice;
   runAssistant: RunAssistant; requestAssistant: RequestAssistant; assistantBusy: boolean;
-}) {
+} & AutoFillProps) {
   const [pasting, setPasting] = useState<string>();
   const rows = filterRows(market);
+  const page = useMarketPage(rows);
   const metricsByKeyword = new Map(market.semrush.map((row) => [keyOf(row.keyword), row]));
   function patch(keyword: string, change: (row: Market["semrush"][number]) => Market["semrush"][number]) {
     update((current) => ({
@@ -51,9 +53,10 @@ export function SemrushStep({ market, scope, update, notify, runAssistant, reque
     }));
   }
   return <section className="market-panel">
-    <h2>Semrush - {scope.track}</h2>
+    <StepHeading title={`Semrush - ${scope.track}`} {...heading} />
     {rows.length === 0 && <p className="market-muted">Les mots-clés de FILTRE apparaîtront ici.</p>}
-    {rows.map(({ keyword }) => {
+    {page.controls}
+    {page.rows.map(({ keyword }) => {
       const row = metricsByKeyword.get(keyOf(keyword));
       return <article className="market-record market-flow" key={keyOf(keyword)}>
         <div className="market-heading">

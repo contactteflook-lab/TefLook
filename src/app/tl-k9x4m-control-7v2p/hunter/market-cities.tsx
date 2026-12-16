@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { MapPin, Plus, RotateCcw } from "lucide-react";
-import { Action, Editor, Outbound, ReadList, type UpdateMarket } from "./market-fields";
+import { Action, Editor, Outbound, ReadList, StepHeading, useMarketPage, type AutoFillProps, type UpdateMarket } from "./market-fields";
 import {
   cityRows, citySources, extractedTerms, filterRows, finalCityTerms, keyOf, trackDate,
   trendsLink, upsertKeyword, validGeo, type City, type CityResearch, type CitySource, type Market, type MarketScope,
 } from "./market-model";
 
-type Props = { market: Market; scope: MarketScope; update: UpdateMarket };
+type Props = { market: Market; scope: MarketScope; update: UpdateMarket } & AutoFillProps;
 const cityTabs: Record<CitySource, string> = {
   trends: "Cities - TRENDS", monthly: "Cities - Keyword 1m", final: "Cities - FINALY Keyword 1m",
 };
@@ -82,28 +82,33 @@ function CityResearchCard({ row, scope, patch }: { row: CityResearch; scope: Mar
   </article>;
 }
 
-export function CitiesStep({ market, scope, update }: Props) {
+export function CitiesStep({ market, scope, update, ...heading }: Props) {
   const [source, setSource] = useState<CitySource>("trends");
   const rows = cityRows(market, source);
+  const page = useMarketPage(rows);
   return <section className="market-panel">
-    <h2>Cities Google Trends Keyword · {scope.track}</h2>
+    <StepHeading title={`Cities Google Trends Keyword · ${scope.track}`} {...heading} />
+    <p className="market-muted">Les pistes automatiques sont des hypothèses à vérifier dans Trends pour chaque région.</p>
     <nav aria-label="Sources Cities" className="market-nav">
-      {citySources.map((key) => <Action key={key} aria-pressed={source === key} onClick={() => setSource(key)}>{cityTabs[key]}</Action>)}
+      {citySources.map((key) => <Action key={key} aria-pressed={source === key} onClick={() => { setSource(key); page.reset(); }}>{cityTabs[key]}</Action>)}
     </nav>
     {rows.length === 0 && <p className="market-muted">Les mots-clés de la colonne source seront synchronisés ici.</p>}
-    {rows.map((row) => <CityResearchCard key={`${source}:${keyOf(row.keyword)}`} row={row} scope={scope} patch={(change) => {
+    {page.controls}
+    {page.rows.map((row) => <CityResearchCard key={`${source}:${keyOf(row.keyword)}`} row={row} scope={scope} patch={(change) => {
       update((current) => ({ ...current, cities: { ...current.cities, [source]: upsertKeyword(current.cities[source], { ...row, ...change }) } }));
     }} />)}
   </section>;
 }
 
-export function FilterStep({ market, scope, update }: Props) {
+export function FilterStep({ market, scope, update, ...heading }: Props) {
   const rows = filterRows(market);
+  const page = useMarketPage(rows);
   const curated = new Map(market.curated.map((row) => [keyOf(row.keyword), row]));
   return <section className="market-panel">
-    <h2>FILTRE {scope.track === "24h" ? "24H" : "7j"}</h2>
+    <StepHeading title={`FILTRE ${scope.track === "24h" ? "24H" : "7j"}`} {...heading} />
     {rows.length === 0 && <p className="market-muted">Les mots-clés finaux des trois sources Cities apparaîtront ici.</p>}
-    {rows.map((row) => {
+    {page.controls}
+    {page.rows.map((row) => {
       const note = curated.get(keyOf(row.keyword)) ?? { keyword: row.keyword, questions: "", product: "" };
       const patch = (change: Partial<typeof note>) =>
         update((current) => ({ ...current, curated: upsertKeyword(current.curated, { ...note, ...change }) }));
@@ -117,7 +122,7 @@ export function FilterStep({ market, scope, update }: Props) {
         <div className="market-flow">
           {row.products.length > 0 && <div><p className="market-caption">Produits Win</p><ReadList items={row.products} /></div>}
           <Editor label="NOTED PRODUCT / NICHE" value={note.product} onChange={(product) => patch({ product })}
-            placeholder="Produits à forte demande confirmée" />
+            placeholder="Idées de produits ou niches à vérifier" />
         </div>
       </article>;
     })}

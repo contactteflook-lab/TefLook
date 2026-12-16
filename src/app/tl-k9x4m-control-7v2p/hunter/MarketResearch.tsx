@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, ChartNoAxesCombined, Database, Filter, ListTree, MapPin, Search, Sparkles } from "lucide-react";
 import { exportPayloadToJson } from "@/lib/data-transfer";
 import { Action } from "./market-fields";
 import { CitiesStep, FilterStep } from "./market-cities";
 import { MonthlyStep, TrendsStep } from "./market-keywords";
 import { SemrushStep } from "./market-semrush";
-import { activeTrends, countries, scopeKey, type MarketScope, type Trend } from "./market-model";
+import { activeTrends, countries, keyOf, parseKeywordImport, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
+import { classifyKeywords, mergeIntake, runResearchStep, type RequestAssistant } from "./market-pipeline";
 import { marketEndpoint, marketRequest, useMarketWorkspace } from "./use-market-workspace";
 import "./market.css";
 
@@ -64,9 +65,17 @@ function Workspace({ prefs, select, switching, step, setStep }: {
   const workspace = useMarketWorkspace(scope, userId, canEdit);
   const [notice, notify] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const busy = useRef(false);
+  const job = useRef<AbortController | null>(null);
   const locked = switching || Boolean(workspace.draft) || assistantBusy;
+  const canStart = Boolean(workspace.market && canEdit && !locked && !workspace.conflict && !workspace.failure);
+  useEffect(() => () => job.current?.abort(), []);
 
   async function runAssistant(task: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
     setAssistantBusy(true);
     notify("");
     try {
@@ -74,33 +83,104 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     } catch (failure) {
       notify((failure as Error).message);
     } finally {
+      busy.current = false;
       setAssistantBusy(false);
     }
   }
 
-  function requestAssistant<T>(body: object) {
-    return marketRequest<T>(`${marketEndpoint}/assistant`, "POST", { ...body, scope });
+  function requestAssistant<T>(body: object, signal?: AbortSignal) {
+    return marketRequest<T>(`${marketEndpoint}/assistant`, "POST", { ...body, scope }, signal);
   }
 
-  const shared = workspace.market && { market: workspace.market, scope, update: workspace.update, notify };
+  function runJob(task: (signal: AbortSignal, request: RequestAssistant) => Promise<void>) {
+    if (!canStart || busy.current) return;
+    void runAssistant(async () => {
+      const controller = new AbortController();
+      job.current = controller;
+      setProgress("Préparation…");
+      try {
+        await task(controller.signal, (body) => requestAssistant(body, controller.signal));
+      } catch (error) {
+        if (controller.signal.aborted && (error as Error).name === "AbortError") {
+          notify("Recherche annulée. Les résultats traités ont été enregistrés.");
+        } else {
+          throw error;
+        }
+      } finally {
+        job.current = null;
+        setProgress("");
+        setCancelling(false);
+      }
+    });
+  }
+
+  function research(selected: readonly Step[]) {
+    const initial = workspace.market;
+    if (!initial) return;
+    runJob(async (signal, request) => {
+      let market = initial;
+      const warnings = new Set<string>();
+      for (const target of selected) {
+        const index = steps.findIndex(([key]) => key === target);
+        setStep(target);
+        market = await runResearchStep(target, market, scope, {
+          signal, request, checkpoint: workspace.saveCheckpoint,
+          progress: (done, total) => setProgress(`Étape ${index + 1}/5 · ${steps[index][1]} · ${done}/${total}`),
+          warn: (warning) => warnings.add(warning),
+        });
+      }
+      signal.throwIfAborted();
+      notify([selected.length === 5 ? "Recherche complète enregistrée dans Supabase." : "Étape enregistrée dans Supabase.", ...warnings].join(" "));
+    });
+  }
+
+  const shared = workspace.market && {
+    market: workspace.market, scope, update: workspace.update, notify,
+    autoFill: () => research([step]), autoFillDisabled: !canStart,
+  };
   const ai = { runAssistant, requestAssistant, assistantBusy };
   const candidates = workspace.market ? activeTrends(workspace.market) : [];
 
   function filterKeywords() {
-    void runAssistant(async () => {
-      const results = new Map<string, { keyword: string; verdict: NonNullable<Trend["verdict"]> }>();
-      for (let start = 0; start < candidates.length; start += 40) {
-        const batch = candidates.slice(start, start + 40);
-        const data = await requestAssistant<{ verdicts: NonNullable<Trend["verdict"]>[] }>({
-          action: "filter", keywords: batch.map((row) => row.keyword),
-        });
-        batch.forEach((row, index) => results.set(row.id, { keyword: row.keyword, verdict: data.verdicts[index] ?? "doubtful" }));
+    classify("existing");
+  }
+
+  function classify(source: "existing" | "auto-trends" | "deep-trends" | { csv: string | File }) {
+    const initial = workspace.market;
+    if (!initial) return;
+    runJob(async (signal, request) => {
+      const { entries, notice } = source === "existing" ? { entries: candidates, notice: "" } :
+        typeof source === "string" ? await request<AutoTrendsResult>({ action: source }) :
+          { entries: parseKeywordImport(typeof source.csv === "string" ? source.csv : await source.csv.text()).entries, notice: "" };
+      let market = initial;
+      let saved = initial;
+      let kept = 0;
+      setProgress(`Préfiltrage Gemini · 0/${entries.length}`);
+      async function save() {
+        if (saved === market) return;
+        saved = market;
+        await workspace.saveCheckpoint(market);
       }
-      workspace.update((current) => ({ ...current, trends: current.trends.map((row) => {
-        const match = results.get(row.id);
-        return match?.keyword === row.keyword ? { ...row, verdict: match.verdict } : row;
-      }) }));
-      notify(`${[...results.values()].filter((row) => row.verdict === "off-topic").length} hors sujet écarté(s). Correspondances fortes et pistes incertaines conservées.`);
+      try {
+        await classifyKeywords(entries, request, signal, async (batch, verdicts, done) => {
+          if (source === "existing") {
+            const results = new Map(batch.map(({ keyword }, index) => [keyOf(keyword), verdicts[index]]));
+            market = { ...market, trends: market.trends.map((row) => {
+              const verdict = results.get(keyOf(row.keyword));
+              return verdict ? { ...row, verdict } : row;
+            }) };
+          } else {
+            market = mergeIntake(market, batch, verdicts);
+          }
+          kept += verdicts.filter((verdict) => verdict !== "off-topic").length;
+          setProgress(`Préfiltrage Gemini · ${done}/${entries.length}`);
+          if (done % 160 === 0) await save();
+        });
+      } finally {
+        await save();
+      }
+      signal.throwIfAborted();
+      notify([`${entries.length} mot(s)-clé(s) analysé(s), ${kept} retenu(s) par Gemini.`, notice].filter(Boolean).join(" "));
     });
   }
 
@@ -136,9 +216,14 @@ function Workspace({ prefs, select, switching, step, setStep }: {
           </select>
         </label>
       </div>
-      <Action disabled={!canEdit || switching || assistantBusy || Boolean(workspace.conflict) || !candidates.length} onClick={filterKeywords}>
-        <Bot size={15} aria-hidden /> Préfiltrer les mots-clés Trends avec Gemini
-      </Action>
+      <div className="market-actions">
+        <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(steps.map(([key]) => key))}>
+          <Sparkles size={15} aria-hidden /> Lancer Recherche Complète (Étapes 1 → 5)
+        </Action>
+        <Action disabled={!canStart || !candidates.length} onClick={filterKeywords}>
+          <Bot size={15} aria-hidden /> Préfiltrer les mots-clés Trends avec Gemini
+        </Action>
+      </div>
       {!canEdit && <p className="market-muted">Accès en lecture seule.</p>}
     </div>
     {workspace.failure && <div className="market-alert" role="alert">
@@ -159,9 +244,14 @@ function Workspace({ prefs, select, switching, step, setStep }: {
         <Action key={key} aria-pressed={key === step} onClick={() => { setStep(key); notify(""); }}><Icon size={16} aria-hidden /> {index + 1}. {label}</Action>
       )}
     </nav>
-    {(assistantBusy || notice) && <p className="market-notice" role="status"><Sparkles size={16} aria-hidden /> {assistantBusy ? "Recherche IA en cours…" : notice}</p>}
-    {shared && <fieldset className="market-stage" disabled={!canEdit || Boolean(workspace.conflict) || switching}>
-      {step === "trends" && <TrendsStep {...shared} {...ai} />}
+    {(assistantBusy || notice) && <div className="market-actions">
+      <p className="market-notice" role="status"><Sparkles size={16} aria-hidden /> {
+        cancelling ? "Annulation et sauvegarde…" : assistantBusy ? progress || "Recherche IA en cours…" : notice
+      }</p>
+      {progress && <Action disabled={cancelling} onClick={() => { setCancelling(true); job.current?.abort(); }}>Annuler</Action>}
+    </div>}
+    {shared && <fieldset className="market-stage" disabled={!canEdit || Boolean(workspace.conflict) || switching || assistantBusy}>
+      {step === "trends" && <TrendsStep {...shared} {...ai} intake={classify} />}
       {step === "monthly" && <MonthlyStep {...shared} />}
       {step === "cities" && <CitiesStep {...shared} />}
       {step === "filter" && <FilterStep {...shared} />}
