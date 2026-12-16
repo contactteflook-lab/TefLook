@@ -5,15 +5,17 @@ import { competitorProduct, keyOf, metricsSchema, scopeSchema, upsertKeyword, ty
 const keyword = z.string().trim().min(1).max(250);
 const scope = scopeSchema.extend({ topic: scopeSchema.shape.topic.default("teflook") });
 const batch = <T extends z.ZodTypeAny>(item: T) => z.array(item).min(1).max(100);
-const tiktok = tiktokAd.omit({ id: true, discovery: true, source: true, likes: true }).extend({ keyword });
-const facebook = facebookAd.omit({ id: true, discovery: true, source: true, productVerified: true }).extend({ keyword });
+const evidence = z.object({ text: z.string().max(700), landingUrl: z.string().max(4096).optional() }).optional();
+const tiktok = tiktokAd.omit({ id: true, discovery: true, source: true, likes: true }).extend({ keyword, evidence });
+const facebook = facebookAd.omit({ id: true, discovery: true, source: true, productVerified: true }).extend({ keyword, evidence });
+const adScope = scope.extend({ filterEcommerceOnly: z.boolean().optional() });
 
 export const payloadSchema = z.discriminatedUnion("target", [
-  scope.extend({
+  adScope.extend({
     target: z.literal("tiktok_ads"),
     items: batch(tiktok.refine((item) => Boolean(adDetailUrl("tiktok", item.adLink)), "Lien Top Ads invalide.")),
   }),
-  scope.extend({
+  adScope.extend({
     target: z.literal("facebook_library"), enrich: z.boolean().optional(),
     items: batch(facebook.refine((item) => Boolean(adDetailUrl("facebook", item.adLink)) &&
       (!item.productLink || Boolean(webUrl(item.productLink))), "Lien Meta ou produit invalide.")),
@@ -28,6 +30,7 @@ export const payloadSchema = z.discriminatedUnion("target", [
 ]);
 
 export type Payload = z.infer<typeof payloadSchema>;
+export type AdPayload = Extract<Payload, { target: "facebook_library" | "tiktok_ads" }>;
 
 type StoredAd = { id: string; adLink: string };
 function putAd<T extends StoredAd>(rows: { keyword: string; ads: T[] }[] | undefined, keyword: string,
@@ -49,7 +52,7 @@ export function mergeImport(market: Market, payload: Payload): Market {
   switch (payload.target) {
     case "tiktok_ads": {
       let tiktokAds = market.tiktokAds;
-      for (const { keyword, ...ad } of payload.items) {
+      for (const { keyword, evidence: _evidence, ...ad } of payload.items) {
         tiktokAds = putAd(tiktokAds, keyword, {
           ...ad, discovery: "verified", source: "extension", likes: ad.exactLikes === undefined ? undefined : likesRange(ad.exactLikes),
         }, (link) => adDetailUrl("tiktok", link)?.pathname.split("/")[4]);
@@ -58,7 +61,7 @@ export function mergeImport(market: Market, payload: Payload): Market {
     }
     case "facebook_library": {
       let facebookAds = market.facebookAds;
-      for (const { keyword, ...ad } of payload.items) {
+      for (const { keyword, evidence: _evidence, ...ad } of payload.items) {
         facebookAds = putAd(facebookAds, keyword, { ...ad, discovery: "verified", source: "extension" },
           (link) => adDetailUrl("facebook", link)?.searchParams.get("id"));
       }

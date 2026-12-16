@@ -1,37 +1,16 @@
-import { NextResponse } from "next/server";
 import { getSupabaseResearchClient } from "@/lib/supabase-research";
 import { emptyMarket, marketSchema } from "@/app/tl-k9x4m-control-7v2p/hunter/market-model";
 import { checkProduct } from "@/app/tl-k9x4m-control-7v2p/hunter/market-data/verify-ad/check";
-import { extensionKey, validExtensionKey } from "./key";
+import { extensionAuthError, extensionOptions, extensionReply, workspaceTable } from "../extension-http";
+import { ecommerceDecisions } from "./ecommerce";
 import { mergeImport, payloadSchema, type Payload } from "./payload";
 
 export const runtime = "nodejs";
 
 const maxBytes = 1_000_000;
-const workspaceTable = "hunter_market_workspaces";
-
-function extensionOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  return origin && /^chrome-extension:\/\/[a-p]{32}$/.test(origin) ? origin : null;
-}
-
-function headersFor(request: Request) {
-  const origin = extensionOrigin(request);
-  return {
-    "Cache-Control": "private, no-store",
-    Vary: "Origin",
-    ...(origin && { "Access-Control-Allow-Origin": origin }),
-  };
-}
 
 export function OPTIONS(request: Request) {
-  if (!extensionOrigin(request)) return new Response(null, { status: 403, headers: headersFor(request) });
-  return new Response(null, { status: 204, headers: {
-    ...headersFor(request),
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, x-teflook-ext-key",
-    "Access-Control-Max-Age": "600",
-  } });
+  return extensionOptions(request, "POST");
 }
 
 async function readPayload(request: Request) {
@@ -75,10 +54,9 @@ async function enrichMeta(payload: Extract<Payload, { target: "facebook_library"
 }
 
 export async function POST(request: Request) {
-  const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: headersFor(request) });
-  if (request.headers.has("origin") && !extensionOrigin(request)) return reply({ error: "Origine refusée." }, 403);
-  if (!extensionKey()) return reply({ error: "EXTENSION_SYNC_SECRET doit être configurée sur le serveur TefLook." }, 503);
-  if (!validExtensionKey(request.headers.get("x-teflook-ext-key"))) return reply({ error: "Clé Extension invalide." }, 401);
+  const reply = (body: unknown, status = 200) => extensionReply(request, body, status);
+  const denied = extensionAuthError(request);
+  if (denied) return denied;
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return reply({ error: "Envoyez un document JSON." }, 415);
   }
@@ -92,7 +70,20 @@ export async function POST(request: Request) {
   const payload = parsed.data;
   const { track, country, topic } = payload;
   const scope = { track, country, topic };
+  let filteredOut: number | undefined;
   try {
+    if ((payload.target === "facebook_library" || payload.target === "tiktok_ads") && payload.filterEcommerceOnly) {
+      try {
+        const keep = await ecommerceDecisions(payload, request.signal);
+        const originalCount = payload.items.length;
+        if (payload.target === "facebook_library") payload.items = payload.items.filter((_, index) => keep[index]);
+        else payload.items = payload.items.filter((_, index) => keep[index]);
+        filteredOut = originalCount - payload.items.length;
+      } catch (error) {
+        console.error("Hunter extension Gemini filter", error instanceof Error ? error.name : undefined);
+        return reply({ error: "Le filtre Gemini est indisponible ou a renvoyé une réponse invalide. Réessayez l’envoi." }, 503);
+      }
+    }
     if (payload.target === "facebook_library" && payload.enrich) payload.items = await enrichMeta(payload, request.signal);
     const db = getSupabaseResearchClient();
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -101,14 +92,14 @@ export async function POST(request: Request) {
       const previous = data ? marketSchema.parse(data.market) : emptyMarket;
       const market = mergeImport(previous, payload);
       if (JSON.stringify(previous) === JSON.stringify(market)) {
-        return reply({ imported: payload.items.length, scope, revision: data?.revision ?? 0, unchanged: true });
+        return reply({ imported: payload.items.length, filteredOut, scope, revision: data?.revision ?? 0, unchanged: true });
       }
       const revision = (data?.revision ?? 0) + 1;
       const next = { market, revision, receipt: crypto.randomUUID(), updated_at: new Date().toISOString() };
       const saved = data
         ? await db.from(workspaceTable).update(next).match({ ...scope, revision: data.revision }).select("revision").maybeSingle()
         : await db.from(workspaceTable).insert({ ...scope, ...next }).select("revision").single();
-      if (saved.data) return reply({ imported: payload.items.length, scope, revision });
+      if (saved.data) return reply({ imported: payload.items.length, filteredOut, scope, revision });
       if (saved.error && saved.error.code !== "23505") throw saved.error;
     }
     return reply({ error: "L’espace a changé pendant la capture. Réessayez l’envoi." }, 409);

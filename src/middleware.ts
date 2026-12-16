@@ -31,7 +31,8 @@ export async function middleware(req: NextRequest) {
   const isLoginPage = pathname === ADMIN_LOGIN_PATH;
 
   // These handlers validate their own credentials.
-  if (pathname === "/api/ai-bridge/snapshot" || pathname === "/api/admin/hunter/extension-import") {
+  if (pathname === "/api/ai-bridge/snapshot" || pathname === "/api/admin/hunter/extension-import" ||
+    pathname === "/api/admin/hunter/extension-queue") {
     return NextResponse.next();
   }
 
