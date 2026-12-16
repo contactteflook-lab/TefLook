@@ -383,14 +383,9 @@ export default function AdminUpsellsPage() {
       {!canEdit && <AdminReadOnlyBanner />}
 
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300">
-          La table <code className="font-mono font-bold">public.upsell_offers</code>{" "}
-          n&apos;est pas encore créée dans Supabase. Exécutez la migration{" "}
-          <code className="font-mono font-bold">
-            20261206050000_create_upsell_offers.sql
-          </code>{" "}
-          dans votre Supabase SQL Editor.
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          Les offres complémentaires sont indisponibles. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {/* KPI Summary Cards */}

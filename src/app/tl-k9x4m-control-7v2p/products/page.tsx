@@ -64,7 +64,7 @@ import {
   useArabicKeyboard,
 } from "@/components/admin/ArabicVirtualKeyboard";
 import { fetchStorefrontCategories } from "@/lib/categories-service";
-import { compressImages, formatBytes } from "@/utils/compressImage";
+import { compressImages } from "@/utils/compressImage";
 
 type HunterDraft = { title: string; cost: number; image: string; description: string };
 
@@ -194,25 +194,8 @@ export default function AdminProductsPage() {
   const [imageInputTab, setImageInputTab] = useState<"upload" | "url">("upload");
   const [pendingImageUrl, setPendingImageUrl] = useState("");
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadStatusText, setUploadStatusText] = useState("Compression et envoi...");
   const [isDraggingImages, setIsDraggingImages] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Supabase Storage Egress Optimization (Base64 -> product-images) state
-  const [storageScan, setStorageScan] = useState<{
-    checked: boolean;
-    productsWithBase64Count: number;
-    categoriesWithBase64Count: number;
-    totalBase64Images: number;
-    estimatedBase64Mb: number;
-  }>({
-    checked: false,
-    productsWithBase64Count: 0,
-    categoriesWithBase64Count: 0,
-    totalBase64Images: 0,
-    estimatedBase64Mb: 0,
-  });
-  const [isMigratingImages, setIsMigratingImages] = useState(false);
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
     setToast({ message, type });
@@ -292,57 +275,12 @@ export default function AdminProductsPage() {
     });
   }
 
-  async function scanBase64StorageStatus() {
-    try {
-      const res = await fetch("/api/admin/migrate-images", { cache: "no-store" });
-      if (!res.ok) return;
-      const json = await res.json();
-      setStorageScan({
-        checked: true,
-        productsWithBase64Count: Number(json.productsWithBase64Count) || 0,
-        categoriesWithBase64Count: Number(json.categoriesWithBase64Count) || 0,
-        totalBase64Images: Number(json.totalBase64Images) || 0,
-        estimatedBase64Mb: Number(json.estimatedBase64Mb) || 0,
-      });
-    } catch {
-      // ignore scan error
-    }
-  }
-
-  async function handleMigrateBase64ToStorage() {
-    if (isMigratingImages) return;
-    setIsMigratingImages(true);
-    try {
-      const res = await adminFetch("/api/admin/migrate-images", {
-        method: "POST",
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json?.error || "Échec de la migration Storage.");
-      }
-
-      showToast(
-        `${json.migratedImages || 0} image(s) migrées vers Supabase Storage (${json.freedMb || 0} Mo libérés en DB) !`
-      );
-      await Promise.all([syncProductsFromServer(), scanBase64StorageStatus()]);
-      router.refresh();
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Erreur lors de la migration Storage.",
-        "error"
-      );
-    } finally {
-      setIsMigratingImages(false);
-    }
-  }
-
   useEffect(() => {
     setProducts(getAdminProducts());
     setCategories(mapAdminCategoryList(getAdminCategories()));
 
     // Synchronize if server has fresher products and categories
     void syncProductsFromServer();
-    void scanBase64StorageStatus();
     void fetchStorefrontCategories({ fresh: true }).then((cats) => {
       if (cats.length > 0) {
         setCategories(mapAdminCategoryList(cats));
@@ -557,7 +495,6 @@ export default function AdminProductsPage() {
     const hitLimit = imageFiles.length > remainingSlots;
 
     setIsUploading(true);
-    setUploadStatusText("Compression et envoi...");
     try {
       // 1. Client-side parallel WebP compression (< 180 KB, max 1200px, preserves alpha)
       const compressedItems = await compressImages(filesToUpload, {
@@ -565,19 +502,6 @@ export default function AdminProductsPage() {
         quality: 0.78,
         targetMaxBytes: 180 * 1024,
       });
-
-      const totalOriginalBytes = compressedItems.reduce(
-        (sum, item) => sum + item.originalSize,
-        0
-      );
-      const totalCompressedBytes = compressedItems.reduce(
-        (sum, item) => sum + item.compressedSize,
-        0
-      );
-
-      setUploadStatusText(
-        `Envoi optimisé (${formatBytes(totalOriginalBytes)} → ${formatBytes(totalCompressedBytes)})...`
-      );
 
       // 2. Parallel upload of compressed WebP assets to Supabase Storage ("products" bucket)
       const results = await Promise.all(
@@ -601,20 +525,15 @@ export default function AdminProductsPage() {
         images: normalizeProductImages({ images: [...prev.images, ...results] }),
       }));
 
-      const savingsLabel =
-        totalOriginalBytes > totalCompressedBytes
-          ? ` (${formatBytes(totalOriginalBytes)} → ${formatBytes(totalCompressedBytes)})`
-          : ` (${formatBytes(totalCompressedBytes)})`;
-
       if (hitLimit) {
         showToast(
-          `${results.length} image(s) ajoutée(s)${savingsLabel} — limite maximale de ${MAX_PRODUCT_IMAGES} images.`
+          `${results.length} image(s) ajoutée(s). La limite de ${MAX_PRODUCT_IMAGES} images est atteinte.`
         );
       } else {
         showToast(
           results.length > 1
-            ? `${results.length} images importées${savingsLabel} !`
-            : `Image importée${savingsLabel} !`
+            ? `${results.length} images importées !`
+            : "Image importée !"
         );
       }
     } catch (err) {
@@ -622,12 +541,11 @@ export default function AdminProductsPage() {
       showToast(
         err instanceof Error
           ? err.message
-          : "Erreur lors de la compression ou de l'envoi de l'image.",
+          : "Impossible d’envoyer l’image. Réessayez.",
         "error"
       );
     } finally {
       setIsUploading(false);
-      setUploadStatusText("Compression et envoi...");
     }
   }
 
@@ -654,7 +572,7 @@ export default function AdminProductsPage() {
 
     if (trimmed.toLowerCase().startsWith("data:image/")) {
       showToast(
-        "Les URLs Base64 sont bloquées pour économiser la base de données. Utilisez l'onglet Importer pour envoyer vers Supabase Storage.",
+        "Cette adresse d’image est incompatible. Ajoutez l’image depuis l’onglet Importer.",
         "error"
       );
       return;
@@ -944,7 +862,7 @@ export default function AdminProductsPage() {
         for (const id of targetIds) delete next[id];
         return next;
       });
-      showToast(`${targetIds.length} produit(s) mis à jour dans Supabase !`);
+      showToast(`${targetIds.length} produit(s) mis à jour !`);
       await syncProductsFromServer();
       router.refresh();
     } catch (err) {
@@ -1129,55 +1047,6 @@ export default function AdminProductsPage() {
 
         {!canEditProducts && <AdminReadOnlyBanner />}
 
-        {/* Supabase Storage & Database Egress Optimizer Utility */}
-        {storageScan.checked && storageScan.totalBase64Images > 0 ? (
-          <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-start gap-3">
-              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
-                <AlertTriangle size={20} />
-              </div>
-              <div>
-                <h3 className="text-xs sm:text-sm font-extrabold text-foreground">
-                  Migration d’images Base64
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  <strong>{storageScan.totalBase64Images}</strong> image(s) Base64 (~
-                  <strong>{storageScan.estimatedBase64Mb} Mo</strong>) sont encore stockées dans{" "}
-                  <code className="font-mono">public.products</code> /{" "}
-                  <code className="font-mono">public.categories</code>. Migrez-les en 1 clic vers le bucket{" "}
-                  <code className="font-mono font-bold">product-images</code> pour réduire votre egress de 95%+.
-                </p>
-              </div>
-            </div>
-
-            {canEditProducts && (
-              <Button
-                type="button"
-                disabled={isMigratingImages}
-                onClick={() => void handleMigrateBase64ToStorage()}
-                className="shrink-0 bg-[#2A7B7B] hover:bg-[#226666] text-white font-bold text-xs rounded-xl gap-2 cursor-pointer"
-              >
-                {isMigratingImages ? (
-                  <LoaderCircle size={15} className="animate-spin" />
-                ) : (
-                  <Upload size={15} />
-                )}
-                <span>
-                  {isMigratingImages
-                    ? "Migration Storage en cours..."
-                    : "Migrer Base64 → Storage (1 clic)"}
-                </span>
-              </Button>
-            )}
-          </div>
-        ) : storageScan.checked ? (
-          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 size={14} />
-              Stockage Média Optimisé (bucket <code className="font-mono">product-images</code>) · 0 image Base64 en PostgreSQL
-            </span>
-          </div>
-        ) : null}
 
         {/* Confirmation Modal to Clear All Products */}
         {confirmClearOpen && (
@@ -1490,7 +1359,7 @@ export default function AdminProductsPage() {
                           className={"flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-2 text-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring " + (isDraggingImages ? "border-primary bg-muted" : "border-input bg-background hover:bg-muted")}
                         >
                           {isUploading ? <LoaderCircle size={21} className="animate-spin" /> : <Upload size={21} />}
-                          <span>{isUploading ? uploadStatusText : isDraggingImages ? "Déposez vos photos" : "Ajouter une photo"}</span>
+                          <span>{isUploading ? "Envoi des images…" : isDraggingImages ? "Déposez vos photos" : "Ajouter une photo"}</span>
                         </button>
                       )}
                     </div>

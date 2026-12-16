@@ -7,8 +7,6 @@ import {
   AlertTriangle,
   Box,
   CheckCircle2,
-  Copy,
-  Database,
   Edit2,
   ExternalLink,
   Globe,
@@ -102,7 +100,6 @@ export default function AdminDesignHubPage() {
   const [assets, setAssets] = useState<BrandDesignAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -220,7 +217,7 @@ export default function AdminDesignHubPage() {
         throw new Error(json?.error || "Échec upload aperçu WebP.");
       }
       setForm((prev) => ({ ...prev, preview_image_url: String(json.url) }));
-      showToast("Aperçu WebP envoyé vers Supabase Storage !");
+      showToast("Aperçu ajouté.");
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Erreur upload image.",
@@ -374,26 +371,9 @@ export default function AdminDesignHubPage() {
       </div>
 
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
-            <Database size={16} />
-            <span>
-              Exécutez <code className="font-mono font-bold">20261207020000_create_brand_lab_tables.sql</code> dans Supabase.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              await navigator.clipboard.writeText(DESIGN_SQL);
-              setCopiedSql(true);
-              setTimeout(() => setCopiedSql(false), 2500);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold cursor-pointer"
-          >
-            <Copy size={12} />
-            <span>{copiedSql ? "SQL copié !" : "Copier SQL"}</span>
-          </button>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          L’enregistrement des créations est indisponible. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {/* 4 Workspace Tabs */}
@@ -672,7 +652,7 @@ export default function AdminDesignHubPage() {
               {/* WebP Preview Uploader */}
               <div className="space-y-2">
                 <label className="block font-bold">
-                  Aperçu visuel (WebP compressé → Supabase Storage)
+                  Aperçu visuel
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -694,7 +674,7 @@ export default function AdminDesignHubPage() {
                     ) : (
                       <Upload size={13} className="mr-1.5" />
                     )}
-                    Importer aperçu WebP
+                    Importer un aperçu
                   </Button>
                   <input
                     type="url"

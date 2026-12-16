@@ -185,7 +185,7 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
           {evidence.notices.length > 0 && <p role="status" className="text-sm text-muted-foreground">{evidence.notices.join(" ")}</p>}
           <div className="admin-page-actions flex flex-wrap items-center gap-2.5">
             <Button type="button" disabled={!hasEvidence || Boolean(pending)} onClick={analyze} className="gap-2">
-              <Sparkles size={16} /> {pending === "analyze" ? "Analyse Gemini…" : "Analyser le marché"}
+              <Sparkles size={16} /> {pending === "analyze" ? "Analyse en cours…" : "Analyser le marché"}
             </Button>
             <Button type="button" variant="outline" disabled={!hasEvidence || Boolean(pending) || Boolean(savedId)} onClick={save} className="gap-2">
               <Save size={16} /> {pending === "save" ? "Enregistrement…" : "Enregistrer note"}

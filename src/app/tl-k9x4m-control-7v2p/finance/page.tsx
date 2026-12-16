@@ -4,7 +4,6 @@ import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   Calendar,
@@ -549,18 +548,9 @@ export default function AdminFinancePage() {
       </div>
 
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
-          <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-          <div>
-            Exécutez la migration{" "}
-            <code className="font-mono font-bold">
-              20261205000000_finance_cogs_and_expenses.sql
-            </code>{" "}
-            dans Supabase pour activer{" "}
-            <code className="font-mono">cost_price</code> et le journal{" "}
-            <code className="font-mono">business_expenses</code>.
-          </div>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          Les coûts des produits et le journal des dépenses sont indisponibles. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {!needsMigration &&
@@ -573,7 +563,7 @@ export default function AdminFinancePage() {
                 {kpis.missingCogsCount > 0 ? (
                   <>
                     <strong>{kpis.missingCogsCount}</strong> produit(s) livré(s) ont un{" "}
-                    <code className="font-mono font-bold">cost_price = 0 MAD</code>{" "}
+                    coût d’achat de 0 MAD{" "}
                     ({kpis.missingCogsSample.join(", ")}).
                   </>
                 ) : (

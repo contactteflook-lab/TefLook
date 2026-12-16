@@ -11,7 +11,6 @@ import {
   Minimize2,
   Plus,
   Send,
-  ShieldCheck,
   Sparkles,
   Trash2,
   X,
@@ -51,7 +50,7 @@ async function chatRequest<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTMLElement | null }) {
-  const { isSuperAdmin, role, permissions } = useAdminPermissions();
+  const { isSuperAdmin, permissions } = useAdminPermissions();
   const [open, setOpen] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [input, setInput] = useState("");
@@ -206,12 +205,6 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
     ...(sending ? [{ id: "pending", role: "user" as const, content: sending }] : []),
   ];
 
-  const roleLabel = isSuperAdmin
-    ? "Super Admin"
-    : role === "manager"
-      ? "Manager"
-      : "Viewer";
-
   const launcher = (
     <button
       type="button"
@@ -261,10 +254,6 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
               <div className="min-w-0">
                 <p className="text-xs font-extrabold truncate">
                   Assistant IA
-                </p>
-                <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                  <ShieldCheck size={10} />
-                  <span>Contexte RBAC : {roleLabel}</span>
                 </p>
               </div>
             </div>

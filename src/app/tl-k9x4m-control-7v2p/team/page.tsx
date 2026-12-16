@@ -12,7 +12,6 @@ import {
   Plus,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Trash2,
   UserCheck,
@@ -219,7 +218,7 @@ export default function AdminTeamPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || "Impossible de charger la liste de l'équipe.");
+        setError((res.status < 500 && data?.error) || "Impossible de charger la liste de l’équipe. Réessayez.");
         setStaff([]);
         return;
       }
@@ -343,7 +342,7 @@ export default function AdminTeamPage() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFormError(data?.error || "Impossible d'enregistrer le membre.");
+        setFormError((res.status < 500 && data?.error) || "Impossible d’enregistrer le membre. Réessayez.");
         return;
       }
 
@@ -376,7 +375,7 @@ export default function AdminTeamPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || "Impossible de modifier le statut.");
+        setError((res.status < 500 && data?.error) || "Impossible de modifier le statut. Réessayez.");
         return;
       }
       setStaff((prev) =>
@@ -412,7 +411,7 @@ export default function AdminTeamPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || "Impossible de supprimer ce membre.");
+        setError((res.status < 500 && data?.error) || "Impossible de supprimer ce membre. Réessayez.");
         return;
       }
       setStaff((prev) => prev.filter((m) => m.id !== member.id));
@@ -444,7 +443,7 @@ export default function AdminTeamPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setPwdError(data?.error || "Impossible de réinitialiser le mot de passe.");
+        setPwdError((res.status < 500 && data?.error) || "Impossible de réinitialiser le mot de passe. Réessayez.");
         return;
       }
       setPwdModalMember(null);
@@ -470,10 +469,6 @@ export default function AdminTeamPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#4B9393]/10 px-3 py-1 text-[11px] font-bold text-[#4B9393] mb-2">
-            <ShieldCheck size={13} />
-            Contrôle d&apos;accès granulaire (RBAC)
-          </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1A3C34]">
             Équipe &amp; Accès
           </h1>

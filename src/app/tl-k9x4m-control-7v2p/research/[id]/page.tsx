@@ -40,7 +40,7 @@ import type {
   ResearchEntryStatus,
   ResearchTargetMarket,
 } from "@/lib/supabase-research";
-import { compressImage, formatBytes } from "@/utils/compressImage";
+import { compressImage } from "@/utils/compressImage";
 import { cn } from "@/lib/utils";
 
 type LinkEntry = { label?: string; url: string };
@@ -211,7 +211,7 @@ export default function AdminResearchDossierPage() {
           })
         );
         if (!silentAuto) {
-          showToast("Dossier enregistré dans Project 2 !");
+          showToast("Dossier enregistré.");
         }
       } catch (err) {
         showToast(
@@ -292,7 +292,7 @@ export default function AdminResearchDossierPage() {
       setThumbnailUrl(data.url);
       markDirty();
       showToast(
-        `Miniature WebP (${formatBytes(compressed.compressedSize)}) enregistrée dans Project 2 !`
+        "Miniature enregistrée."
       );
     } catch (err) {
       showToast(
@@ -315,7 +315,7 @@ export default function AdminResearchDossierPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: prev, entryId }),
       });
-      showToast("Miniature supprimée de research-assets.");
+      showToast("Miniature supprimée.");
     } catch {}
   }
 
@@ -624,7 +624,7 @@ export default function AdminResearchDossierPage() {
                 disabled={uploadingThumb}
                 onClick={() => thumbInputRef.current?.click()}
                 className="size-24 rounded-2xl border-2 border-dashed border-border hover:border-[#2A7B7B] bg-muted/30 grid place-items-center text-muted-foreground hover:text-[#2A7B7B] transition cursor-pointer"
-                title="Ajouter une miniature WebP"
+                title="Ajouter une miniature"
               >
                 {uploadingThumb ? (
                   <LoaderCircle size={20} className="animate-spin" />
@@ -1087,8 +1087,7 @@ export default function AdminResearchDossierPage() {
                   Supprimer ce dossier définitivement ?
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  &quot;{productName}&quot; et toutes ses images dans{" "}
-                  <code>research-assets</code> (Project 2) seront supprimés.
+                  &quot;{productName}&quot; et toutes les images associées seront supprimés.
                 </p>
               </div>
             </div>

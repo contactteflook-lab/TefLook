@@ -202,8 +202,8 @@ export default function CustomerPersonaPage() {
           {collectionStatus && <p className="persona-remark persona-enrichment-result" role="status">{collectionStatus}</p>}
           {enrichment && <p className="persona-remark persona-enrichment-result" role="status">
             {enrichment.result.source === "gemini"
-              ? `${enrichment.result.persona.name} · ${enrichment.existing ? "Profil mis à jour" : "Persona créé"} avec Gemini.`
-              : `${enrichment.result.persona.name} · Mode local. ${enrichment.existing
+              ? `${enrichment.result.persona.name} · ${enrichment.existing ? "Profil mis à jour" : "Persona créé"}.`
+              : `${enrichment.result.persona.name} · ${enrichment.existing
                 ? "Les observations ont été associées au profil." : "Une fiche avec des extraits des observations a été créée."}`}
           </p>}
           <PersonaRawData board={board} busy={busy} save={save} onEdit={(id) => openEditor({ type: "rawData", id })} />

@@ -29,7 +29,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { compressImage, formatBytes } from "@/utils/compressImage";
+import { compressImage } from "@/utils/compressImage";
 import { extractHtmlImgUrlsClient } from "@/lib/research-doc-utils";
 import { cn } from "@/lib/utils";
 
@@ -393,7 +393,7 @@ export function ResearchRichEditor({
           syncStatsAndEmit();
 
           onUploadNotify?.(
-            `Image compressée (${formatBytes(compressed.compressedSize)}) ajoutée à research-assets !`,
+            "Image ajoutée au document.",
             "success"
           );
         }
@@ -438,10 +438,10 @@ export function ResearchRichEditor({
         body: JSON.stringify({ url: urlToRemove, researchId, entryId: researchId }),
       });
       if (!res.ok) {
-        throw new Error("Suppression Storage échouée.");
+        throw new Error("Impossible de supprimer l’image. Réessayez.");
       }
       onUploadNotify?.(
-        "Image supprimée du document et du bucket research-assets.",
+        "Image supprimée du document.",
         "success"
       );
     } catch (err) {
@@ -852,7 +852,7 @@ export function ResearchRichEditor({
             }}
             onClick={() => fileInputRef.current?.click()}
             className="h-8 px-2.5 rounded-lg bg-[#2A7B7B]/12 hover:bg-[#2A7B7B] text-[#2A7B7B] hover:text-white inline-flex items-center gap-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-60"
-            title="Insérer une image (compression WebP < 200 KB vers Supabase Storage)"
+            title="Insérer une image"
           >
             {isUploadingImg ? (
               <LoaderCircle size={14} className="animate-spin" />
@@ -959,7 +959,7 @@ export function ResearchRichEditor({
         {isDragging && (
           <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-[#2A7B7B]/10">
             <div className="rounded-2xl bg-white px-5 py-3 shadow-lg text-sm font-bold text-[#2A7B7B]">
-              Déposez l&apos;image ici (compression WebP &lt; 200 KB)
+              Déposez l&apos;image ici
             </div>
           </div>
         )}
@@ -991,7 +991,7 @@ export function ResearchRichEditor({
 
         <div className="mt-6 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
           <span>
-            Astuce : Glissez-déposez ou collez (`Ctrl+V`) une image pour la compresser en WebP &lt; 200 KB vers `research-assets`. Cliquez sur un lien ou `Ctrl+K` pour le modifier.
+            Glissez-déposez ou collez une image avec Ctrl+V. Pour modifier un lien, cliquez dessus ou utilisez Ctrl+K.
           </span>
           <span className="font-mono font-semibold text-gray-500">
             {wordCount} mot{wordCount > 1 ? "s" : ""} • {docImages.length} image
@@ -1005,13 +1005,8 @@ export function ResearchRichEditor({
         <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Images intégrées dans le document ({docImages.length}) — Bucket{" "}
-              <code className="text-[#2A7B7B]">research-assets</code>
+              Images du document ({docImages.length})
             </h3>
-            <span className="text-[11px] text-muted-foreground">
-              La suppression efface l&apos;image du document et du bucket Supabase
-              Storage.
-            </span>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 md:grid-cols-5 gap-3">
@@ -1052,7 +1047,7 @@ export function ResearchRichEditor({
                       disabled={isDeleting}
                       onClick={() => void handleRemoveImageFromDocAndStorage(imgUrl)}
                       className="size-6 rounded-md bg-rose-600 hover:bg-rose-700 text-white grid place-items-center cursor-pointer disabled:opacity-60"
-                      title="Supprimer du document & du Storage"
+                      title="Supprimer l’image"
                     >
                       {isDeleting ? (
                         <LoaderCircle size={11} className="animate-spin" />

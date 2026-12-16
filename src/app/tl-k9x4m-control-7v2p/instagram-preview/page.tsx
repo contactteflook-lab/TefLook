@@ -7,7 +7,6 @@ import {
   ArrowUp,
   CheckCircle2,
   Clock,
-  Database,
   ExternalLink,
   Film,
   Grid3X3,
@@ -25,7 +24,6 @@ import {
   Send,
   Settings2,
   Smartphone,
-  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -140,9 +138,9 @@ const TEFLOOK_PALETTE = [
 ];
 
 function studioRequestError(res: Response, error: unknown, action: string): string {
-  if (typeof error === "string" && error) return error;
-  if (res.status === 413) return "Le fichier dépasse la limite d’envoi du serveur. Choisissez une image plus légère.";
-  return `${action} (HTTP ${res.status}). Consultez les journaux du Studio Instagram si l’erreur persiste.`;
+  if (res.status === 413) return "Le fichier est trop volumineux. Choisissez une image plus légère.";
+  if (res.status !== 503 && typeof error === "string" && error) return error;
+  return `${action}. Réessayez ou contactez l’assistance.`;
 }
 
 function formatBytes(bytes: number): string {
@@ -297,7 +295,6 @@ export default function AdminInstagramPreviewPage() {
   const [caption, setCaption] = useState("");
   const [showInMainGrid, setShowInMainGrid] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
-  const [lastCompressionStat, setLastCompressionStat] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Edit asset modal state
@@ -467,16 +464,11 @@ export default function AdminInstagramPreviewPage() {
     if (!file || !canEdit || isUploading) return;
 
     setIsUploading(true);
-    setLastCompressionStat(null);
     try {
       const maxDim = assetType === "highlight" ? 480 : assetType === "post" ? 1080 : 1280;
-      const { blob, originalSize, compressedSize } =
+      const { blob, originalSize } =
         await compressImageForInstagram(file, maxDim);
 
-      const savedPct =
-        originalSize > 0
-          ? Math.max(0, Math.round(((originalSize - compressedSize) / originalSize) * 100))
-          : 0;
 
       const compressedFile = new File(
         [blob],
@@ -508,12 +500,9 @@ export default function AdminInstagramPreviewPage() {
         setAssets((prev) => [json.asset, ...prev]);
         setSelectedAsset(json.asset);
       }
-      setLastCompressionStat(
-        `${formatBytes(originalSize)} → ${formatBytes(compressedSize)} (-${savedPct}%)`
-      );
       setTitle("");
       setCaption("");
-      showToast("Visuel compressé et ajouté au simulateur @teflook !");
+      showToast("Visuel ajouté au simulateur @teflook !");
     } catch {
       showToast("Erreur lors de la compression ou de l'envoi.", "error");
     } finally {
@@ -1084,15 +1073,9 @@ export default function AdminInstagramPreviewPage() {
         {!canEdit && <AdminReadOnlyBanner />}
 
         {needsMigration && (
-          <div className="space-y-2 rounded-xl border border-border bg-card p-4 sm:p-6">
-            <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-              <Database size={17} className="text-primary" />
-              Migration Studio Instagram requise
-            </div>
-            <p className="break-words text-sm text-muted-foreground">
-              Appliquez <code>supabase/migrations/20261215000000_repair_instagram_studio.sql</code> sur Supabase Account 3, puis actualisez le Studio.
-            </p>
-          </div>
+          <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+            Le Studio Instagram est temporairement indisponible. Actualisez la page ou contactez l’assistance si le problème persiste.
+          </p>
         )}
 
         <div className="grid items-start gap-4 sm:gap-6 xl:grid-cols-2">
@@ -1146,7 +1129,7 @@ export default function AdminInstagramPreviewPage() {
                   Photo de profil
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Compressée automatiquement (400×400 WebP).
+                  Choisissez une image pour votre photo de profil.
                 </p>
                 <input
                   ref={avatarInputRef}
@@ -1507,22 +1490,16 @@ export default function AdminInstagramPreviewPage() {
               {isUploading ? (
                 <>
                   <LoaderCircle size={16} className="animate-spin me-2" />
-                  Compression &amp; envoi...
+                  Envoi en cours…
                 </>
               ) : (
                 <>
                   <Upload size={16} className="me-2" />
-                  Téléverser &amp; Compresser (WebP)
+                  Importer un visuel
                 </>
               )}
             </Button>
 
-            {lastCompressionStat && (
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-bold text-emerald-700">
-                <Sparkles size={13} />
-                Compressé : {lastCompressionStat}
-              </span>
-            )}
           </div>
         </div>
 

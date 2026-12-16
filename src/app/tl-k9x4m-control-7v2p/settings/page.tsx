@@ -11,6 +11,7 @@ export default async function AdminSettingsPage({
 }) {
   const { section } = await searchParams;
   const isWhatsApp = (Array.isArray(section) ? section[0] : section) === "whatsapp";
+  const whatsappAvailable = Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 
   return (
     <div className="space-y-5 lg:space-y-6">
@@ -27,7 +28,11 @@ export default async function AdminSettingsPage({
         />
         {isWhatsApp ? (
           <div className="space-y-4">
-            <WhatsAppCloudSettings />
+            {!whatsappAvailable && (
+              <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+                L’envoi de messages WhatsApp depuis la console est indisponible. Contactez l’assistance pour l’activer.
+              </p>
+            )}
             <AdminPushNotificationSettings />
           </div>
         ) : (
@@ -35,51 +40,5 @@ export default async function AdminSettingsPage({
         )}
       </div>
     </div>
-  );
-}
-
-function WhatsAppCloudSettings() {
-  const groups = [
-    {
-      label: "Connexion à l’API",
-      configured: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
-    },
-    {
-      label: "Confirmation (FR)",
-      configured: Boolean(process.env.WHATSAPP_TEMPLATE_FR),
-    },
-    {
-      label: "Confirmation (AR)",
-      configured: Boolean(process.env.WHATSAPP_TEMPLATE_AR),
-    },
-    {
-      label: "Rappel (FR)",
-      configured: Boolean(process.env.WHATSAPP_TEMPLATE_REMINDER_FR),
-    },
-    {
-      label: "Rappel (AR)",
-      configured: Boolean(process.env.WHATSAPP_TEMPLATE_REMINDER_AR),
-    },
-    {
-      label: "Expédition",
-      configured: Boolean(process.env.WHATSAPP_TEMPLATE_SHIPPED),
-    },
-  ];
-
-  return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-6">
-      <h2 className="font-display text-lg font-bold text-foreground">WhatsApp Cloud API et modèles</h2>
-      <p className="text-sm text-muted-foreground">
-        Les identifiants et les modèles approuvés dans Meta se règlent dans les variables du déploiement.
-      </p>
-      <dl className="divide-y divide-border text-sm">
-        {groups.map(({ label, configured }) => (
-          <div key={label} className="flex justify-between gap-3 py-2">
-            <dt>{label}</dt>
-            <dd className="text-muted-foreground">{configured ? "Configuré" : "À configurer"}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   );
 }

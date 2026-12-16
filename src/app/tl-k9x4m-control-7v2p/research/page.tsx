@@ -10,8 +10,6 @@ import {
   Bot,
   Check,
   CheckCircle2,
-  Copy,
-  Database,
   Download,
   ExternalLink,
   Factory,
@@ -78,7 +76,6 @@ export default function AdminResearchPage() {
   const [entries, setEntries] = useState<ProductResearchEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   // Filters
   const [marketFilter, setMarketFilter] = useState<"all" | ResearchTargetMarket>(
@@ -110,12 +107,6 @@ export default function AdminResearchPage() {
   const [scanResults, setScanResults] = useState<ScannedProductOpportunity[]>(
     []
   );
-  const [scanNotices, setScanNotices] = useState<string[]>([]);
-  const [scanMeta, setScanMeta] = useState<{
-    serpapiUsed: boolean;
-    geminiUsed: boolean;
-    groundingSources: Array<{ title: string; url: string }>;
-  } | null>(null);
   const [addingScanId, setAddingScanId] = useState<string | null>(null);
   const [addedScanMap, setAddedScanMap] = useState<Record<string, string>>({});
 
@@ -204,7 +195,7 @@ export default function AdminResearchPage() {
         }
       }
     } catch {
-      showToast("Erreur lors du chargement Research Lab (Project 2).", "error");
+      showToast("Impossible de charger les dossiers de recherche.", "error");
     } finally {
       setLoading(false);
     }
@@ -261,7 +252,7 @@ export default function AdminResearchPage() {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Erreur réglage cron.");
+      if (!res.ok) throw new Error(data?.error || "Impossible de modifier l’analyse automatique.");
       if (data?.settings) setScannerSettings(data.settings);
       showToast(
         nextVal
@@ -270,7 +261,7 @@ export default function AdminResearchPage() {
       );
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Impossible de modifier le cron.",
+        err instanceof Error ? err.message : "Impossible de modifier l’analyse automatique.",
         "error"
       );
     } finally {
@@ -294,7 +285,6 @@ export default function AdminResearchPage() {
     }
 
     setScanning(true);
-    setScanNotices([]);
     try {
       const res = await adminFetch("/api/research/scrape", {
         method: "POST",
@@ -311,14 +301,6 @@ export default function AdminResearchPage() {
       }
 
       setScanResults(Array.isArray(json.results) ? json.results : []);
-      setScanNotices(Array.isArray(json.notices) ? json.notices : []);
-      setScanMeta({
-        serpapiUsed: Boolean(json.serpapiUsed),
-        geminiUsed: Boolean(json.geminiUsed),
-        groundingSources: Array.isArray(json.groundingSources)
-          ? json.groundingSources
-          : [],
-      });
       showToast(
         `${(json.results || []).length} opportunité(s) trouvée(s) sur ${scanMarket} !`
       );
@@ -443,7 +425,7 @@ export default function AdminResearchPage() {
       setEntryToDelete(null);
       showToast(
         removedImgs > 0
-          ? `Fiche supprimée (${removedImgs} image(s) nettoyée(s) du bucket research-assets).`
+          ? `Fiche supprimée (${removedImgs} image(s) supprimée(s)).`
           : "Fiche supprimée."
       );
       await loadWorkspace();
@@ -544,7 +526,7 @@ export default function AdminResearchPage() {
       }
       setImportOpen(false);
       setImportRowsPreview([]);
-      showToast(`${json.insertedCount || importRowsPreview.length} fiche(s) importée(s) dans Project 2 !`);
+      showToast(`${json.insertedCount || importRowsPreview.length} fiche(s) importée(s) !`);
       await loadWorkspace();
     } catch (err) {
       showToast(
@@ -593,7 +575,7 @@ export default function AdminResearchPage() {
                 ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                 : "border-border bg-card text-muted-foreground hover:text-foreground"
             )}
-            title="Planifié tous les jours à 03:00 UTC via Vercel Cron (/api/research/cron)"
+            title="Analyse automatique chaque jour à 03 h UTC"
           >
             <Moon size={13} />
             <span>
@@ -658,34 +640,10 @@ export default function AdminResearchPage() {
         </div>
       </div>
 
-      {/* SQL Migration Notice if Project 2 tables not run yet */}
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-amber-900 dark:text-amber-300">
-            <Database size={16} />
-            <span>
-              Exécutez{" "}
-              <code className="font-mono font-bold">
-                supabase/research_project2_setup.sql
-              </code>{" "}
-              dans votre projet Supabase 2 (<code>wzqmezuquwlqwafpasxv</code>) pour activer les tables et le bucket <code>research-assets</code>.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              await navigator.clipboard.writeText(
-                "-- Exécutez le fichier d:/teflook/supabase/research_project2_setup.sql dans Project 2 SQL Editor"
-              );
-              setCopiedSql(true);
-              setTimeout(() => setCopiedSql(false), 2000);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold cursor-pointer"
-          >
-            <Copy size={12} />
-            <span>{copiedSql ? "Noté !" : "Rappel SQL"}</span>
-          </button>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          Les dossiers de recherche sont indisponibles. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {/* Automated & Manual Market Scraper Drawer */}
@@ -796,13 +754,6 @@ export default function AdminResearchPage() {
             </div>
           </form>
 
-          {scanNotices.length > 0 && (
-            <div className="rounded-xl border border-amber-300/60 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5">
-              {scanNotices.map((n, idx) => (
-                <p key={idx}>• {n}</p>
-              ))}
-            </div>
-          )}
 
           {scanResults.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-border">
@@ -810,21 +761,6 @@ export default function AdminResearchPage() {
                 <span className="font-bold text-foreground">
                   Résultats détectés ({scanResults.length})
                 </span>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                  <span>
-                    SerpApi :{" "}
-                    <strong className={scanMeta?.serpapiUsed ? "text-emerald-600" : ""}>
-                      {scanMeta?.serpapiUsed ? "Actif ✓" : "Inactif"}
-                    </strong>
-                  </span>
-                  <span>·</span>
-                  <span>
-                    Gemini Grounding :{" "}
-                    <strong className={scanMeta?.geminiUsed ? "text-emerald-600" : ""}>
-                      {scanMeta?.geminiUsed ? "Actif ✓" : "Inactif"}
-                    </strong>
-                  </span>
-                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -1731,8 +1667,7 @@ export default function AdminResearchPage() {
                   Supprimer ce dossier ?
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  {entryToDelete.product_name} — Les images dans{" "}
-                  <code>research-assets</code> (Project 2) seront également supprimées.
+                  {entryToDelete.product_name} et les images associées seront supprimés.
                 </p>
               </div>
             </div>

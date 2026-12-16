@@ -7,8 +7,6 @@ import {
   BarChart3,
   Calendar,
   CheckCircle2,
-  Copy,
-  Database,
   Eye,
   HeartHandshake,
   HelpCircle,
@@ -23,7 +21,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  ANALYTICS_SQL_MIGRATION,
   DEFAULT_MARKETING_METRICS,
   formatDurationCompact,
   type AnalyticsDateRange,
@@ -77,7 +74,6 @@ export default function AdminFunnelAnalyticsPage() {
   );
   const [data, setData] = useState<FunnelAnalyticsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   // Ads / Campaign Metrics Modal
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -164,21 +160,13 @@ export default function AdminFunnelAnalyticsPage() {
       }
 
       setIsEditModalOpen(false);
-      showToast("Données Ads & Campagnes enregistrées dans Supabase !");
+      showToast("Données Ads & Campagnes enregistrées !");
       await loadFunnel(range);
     } catch {
       showToast("Erreur réseau lors de la sauvegarde.", "error");
     } finally {
       setIsSavingMetrics(false);
     }
-  }
-
-  async function handleCopySql() {
-    try {
-      await navigator.clipboard.writeText(ANALYTICS_SQL_MIGRATION);
-      setCopiedSql(true);
-      setTimeout(() => setCopiedSql(false), 2500);
-    } catch {}
   }
 
   const k = data?.kpis;
@@ -542,7 +530,7 @@ export default function AdminFunnelAnalyticsPage() {
                 ) : (
                   <Save size={14} className="me-1.5" />
                 )}
-                Enregistrer dans Supabase
+                Enregistrer
               </Button>
             </div>
           </form>
@@ -655,32 +643,10 @@ export default function AdminFunnelAnalyticsPage() {
         </div>
       </div>
 
-      {/* Optional Supabase Migration Banner */}
       {data?.needsMigration && (
-        <div className="rounded-3xl border border-[#4B9393]/25 bg-[#F3EFE6] p-5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm font-bold text-[#1A3C34]">
-              <Database size={18} className="text-[#4B9393]" />
-              <span>
-                Tables Supabase manquantes :{" "}
-                <code className="text-[#F67D56]">
-                  {data.missingTables.join(", ")}
-                </code>
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopySql()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#4B9393]/25 px-3 py-1 text-xs font-bold text-[#4B9393] hover:bg-[#4B9393] hover:text-white transition-colors cursor-pointer"
-            >
-              <Copy size={13} />
-              <span>{copiedSql ? "SQL copié !" : "Copier le SQL Supabase"}</span>
-            </button>
-          </div>
-          <p className="text-xs text-[#1A3C34]/75">
-            Exécutez cette migration dans votre éditeur SQL Supabase pour commencer l&apos;enregistrement automatique des événements visiteurs et des données campagnes.
-          </p>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          Certaines données du parcours d’achat sont indisponibles. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {isLoading && !data ? (

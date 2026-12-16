@@ -141,7 +141,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
         setNotice("Modèle envoyé.");
       }
       if (result.source) {
-        setNotice(result.source === "gemini" ? "Analyse mise à jour." : "Analyse de base mise à jour. Gemini est indisponible.");
+        setNotice(result.source === "gemini" ? "Analyse mise à jour." : "Analyse limitée mise à jour. Relancez l’analyse pour obtenir des résultats plus complets.");
       }
       await load();
       refreshList();

@@ -300,7 +300,7 @@ export default function AdminCategoriesPage() {
   function handleSyncOfficialPillars() {
     requestReset({
       message:
-        "Voulez-vous vraiment réinitialiser / synchroniser les 6 piliers officiels TefLook par défaut dans Supabase ?",
+        "Voulez-vous vraiment restaurer les 6 piliers TefLook par défaut ?",
       confirmLabel: "Oui, réinitialiser",
       successMessage: "Paramètres réinitialisés par défaut",
       onConfirm: async () => {
@@ -387,7 +387,7 @@ export default function AdminCategoriesPage() {
       {isLoading && categories.length === 0 ? (
         <div className="py-12 flex items-center justify-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle size={18} className="animate-spin text-brand-teal" />
-          Chargement des piliers depuis Supabase...
+          Chargement des piliers…
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

@@ -604,7 +604,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
               <div role="status" className={isOffline || showConnectionNotice ? "admin-offline-status" : "sr-only"}>
                 {(isOffline || showConnectionNotice) && <WifiOff size={15} aria-hidden="true" />}
-                {isOffline && <span>Hors connexion · Aperçu en cache</span>}
+                {isOffline && <span>Hors connexion · Dernières données disponibles</span>}
                 {showConnectionNotice && <span className="admin-offline-notice">{ADMIN_CONNECTION_REQUIRED}</span>}
               </div>
 

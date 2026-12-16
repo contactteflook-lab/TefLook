@@ -4,8 +4,6 @@ import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
-  Copy,
-  Database,
   Eye,
   Inbox,
   LoaderCircle,
@@ -19,7 +17,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  CONTACT_MESSAGES_SQL_MIGRATION,
   type ContactMessageItem,
   type ContactMessageStatus,
 } from "@/lib/community-submissions";
@@ -36,7 +33,6 @@ export default function AdminContactMessagesPage() {
   const [messages, setMessages] = useState<ContactMessageItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | ContactMessageStatus>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedMessage, setSelectedMessage] =
@@ -176,14 +172,6 @@ export default function AdminContactMessagesPage() {
     }
   }
 
-  async function handleCopySql() {
-    try {
-      await navigator.clipboard.writeText(CONTACT_MESSAGES_SQL_MIGRATION);
-      setCopiedSql(true);
-      setTimeout(() => setCopiedSql(false), 2500);
-    } catch {}
-  }
-
   const unreadCount = messages.filter((m) => m.status === "unread").length;
 
   const filtered = messages.filter((msg) => {
@@ -247,29 +235,10 @@ export default function AdminContactMessagesPage() {
 
       {!canEditMessages && <AdminReadOnlyBanner />}
 
-      {/* Migration Banner if needed */}
       {needsMigration && (
-        <div className="rounded-3xl border border-[#4B9393]/25 bg-[#F3EFE6] p-5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#1A3C34]">
-              <Database size={18} className="text-[#4B9393]" />
-              <span>
-                Mise à jour / création table <code className="text-[#F67D56]">contact_messages</code> requise
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopySql()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#4B9393]/25 px-3 py-1 text-xs font-bold text-[#4B9393] hover:bg-[#4B9393] hover:text-white transition-colors cursor-pointer"
-            >
-              <Copy size={13} />
-              <span>{copiedSql ? "SQL copié !" : "Copier le SQL Supabase"}</span>
-            </button>
-          </div>
-          <p className="text-xs text-[#1A3C34]/75">
-            Exécutez ce script dans votre éditeur SQL Supabase pour activer la gestion complète et le statut Lu / Non lu.
-          </p>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          La gestion des messages est indisponible. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {/* Filter Tabs + Search */}

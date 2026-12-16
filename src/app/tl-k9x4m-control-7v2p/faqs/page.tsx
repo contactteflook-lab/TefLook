@@ -363,10 +363,9 @@ export default function AdminFaqsPage() {
       {!canEdit && <AdminReadOnlyBanner />}
 
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300">
-          La table <code className="font-mono font-bold">public.faqs</code> n&apos;est pas encore créée dans Supabase. Exécutez la migration{" "}
-          <code className="font-mono font-bold">20261204010000_cms_inventory_faqs_coupons.sql</code> dans votre SQL Editor.
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          La gestion des FAQ est indisponible. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {/* Scope Tabs */}

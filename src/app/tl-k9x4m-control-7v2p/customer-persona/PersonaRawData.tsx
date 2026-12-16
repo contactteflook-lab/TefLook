@@ -136,7 +136,7 @@ export function PersonaRawData({ board, busy, save, onEdit }: {
             <button type="button" disabled={busy || !selected.size} onClick={() => setChosen([])}>Vider la sélection</button>
           </div>
         </div>
-        <p className="persona-muted">Sélectionnez les observations sans persona ou déjà associées au profil choisi. Gemini complète les champs vides et ajoute les activités observées.</p>
+        <p className="persona-muted">Sélectionnez les observations sans persona ou déjà associées au profil choisi. L’analyse complète les champs vides et ajoute les activités observées.</p>
         <div className="persona-actions">
           <span className="persona-muted" aria-live="polite">{selected.size} / {MAX_ENRICHMENT_ENTRIES} sélectionnées</span>
           <button type="button" className="persona-primary" disabled={busy || selected.size === 0} onClick={() => void enrich()}>

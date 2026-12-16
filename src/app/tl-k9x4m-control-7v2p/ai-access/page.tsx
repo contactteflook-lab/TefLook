@@ -86,7 +86,7 @@ export default function AiAccessPage() {
       const snapshot = await requestBridge<Record<string, unknown>>(`${API_PATH}?preview=1`);
       setPreview(JSON.stringify(snapshot, null, 2));
     } catch {
-      setError("Impossible de charger l’aperçu JSON.");
+      setError("Impossible d’afficher les données partagées. Réessayez.");
     } finally {
       setPending(null);
     }
@@ -155,7 +155,7 @@ export default function AiAccessPage() {
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="outline" disabled={!permissions || pending !== null} onClick={() => void showPreview()}>
           <FileJson size={16} aria-hidden="true" />
-          Preview Snapshot JSON
+          Aperçu des données partagées
         </Button>
         <p role="status" className="text-sm text-muted-foreground">
           {pending === "save" ? "Enregistrement…" : pending === "preview" ? "Chargement de l’aperçu…" : notice}
@@ -163,7 +163,7 @@ export default function AiAccessPage() {
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {preview !== null && (
-        <pre tabIndex={0} aria-label="Aperçu du snapshot JSON" className="max-h-96 overflow-auto rounded-2xl bg-slate-950 p-5 text-xs leading-relaxed text-slate-100">
+        <pre tabIndex={0} aria-label="Aperçu des données partagées" className="max-h-96 overflow-auto rounded-2xl bg-slate-950 p-5 text-xs leading-relaxed text-slate-100">
           {preview}
         </pre>
       )}

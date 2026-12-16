@@ -77,7 +77,6 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
           }
         }}>
           <div className="persona-panel-heading"><div><h2>Simuler une réaction</h2><p>Testez un hook, un Reel, une offre, un prix ou une question.</p></div>
-            <span className="persona-engine"><Sparkles size={15} /> {board.geminiConfigured ? "Gemini" : "Mode local"}</span>
           </div>
           <div className="persona-form-top">
             <PriorityFilter tier={tier} onChange={setTier} disabled={busy} />
@@ -110,7 +109,6 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
           return <article className="persona-panel persona-prediction" key={prediction.id}>
             <div className="persona-prediction-meta">
               <time dateTime={prediction.created_at}>{dateFormat.format(new Date(prediction.created_at))}</time>
-              <span className="persona-engine">{prediction.source === "gemini" ? "Gemini" : "Mode local"}</span>
               {remark && <strong data-verdict={remark.verdict} className="persona-verdict">{VERDICTS[remark.verdict]}</strong>}
             </div>
             <h3>{prediction.question}</h3>
@@ -128,7 +126,7 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
       <aside className="persona-panel persona-memory" aria-label="Mémoire des Remarques">
         <details open>
           <summary><BookOpen size={18} /> Mémoire des Remarques <span>{memory.length}</span><ChevronDown size={16} /></summary>
-          <p>Gemini s’appuie sur les validations S7i7a et les corrections Ghalta. Les remarques « {VERDICTS.unknown} » restent en attente de validation.</p>
+          <p>Les simulations s’appuient sur les validations S7i7a et les corrections Ghalta. Les remarques « {VERDICTS.unknown} » restent en attente de validation.</p>
           {memory.length === 0 && <p className="persona-muted">Les validations enregistrées apparaîtront ici.</p>}
           <div className="persona-memory-list">
             {memory.map((remark) => {

@@ -7,8 +7,6 @@ import {
   BellOff,
   BellRing,
   CheckCircle2,
-  Copy,
-  Database,
   LoaderCircle,
   MessageSquare,
   Package,
@@ -34,31 +32,6 @@ const DEFAULT_PREFS: PushPreferences = {
   notify_stock: true,
   is_enabled: true,
 };
-
-const PUSH_SQL_MIGRATION = `CREATE TABLE IF NOT EXISTS public.admin_push_subscriptions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id TEXT NOT NULL,
-  user_email TEXT NOT NULL,
-  endpoint TEXT NOT NULL UNIQUE,
-  p256dh TEXT NOT NULL,
-  auth TEXT NOT NULL,
-  notify_orders BOOLEAN NOT NULL DEFAULT true,
-  notify_messages BOOLEAN NOT NULL DEFAULT true,
-  notify_reviews BOOLEAN NOT NULL DEFAULT true,
-  notify_stock BOOLEAN NOT NULL DEFAULT true,
-  is_enabled BOOLEAN NOT NULL DEFAULT true,
-  user_agent TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-ALTER TABLE public.admin_push_subscriptions ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Staff manage own push subscriptions" ON public.admin_push_subscriptions;
-CREATE POLICY "Staff manage own push subscriptions"
-  ON public.admin_push_subscriptions
-  FOR ALL
-  TO authenticated
-  USING (auth.uid()::text = user_id)
-  WITH CHECK (auth.uid()::text = user_id);`;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const normalized = base64String
@@ -125,7 +98,6 @@ export function AdminPushNotificationSettings() {
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null
   );
   const [needsMigration, setNeedsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
@@ -227,7 +199,7 @@ export function AdminPushNotificationSettings() {
       const applicationServerKey = tryDecodeVapidPublicKey(activePublicKey);
       if (!applicationServerKey) {
         showFeedback(
-          "Clé publique VAPID invalide (NEXT_PUBLIC_VAPID_PUBLIC_KEY doit décoder en 65 octets).",
+          "Impossible d’activer les notifications. Contactez l’assistance si le problème persiste.",
           "error"
         );
         return;
@@ -259,7 +231,7 @@ export function AdminPushNotificationSettings() {
       if (!res.ok) {
         if (json?.needsMigration) setNeedsMigration(true);
         showFeedback(
-          json?.error || "Impossible d'enregistrer la souscription push.",
+          "Impossible d’activer les notifications sur cet appareil. Réessayez.",
           "error"
         );
         return;
@@ -268,7 +240,7 @@ export function AdminPushNotificationSettings() {
       setIsSubscribed(true);
       setCurrentEndpoint(subscription.endpoint);
       setPrefs((prev) => ({ ...prev, is_enabled: true }));
-      showFeedback("Notifications Web Push activées sur cet appareil !");
+      showFeedback("Notifications activées sur cet appareil.");
     } catch (err) {
       showFeedback(
         err instanceof Error
@@ -303,7 +275,7 @@ export function AdminPushNotificationSettings() {
 
       setIsSubscribed(false);
       setCurrentEndpoint(null);
-      showFeedback("Notifications Web Push désactivées sur cet appareil.");
+      showFeedback("Notifications désactivées sur cet appareil.");
     } finally {
       setBusy(false);
     }
@@ -341,7 +313,7 @@ export function AdminPushNotificationSettings() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showFeedback(json?.error || "Échec du test push.", "error");
+        showFeedback("Impossible d’envoyer une notification de test. Réessayez.", "error");
         return;
       }
       showFeedback("Notification test envoyée ! Vérifiez votre appareil.");
@@ -396,45 +368,17 @@ export function AdminPushNotificationSettings() {
         </div>
       )}
 
-      {needsMigration && (
-        <div className="rounded-2xl border border-[#3D998A]/25 bg-[#F3EFE6] p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#1A3C34]">
-              <Database size={15} className="text-[#3D998A]" />
-              <span>
-                Table Supabase <code>admin_push_subscriptions</code> requise
-              </span>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard.writeText(PUSH_SQL_MIGRATION);
-                setCopiedSql(true);
-                setTimeout(() => setCopiedSql(false), 2500);
-              }}
-              className="h-7 rounded-lg bg-[#3D998A] text-white text-[11px] font-bold cursor-pointer"
-            >
-              <Copy size={12} className="me-1" />
-              {copiedSql ? "SQL copié !" : "Copier le SQL"}
-            </Button>
-          </div>
-        </div>
+      {(needsMigration || (!loading && !configured)) && (
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          Les notifications sur cet appareil sont momentanément indisponibles. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
-      {!loading && !configured && (
-        <div className="rounded-2xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-          <strong>Configuration VAPID requise :</strong> Ajoutez{" "}
-          <code>NEXT_PUBLIC_VAPID_PUBLIC_KEY</code> et{" "}
-          <code>VAPID_PRIVATE_KEY</code> dans vos variables d&apos;environnement (Vercel /{" "}
-          <code>.env.local</code>) pour activer l&apos;envoi Web Push.
-        </div>
-      )}
 
       {loading ? (
         <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
           <LoaderCircle size={18} className="animate-spin text-[#3D998A]" />
-          <span>Vérification de l&apos;état Web Push...</span>
+          <span>Chargement des préférences de notification…</span>
         </div>
       ) : (
         <>

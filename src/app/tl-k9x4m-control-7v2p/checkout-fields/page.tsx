@@ -8,9 +8,6 @@ import {
   ArrowUp,
   Check,
   CheckCircle2,
-  ClipboardList,
-  Copy,
-  Database,
   Eye,
   LoaderCircle,
   Package,
@@ -31,7 +28,6 @@ import {
   getAddonBoxClass,
 } from "@/components/cart/CheckoutFieldAddonIcon";
 import {
-  CHECKOUT_FIELDS_SQL_MIGRATION,
   DEFAULT_CHECKOUT_FIELDS,
   MOROCCAN_CITIES_OPTIONS,
   deleteCheckoutField,
@@ -74,7 +70,6 @@ export default function AdminCheckoutFieldsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [needsMigration, setNeedsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
   const [previewLocale, setPreviewLocale] = useState<"fr" | "ar">("fr");
   const [dirtyFieldIds, setDirtyFieldIds] = useState<Record<string, boolean>>({});
   const [optionsDrafts, setOptionsDrafts] = useState<Record<string, string>>({});
@@ -188,7 +183,7 @@ export default function AdminCheckoutFieldsPage() {
 
           if (res.needsMigration) {
             showToast(
-              "Sauvegardé localement. Exécutez le SQL ci-dessous dans Supabase pour persister en base.",
+              "Modifications conservées dans ce navigateur. Contactez l’assistance pour les appliquer à votre boutique.",
               "error"
             );
             return false;
@@ -202,7 +197,7 @@ export default function AdminCheckoutFieldsPage() {
           );
           showToast(
             options?.successMessage ||
-              "Modifications enregistrées dans Supabase !"
+              "Modifications enregistrées !"
           );
           return true;
         }
@@ -252,7 +247,7 @@ export default function AdminCheckoutFieldsPage() {
     );
     void persistFields(next, {
       successMessage:
-        successMessage || "Champ mis à jour et enregistré dans Supabase !",
+        successMessage || "Champ mis à jour et enregistré !",
       fieldIdJustSaved: id,
     });
   }
@@ -281,7 +276,7 @@ export default function AdminCheckoutFieldsPage() {
   function handleFieldBlur(fieldId: string) {
     if (!dirtyFieldIds[fieldId]) return;
     void persistFields(latestFieldsRef.current, {
-      successMessage: "Modifications du champ enregistrées dans Supabase !",
+      successMessage: "Modifications du champ enregistrées !",
       fieldIdJustSaved: fieldId,
     });
   }
@@ -298,7 +293,7 @@ export default function AdminCheckoutFieldsPage() {
     });
 
     void persistFields(next, {
-      successMessage: "Ordre des champs enregistré dans Supabase !",
+      successMessage: "Ordre des champs enregistré !",
     });
   }
 
@@ -344,7 +339,7 @@ export default function AdminCheckoutFieldsPage() {
 
       if (res.needsMigration) {
         showToast(
-          `Champ « ${target.label_fr} » supprimé localement. Exécutez le SQL pour persister dans Supabase.`,
+          `Champ « ${target.label_fr} » supprimé dans ce navigateur. Contactez l’assistance pour appliquer ce changement à votre boutique.`,
           "error"
         );
       } else {
@@ -354,11 +349,11 @@ export default function AdminCheckoutFieldsPage() {
             minute: "2-digit",
           })
         );
-        showToast(`Champ « ${target.label_fr} » supprimé de Supabase !`);
+        showToast(`Champ « ${target.label_fr} » supprimé !`);
       }
     } else {
       showToast(
-        res.error || "Erreur lors de la suppression dans Supabase.",
+        res.error || "Erreur lors de la suppression.",
         "error"
       );
     }
@@ -435,7 +430,7 @@ export default function AdminCheckoutFieldsPage() {
 
     await persistFields(next, {
       force: true,
-      successMessage: `Champ « ${labelFr} » ajouté et enregistré dans Supabase !`,
+      successMessage: `Champ « ${labelFr} » ajouté et enregistré !`,
     });
   }
 
@@ -444,7 +439,7 @@ export default function AdminCheckoutFieldsPage() {
     await persistFields(latestFieldsRef.current, {
       force: true,
       successMessage:
-        "Formulaire de commande enregistré avec succès dans Supabase !",
+        "Formulaire de commande enregistré avec succès !",
     });
   }
 
@@ -461,18 +456,10 @@ export default function AdminCheckoutFieldsPage() {
         await persistFields(next, {
           force: true,
           successMessage:
-            "Valeurs par défaut restaurées et enregistrées dans Supabase !",
+            "Valeurs par défaut restaurées et enregistrées !",
         });
       },
     });
-  }
-
-  async function handleCopySql() {
-    try {
-      await navigator.clipboard.writeText(CHECKOUT_FIELDS_SQL_MIGRATION);
-      setCopiedSql(true);
-      setTimeout(() => setCopiedSql(false), 2500);
-    } catch {}
   }
 
   const enabledFields = fields.filter((f) => f.is_enabled);
@@ -524,9 +511,8 @@ export default function AdminCheckoutFieldsPage() {
                   <strong className="text-[#1A3C34]">
                     « {fieldToDelete.label_fr} »
                   </strong>{" "}
-                  (<code className="text-xs">{fieldToDelete.field_key}</code>) ?
-                  Il sera retiré immédiatement de Supabase et du formulaire
-                  client.
+                  ?
+                  Il sera retiré du formulaire de commande.
                 </p>
               </div>
             </div>
@@ -563,14 +549,10 @@ export default function AdminCheckoutFieldsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#4B9393]/15">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#4B9393]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#4B9393]">
-              <ClipboardList size={13} />
-              <span>Constructeur Checkout COD</span>
-            </div>
             {isSaving ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EFE6] px-2.5 py-1 text-[11px] font-semibold text-[#1A3C34]">
                 <LoaderCircle size={12} className="animate-spin text-[#4B9393]" />
-                Synchronisation Supabase...
+                Enregistrement…
               </span>
             ) : hasUnsavedChanges ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#F67D56]/10 px-2.5 py-1 text-[11px] font-semibold text-[#F67D56]">
@@ -579,7 +561,7 @@ export default function AdminCheckoutFieldsPage() {
             ) : lastSavedAt ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
                 <Check size={12} />
-                Synchronisé à {lastSavedAt}
+                Enregistré à {lastSavedAt}
               </span>
             ) : null}
           </div>
@@ -626,29 +608,10 @@ export default function AdminCheckoutFieldsPage() {
 
       {!canEditCheckout && <AdminReadOnlyBanner />}
 
-      {/* Optional Supabase Migration Notice */}
       {needsMigration && (
-        <div className="rounded-3xl border border-[#4B9393]/25 bg-[#F3EFE6] p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm font-bold text-[#1A3C34]">
-              <Database size={18} className="text-[#4B9393]" />
-              <span>
-                Table ou contrainte Supabase <code className="text-[#F67D56]">checkout_fields</code> à initialiser / mettre à jour
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopySql()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#4B9393]/25 px-3 py-1 text-xs font-bold text-[#4B9393] hover:bg-[#4B9393] hover:text-white transition-colors cursor-pointer"
-            >
-              <Copy size={13} />
-              <span>{copiedSql ? "SQL copié !" : "Copier le SQL Supabase"}</span>
-            </button>
-          </div>
-          <p className="text-xs text-[#1A3C34]/75">
-            En attendant l&apos;exécution de cette requête dans l&apos;éditeur SQL Supabase, vos modifications sont actives localement dans ce navigateur.
-          </p>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          La synchronisation du formulaire est indisponible. Les modifications restent dans ce navigateur. Contactez l’assistance pour les appliquer à votre boutique.
+        </p>
       )}
 
       {/* Add Custom Field Form */}
@@ -735,7 +698,7 @@ export default function AdminCheckoutFieldsPage() {
 
             <div>
               <label className="block text-xs font-bold text-[#1A3C34] mb-1.5">
-                Clé technique (field_key)
+                Identifiant du champ
               </label>
               <input
                 type="text"
@@ -911,11 +874,8 @@ export default function AdminCheckoutFieldsPage() {
                             <span className="font-display font-bold text-sm sm:text-base text-[#1A3C34] truncate">
                               {field.label_fr || field.field_key}
                             </span>
-                            <code className="rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-[10px] font-mono font-semibold text-[#1A3C34]/75">
-                              {field.field_key}
-                            </code>
                             <span className="rounded-full bg-[#4B9393]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#4B9393]">
-                              {field.field_type}
+                              {FIELD_TYPE_OPTIONS.find((option) => option.value === field.field_type)?.label ?? field.field_type}
                             </span>
                             {isDirty && (
                               <span className="rounded-full bg-[#F67D56]/12 px-2 py-0.5 text-[10px] font-bold text-[#F67D56]">
@@ -1011,11 +971,11 @@ export default function AdminCheckoutFieldsPage() {
                               onClick={() =>
                                 void persistFields(latestFieldsRef.current, {
                                   force: true,
-                                  successMessage: `Champ « ${field.label_fr} » enregistré dans Supabase !`,
+                                  successMessage: `Champ « ${field.label_fr} » enregistré !`,
                                   fieldIdJustSaved: field.id,
                                 })
                               }
-                              title="Enregistrer ce champ dans Supabase"
+                              title="Enregistrer ce champ"
                               className={cn(
                                 "inline-flex items-center gap-1 rounded-xl px-2.5 h-8 text-[11px] font-bold border transition-colors cursor-pointer",
                                 isDirty

@@ -187,7 +187,7 @@ export function DataImportPanel({
       const data = await res.json();
       if (!res.ok || !data.success) {
         setSubmitError(
-          data.error || "Une erreur est survenue lors de l'importation vers Supabase."
+          data.error || "Une erreur est survenue lors de l'importation."
         );
         setConfirmReady(false);
         return;
@@ -377,7 +377,7 @@ export function DataImportPanel({
                 : "Glissez-déposez un fichier .csv ou .json ici"}
             </p>
             <p className="text-xs text-gray-500 mt-0.5">
-              Compatible UTF-8 Excel / Google Sheets (virgule ou point-virgule) & Backup JSON
+              Fichiers CSV d’Excel ou Google Sheets et sauvegardes JSON
             </p>
           </div>
           {selectedFileName && (
@@ -550,7 +550,7 @@ export function DataImportPanel({
           <div className="flex-1">
             <p className="font-bold">
               Confirmer l&apos;importation de {validation.validCount} ligne
-              {validation.validCount > 1 ? "s" : ""} vers Supabase ?
+              {validation.validCount > 1 ? "s" : ""} ?
             </p>
             <p className="mt-0.5 text-amber-800">
               Mode sélectionné :{" "}
@@ -569,7 +569,7 @@ export function DataImportPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
         <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
           <Info size={13} className="text-[#2A7B7B]" />
-          <span>Encodage UTF-8 (Arabe & Français préservés)</span>
+          <span>Les textes en arabe et en français sont conservés</span>
         </div>
 
         <div className="flex items-center gap-2">

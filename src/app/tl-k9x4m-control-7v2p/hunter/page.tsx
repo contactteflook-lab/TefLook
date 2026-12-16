@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
-  Database,
   ExternalLink,
   Globe2,
   LoaderCircle,
@@ -92,15 +91,12 @@ export default function ProductHunterPage() {
   >([]);
   const [scraping, setScraping] = useState(false);
   const [scrapeProgressText, setScrapeProgressText] = useState(
-    "Scraping Google Trends & Gemini..."
+    "Recherche de tendances…"
   );
   const [scrapeBanner, setScrapeBanner] = useState<{
     type: "success" | "error";
     message: string;
-    engineStatus?: { serpapi: string; gemini: string };
-    notices?: string[];
     deepLinks?: HunterScanDeepLink[];
-    groundingSources?: Array<{ title: string; url: string }>;
   } | null>(null);
 
   // Pipeline state
@@ -162,7 +158,7 @@ export default function ProductHunterPage() {
       setNeedsMigration(false);
       setDataset(data.datasets || EMPTY_DATASET);
     } catch {
-      showToast("error", "Impossible de joindre /api/hunter.");
+      showToast("error", "Impossible de charger les recherches. Cliquez sur « Actualiser » pour réessayer.");
     } finally {
       setLoading(false);
     }
@@ -349,15 +345,15 @@ export default function ProductHunterPage() {
     setScrapeProgressText(
       isAutonomous
         ? `Découverte auto Google Trends (${activeCountry})...`
-        : "Scraping Google Trends & SerpApi..."
+        : "Recherche de tendances…"
     );
     setScrapeBanner(null);
 
     const stepTimer1 = setTimeout(() => {
-      setScrapeProgressText("Analyse IA Gemini Search Grounding...");
+      setScrapeProgressText("Analyse des tendances…");
     }, 3500);
     const stepTimer2 = setTimeout(() => {
-      setScrapeProgressText("Structuration 8 étapes & sauvegarde Project 2...");
+      setScrapeProgressText("Enregistrement des résultats…");
     }, 8500);
 
     const controller = new AbortController();
@@ -386,21 +382,11 @@ export default function ProductHunterPage() {
       }
 
       if (!res.ok) {
-        const snippet = rawText
-          .replace(/<[^>]+>/g, " ")
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 220);
-        const exactError =
-          data?.error ||
-          (res.status === 504
-            ? "Délai serveur dépassé (HTTP 504) — relancez en mode autonome ou 1–2 mots-clés."
-            : snippet
-            ? `Erreur serveur (HTTP ${res.status}) : ${snippet}`
-            : `Erreur serveur (HTTP ${res.status}) lors du scraping.`);
         setScrapeBanner({
           type: "error",
-          message: exactError,
+          message: res.status === 504
+            ? "L’analyse a pris trop de temps. Réessayez avec un ou deux mots-clés."
+            : "Impossible de terminer l’analyse. Réessayez.",
         });
         return;
       }
@@ -409,7 +395,7 @@ export default function ProductHunterPage() {
         setScrapeBanner({
           type: "error",
           message:
-            "Réponse invalide du serveur (JSON attendu mais contenu vide ou non structuré).",
+            "Impossible de lire les résultats de l’analyse. Réessayez.",
         });
         return;
       }
@@ -417,7 +403,7 @@ export default function ProductHunterPage() {
       if (!data.success && !data.ok) {
         setScrapeBanner({
           type: "error",
-          message: data.error || "Échec du scraping Product Hunter.",
+          message: "Impossible de terminer l’analyse. Réessayez.",
         });
         return;
       }
@@ -438,15 +424,12 @@ export default function ProductHunterPage() {
         type: "success",
         message: `Scan ${isAutonomous ? "autonome " : ""}${activeCountry} (${timeframe}) terminé${
           trendList ? ` [${trendList}]` : ""
-        } — Enregistré dans Project 2 : ${saved.keywords ?? 0} mots-clés, ${
+        }${data.needsMigration ? "." : ` — Résultats enregistrés : ${saved.keywords ?? 0} mots-clés, ${
           saved.ads ?? 0
         } pubs, ${saved.competitors ?? 0} concurrents, ${
           saved.sourcing ?? 0
-        } sourcing, ${saved.filtrage ?? 0} filtrage.`,
-        engineStatus: data.engineStatus,
-        notices: data.notices || [],
+        } sourcing, ${saved.filtrage ?? 0} filtrage.`}`,
         deepLinks: data.deepLinks || [],
-        groundingSources: data.groundingSources || [],
       });
 
       await fetchPipelineData();
@@ -458,7 +441,7 @@ export default function ProductHunterPage() {
         ? "Le scan a dépassé le délai maximum client (58s). Essayez avec moins de mots-clés."
         : err instanceof Error && err.message
         ? `Erreur de connexion (${err.message})`
-        : "Impossible de joindre /api/hunter/scrape.";
+        : "Impossible de terminer l’analyse. Réessayez.";
       setScrapeBanner({
         type: "error",
         message: detail,
@@ -1041,25 +1024,10 @@ export default function ProductHunterPage() {
         </div>
       </div>
 
-      {/* Migration Alert */}
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
-          <div className="flex items-start gap-3">
-            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-500" />
-            <div className="space-y-1">
-              <p className="font-bold">
-                Tables Product Hunter absentes sur Supabase Project 2 (`teflook-research-lab`)
-              </p>
-              <p className="text-xs opacity-90">
-                Exécutez le fichier SQL{" "}
-                <code className="rounded bg-black/10 px-1.5 py-0.5 font-mono">
-                  supabase/product_hunter_setup.sql
-                </code>{" "}
-                dans le SQL Editor de votre Project 2 Supabase puis cliquez sur « Actualiser ».
-              </p>
-            </div>
-          </div>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          L’enregistrement des recherches est indisponible. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {/* Toast Notification */}
@@ -1320,23 +1288,6 @@ export default function ProductHunterPage() {
             )}
           >
             <p className="font-bold">{scrapeBanner.message}</p>
-            {scrapeBanner.engineStatus && (
-              <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
-                <span className="rounded-lg border border-current/20 bg-white/50 px-2 py-0.5 font-semibold dark:bg-black/20">
-                  SerpApi : {scrapeBanner.engineStatus.serpapi}
-                </span>
-                <span className="rounded-lg border border-current/20 bg-white/50 px-2 py-0.5 font-semibold dark:bg-black/20">
-                  Gemini : {scrapeBanner.engineStatus.gemini}
-                </span>
-              </div>
-            )}
-            {scrapeBanner.notices && scrapeBanner.notices.length > 0 && (
-              <ul className="mt-1.5 list-disc pl-5 opacity-85 space-y-0.5">
-                {scrapeBanner.notices.map((n, idx) => (
-                  <li key={idx}>{n}</li>
-                ))}
-              </ul>
-            )}
             {scrapeBanner.deepLinks && scrapeBanner.deepLinks.length > 0 && (
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {scrapeBanner.deepLinks.map((dl) => (
@@ -1392,7 +1343,7 @@ export default function ProductHunterPage() {
                 trend.source === "google_trends_now"
                   ? "Google Trends Live"
                   : trend.source === "gemini_grounding"
-                  ? "Gemini Grounding"
+                  ? "Recherche assistée par IA"
                   : trend.source === "user_seed"
                   ? "Manuel"
                   : "Suggestion";
@@ -1622,7 +1573,7 @@ export default function ProductHunterPage() {
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
             <LoaderCircle size={18} className="animate-spin text-teal-500" />
-            Chargement du pipeline Product Hunter (Project 2)...
+            Chargement des recherches…
           </div>
         ) : (
           <HunterStageTables

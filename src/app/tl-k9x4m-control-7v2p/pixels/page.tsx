@@ -9,8 +9,6 @@ import {
   Check,
   CheckCircle2,
   Code2,
-  Copy,
-  Database,
   Eye,
   EyeOff,
   LoaderCircle,
@@ -30,23 +28,6 @@ import {
   type TrackingPixelsConfig,
 } from "@/lib/tracking-pixels";
 import { cn } from "@/lib/utils";
-
-const PIXELS_SQL_MIGRATION = `ALTER TABLE public.site_settings
-  ADD COLUMN IF NOT EXISTS tracking_pixels JSONB NOT NULL DEFAULT '{
-    "meta_pixel_id": "",
-    "meta_enabled": false,
-    "meta_capi_token": "",
-    "tiktok_pixel_id": "",
-    "tiktok_enabled": false,
-    "google_ads_id": "",
-    "google_ads_conversion_label": "",
-    "google_enabled": false,
-    "ga4_measurement_id": "",
-    "ga4_enabled": false,
-    "snapchat_pixel_id": "",
-    "snapchat_enabled": false,
-    "custom_head_scripts": ""
-  }'::jsonb;`;
 
 const STANDARD_EVENTS = [
   { key: "PageView", label: "PageView (Visites & Navigation)" },
@@ -72,7 +53,6 @@ export default function AdminPixelsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [needsMigration, setNeedsMigration] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
   const [showCapiToken, setShowCapiToken] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -157,14 +137,6 @@ export default function AdminPixelsPage() {
     });
   }
 
-  async function handleCopySql() {
-    try {
-      await navigator.clipboard.writeText(PIXELS_SQL_MIGRATION);
-      setCopiedSql(true);
-      setTimeout(() => setCopiedSql(false), 2500);
-    } catch {}
-  }
-
   const metaValid =
     !config.meta_pixel_id || /^\d{6,24}$/.test(config.meta_pixel_id.trim());
   const ga4Valid =
@@ -246,25 +218,9 @@ export default function AdminPixelsPage() {
       {!canEdit && <AdminReadOnlyBanner />}
 
       {needsMigration && (
-        <div className="rounded-2xl border border-amber-400/50 bg-amber-50/90 dark:bg-amber-950/30 p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300">
-              <Database size={16} />
-              <span>
-                Colonne <code className="font-mono">tracking_pixels</code> à ajouter sur{" "}
-                <code className="font-mono">public.site_settings</code>
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopySql()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-300 cursor-pointer"
-            >
-              <Copy size={12} />
-              <span>{copiedSql ? "SQL copié !" : "Copier la migration SQL"}</span>
-            </button>
-          </div>
-        </div>
+        <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          L’enregistrement des paramètres de suivi est indisponible. Actualisez la page ou contactez l’assistance si le problème persiste.
+        </p>
       )}
 
       {loading ? (
@@ -827,7 +783,7 @@ export default function AdminPixelsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border">
               <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                 <Code2 size={14} className="text-[#2A7B7B]" />
-                Les balises <code className="font-mono">&lt;meta&gt;</code> sont injectées côté serveur dans le <code className="font-mono">&lt;head&gt;</code> HTML pour Meta Business Suite, avec cache ISR 5 minutes.
+                La vérification du domaine dans Meta Business Suite peut prendre jusqu’à cinq minutes après l’enregistrement.
               </p>
 
               {canEdit && (

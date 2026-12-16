@@ -75,8 +75,6 @@ export interface AdminNavChildItem {
   label: string;
   href: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
-  badge?: string;
-  badgeTone?: "orange" | "teal" | "amber";
   keywords?: string;
   isVisible: (permissions: AdminPermissions, isSuperAdmin: boolean) => boolean;
 }
@@ -94,7 +92,6 @@ export interface CommandPaletteAction {
   label: string;
   href: string;
   group: string;
-  badge?: string;
   keywords: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   isVisible: (permissions: AdminPermissions, isSuperAdmin: boolean) => boolean;
@@ -111,7 +108,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Commandes COD",
         href: ADMIN_ORDERS_PATH,
         icon: Truck,
-        badge: "COD",
         keywords: "orders commandes livraison pending cod clients",
         isVisible: (p, sa) => sa || p.orders.view,
       },
@@ -140,8 +136,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Upsell & Cross-sell",
         href: ADMIN_UPSELLS_PATH,
         icon: Sparkles,
-        badge: "AOV+",
-        badgeTone: "orange",
         keywords: "upsell cross-sell panier moyen aov",
         isVisible: (p, sa) => sa || p.products.view || p.orders.view,
       },
@@ -156,8 +150,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Pixels & Tracking",
         href: ADMIN_PIXELS_PATH,
         icon: Activity,
-        badge: "Ads",
-        badgeTone: "orange",
         keywords: "pixels meta facebook tiktok google ads ga4 snapchat",
         isVisible: (p, sa) =>
           sa || p.funnel_analytics.view || p.whatsapp_support.view || p.orders.view,
@@ -166,7 +158,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Analytics & Tunnel de conversion",
         href: ADMIN_FUNNEL_ANALYTICS_PATH,
         icon: TrendingUp,
-        badge: "19 KPI",
         keywords: "analytics rapports trafic visiteurs sources funnel entonnoir conversion 19 kpi",
         isVisible: (p, sa) => sa || p.funnel_analytics.view,
       },
@@ -181,7 +172,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Studio Instagram",
         href: ADMIN_INSTAGRAM_PREVIEW_PATH,
         icon: Camera,
-        badge: "IG",
         keywords: "instagram studio social media visuels feed",
         isVisible: (p, sa) => sa || p.instagram_preview.view,
       },
@@ -252,8 +242,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Product Hunter",
         href: ADMIN_HUNTER_PATH,
         icon: Crosshair,
-        badge: "8 Étapes",
-        badgeTone: "teal",
         keywords:
           "product hunter scraping google trends semrush tiktok facebook ad library sourcing elmahdi filtrage",
         isVisible: (p, sa) => sa || p.products.view || p.categories.view || p.overview.view,
@@ -262,8 +250,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Études de marché",
         href: ADMIN_RESEARCH_PATH,
         icon: Lightbulb,
-        badge: "R&D",
-        badgeTone: "amber",
         keywords:
           "research market concurrents parents developpement prototype packaging cogs",
         isVisible: (p, sa) => sa || p.products.view || p.categories.view || p.overview.view,
@@ -279,7 +265,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Design Hub",
         href: ADMIN_DESIGN_HUB_PATH,
         icon: Palette,
-        badge: "Lab",
         keywords:
           "design hub assets canva figma packaging guidebooks social website product swatches",
         isVisible: (p, sa) => sa || p.products.view || p.categories.view || p.overview.view,
@@ -317,7 +302,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Sécurité & accès",
         href: ADMIN_TEAM_PATH,
         icon: Users,
-        badge: "RBAC",
         keywords: "equipe staff roles permissions rbac",
         isVisible: (p, sa) => sa || p.team_management.view,
       },
@@ -332,7 +316,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Formulaire COD",
         href: ADMIN_CHECKOUT_FIELDS_PATH,
         icon: ClipboardList,
-        badge: "Builder",
         keywords: "checkout fields formulaire commande",
         isVisible: (p, sa) => sa || p.checkout_builder.view,
       },
@@ -340,8 +323,6 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         label: "Import et sauvegarde",
         href: ADMIN_DATA_BACKUP_PATH,
         icon: Database,
-        badge: "CSV/JSON",
-        badgeTone: "teal",
         keywords:
           "import export csv json backup sauvegarde transporteur ozone sendit",
         isVisible: (p, sa) =>
@@ -490,7 +471,7 @@ export function AdminSidebar({
               item.href === ADMIN_ORDERS_PATH && pendingOrdersCount > 0;
             const displayBadge = isPendingOrders
               ? `${pendingOrdersCount} en attente`
-              : item.badge;
+              : undefined;
 
             return (
               <Link prefetch={false}
@@ -807,7 +788,6 @@ export function AdminCommandPalette({
           label: item.label,
           href: item.href,
           group: grp.label,
-          badge: item.badge,
           keywords: item.keywords || "",
           icon: item.icon,
           isVisible: item.isVisible,
@@ -942,18 +922,6 @@ export function AdminCommandPalette({
                       </span>
                     </div>
                   </div>
-                  {entry.badge && (
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-extrabold shrink-0",
-                        isSelected
-                          ? "bg-white/20 text-white"
-                          : "bg-[var(--admin-accent-soft)] text-[var(--admin-accent)]"
-                      )}
-                    >
-                      {entry.badge}
-                    </span>
-                  )}
                 </button>
               );
             })

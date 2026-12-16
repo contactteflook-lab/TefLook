@@ -137,7 +137,7 @@ export function AdminShippingSettingsCard() {
       } else {
         setShipping(prevShipping);
         showToast(
-          res.error || "Erreur lors de l'enregistrement de la ville dans Supabase.",
+          res.error || "Erreur lors de l’enregistrement de la ville.",
           "error"
         );
       }
