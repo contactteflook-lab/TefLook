@@ -7,10 +7,8 @@ import {
   CheckCircle2,
   Coins,
   Package,
-  ShoppingBag,
   Truck,
 } from "lucide-react";
-import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { AdminOrderRow } from "@/components/admin/AdminOrderRow";
 import {
   fetchSyncedCODOrders,
@@ -130,8 +128,13 @@ export default function AdminDashboardPage() {
         ))}
       </section>
 
-      <AdminCollapsibleSection title="Commandes récentes" icon={ShoppingBag} contentClassName="p-0 sm:p-0">
-        <div className="flex justify-end gap-3 px-5 py-3 border-b border-border">
+      <section aria-labelledby="recent-orders-title" className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
+          <div>
+            <h2 id="recent-orders-title" className="font-display text-base sm:text-lg font-bold text-foreground">
+              Commandes récentes
+            </h2>
+          </div>
           <Link prefetch={false}
             href={ADMIN_ORDERS_PATH}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-teal hover:text-brand-orange transition-colors"
@@ -157,7 +160,7 @@ export default function AdminDashboardPage() {
             ))}
           </ul>
         )}
-      </AdminCollapsibleSection>
+      </section>
     </div>
   );
 }
