@@ -1,65 +1,95 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
   Coins,
+  Globe,
   Package,
+  ShoppingBag,
+  ShoppingCart,
   Truck,
+  Wallet,
 } from "lucide-react";
-import { AdminOrderRow } from "@/components/admin/AdminOrderRow";
+import { AdminOrderRow, orderAmount } from "@/components/admin/AdminOrderRow";
+import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import {
-  fetchSyncedCODOrders,
-  getDashboardStats,
-  type CODOrder,
-} from "@/lib/cod-service";
+  DEFAULT_OVERVIEW_PERIOD,
+  OVERVIEW_PERIODS,
+  type AdminOverview,
+  type OverviewPeriod,
+} from "@/lib/admin-overview";
 import { supabase } from "@/lib/supabase";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 
-const INITIAL_STATS: ReturnType<typeof getDashboardStats> = {
-  totalRevenue: 0,
-  totalOrdersCount: 0,
-  pendingOrders: 0,
-  confirmedOrders: 0,
-  shippedOrders: 0,
-  deliveredOrders: 0,
-  confirmationRate: 100,
-  productsCount: 0,
-  reviewsCount: 0,
-  recentOrders: [],
-};
+const numberFormat = new Intl.NumberFormat("fr-FR");
+const percentFormat = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 1 });
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState(INITIAL_STATS);
-  const [recentOrders, setRecentOrders] = useState<CODOrder[]>([]);
-  const [isMounted, setIsMounted] = useState(false);
+  const { fullName } = useAdminPermissions();
+  const displayName = fullName.trim().replace(/\s+/g, " ");
+  const [period, setPeriod] = useState<OverviewPeriod>(DEFAULT_OVERVIEW_PERIOD);
 
+  return (
+    <div className="min-w-0 space-y-3 md:space-y-8">
+      <header className="space-y-3 border-b border-border pb-2 md:pb-4">
+        <h1 className="font-display text-2xl font-black text-foreground sm:text-3xl">
+          Bienvenue, {displayName && !displayName.includes("@") ? displayName : "Admin"}
+        </h1>
+        <div role="group" aria-label="Période" className="flex flex-nowrap gap-2 overflow-x-auto p-1">
+          {OVERVIEW_PERIODS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={period === id}
+              onClick={() => setPeriod(id)}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                period === id
+                  ? "border-[#4B9393] bg-[#4B9393] text-[#061c1c]"
+                  : "border-border bg-card text-foreground hover:bg-muted"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
+      <OverviewContent key={period} period={period} />
+    </div>
+  );
+}
+
+function OverviewContent({ period }: { period: OverviewPeriod }) {
+  const [stats, setStats] = useState<AdminOverview | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    setIsMounted(true);
+    let request: AbortController | undefined;
 
     async function loadDashboard() {
-      const [orders, prodRes, revRes] = await Promise.all([
-        fetchSyncedCODOrders(),
-        fetch("/api/products", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-        fetch("/api/reviews", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-      ]);
-
-      const prodCount = Array.isArray(prodRes) ? prodRes.length : undefined;
-      const revCount = Array.isArray(revRes) ? revRes.length : undefined;
-      setStats(getDashboardStats(orders, prodCount, revCount));
-      setRecentOrders(orders.slice(0, 5));
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const response = await fetch(`/api/admin/overview?period=${period}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Overview request failed");
+        const overview: AdminOverview = await response.json();
+        if (controller.signal.aborted) return;
+        setStats(overview);
+        setFailed(false);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
     }
 
     void loadDashboard();
 
     const channel = supabase
-      .channel("teflook-dashboard-orders")
+      .channel(`teflook-dashboard-orders-${period}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "orders" },
@@ -73,56 +103,79 @@ export default function AdminDashboardPage() {
       void loadDashboard();
     };
     window.addEventListener("teflook:cod-order-created", handleLocalSync);
+    window.addEventListener("online", handleLocalSync);
 
     return () => {
+      request?.abort();
       window.removeEventListener("teflook:cod-order-created", handleLocalSync);
+      window.removeEventListener("online", handleLocalSync);
       void supabase.removeChannel(channel);
     };
-  }, []);
+  }, [period]);
+
+  const recentOrders = stats?.recentOrders ?? [];
+  const loading = !stats && !failed;
 
   return (
-    <div className="space-y-3 md:space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 md:pb-4 border-b border-border">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Vue d’ensemble
-          </h1>
-        </div>
-      </div>
-
-      <section aria-label="Indicateurs clés" className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+    <>
+      {failed && <p role="status" className="text-sm text-muted-foreground">Impossible d’actualiser la vue d’ensemble.</p>}
+      <section aria-label="Indicateurs clés" aria-busy={loading} className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {[
           {
+            label: "Profit net",
+            value: stats?.netProfit != null ? orderAmount.format(stats.netProfit) : null,
+            detail: stats?.netProfit === null ? "Dépenses indisponibles" : stats?.missingProductCosts ? "Certains coûts produits manquent" : "Après coûts et dépenses saisis",
+            icon: Wallet,
+          },
+          {
             label: "CA encaissé",
-            value: stats.totalRevenue.toLocaleString("fr-FR") + " MAD",
+            value: stats && orderAmount.format(stats.collectedRevenue),
             detail: "Colis livrés",
             icon: Coins,
           },
           {
             label: "Commandes",
-            value: stats.totalOrdersCount.toLocaleString("fr-FR"),
-            detail: stats.pendingOrders.toLocaleString("fr-FR") + " en attente",
-            icon: Truck,
+            value: stats && numberFormat.format(stats.orderCount),
+            detail: stats && `${numberFormat.format(stats.pendingCount)} en attente`,
+            icon: ShoppingBag,
           },
           {
-            label: "Confirmation COD",
-            value: stats.confirmationRate + "%",
-            detail: "Taux de confirmation",
+            label: "Taux de confirmation",
+            value: stats && percentFormat.format(stats.confirmationRate),
+            detail: "Sur toutes les commandes",
             icon: CheckCircle2,
           },
           {
+            label: "Taux de livraison",
+            value: stats && percentFormat.format(stats.deliveryRate),
+            detail: "Sur les commandes confirmées",
+            icon: Truck,
+          },
+          {
+            label: "Panier moyen (AOV)",
+            value: stats && orderAmount.format(stats.averageOrderValue),
+            detail: "Par commande",
+            icon: ShoppingCart,
+          },
+          {
+            label: "Visites",
+            value: stats?.visits != null ? numberFormat.format(stats.visits) : null,
+            detail: stats?.visits === null ? "Données indisponibles" : "Sessions uniques",
+            icon: Globe,
+          },
+          {
             label: "Produits",
-            value: stats.productsCount.toLocaleString("fr-FR"),
-            detail: "6 piliers",
+            value: stats && numberFormat.format(stats.activeProducts),
+            detail: "Catalogue actif",
             icon: Package,
           },
         ].map(({ label, value, detail, icon: Icon }) => (
-          <article key={label} className="admin-kpi p-3 sm:p-4">
+          <article key={label} className="admin-kpi min-w-0 p-3 sm:p-4">
             <div className="flex items-start justify-between gap-2">
-              <h2 className="admin-kpi-label">{label}</h2>
+              <h2 className="min-w-0 leading-tight">{label}</h2>
               <Icon size={17} aria-hidden="true" className="shrink-0 text-[var(--admin-accent)]" />
             </div>
-            <p className="admin-kpi-value mb-1 mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:mt-2">{value}</p>
+            <p className="admin-kpi-value mb-1 mt-1.5 text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-2xl">{value ?? "—"}</p>
             <p className="text-xs text-muted-foreground">{detail}</p>
           </article>
         ))}
@@ -146,7 +199,7 @@ export default function AdminDashboardPage() {
 
         {recentOrders.length === 0 ? (
           <p className="py-10 text-center text-xs text-muted-foreground">
-            Aucune commande enregistrée pour le moment.
+            {loading ? "Chargement des commandes…" : !stats ? "Commandes indisponibles." : "Aucune commande sur cette période."}
           </p>
         ) : (
           <ul className="divide-y divide-border/60">
@@ -161,6 +214,6 @@ export default function AdminDashboardPage() {
           </ul>
         )}
       </section>
-    </div>
+    </>
   );
 }
