@@ -8,6 +8,8 @@ import { CitiesStep, FilterStep } from "./market-cities";
 import { MonthlyStep, TrendsStep } from "./market-keywords";
 import { SemrushStep } from "./market-semrush";
 import { MarketAdsStep } from "./market-ads";
+import { adDiscoveryTimeoutMs } from "./market-ad-model";
+import type { AdTargetScope } from "./market-ad-targets";
 import { activeTrends, countries, keyOf, parseKeywordImport, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
 import { classifyKeywords, mergeIntake, requestWithBackoff, runResearchStep, type RequestAssistant, type ResearchStep } from "./market-pipeline";
 import { marketEndpoint, marketRequest, useMarketWorkspace } from "./use-market-workspace";
@@ -102,6 +104,19 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     const endpoint = body.action === "discover-ads" ? "discover-ads" : "assistant";
     const send = (attemptSignal?: AbortSignal) =>
       marketRequest<T>(`${marketEndpoint}/${endpoint}`, "POST", { ...body, scope }, attemptSignal);
+    if (body.action === "discover-ads") {
+      // Allow time for route authorization and delivery after the sources time out.
+      const timeout = AbortSignal.timeout(adDiscoveryTimeoutMs + 2_000);
+      const attemptSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      try {
+        const result = await send(attemptSignal);
+        attemptSignal.throwIfAborted();
+        return result;
+      } catch (failure) {
+        attemptSignal.throwIfAborted();
+        throw failure;
+      }
+    }
     if (!signal || body.action === "auto-trends" || body.action === "deep-trends") return send(signal);
     try {
       return await requestWithBackoff(send, signal, setRetryNotice);
@@ -118,7 +133,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     });
   }
 
-  function research(selected: readonly ResearchStep[]) {
+  function research(selected: readonly ResearchStep[], adScope: AdTargetScope = { mode: "top" }) {
     const initial = workspace.market;
     if (!initial) return;
     runJob(async (signal, request) => {
@@ -128,7 +143,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
         const index = steps.findIndex(([key]) => key === target);
         setStep(target);
         market = await runResearchStep(target, market, scope, {
-          signal, request, checkpoint: workspace.saveCheckpoint,
+          signal, request, adScope, checkpoint: workspace.saveCheckpoint,
           progress: (done, total) => setProgress(`Étape ${index + 1}/${steps.length} · ${steps[index][1]} · ${done}/${total}`),
           warn: (warning) => warnings.add(warning),
         });
@@ -255,7 +270,8 @@ function Workspace({ prefs, select, switching, step, setStep }: {
       {assistantBusy && <Action disabled={cancelling} onClick={() => { setCancelling(true); job.current?.abort(); }}>Annuler</Action>}
     </div>}
     {shared && (step === "tiktok" || step === "facebook"
-      ? <MarketAdsStep key={step} platform={step} {...shared} canEdit={canEdit && !workspace.conflict && !switching && !assistantBusy} />
+      ? <MarketAdsStep key={step} platform={step} {...shared} autoFill={(adScope) => research([step], adScope)}
+        canEdit={canEdit && !workspace.conflict && !switching && !assistantBusy} />
       : <fieldset className="market-stage" disabled={!canEdit || Boolean(workspace.conflict) || switching || assistantBusy}>
       {step === "trends" && <TrendsStep {...shared} {...ai} intake={classify} />}
       {step === "monthly" && <MonthlyStep {...shared} />}

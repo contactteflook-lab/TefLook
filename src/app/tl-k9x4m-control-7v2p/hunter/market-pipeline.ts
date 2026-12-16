@@ -1,5 +1,6 @@
 import { marketCities } from "./market-geography";
 import { adDiscoveryBatchSize, type AdDiscoveryResult, type AdPlatform, type FacebookAd, type TikTokAd } from "./market-ad-model";
+import { adTargets, type AdTargetScope } from "./market-ad-targets";
 import {
   activeTrends, cityRows, citySources, filterBatchSize, filterRows, keyOf, lines, monthlyRows, researchBatchSize,
   semrushBatchSize, unique, upsertKeyword, type CityResearch, type CitySource, type Estimate, type IntakeEntry, type Market,
@@ -110,22 +111,6 @@ function mergeRows<T extends { keyword: string }>(previous: T[], changes: T[]) {
   return [...rows.values()];
 }
 
-function adCandidates(market: Market, platform: AdPlatform) {
-  const entries = platform === "tiktok" ? market.tiktokAds : market.facebookAds;
-  const completed = new Set(entries?.filter(({ ads }) => ads.length).map(({ keyword }) => keyOf(keyword)));
-  const notes = new Map(market.curated.map(({ keyword, product }) => [keyOf(keyword), product]));
-  const strong = new Set(market.trends.filter(({ verdict }) => verdict === "strong").map(({ keyword }) => keyOf(keyword)));
-  const demand = new Map(market.semrush.map(({ keyword, estimate }) => [keyOf(keyword), estimate?.demand]));
-  return filterRows(market).flatMap(({ keyword, products }) => {
-    const key = keyOf(keyword);
-    if (completed.has(key)) return [];
-    const product = (lines(notes.get(key) ?? "")[0] || products[0] || "").slice(0, 250);
-    const commercial = strong.has(key) || /\b(?:achat|acheter|prix|buy|shop|price|comprar|kaufen|acquistare)\b|شراء|سعر/i.test(keyword);
-    const score = (product ? 8 : 0) + (commercial ? 4 : 0) + (demand.get(key) === "forte" ? 2 : 0);
-    return [{ keyword, product, score }];
-  }).sort((a, b) => b.score - a.score);
-}
-
 function fillCities(row: CityResearch, locations: ReturnType<typeof marketCities>, { related, product, local }: CityIdeas): CityResearch {
   const existing = new Map(row.cities.map((city) => [keyOf(city.name), city]));
   const localKeywords = new Map(local.map(({ city, keyword }) => [city, keyword]));
@@ -146,6 +131,7 @@ function fillCities(row: CityResearch, locations: ReturnType<typeof marketCities
 export async function runResearchStep(step: ResearchStep, initial: Market, scope: MarketScope, options: {
   signal: AbortSignal;
   request: RequestAssistant;
+  adScope?: AdTargetScope;
   progress: (done: number, total: number) => void;
   checkpoint: (market: Market) => Promise<void>;
   warn: (notice: string) => void;
@@ -184,15 +170,21 @@ export async function runResearchStep(step: ResearchStep, initial: Market, scope
     switch (step) {
       case "tiktok":
       case "facebook": {
-        const rows = adCandidates(market, step);
+        const rows = adTargets(market, step, scope.country, options.adScope ?? { mode: "top" });
         let verified = 0;
         let ready = 0;
         progress(0, rows.length);
         for (let start = 0; start < rows.length; start += adDiscoveryBatchSize) {
           signal.throwIfAborted();
-          const batch = rows.slice(start, start + adDiscoveryBatchSize).map(({ keyword, product }) => ({ keyword, product }));
+          const batch = rows.slice(start, start + adDiscoveryBatchSize);
+          const done = start + batch.length;
           const { results, notice } = await request<{ results: AdDiscoveryResult<TikTokAd | FacebookAd>[]; notice?: string }>({
-            action: "discover-ads", platform: step, keywords: batch,
+            action: "discover-ads", platform: step, keywords: batch.map((row) => row.request),
+          }).catch((failure: Error) => {
+            signal.throwIfAborted();
+            if (failure.name !== "TimeoutError") throw failure;
+            const results = batch.map((): AdDiscoveryResult<TikTokAd | FacebookAd> => ({ ads: [] }));
+            return { results, notice: "Délai de réponse atteint pour un lot publicitaire." };
           });
           if (notice) warn(notice);
           if (results.length !== batch.length) throw new Error("Recherche publicitaire incomplète.");
@@ -212,9 +204,9 @@ export async function runResearchStep(step: ResearchStep, initial: Market, scope
                 keyword, ads: ads.filter((ad): ad is FacebookAd => "productLink" in ad),
               }))),
             };
-            await save();
           }
-          progress(start + batch.length, rows.length);
+          progress(done, rows.length);
+          if (done % (adDiscoveryBatchSize * 5) === 0) await save();
         }
         if (rows.length) warn(`${step === "tiktok" ? "TikTok" : "Meta"} · ${verified} annonce(s) vérifiée(s), ${ready} recherche(s) prête(s).`);
         break;

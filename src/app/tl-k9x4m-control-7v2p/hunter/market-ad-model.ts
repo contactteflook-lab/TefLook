@@ -65,7 +65,8 @@ export function adDetailUrl(platform: AdPlatform, value: string) {
     && /^\/business\/creativecenter\/topads\/\d+(?:\/pc\/[\w-]+)?\/?$/.test(url.pathname)) return url;
 }
 
-export const adDiscoveryBatchSize = 2;
+export const adDiscoveryBatchSize = 6;
+export const adDiscoveryTimeoutMs = 6_000;
 export const adKeyword = z.object({ keyword: z.string().trim().min(1).max(250), product: z.string().trim().max(250) });
 export type AdKeyword = z.infer<typeof adKeyword>;
 export type AdDiscoveryResult<T> = { ads: T[]; notice?: string };

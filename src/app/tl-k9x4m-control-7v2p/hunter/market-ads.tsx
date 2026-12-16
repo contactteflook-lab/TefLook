@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight, ClipboardPaste, Link2, Plus, X } from "lucid
 import { adDays, adDetailUrl, adFormats, adObjectives, adSearchUrl, imageUrl, likeRanges, likesRange, webUrl,
   type AdPlatform, type AdVerification, type FacebookAd, type LinkStatus, type TikTokAd } from "./market-ad-model";
 import { parseFacebookPaste, parseTikTokPaste } from "./market-ad-paste";
-import { Action, Editor, Outbound, StepHeading, useMarketPage, type AutoFillProps, type UpdateMarket } from "./market-fields";
+import { adScopeLabels, type AdScopeChoice, type AdTargetScope } from "./market-ad-targets";
+import { Action, Editor, Outbound, StepHeading, useMarketPage, type UpdateMarket } from "./market-fields";
 import { filterRows, keyOf, upsertKeyword, type Market, type MarketScope } from "./market-model";
 import { marketEndpoint, marketRequest } from "./use-market-workspace";
 
@@ -310,9 +311,11 @@ function verifiedProductAd(ad: FacebookAd) {
   return ad.discovery === "verified" && ad.productVerified && ad.storeName.trim() && ad.productName.trim() && ad.images.length > 0;
 }
 
-export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFill, autoFillDisabled }: AutoFillProps & {
+export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFill, autoFillDisabled }: {
   market: Market; scope: MarketScope; update: UpdateMarket; platform: AdPlatform; canEdit: boolean;
+  autoFill: (scope: AdTargetScope) => void; autoFillDisabled: boolean;
 }) {
+  const [adScope, setAdScope] = useState<AdScopeChoice>("top");
   const [filter, setFilter] = useState<FormatFilter>("All");
   const [foundOnly, setFoundOnly] = useState(false);
   const [pasting, setPasting] = useState<PasteTarget>();
@@ -352,7 +355,9 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFi
   }
 
   return <section className="market-panel">
-    <StepHeading title={`${titles[platform]} · ${scope.track}`} autoFill={autoFill} autoFillDisabled={autoFillDisabled || !rows.length}>
+    <StepHeading title={`${titles[platform]} · ${scope.track}`}
+      autoFill={() => autoFill(adScope === "page" ? { mode: "page", keywords: page.rows.map(({ keyword }) => keyword) } : { mode: adScope })}
+      autoFillDisabled={autoFillDisabled || !(adScope === "page" ? page.rows.length : rows.length)}>
       {platform === "tiktok" && <div className="market-actions" role="group" aria-label="Filtrer par Ad Format">
         {(["All", ...adFormats] as const).map((format) => <Action key={format} aria-pressed={filter === format} onClick={() => {
           setFilter(format);
@@ -365,6 +370,12 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFi
         setFoundOnly(!foundOnly);
         page.reset();
       }}>Avec pubs trouvées uniquement</Action>
+      <label className="market-field">
+        <select aria-label="Mots-clés à rechercher" value={adScope} disabled={autoFillDisabled}
+          onChange={(event) => setAdScope(event.target.value as AdScopeChoice)}>
+          {Object.entries(adScopeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
     </StepHeading>
     {rows.length === 0 && <p className="market-muted">Les mots-clés de FILTRE {scope.track === "24h" ? "24H" : "7j"} apparaîtront ici.</p>}
     {foundOnly && rows.length > 0 && visibleRows.length === 0 && <p className="market-muted">Aucune annonce vérifiée avec ces filtres.</p>}
