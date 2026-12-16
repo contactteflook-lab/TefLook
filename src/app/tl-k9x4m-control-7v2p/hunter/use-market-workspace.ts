@@ -135,7 +135,9 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
     const base = session.current.snapshot;
     if (!base || !canEdit || session.current.conflict) return;
     const current = session.current.draft;
-    const market = transform(current?.market ?? base.market);
+    const previous = current?.market ?? base.market;
+    const market = transform(previous);
+    if (market === previous) return;
     journal({
       market, revision: current?.revision ?? base.revision, receipt: crypto.randomUUID(),
       predecessor: session.current.sending?.receipt ?? session.current.uncertainReceipt ?? current?.predecessor,

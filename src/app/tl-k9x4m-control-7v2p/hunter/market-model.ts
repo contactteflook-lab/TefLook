@@ -66,6 +66,11 @@ export const marketSchema = z.object({
 });
 export type Market = z.infer<typeof marketSchema>;
 export type Trend = z.infer<typeof trend>;
+export type AutoTrendsResult = {
+  scanned: number;
+  kept: { keyword: string; verdict: "strong" | "doubtful" }[];
+  notice: string;
+};
 export type Monthly = z.infer<typeof monthly>;
 export type City = z.infer<typeof city>;
 export type CityResearch = z.infer<typeof cityResearch>;

@@ -97,6 +97,16 @@
   color: var(--admin-accent);
   background: var(--admin-accent-soft);
 }
+.market-action.market-action-primary {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.market-action.market-action-primary:not(:disabled):hover {
+  color: var(--primary-foreground);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
 .market-action:focus-visible, .market-upload:focus-within, .market-field :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;

@@ -5,7 +5,7 @@ import { Plus, RefreshCw, Sparkles, Upload } from "lucide-react";
 import { Action, Editor, Outbound, ReadList, type MarketNotice, type UpdateMarket } from "./market-fields";
 import {
   activeTrends, extractedTerms, keyOf, lines, monthlyRows, parseKeywordImport, trackDate,
-  trendsLink, unique, upsertKeyword, type Market, type MarketScope, type Monthly, type Trend,
+  trendsLink, unique, upsertKeyword, type AutoTrendsResult, type Market, type MarketScope, type Monthly, type Trend,
 } from "./market-model";
 
 export type AssistantResult = {
@@ -58,11 +58,33 @@ export function TrendsStep({ market, scope, update, notify, runAssistant, reques
     });
   }
 
+  function scanTrends() {
+    runAssistant(async () => {
+      const data = await requestAssistant<AutoTrendsResult>({ action: "auto-trends" });
+      if (data.kept.length) {
+        update((current) => {
+          const existing = new Set(current.trends.map((row) => keyOf(row.keyword)));
+          const additions = data.kept.filter(({ keyword }) => !existing.has(keyOf(keyword)))
+            .map(({ keyword, verdict }): Trend => ({
+              id: crypto.randomUUID(), keyword, verdict, origin: "ai", rising: "", questions: "", suggestions: "",
+            }));
+          return additions.length ? { ...current, trends: [...current.trends, ...additions] } : current;
+        });
+      }
+      notify([`${data.scanned} mot(s)-clé(s) analysé(s), ${data.kept.length} retenu(s) par Gemini.`, data.notice].filter(Boolean).join(" "));
+    });
+  }
+
   return (
     <section className="market-panel">
       <div className="market-heading">
         <h2>Google Trends Keyword · {scope.track}</h2>
-        <Outbound href={`https://trends.google.com/trending?geo=${scope.country}&hours=${scope.track === "24h" ? 24 : 168}`}>Trending now</Outbound>
+        <div className="market-actions">
+          <Outbound href={`https://trends.google.com/trending?geo=${scope.country}&hours=${scope.track === "24h" ? 24 : 168}`}>Trending now</Outbound>
+          <Action className="market-action-primary" disabled={assistantBusy} onClick={scanTrends}>
+            <Sparkles size={15} aria-hidden /> Scanner Trends Auto
+          </Action>
+        </div>
       </div>
       <div className="market-import-grid">
         <div className="market-flow">
@@ -97,7 +119,7 @@ export function TrendsStep({ market, scope, update, notify, runAssistant, reques
           <span>{row.keyword}</span><Action onClick={() => patch(row.id, (item) => ({ ...item, verdict: "doubtful" }))}>Rétablir</Action>
         </div>)}
       </div>}
-      {rows.length === 0 && <p className="market-muted">Ajoutez les mots-clés Trends à analyser.</p>}
+      {rows.length === 0 && <p className="market-muted">Lancez le scan automatique ou ajoutez des mots-clés à analyser.</p>}
       <div className="market-flow">
         {rows.map((row) => (
           <article className="market-record market-record-trend" key={row.id}>
