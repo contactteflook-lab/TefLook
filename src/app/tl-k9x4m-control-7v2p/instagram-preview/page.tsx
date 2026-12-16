@@ -12,11 +12,13 @@ import {
   Grid3X3,
   Heart,
   ImagePlus,
+  Images,
   Link as LinkIcon,
   LoaderCircle,
   Maximize2,
   MessageCircle,
   Moon,
+  Palette,
   Pencil,
   Play,
   RefreshCw,
@@ -31,6 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { cn } from "@/lib/utils";
@@ -1290,28 +1293,19 @@ export default function AdminInstagramPreviewPage() {
           </form>
 
           <div className="min-w-0 space-y-4 sm:space-y-6">
-            {/* Device & Mode Controls */}
-            <div className={settingsCard}>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-foreground">
-                  <Smartphone size={16} className="text-primary" />
-                  <h2 className="font-display text-base font-bold">Simulateur mobile</h2>
-                </div>
-
-                <button
-                  type="button"
-                  aria-label="Mode sombre Instagram"
-                  aria-pressed={isIgDark}
-                  onClick={() =>
-                    setIgTheme((prev) => (prev === "light" ? "dark" : "light"))
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-[11px] font-bold text-foreground hover:border-primary cursor-pointer"
-                >
-                  {isIgDark ? <Sun size={13} /> : <Moon size={13} />}
-                  <span>Mode sombre {isIgDark ? "activé" : "désactivé"}</span>
-                </button>
-              </div>
-
+            <AdminCollapsibleSection title="Simulateur mobile" icon={Smartphone} contentClassName="space-y-3">
+              <button
+                type="button"
+                aria-label="Mode sombre Instagram"
+                aria-pressed={isIgDark}
+                onClick={() =>
+                  setIgTheme((prev) => (prev === "light" ? "dark" : "light"))
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-[11px] font-bold text-foreground hover:border-primary cursor-pointer"
+              >
+                {isIgDark ? <Sun size={13} /> : <Moon size={13} />}
+                <span>Mode sombre {isIgDark ? "activé" : "désactivé"}</span>
+              </button>
               <div className="flex flex-wrap gap-1.5">
                 {DEVICE_PRESETS.map((preset) => (
                   <button
@@ -1333,33 +1327,24 @@ export default function AdminInstagramPreviewPage() {
               <p className="text-[11px] font-mono text-muted-foreground">
                 Résolution simulée : {device.width} × {device.height} px
               </p>
-            </div>
+            </AdminCollapsibleSection>
 
-            {/* TefLook Palette Reference */}
-            <div className={settingsCard}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-foreground">
-                    Palette TefLook
-                  </h3>
+            <AdminCollapsibleSection title="Palette TefLook" icon={Palette} tone="ochre"
+              contentClassName="flex flex-wrap items-center gap-2">
+              {TEFLOOK_PALETTE.map((c) => (
+                <div
+                  key={c.hex}
+                  className="flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[10px] font-bold text-foreground"
+                >
+                  <span
+                    className="size-3.5 rounded-full border border-black/10"
+                    style={{ backgroundColor: c.hex }}
+                  />
+                  <span>{c.name}</span>
+                  <span className="font-mono opacity-65">{c.hex}</span>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {TEFLOOK_PALETTE.map((c) => (
-                    <div
-                      key={c.hex}
-                      className="flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[10px] font-bold text-foreground"
-                    >
-                      <span
-                        className="size-3.5 rounded-full border border-black/10"
-                        style={{ backgroundColor: c.hex }}
-                      />
-                      <span>{c.name}</span>
-                      <span className="font-mono opacity-65">{c.hex}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+              ))}
+            </AdminCollapsibleSection>
           </div>
         </div>
 
@@ -1503,18 +1488,12 @@ export default function AdminInstagramPreviewPage() {
           </div>
         </div>
 
-        {/* Uploaded Assets Library */}
-        <div className={settingsCard}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-base font-extrabold text-foreground">
-              File de visuels ({assets.length})
-            </h2>
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock size={13} aria-hidden="true" />
-              Stockage temporaire de 30 jours
-            </span>
-          </div>
-
+        <AdminCollapsibleSection title="File de visuels" icon={Images} count={String(assets.length)}
+          contentClassName="space-y-4">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock size={13} aria-hidden="true" />
+            Stockage temporaire de 30 jours
+          </span>
           {isLoading && assets.length === 0 ? (
             <div className="py-10 flex flex-col items-center gap-2 text-xs text-muted-foreground">
               <LoaderCircle size={22} className="animate-spin text-primary" />
@@ -1647,7 +1626,7 @@ export default function AdminInstagramPreviewPage() {
               })}
             </div>
           )}
-        </div>
+        </AdminCollapsibleSection>
       </section>
 
       {/* Edit Asset Modal */}

@@ -20,6 +20,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { DataImportPanel, type ImportResultSummary } from "@/components/admin/DataImportModal";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import {
@@ -490,19 +491,7 @@ export default function AdminDataBackupPage() {
         </div>
       </div>
 
-      {/* Upload & Restore Preview Panel */}
-      <div className="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs space-y-4">
-        <div className="flex items-center justify-between gap-3 border-b border-gray-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck size={20} className="text-[#2A7B7B]" />
-            <div>
-              <h2 className="text-base font-bold text-gray-900">
-                Import CSV / JSON
-              </h2>
-            </div>
-          </div>
-        </div>
-
+      <AdminCollapsibleSection title="Import CSV / JSON" icon={ShieldCheck} tone="ochre">
         {!canImport ? (
           <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
             Votre rôle actuel dispose uniquement d&apos;un accès lecture/export.
@@ -514,7 +503,7 @@ export default function AdminDataBackupPage() {
             onImported={handleImported}
           />
         )}
-      </div>
+      </AdminCollapsibleSection>
     </div>
   );
 }

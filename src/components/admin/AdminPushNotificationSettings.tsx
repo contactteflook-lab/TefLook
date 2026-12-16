@@ -15,6 +15,7 @@ import {
   Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { cn } from "@/lib/utils";
 
 interface PushPreferences {
@@ -323,19 +324,8 @@ export function AdminPushNotificationSettings() {
   }
 
   return (
-    <div className="rounded-2xl sm:rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xs space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
-        <div className="flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-2xl bg-[#3D998A]/15 text-[#3D998A]">
-            <BellRing size={22} />
-          </div>
-          <div>
-            <h2 className="font-display text-lg font-bold text-foreground">
-              Notifications push
-            </h2>
-          </div>
-        </div>
-
+    <AdminCollapsibleSection title="Notifications push" icon={BellRing} contentClassName="space-y-5">
+      <div>
         <span
           className={cn(
             "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border",
@@ -476,6 +466,6 @@ export function AdminPushNotificationSettings() {
           </div>
         </>
       )}
-    </div>
+    </AdminCollapsibleSection>
   );
 }

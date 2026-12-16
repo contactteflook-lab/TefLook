@@ -11,14 +11,17 @@ import {
   Code2,
   Eye,
   EyeOff,
+  Film,
   LoaderCircle,
   RotateCcw,
   Save,
   ShieldCheck,
+  ScanLine,
   Sparkles,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
 import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
@@ -229,23 +232,13 @@ export default function AdminPixelsPage() {
         </div>
       ) : (
         <form onSubmit={handleSaveSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-3">
             {/* 1. Meta / Facebook Ads */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+            <AdminCollapsibleSection title="Meta Ads" icon={Activity} contentClassName="space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-11 place-items-center rounded-2xl bg-[#1877F2]/12 text-[#1877F2] font-black text-lg">
-                    f
-                  </div>
-                  <div>
-                    <h2 className="font-display text-base font-bold text-foreground">
-                      Meta Ads
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Retargeting dynamique, achats COD et Conversions API
-                    </p>
-                  </div>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Retargeting dynamique, achats COD et Conversions API
+                </p>
 
                 <div className="flex items-center gap-2.5 shrink-0">
                   <span
@@ -359,24 +352,14 @@ export default function AdminPixelsPage() {
                   ))}
                 </div>
               </div>
-            </div>
+            </AdminCollapsibleSection>
 
             {/* 2. TikTok Ads */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+            <AdminCollapsibleSection title="TikTok Ads Pixel" icon={Film} tone="coral" contentClassName="space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-11 place-items-center rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black text-base">
-                    TT
-                  </div>
-                  <div>
-                    <h2 className="font-display text-base font-bold text-foreground">
-                      TikTok Ads Pixel
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Suivi CompletePayment sur vos commandes COD Maroc
-                    </p>
-                  </div>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Suivi CompletePayment sur vos commandes COD Maroc
+                </p>
 
                 <div className="flex items-center gap-2.5 shrink-0">
                   <span
@@ -454,25 +437,13 @@ export default function AdminPixelsPage() {
                   ))}
                 </div>
               </div>
-            </div>
+            </AdminCollapsibleSection>
 
             {/* 3. Google Ads & Google Analytics 4 */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-11 place-items-center rounded-2xl bg-[#4285F4]/12 text-[#4285F4]">
-                    <BarChart3 size={22} />
-                  </div>
-                  <div>
-                    <h2 className="font-display text-base font-bold text-foreground">
-                      Google Ads et GA4
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Suivi e-commerce GA4 et conversions Google Ads COD
-                    </p>
-                  </div>
-                </div>
-              </div>
+            <AdminCollapsibleSection title="Google Ads et GA4" icon={BarChart3} contentClassName="space-y-4">
+              <p className="text-xs text-muted-foreground">
+                Suivi e-commerce GA4 et conversions Google Ads COD
+              </p>
 
               {/* Google Ads */}
               <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-3">
@@ -634,24 +605,14 @@ export default function AdminPixelsPage() {
                   </div>
                 ))}
               </div>
-            </div>
+            </AdminCollapsibleSection>
 
             {/* 4. Snapchat Ads */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+            <AdminCollapsibleSection title="Snapchat Ads Pixel" icon={ScanLine} tone="ochre" contentClassName="space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-11 place-items-center rounded-2xl bg-[#FFFC00] text-slate-950 font-black text-base border border-amber-300">
-                    S
-                  </div>
-                  <div>
-                    <h2 className="font-display text-base font-bold text-foreground">
-                      Snapchat Ads Pixel
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Suivi Snap Pixel (VIEW_CONTENT, ADD_CART, PURCHASE)
-                    </p>
-                  </div>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Suivi Snap Pixel (VIEW_CONTENT, ADD_CART, PURCHASE)
+                </p>
 
                 <div className="flex items-center gap-2.5 shrink-0">
                   <span
@@ -727,25 +688,15 @@ export default function AdminPixelsPage() {
                   ))}
                 </div>
               </div>
-            </div>
+            </AdminCollapsibleSection>
           </div>
 
           {/* 5. Domain Verification & Custom Head Scripts */}
-          <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+          <AdminCollapsibleSection title="Domaine et scripts" icon={ShieldCheck} contentClassName="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="grid size-10 place-items-center rounded-xl bg-[#2A7B7B]/12 text-[#2A7B7B]">
-                  <ShieldCheck size={20} />
-                </div>
-                <div>
-                  <h2 className="font-display text-base font-bold text-foreground">
-                    Domaine et scripts
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Balise Meta Domain Verification (<code className="font-mono">&lt;meta name=&quot;facebook-domain-verification&quot; ... /&gt;</code>) ou snippet GTM
-                  </p>
-                </div>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                Balise Meta Domain Verification (<code className="font-mono">&lt;meta name=&quot;facebook-domain-verification&quot; ... /&gt;</code>) ou snippet GTM
+              </p>
 
               {canEdit && (
                 <button
@@ -801,7 +752,7 @@ export default function AdminPixelsPage() {
                 </Button>
               )}
             </div>
-          </div>
+          </AdminCollapsibleSection>
         </form>
       )}
     </div>

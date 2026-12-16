@@ -6,6 +6,8 @@ import Link from "next/link";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  BarChart3,
+  Calculator,
   Calendar,
   CheckCircle2,
   Coins,
@@ -16,15 +18,18 @@ import {
   LoaderCircle,
   Megaphone,
   Package,
+  PieChart,
   Plus,
   RotateCcw,
   Save,
   Trash2,
+  TrendingUp,
   Truck,
   Wallet,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
 import {
   CodStatusDonutChart,
@@ -811,8 +816,8 @@ export default function AdminFinancePage() {
               </div>
             </div>
 
-            {/* 2. COD Operational Health Ratios (Green / Orange / Red indicators) */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <AdminCollapsibleSection title="Indicateurs opérationnels COD" icon={Truck} count="4 KPIs"
+              contentClassName="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
               {(() => {
                 const confBadge = getRatioBadge(kpis.confirmationRatePct, {
                   good: 70,
@@ -894,12 +899,12 @@ export default function AdminFinancePage() {
                   </div>
                 ));
               })()}
-            </div>
+            </AdminCollapsibleSection>
           </>
         )
       )}
 
-      <div className="space-y-3 rounded-2xl border border-border bg-card p-3 sm:p-4">
+      <AdminCollapsibleSection title="Simulation des coûts et du ROAS" icon={Calculator} tone="ochre" contentClassName="space-y-3">
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <label className="flex items-center gap-1.5">
             <Truck size={14} className="text-[#2A7B7B]" />
@@ -982,40 +987,33 @@ export default function AdminFinancePage() {
             </div>
           )}
         </div>
-      </div>
+      </AdminCollapsibleSection>
 
       {!loading &&
         kpis &&
         effectiveMetrics && (
           <>
-            {/* 3. Charts Row 1: Curve 1 (Line/Area Chart) + Curve 2 (Donut Chart) */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+            <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3">
+              <AdminCollapsibleSection title="Revenus et bénéfice" icon={TrendingUp} className="lg:col-span-2">
                 <RevenueProfitAreaChart data={dailySeries} />
-              </div>
+              </AdminCollapsibleSection>
 
-              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+              <AdminCollapsibleSection title="Statuts COD" icon={PieChart}>
                 <CodStatusDonutChart
                   breakdown={statusBreakdown}
                   totalOrders={kpis.totalOrders}
                 />
-              </div>
+              </AdminCollapsibleSection>
             </div>
 
-            {/* 4. Charts Row 2: Curve 3 (Top Products Bar Chart) + Expense Logger */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+            <div className="grid grid-cols-1 xl:grid-cols-2 items-start gap-3">
+              <AdminCollapsibleSection title="Marge par produit" icon={BarChart3}>
                 <TopProductsProfitBarChart products={productProfitability} />
-              </div>
+              </AdminCollapsibleSection>
 
-              <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs flex flex-col">
-                <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Megaphone size={16} className="text-[#F47B56]" />
-                    <h2 className="font-display text-base font-bold">
-                      Dépenses ({expenses.length})
-                    </h2>
-                  </div>
+              <AdminCollapsibleSection title="Dépenses" icon={Wallet} tone="coral" count={String(expenses.length)}
+                contentClassName="p-0 sm:p-0">
+                <div className="px-5 py-3 border-b border-border flex justify-end">
                   <Button
                     type="button"
                     size="sm"
@@ -1089,21 +1087,12 @@ export default function AdminFinancePage() {
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </AdminCollapsibleSection>
             </div>
 
-            {/* 5. Financial Ledger Table (Delivered & Returned Orders) + CSV Export */}
-            <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-              <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <FileSpreadsheet size={18} className="text-[#2A7B7B]" />
-                  <div>
-                    <h2 className="font-display text-base font-bold text-foreground">
-                      Grand livre ({filteredLedger.length} commandes finalisées)
-                    </h2>
-                  </div>
-                </div>
-
+            <AdminCollapsibleSection title="Grand livre" icon={FileSpreadsheet} count={`${filteredLedger.length} commandes`}
+              contentClassName="p-0 sm:p-0">
+              <div className="px-5 py-3 border-b border-border">
                 <div className="flex flex-wrap items-center gap-2">
                   {(
                     [
@@ -1232,7 +1221,7 @@ export default function AdminFinancePage() {
                   </tbody>
                 </table>
               </div>
-            </div>
+            </AdminCollapsibleSection>
           </>
         )}
 

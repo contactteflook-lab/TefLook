@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Calculator, ClipboardCheck } from "lucide-react";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { computeCodEconomics } from "@/lib/hunter-cod-economics";
 import type { HunterFiltrageRow } from "@/lib/hunter-types";
 import { RADAR_PILLARS } from "@/lib/market-radar";
@@ -128,28 +129,26 @@ export function HunterEvaluation({ candidates }: { candidates: HunterFiltrageRow
   const ratingKey = candidate?.id || "free";
 
   return (
-    <details className="border-b border-border bg-muted/25 px-4 py-3">
-      <summary className="cursor-pointer text-sm font-semibold">Évaluer un produit · Fit TefLook et rentabilité COD</summary>
-      <div className="mt-4 space-y-3">
-        <label className="grid max-w-lg gap-1.5 text-xs font-medium">
-          Candidat du Filtrage Système
-          <select className={inputClass} value={candidate?.id || ""} onChange={(event) => setCandidateId(event.target.value)}>
-            <option value="">Évaluation libre</option>
-            {candidates.map(({ id, product_name }) => <option key={id} value={id}>{product_name || "Produit sans nom"}</option>)}
-          </select>
-        </label>
-        {candidate?.benefit_of_product && <p className="text-sm text-muted-foreground" dir="auto">{candidate.benefit_of_product}</p>}
-        <div className="grid gap-3 xl:grid-cols-2">
-          <section className={cardClass}>
-            <FitScore ratings={ratingsByCandidate[ratingKey] ?? {}} onRate={(id, value) =>
-              setRatingsByCandidate((previous) => ({
-                ...previous, [ratingKey]: { ...previous[ratingKey], [id]: value },
-              }))
-            } />
-          </section>
-          <section className={cardClass}><CodSimulator key={candidate?.id} initialCost={candidate?.product_cost_estimation} /></section>
-        </div>
+    <AdminCollapsibleSection title="Évaluer un produit" icon={ClipboardCheck} tone="coral"
+      contentClassName="space-y-3">
+      <label className="grid max-w-lg gap-1.5 text-xs font-medium">
+        Candidat du Filtrage Système
+        <select className={inputClass} value={candidate?.id || ""} onChange={(event) => setCandidateId(event.target.value)}>
+          <option value="">Évaluation libre</option>
+          {candidates.map(({ id, product_name }) => <option key={id} value={id}>{product_name || "Produit sans nom"}</option>)}
+        </select>
+      </label>
+      {candidate?.benefit_of_product && <p className="text-sm text-muted-foreground" dir="auto">{candidate.benefit_of_product}</p>}
+      <div className="grid gap-3 xl:grid-cols-2">
+        <section className={cardClass}>
+          <FitScore ratings={ratingsByCandidate[ratingKey] ?? {}} onRate={(id, value) =>
+            setRatingsByCandidate((previous) => ({
+              ...previous, [ratingKey]: { ...previous[ratingKey], [id]: value },
+            }))
+          } />
+        </section>
+        <section className={cardClass}><CodSimulator key={candidate?.id} initialCost={candidate?.product_cost_estimation} /></section>
       </div>
-    </details>
+    </AdminCollapsibleSection>
   );
 }

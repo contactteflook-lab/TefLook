@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { DemandRadar } from "@/components/admin/research/DemandRadar";
 import { parseUploadedTransferFile } from "@/lib/data-transfer";
 import {
@@ -584,23 +585,6 @@ export default function AdminResearchPage() {
             </span>
           </button>
 
-          {/* Toggle Interactive Scraper Drawer */}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setScraperOpen((v) => !v)}
-            className={cn(
-              "h-9 rounded-xl text-xs gap-1.5 font-bold cursor-pointer",
-              scraperOpen
-                ? "border-[#F47B56] bg-[#F47B56]/10 text-[#F47B56]"
-                : "border-[#2A7B7B]/35 text-[#2A7B7B]"
-            )}
-          >
-            <Bot size={14} />
-            <span>Scanner IA</span>
-          </Button>
-
           {/* Export / Import CSV */}
           <Button
             type="button"
@@ -646,243 +630,227 @@ export default function AdminResearchPage() {
         </p>
       )}
 
-      {/* Automated & Manual Market Scraper Drawer */}
-      {scraperOpen && (
-        <div className="rounded-3xl border border-[#2A7B7B]/30 bg-card p-5 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="size-9 rounded-xl bg-[#F47B56]/15 text-[#F47B56] grid place-items-center">
-                <TrendingUp size={18} />
-              </div>
-              <div>
-                <h2 className="font-display text-base font-bold text-foreground">
-                  Analyse de marché
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Jusqu’à 5 mots-clés par recherche au Maroc ou en France.
-                </p>
-              </div>
-            </div>
+      <AdminCollapsibleSection
+        title="Scanner IA · Analyse de marché"
+        icon={Bot}
+        tone="coral"
+        open={scraperOpen}
+        onOpenChange={setScraperOpen}
+        contentClassName="space-y-4"
+      >
+        <p className="text-xs text-muted-foreground">
+          Jusqu’à 5 mots-clés par recherche au Maroc ou en France.
+        </p>
 
-            <button
-              type="button"
-              onClick={() => setScraperOpen(false)}
-              className="size-8 rounded-xl border border-border grid place-items-center cursor-pointer"
-            >
-              <X size={14} />
-            </button>
+        <form
+          onSubmit={(e) => void handleRunManualScan(e)}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs"
+        >
+          <div className="lg:col-span-3">
+            <label className="block font-bold mb-1">Marché cible</label>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  ["MA", "Maroc"],
+                  ["FR", "France"],
+                  ["MA & FR", "MA vs FR"],
+                ] as [ResearchTargetMarket, string][]
+              ).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setScanMarket(val)}
+                  className={cn(
+                    "h-9 rounded-xl font-bold border transition cursor-pointer",
+                    scanMarket === val
+                      ? "bg-[#2A7B7B] text-white border-[#2A7B7B]"
+                      : "border-border bg-background text-muted-foreground"
+                  )}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <form
-            onSubmit={(e) => void handleRunManualScan(e)}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs"
-          >
-            <div className="lg:col-span-3">
-              <label className="block font-bold mb-1">Marché cible</label>
-              <div className="grid grid-cols-3 gap-1">
-                {(
-                  [
-                    ["MA", "Maroc"],
-                    ["FR", "France"],
-                    ["MA & FR", "MA vs FR"],
-                  ] as [ResearchTargetMarket, string][]
-                ).map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setScanMarket(val)}
-                    className={cn(
-                      "h-9 rounded-xl font-bold border transition cursor-pointer",
-                      scanMarket === val
-                        ? "bg-[#2A7B7B] text-white border-[#2A7B7B]"
-                        : "border-border bg-background text-muted-foreground"
-                    )}
+          <div className="lg:col-span-2">
+            <label className="block font-bold mb-1">Période Trends</label>
+            <select
+              value={scanDateRange}
+              onChange={(e) =>
+                setScanDateRange(e.target.value as ScraperDateRange)
+              }
+              className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-semibold"
+            >
+              <option value="7d">7 derniers jours</option>
+              <option value="1m">1 dernier mois</option>
+              <option value="3m">3 derniers mois</option>
+              <option value="12m">12 derniers mois</option>
+            </select>
+          </div>
+
+          <div className="lg:col-span-5">
+            <label className="block font-bold mb-1">
+              Mots-clés à scanner (max 5 par requête)
+            </label>
+            <input
+              type="text"
+              value={scanKeywordsInput}
+              onChange={(e) => setScanKeywordsInput(e.target.value)}
+              placeholder="Ex: tableau routine enfant, jeu montessori bois, flashcards arabe"
+              className="w-full h-9 px-3 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
+            />
+          </div>
+
+          <div className="lg:col-span-2 flex items-end">
+            <Button
+              type="submit"
+              disabled={scanning}
+              className="w-full h-9 rounded-xl bg-[#F47B56] hover:bg-[#e56c45] text-white font-bold text-xs gap-1.5 cursor-pointer"
+            >
+              {scanning ? (
+                <>
+                  <LoaderCircle size={14} className="animate-spin" />
+                  <span>Scan...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={14} />
+                  <span>Lancer le Scan</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </form>
+
+
+        {scanResults.length > 0 && (
+          <div className="space-y-3 pt-2 border-t border-border">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-foreground">
+                Résultats détectés ({scanResults.length})
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {scanResults.map((opp) => {
+                const { marginMad, marginPct } = computeEntryMargin(opp);
+                const savedEntryId = addedScanMap[opp.id];
+                return (
+                  <div
+                    key={opp.id}
+                    className="rounded-2xl border border-border bg-background p-4 flex flex-col justify-between gap-3"
                   >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <span
+                          className={cn(
+                            "rounded-full border px-2 py-0.5 text-[10px] font-extrabold",
+                            MARKET_BADGE_MAP[opp.target_market]
+                          )}
+                        >
+                          {opp.target_market}
+                        </span>
+                        <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-extrabold">
+                          Score {opp.opportunity_score}/10
+                        </span>
+                      </div>
 
-            <div className="lg:col-span-2">
-              <label className="block font-bold mb-1">Période Trends</label>
-              <select
-                value={scanDateRange}
-                onChange={(e) =>
-                  setScanDateRange(e.target.value as ScraperDateRange)
-                }
-                className="w-full h-9 px-2.5 rounded-xl border border-border bg-background font-semibold"
-              >
-                <option value="7d">7 derniers jours</option>
-                <option value="1m">1 dernier mois</option>
-                <option value="3m">3 derniers mois</option>
-                <option value="12m">12 derniers mois</option>
-              </select>
-            </div>
+                      <h3 className="font-display text-sm font-bold text-foreground">
+                        {opp.product_name}
+                      </h3>
+                      <p className="text-[11px] text-[#2A7B7B] font-semibold">
+                        {opp.pillar_category} · {opp.age_group}
+                      </p>
 
-            <div className="lg:col-span-5">
-              <label className="block font-bold mb-1">
-                Mots-clés à scanner (max 5 par requête)
-              </label>
-              <input
-                type="text"
-                value={scanKeywordsInput}
-                onChange={(e) => setScanKeywordsInput(e.target.value)}
-                placeholder="Ex: tableau routine enfant, jeu montessori bois, flashcards arabe"
-                className="w-full h-9 px-3 rounded-xl border border-border bg-background outline-none focus:border-[#2A7B7B]"
-              />
-            </div>
+                      <div className="rounded-xl bg-muted/40 px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                        <span>COGS ~{opp.estimated_cogs_mad} MAD</span>
+                        <span>Cible {opp.target_selling_price_mad} MAD</span>
+                        <strong className="text-emerald-700 dark:text-emerald-400">
+                          +{marginMad} ({marginPct}%)
+                        </strong>
+                      </div>
 
-            <div className="lg:col-span-2 flex items-end">
-              <Button
-                type="submit"
-                disabled={scanning}
-                className="w-full h-9 rounded-xl bg-[#F47B56] hover:bg-[#e56c45] text-white font-bold text-xs gap-1.5 cursor-pointer"
-              >
-                {scanning ? (
-                  <>
-                    <LoaderCircle size={14} className="animate-spin" />
-                    <span>Scan...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={14} />
-                    <span>Lancer le Scan</span>
-                  </>
-                )}
-              </Button>
-            </div>
-          </form>
-
-
-          {scanResults.length > 0 && (
-            <div className="space-y-3 pt-2 border-t border-border">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-foreground">
-                  Résultats détectés ({scanResults.length})
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {scanResults.map((opp) => {
-                  const { marginMad, marginPct } = computeEntryMargin(opp);
-                  const savedEntryId = addedScanMap[opp.id];
-                  return (
-                    <div
-                      key={opp.id}
-                      className="rounded-2xl border border-border bg-background p-4 flex flex-col justify-between gap-3"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <span
-                            className={cn(
-                              "rounded-full border px-2 py-0.5 text-[10px] font-extrabold",
-                              MARKET_BADGE_MAP[opp.target_market]
-                            )}
-                          >
-                            {opp.target_market}
-                          </span>
-                          <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-extrabold">
-                            Score {opp.opportunity_score}/10
-                          </span>
-                        </div>
-
-                        <h3 className="font-display text-sm font-bold text-foreground">
-                          {opp.product_name}
-                        </h3>
-                        <p className="text-[11px] text-[#2A7B7B] font-semibold">
-                          {opp.pillar_category} · {opp.age_group}
+                      {opp.winning_hooks && (
+                        <p className="text-[11px] text-muted-foreground line-clamp-2">
+                          <strong>Hook :</strong> {opp.winning_hooks}
                         </p>
+                      )}
+                      {opp.customer_pain_points && (
+                        <p className="text-[11px] text-muted-foreground line-clamp-2">
+                          <strong>Douleur :</strong> {opp.customer_pain_points}
+                        </p>
+                      )}
+                      {opp.google_trends_data?.summary && (
+                        <p className="flex items-start gap-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                          <TrendingUp aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
+                          {opp.google_trends_data.summary}
+                        </p>
+                      )}
+                    </div>
 
-                        <div className="rounded-xl bg-muted/40 px-2.5 py-1.5 flex items-center justify-between text-[11px]">
-                          <span>COGS ~{opp.estimated_cogs_mad} MAD</span>
-                          <span>Cible {opp.target_selling_price_mad} MAD</span>
-                          <strong className="text-emerald-700 dark:text-emerald-400">
-                            +{marginMad} ({marginPct}%)
-                          </strong>
-                        </div>
-
-                        {opp.winning_hooks && (
-                          <p className="text-[11px] text-muted-foreground line-clamp-2">
-                            <strong>Hook :</strong> {opp.winning_hooks}
-                          </p>
+                    <div className="pt-2 border-t border-border space-y-2">
+                      <div className="flex flex-wrap gap-1.5 text-[10px]">
+                        {opp.competitor_links[0] && (
+                          <a
+                            href={opp.competitor_links[0].url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 hover:border-[#2A7B7B] text-muted-foreground hover:text-[#2A7B7B]"
+                          >
+                            <Store size={10} />
+                            Concurrent
+                          </a>
                         )}
-                        {opp.customer_pain_points && (
-                          <p className="text-[11px] text-muted-foreground line-clamp-2">
-                            <strong>Douleur :</strong> {opp.customer_pain_points}
-                          </p>
-                        )}
-                        {opp.google_trends_data?.summary && (
-                          <p className="flex items-start gap-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                            <TrendingUp aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
-                            {opp.google_trends_data.summary}
-                          </p>
+                        {opp.ad_library_links[0] && (
+                          <a
+                            href={opp.ad_library_links[0].url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 hover:border-[#F47B56] text-muted-foreground hover:text-[#F47B56]"
+                          >
+                            <Megaphone size={10} />
+                            Ad Library
+                          </a>
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-border space-y-2">
-                        <div className="flex flex-wrap gap-1.5 text-[10px]">
-                          {opp.competitor_links[0] && (
-                            <a
-                              href={opp.competitor_links[0].url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 hover:border-[#2A7B7B] text-muted-foreground hover:text-[#2A7B7B]"
-                            >
-                              <Store size={10} />
-                              Concurrent
-                            </a>
-                          )}
-                          {opp.ad_library_links[0] && (
-                            <a
-                              href={opp.ad_library_links[0].url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 hover:border-[#F47B56] text-muted-foreground hover:text-[#F47B56]"
-                            >
-                              <Megaphone size={10} />
-                              Ad Library
-                            </a>
-                          )}
-                        </div>
-
-                        {savedEntryId ? (
-                          <Link prefetch={false} href={`/tl-k9x4m-control-7v2p/research/${savedEntryId}`}>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="w-full h-8 rounded-xl border-emerald-500 text-emerald-700 text-xs font-bold gap-1 cursor-pointer"
-                            >
-                              <Check size={13} />
-                              Ajouté ✓ — Ouvrir le dossier
-                            </Button>
-                          </Link>
-                        ) : (
+                      {savedEntryId ? (
+                        <Link prefetch={false} href={`/tl-k9x4m-control-7v2p/research/${savedEntryId}`}>
                           <Button
                             type="button"
                             size="sm"
-                            disabled={addingScanId === opp.id}
-                            onClick={() => void handleSaveScanToGrid(opp)}
-                            className="w-full h-8 rounded-xl bg-[#2A7B7B] hover:bg-[#226666] text-white text-xs font-bold gap-1.5 cursor-pointer"
+                            variant="outline"
+                            className="w-full h-8 rounded-xl border-emerald-500 text-emerald-700 text-xs font-bold gap-1 cursor-pointer"
                           >
-                            {addingScanId === opp.id ? (
-                              <LoaderCircle size={13} className="animate-spin" />
-                            ) : (
-                              <Plus size={13} />
-                            )}
-                            Ajouter à ma grille Research
+                            <Check size={13} />
+                            Ajouté ✓ — Ouvrir le dossier
                           </Button>
-                        )}
-                      </div>
+                        </Link>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={addingScanId === opp.id}
+                          onClick={() => void handleSaveScanToGrid(opp)}
+                          className="w-full h-8 rounded-xl bg-[#2A7B7B] hover:bg-[#226666] text-white text-xs font-bold gap-1.5 cursor-pointer"
+                        >
+                          {addingScanId === opp.id ? (
+                            <LoaderCircle size={13} className="animate-spin" />
+                          ) : (
+                            <Plus size={13} />
+                          )}
+                          Ajouter à ma grille Research
+                        </Button>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </AdminCollapsibleSection>
 
       {/* Filter Bar + View Mode Switcher */}
       <div className="admin-research-filter flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3">

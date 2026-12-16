@@ -24,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { ResearchRichEditor } from "@/components/admin/ResearchRichEditor";
 import {
   computeEntryMargin,
@@ -862,13 +863,10 @@ export default function AdminResearchDossierPage() {
       />
 
       {/* Structured Reference Links Managers */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+      <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 text-xs">
         {/* Suppliers */}
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-          <div className="flex items-center gap-2 font-bold text-sm">
-            <Factory size={16} className="text-[#2A7B7B]" />
-            <span>Liens Fournisseurs ({supplierLinks.length})</span>
-          </div>
+        <AdminCollapsibleSection title="Liens fournisseurs" icon={Factory} count={String(supplierLinks.length)}
+          contentClassName="space-y-3">
           <ul className="space-y-1.5">
             {supplierLinks.map((lnk, idx) => (
               <li
@@ -931,14 +929,11 @@ export default function AdminResearchDossierPage() {
               </Button>
             </div>
           </form>
-        </div>
+        </AdminCollapsibleSection>
 
         {/* Competitors */}
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-          <div className="flex items-center gap-2 font-bold text-sm">
-            <Store size={16} className="text-blue-600" />
-            <span>Liens Concurrents ({competitorLinks.length})</span>
-          </div>
+        <AdminCollapsibleSection title="Liens concurrents" icon={Store} tone="ochre" count={String(competitorLinks.length)}
+          contentClassName="space-y-3">
           <ul className="space-y-1.5">
             {competitorLinks.map((lnk, idx) => (
               <li
@@ -1001,14 +996,11 @@ export default function AdminResearchDossierPage() {
               </Button>
             </div>
           </form>
-        </div>
+        </AdminCollapsibleSection>
 
         {/* Ad Library */}
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-          <div className="flex items-center gap-2 font-bold text-sm">
-            <Megaphone size={16} className="text-[#F47B56]" />
-            <span>Meta / TikTok Ad Library ({adLibraryLinks.length})</span>
-          </div>
+        <AdminCollapsibleSection title="Bibliothèque publicitaire Meta / TikTok" icon={Megaphone} tone="coral"
+          count={String(adLibraryLinks.length)} contentClassName="space-y-3">
           <ul className="space-y-1.5">
             {adLibraryLinks.map((lnk, idx) => (
               <li
@@ -1071,7 +1063,7 @@ export default function AdminResearchDossierPage() {
               </Button>
             </div>
           </form>
-        </div>
+        </AdminCollapsibleSection>
       </div>
 
       {/* Delete Confirmation Modal */}

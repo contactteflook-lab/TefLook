@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 
 const RANGE_OPTIONS: {
   value: AnalyticsDateRange;
@@ -365,31 +366,31 @@ export default function AdminFunnelAnalyticsPage() {
       stageTitle: "Étape 1 — Awareness (Notoriété)",
       subtitle: "Visites globales, appareils uniques et fréquence calculés depuis analytics_events",
       icon: Megaphone,
-      badgeClass: "bg-[#4B9393]/12 text-[#4B9393] border-[#4B9393]/25",
+      tone: "teal",
       kpis: awarenessKpis,
     },
     {
       stageTitle: "Étape 2 — Consideration (Considération)",
       subtitle: "Intérêt parental, exploration du catalogue et capture e-mail",
       icon: Eye,
-      badgeClass: "bg-[#F3EFE6] text-[#1A3C34] border-[#4B9393]/25",
+      tone: "ochre",
       kpis: considerationKpis,
     },
     {
       stageTitle: "Étape 3 — Conversion",
       subtitle: "Performance du tunnel Cash on Delivery et rentabilité Ads",
       icon: ShoppingBag,
-      badgeClass: "bg-[#F67D56]/12 text-[#F67D56] border-[#F67D56]/25",
+      tone: "coral",
       kpis: conversionKpis,
     },
     {
       stageTitle: "Étape 4 — Loyalty (Fidélisation)",
       subtitle: "Réachat, fréquence client et engagement long terme",
       icon: HeartHandshake,
-      badgeClass: "bg-[#1A3C34]/10 text-[#1A3C34] border-[#1A3C34]/20",
+      tone: "teal",
       kpis: loyaltyKpis,
     },
-  ];
+  ] as const;
 
   const maxFunnelVol = Math.max(
     1,
@@ -727,87 +728,66 @@ export default function AdminFunnelAnalyticsPage() {
             </section>
           )}
 
-          {/* 4 Clean Architectural Stage Cards with All 19 Exact KPIs */}
-          <div className="space-y-6">
-            {stagesMeta.map((stage) => {
-              const Icon = stage.icon;
-              return (
-                <section
-                  key={stage.stageTitle}
-                  className="rounded-3xl border border-[#4B9393]/20 bg-white p-3 sm:p-7 shadow-xs space-y-3 sm:space-y-5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#4B9393]/12">
-                    <div className="flex items-center gap-3">
+          <div className="space-y-2.5">
+            {stagesMeta.map((stage) => (
+              <AdminCollapsibleSection
+                key={stage.stageTitle}
+                title={stage.stageTitle}
+                icon={stage.icon}
+                tone={stage.tone}
+                count={`${stage.kpis.length} KPIs`}
+                contentClassName="space-y-3"
+              >
+                <p className="text-xs text-muted-foreground">{stage.subtitle}</p>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+                  {stage.kpis.map((kpi) => (
+                    <div
+                      key={kpi.number}
+                      className="rounded-2xl border border-[#4B9393]/12 bg-[#F3EFE6]/45 min-w-0 p-3 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2.5 hover:border-[#4B9393]/35 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="admin-kpi-label text-xs font-bold text-[#1A3C34]/85 leading-snug" title={kpi.label}>
+                          <span className="hidden text-[#4B9393] me-1 tabular-nums sm:inline">
+                            #{kpi.number}
+                          </span>
+                          {kpi.label}
+                        </span>
+                        <span
+                          title={kpi.tooltip}
+                          className="text-[#4B9393]/75 hover:text-[#4B9393] shrink-0 cursor-help"
+                        >
+                          <HelpCircle size={14} />
+                        </span>
+                      </div>
+
                       <div
                         className={cn(
-                          "grid size-10 place-items-center rounded-2xl border shrink-0",
-                          stage.badgeClass
+                          "admin-kpi-value font-display text-2xl font-extrabold tabular-nums tracking-tight",
+                          kpi.accent === "coral"
+                            ? "text-[#F67D56]"
+                            : kpi.accent === "teal"
+                              ? "text-[#4B9393]"
+                              : "text-[#1A3C34]"
                         )}
                       >
-                        <Icon size={18} />
+                        {kpi.value}
                       </div>
-                      <div>
-                        <h2 className="font-display text-lg sm:text-xl font-bold text-[#1A3C34]">
-                          {stage.stageTitle}
-                        </h2>
-                        <p className="text-xs text-[#1A3C34]/65">
-                          {stage.subtitle}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="rounded-full bg-[#F3EFE6] px-3 py-1 text-[11px] font-bold text-[#1A3C34]/80">
-                      {stage.kpis.length} KPIs
-                    </span>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-                    {stage.kpis.map((kpi) => (
-                      <div
-                        key={kpi.number}
-                        className="rounded-2xl border border-[#4B9393]/12 bg-[#F3EFE6]/45 min-w-0 p-3 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2.5 hover:border-[#4B9393]/35 transition-colors"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="admin-kpi-label text-xs font-bold text-[#1A3C34]/85 leading-snug" title={kpi.label}>
-                            <span className="hidden text-[#4B9393] me-1 tabular-nums sm:inline">
-                              #{kpi.number}
-                            </span>
-                            {kpi.label}
-                          </span>
-                          <span
-                            title={kpi.tooltip}
-                            className="text-[#4B9393]/75 hover:text-[#4B9393] shrink-0 cursor-help"
-                          >
-                            <HelpCircle size={14} />
-                          </span>
-                        </div>
-
-                        <div
-                          className={cn(
-                            "admin-kpi-value font-display text-2xl font-extrabold tabular-nums tracking-tight",
-                            kpi.accent === "coral"
-                              ? "text-[#F67D56]"
-                              : kpi.accent === "teal"
-                                ? "text-[#4B9393]"
-                                : "text-[#1A3C34]"
-                          )}
-                        >
-                          {kpi.value}
-                        </div>
-
-                        {kpi.breakdownPills && kpi.breakdownPills.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {kpi.breakdownPills.map((pill) => (
-                              <span
-                                key={pill.label}
-                                title={`${pill.count} visite(s)`}
-                                className="inline-flex items-center gap-1 rounded-full border border-[#4B9393]/20 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#1A3C34]"
-                              >
-                                <span>{pill.label}:</span>
-                                <span className="text-[#4B9393] tabular-nums">
-                                  {pill.pct}%
-                                </span>
+                      {kpi.breakdownPills && kpi.breakdownPills.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {kpi.breakdownPills.map((pill) => (
+                            <span
+                              key={pill.label}
+                              title={`${pill.count} visite(s)`}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#4B9393]/20 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#1A3C34]"
+                            >
+                              <span>{pill.label}:</span>
+                              <span className="text-[#4B9393] tabular-nums">
+                                {pill.pct}%
                               </span>
-                            ))}
+                            </span>
+                          ))}
                           </div>
                         )}
 
@@ -817,9 +797,8 @@ export default function AdminFunnelAnalyticsPage() {
                       </div>
                     ))}
                   </div>
-                </section>
-              );
-            })}
+                </AdminCollapsibleSection>
+            ))}
           </div>
         </>
       )}

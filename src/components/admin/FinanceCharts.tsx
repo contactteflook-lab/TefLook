@@ -133,12 +133,6 @@ export function RevenueProfitAreaChart({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-display text-base font-bold text-foreground">
-            Revenus et bénéfice
-          </h2>
-        </div>
-
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
           <button
             type="button"
@@ -447,12 +441,6 @@ export function CodStatusDonutChart({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="font-display text-base font-bold text-foreground">
-          Statuts COD
-        </h2>
-      </div>
-
       <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-5">
         <div className="relative size-40 shrink-0">
           <svg viewBox="0 0 156 156" className="size-full -rotate-90">
@@ -546,11 +534,6 @@ export function TopProductsProfitBarChart({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-display text-base font-bold text-foreground">
-            Marge par produit
-          </h2>
-        </div>
         <div className="flex items-center gap-3 text-[11px] font-bold">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm bg-[#2A7B7B]" /> CA Encaissé

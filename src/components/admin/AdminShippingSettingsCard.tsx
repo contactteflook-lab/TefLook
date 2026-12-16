@@ -15,6 +15,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { MOROCCAN_CITIES_OPTIONS } from "@/lib/checkout-fields";
 import {
   DEFAULT_SHIPPING_SETTINGS,
@@ -210,11 +211,8 @@ export function AdminShippingSettingsCard() {
         </div>
       )}
 
-      <form onSubmit={handleSave}>
-        <fieldset
-          disabled={!canEdit}
-          className="rounded-2xl sm:rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xs space-y-6"
-        >
+      <form onSubmit={handleSave} className="rounded-2xl sm:rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xs space-y-6">
+        <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
           {/* Card Header */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
             <div className="flex items-center gap-3">
@@ -340,15 +338,11 @@ export function AdminShippingSettingsCard() {
             />
           </div>
 
-          {/* Optional City-Specific Rates */}
-          <div className="rounded-2xl border border-border bg-background/40 p-4 sm:p-5 space-y-4">
-            <div>
-              <h3 className="text-xs sm:text-sm font-bold text-foreground flex items-center gap-1.5">
-                <MapPin size={14} className="text-[#F47B56]" />
-                <span>Tarifs personnalisés par ville (Optionnel)</span>
-              </h3>
-            </div>
+        </fieldset>
 
+        <AdminCollapsibleSection title="Tarifs personnalisés par ville" icon={MapPin} tone="ochre"
+          count={String(shipping.city_rates.length)}>
+          <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
             {canEdit && (
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -448,61 +442,61 @@ export function AdminShippingSettingsCard() {
                 Aucun tarif spécifique par ville — le tarif standard ({shipping.standard_shipping_fee} MAD) s&apos;applique à toutes les villes.
               </p>
             )}
+          </fieldset>
+        </AdminCollapsibleSection>
+
+        {/* Actions Bar */}
+        {canEdit && (
+          <div className="pt-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                requestReset({
+                  message:
+                    "Voulez-vous vraiment réinitialiser les tarifs de livraison par défaut ? Vos réglages actuels seront remplacés.",
+                  successMessage: "Paramètres réinitialisés par défaut",
+                  onConfirm: async () => {
+                    setShipping(DEFAULT_SHIPPING_SETTINGS);
+                    const res = await saveSiteSettings({
+                      shipping_settings: DEFAULT_SHIPPING_SETTINGS,
+                    });
+                    if (!res.success) {
+                      throw new Error(
+                        res.error || "Erreur lors de la réinitialisation de la livraison."
+                      );
+                    }
+                    if (res.data?.shipping_settings) {
+                      setShipping(res.data.shipping_settings);
+                    }
+                  },
+                })
+              }
+              className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <RotateCcw size={14} className="mr-1.5" />
+              Réinitialiser par défaut
+            </Button>
+
+            <Button
+              type="submit"
+              disabled={saving}
+              className="bg-brand-orange text-white hover:bg-brand-orange/90 font-bold px-6 rounded-xl cursor-pointer"
+            >
+              {saving ? (
+                <>
+                  <LoaderCircle size={15} className="animate-spin mr-2" />
+                  Enregistrement...
+                </>
+              ) : (
+                <>
+                  <Save size={15} className="mr-2" />
+                  Enregistrer la livraison
+                </>
+              )}
+            </Button>
           </div>
-
-          {/* Actions Bar */}
-          {canEdit && (
-            <div className="pt-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  requestReset({
-                    message:
-                      "Voulez-vous vraiment réinitialiser les tarifs de livraison par défaut ? Vos réglages actuels seront remplacés.",
-                    successMessage: "Paramètres réinitialisés par défaut",
-                    onConfirm: async () => {
-                      setShipping(DEFAULT_SHIPPING_SETTINGS);
-                      const res = await saveSiteSettings({
-                        shipping_settings: DEFAULT_SHIPPING_SETTINGS,
-                      });
-                      if (!res.success) {
-                        throw new Error(
-                          res.error || "Erreur lors de la réinitialisation de la livraison."
-                        );
-                      }
-                      if (res.data?.shipping_settings) {
-                        setShipping(res.data.shipping_settings);
-                      }
-                    },
-                  })
-                }
-                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <RotateCcw size={14} className="mr-1.5" />
-                Réinitialiser par défaut
-              </Button>
-
-              <Button
-                type="submit"
-                disabled={saving}
-                className="bg-brand-orange text-white hover:bg-brand-orange/90 font-bold px-6 rounded-xl cursor-pointer"
-              >
-                {saving ? (
-                  <>
-                    <LoaderCircle size={15} className="animate-spin mr-2" />
-                    Enregistrement...
-                  </>
-                ) : (
-                  <>
-                    <Save size={15} className="mr-2" />
-                    Enregistrer la livraison
-                  </>
-                )}
-              </Button>
-            </div>
-          )}
-        </fieldset>
+        )}
       </form>
     </div>
   );

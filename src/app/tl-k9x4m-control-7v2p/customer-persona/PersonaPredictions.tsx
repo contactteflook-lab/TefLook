@@ -1,7 +1,8 @@
 "use client";
 
-import { BookOpen, Check, ChevronDown, FlaskConical, Sparkles } from "lucide-react";
+import { BookOpen, Check, FlaskConical, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { AVATARS, comparePersonaPriority, priorityLabel, VERDICTS, type PersonaAction, type PersonaBoard, type Prediction, type PriorityTier, type Remark } from "@/lib/customer-persona";
 import { PriorityBadge, PriorityFilter } from "./PersonaPriority";
 
@@ -123,27 +124,25 @@ export function PersonaPredictions({ board, busy, save }: { board: PersonaBoard;
           </article>;
         })}
       </section>
-      <aside className="persona-panel persona-memory" aria-label="Mémoire des Remarques">
-        <details open>
-          <summary><BookOpen size={18} /> Mémoire des Remarques <span>{memory.length}</span><ChevronDown size={16} /></summary>
-          <p>Les simulations s’appuient sur les validations S7i7a et les corrections Ghalta. Les remarques « {VERDICTS.unknown} » restent en attente de validation.</p>
-          {memory.length === 0 && <p className="persona-muted">Les validations enregistrées apparaîtront ici.</p>}
-          <div className="persona-memory-list">
-            {memory.map((remark) => {
-              const prediction = predictions.get(remark.prediction_id);
-              const persona = remarkPersona(remark);
-              if (!prediction) return null;
-              return <article key={remark.prediction_id}>
-                <div className="persona-prediction-meta">
-                  <strong className="persona-verdict" data-verdict={remark.verdict}>{VERDICTS[remark.verdict]}</strong>
-                  {persona && <><span>{persona.name}</span><PriorityBadge tier={persona.priority_tier} /></>}
-                </div>
-                <h3>{prediction.question}</h3><p>{remark.remark}</p>
-              </article>;
-            })}
-          </div>
-        </details>
-      </aside>
+      <AdminCollapsibleSection title="Mémoire des remarques" icon={BookOpen} tone="ochre"
+        count={String(memory.length)} className="persona-memory">
+        <p>Les simulations s’appuient sur les validations S7i7a et les corrections Ghalta. Les remarques « {VERDICTS.unknown} » restent en attente de validation.</p>
+        {memory.length === 0 && <p className="persona-muted">Les validations enregistrées apparaîtront ici.</p>}
+        <div className="persona-memory-list">
+          {memory.map((remark) => {
+            const prediction = predictions.get(remark.prediction_id);
+            const persona = remarkPersona(remark);
+            if (!prediction) return null;
+            return <article key={remark.prediction_id}>
+              <div className="persona-prediction-meta">
+                <strong className="persona-verdict" data-verdict={remark.verdict}>{VERDICTS[remark.verdict]}</strong>
+                {persona && <><span>{persona.name}</span><PriorityBadge tier={persona.priority_tier} /></>}
+              </div>
+              <h3>{prediction.question}</h3><p>{remark.remark}</p>
+            </article>;
+          })}
+        </div>
+      </AdminCollapsibleSection>
     </div>
   );
 }

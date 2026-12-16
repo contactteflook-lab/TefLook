@@ -3,7 +3,8 @@
 import { adminFetch } from "@/lib/admin-offline";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Radar, Save, Search, Sparkles } from "lucide-react";
+import { Lightbulb, MessageSquare, Radar, Save, Search, Sparkles } from "lucide-react";
+import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
 import { Button } from "@/components/ui/button";
 import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
 import {
@@ -193,7 +194,8 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
             {savedId && <Link prefetch={false} href={`${ADMIN_RESEARCH_PATH}/${savedId}`} className="text-sm font-semibold text-brand-teal underline">Ouvrir la note</Link>}
           </div>
           {analysis && (
-            <section className="grid gap-4 lg:grid-cols-2">
+            <AdminCollapsibleSection title="Résultats de l’analyse de marché" icon={Lightbulb} tone="ochre"
+              contentClassName="grid gap-4 lg:grid-cols-2">
               {([{ title: solutionsTitle, items: analysis.solutions }, { title: gapsTitle, items: analysis.gaps }]).map(({ title, items }) => (
                 <div key={title} className="rounded-2xl border border-border bg-card p-5">
                   <h3 className="font-bold">{title}</h3>
@@ -212,12 +214,11 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
                   ))}
                 </ul>
               </div>
-            </section>
+            </AdminCollapsibleSection>
           )}
-          <div className="grid gap-4 md:grid-cols-2">
-            <section className="rounded-2xl border border-border bg-card p-5">
-              <h3 className="font-bold">Google Suggest · {evidence.suggestions.length}</h3>
-              <p className="mt-1.5 text-xs text-muted-foreground">{googleContext}</p>
+          <div className="grid items-start gap-3 md:grid-cols-2">
+            <AdminCollapsibleSection title="Google Suggest" icon={Search} count={String(evidence.suggestions.length)}>
+              <p className="text-xs text-muted-foreground">{googleContext}</p>
               {evidence.suggestions.length ? (
                 <ul className="mt-3 max-h-80 divide-y divide-border overflow-y-auto text-sm">
                   {evidence.suggestions.map(({ language, query }) => (
@@ -227,16 +228,15 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
                   ))}
                 </ul>
               ) : <p className="mt-3 text-sm">Aucune suggestion pour ce sujet.</p>}
-            </section>
-            <section className="rounded-2xl border border-border bg-card p-5">
-              <h3 className="font-bold">Questions et objections client</h3>
-              <p className="mt-1.5 text-xs text-muted-foreground">{customerContext}</p>
+            </AdminCollapsibleSection>
+            <AdminCollapsibleSection title="Questions et objections client" icon={MessageSquare} tone="coral">
+              <p className="text-xs text-muted-foreground">{customerContext}</p>
               {evidence.signals.length ? (
                 <ul className="mt-3 divide-y divide-border text-sm">
                   {signalTexts(evidence).map((line) => <li key={line} className="py-2">{line}</li>)}
                 </ul>
               ) : <p className="mt-3 text-sm">Aucun signal client pertinent pour ce sujet.</p>}
-            </section>
+            </AdminCollapsibleSection>
           </div>
         </>
       )}
