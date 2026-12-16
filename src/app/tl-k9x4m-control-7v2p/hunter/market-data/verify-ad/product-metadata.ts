@@ -4,7 +4,7 @@ const entities: Record<string, string> = {
   amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", ndash: "–", mdash: "—",
   eacute: "é", egrave: "è", ecirc: "ê", agrave: "à", ccedil: "ç", rsquo: "’",
 };
-function decode(value: string) {
+export function decode(value: string) {
   return value.replace(/&(#(?:x[\da-f]+|\d+)|[a-z]+);/gi, (entity, key: string) => {
     if (key[0] !== "#") return entities[key] ?? entity;
     const hex = key[1].toLowerCase() === "x";
@@ -13,7 +13,7 @@ function decode(value: string) {
   });
 }
 
-function attributes(tag: string) {
+export function attributes(tag: string) {
   const attrs: Record<string, string> = Object.create(null);
   for (const [, key, quoted, single, bare] of tag.matchAll(/([^\s=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
     attrs[key.toLowerCase()] ??= decode(quoted ?? single ?? bare);
@@ -88,5 +88,11 @@ export function extractProduct(html: string, url: URL) {
     images.add(image.href);
     if (images.size === 3) break;
   }
-  return { productName: name?.trim().replace(/\s+/g, " ").slice(0, 500), images: [...images] };
+  return {
+    productName: name?.trim().replace(/\s+/g, " ").slice(0, 500),
+    storeName: (metadata.get("og:site_name")?.[0]?.trim() || url.hostname.replace(/^www\./, "")).slice(0, 500),
+    isProduct: Boolean(product || metadata.get("og:type")?.some((value) => value.toLowerCase() === "product")
+      || metadata.has("product:price:amount") || /\/products\/[^/]+|\/product\/[^/]+|\/produit\/[^/]+|\/dp\/[\w-]+/i.test(url.pathname)),
+    images: [...images],
+  };
 }

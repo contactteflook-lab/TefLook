@@ -7,7 +7,10 @@ export const likeRanges = ["0 - 1K", "1K - 10K", "10K - 50K", "50K - 200K", "200
 
 export const linkField = z.string().max(4096);
 const name = z.string().max(500);
-const baseAd = z.object({ id: z.string().uuid(), storeName: name, productName: name, adLink: linkField });
+const baseAd = z.object({
+  id: z.string().uuid(), storeName: name, productName: name, adLink: linkField,
+  discovery: z.enum(["verified", "search-ready"]).optional(),
+});
 export const tiktokAd = baseAd.extend({
   format: z.enum(adFormats),
   objective: z.enum(adObjectives).optional(),
@@ -18,6 +21,7 @@ export const tiktokAd = baseAd.extend({
 });
 export const facebookAd = baseAd.extend({
   productLink: linkField,
+  productVerified: z.literal(true).optional(),
   images: z.array(linkField.refine((value) => Boolean(imageUrl(value)))).max(3),
 });
 
@@ -29,6 +33,9 @@ export type AdVerification = {
   adStatus?: LinkStatus;
   productStatus?: LinkStatus;
   productName?: string;
+  storeName?: string;
+  productLink?: string;
+  isProduct?: boolean;
   images?: string[];
 };
 
@@ -58,7 +65,13 @@ export function adDetailUrl(platform: AdPlatform, value: string) {
     && /^\/business\/creativecenter\/topads\/\d+(?:\/pc\/[\w-]+)?\/?$/.test(url.pathname)) return url;
 }
 
-export function adSearchUrl(platform: AdPlatform, keyword: string, country: string, days: TikTokAd["days"] = "7") {
+export const adDiscoveryBatchSize = 2;
+export const adKeyword = z.object({ keyword: z.string().trim().min(1).max(250), product: z.string().trim().max(250) });
+export type AdKeyword = z.infer<typeof adKeyword>;
+export type AdDiscoveryResult<T> = { ads: T[]; notice?: string };
+
+export function adSearchUrl(platform: AdPlatform, keyword: string, country: string, days: TikTokAd["days"] = "7",
+  sales?: { format: TikTokAd["format"]; objectives: string; likes?: string }) {
   if (platform === "facebook") {
     return `https://www.facebook.com/ads/library/?${new URLSearchParams({
       q: keyword, country, active_status: "active", ad_type: "all", search_type: "keyword_unordered",
@@ -66,6 +79,8 @@ export function adSearchUrl(platform: AdPlatform, keyword: string, country: stri
   }
   return `https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en?${new URLSearchParams({
     keyword, region: country, period: days,
+    ...(sales && { object: sales.objectives, adFormat: sales.format === "Spark Ads" ? "1" : "2",
+      orderBy: "like", ...(sales.likes && { like: sales.likes }) }),
   })}`;
 }
 

@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ClipboardPaste, Link2, Plus, X } from "lucide-react";
-import { adDays, adDetailUrl, adFormats, adObjectives, adSearchUrl, imageUrl, likeRanges, likesRange,
+import { adDays, adDetailUrl, adFormats, adObjectives, adSearchUrl, imageUrl, likeRanges, likesRange, webUrl,
   type AdPlatform, type AdVerification, type FacebookAd, type LinkStatus, type TikTokAd } from "./market-ad-model";
 import { parseFacebookPaste, parseTikTokPaste } from "./market-ad-paste";
-import { Action, Editor, Outbound, useMarketPage, type UpdateMarket } from "./market-fields";
+import { Action, Editor, Outbound, StepHeading, useMarketPage, type AutoFillProps, type UpdateMarket } from "./market-fields";
 import { filterRows, keyOf, upsertKeyword, type Market, type MarketScope } from "./market-model";
 import { marketEndpoint, marketRequest } from "./use-market-workspace";
 
@@ -127,6 +127,15 @@ function LinkBadge({ label, status }: { label: string; status: LinkStatus }) {
   </span>;
 }
 
+function AdLink({ discovery, href, status }: { discovery?: TikTokAd["discovery"]; href: string; status?: LinkStatus }) {
+  const target = webUrl(href);
+  if (discovery === "search-ready" && target) return <Outbound href={target.href}>Recherche prête</Outbound>;
+  return <>
+    {discovery === "verified" && target && <Outbound href={target.href}>Vérifié ✓</Outbound>}
+    {status && <LinkBadge label="Link AD" status={status} />}
+  </>;
+}
+
 function useAdVerification(platform: AdPlatform, adLink: string, productLink = "") {
   const [checked, setChecked] = useState<{ adLink: string; productLink: string; result: AdVerification }>();
   const [failure, setFailure] = useState("");
@@ -173,7 +182,8 @@ function SelectField<T extends string>({ label, options, value, change, labels, 
 
 function TikTokEntry({ ad, change, remove, canEdit }: { ad: TikTokAd; change: UpdateAd<TikTokAd>; remove: () => void; canEdit: boolean }) {
   const verification = useAdVerification("tiktok", ad.adLink);
-  const status = ad.adLink.trim() && !adDetailUrl("tiktok", ad.adLink) ? "invalid" : verification.adStatus;
+  const detail = adDetailUrl("tiktok", ad.adLink);
+  const status = ad.adLink.trim() && !detail ? "invalid" : verification.adStatus;
   const patch = (fields: Partial<TikTokAd>) => change((current) => ({ ...current, ...fields }));
   return <article className="market-city market-flow">
     <fieldset className="market-stage market-ad-fields market-metrics" disabled={!canEdit}>
@@ -194,14 +204,16 @@ function TikTokEntry({ ad, change, remove, canEdit }: { ad: TikTokAd; change: Up
       <Editor label="Brand Name" compact maxLength={500} value={ad.brandName} onChange={(brandName) => patch({ brandName })} />
       <Editor label="Store Name" compact maxLength={500} value={ad.storeName} onChange={(storeName) => patch({ storeName })} />
       <Editor label="Product Name" compact maxLength={500} value={ad.productName} onChange={(productName) => patch({ productName })} />
-      <Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink })} />
+      <Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink, discovery: undefined })} />
     </fieldset>
     <div className="market-actions">
-      <Action disabled={!canEdit || !ad.adLink.trim() || verification.pending} onClick={() => void verification.verify()}>
+      <Action disabled={!canEdit || !detail || verification.pending} onClick={() => void verification.verify(({ adStatus }) =>
+        change((current) => current.adLink === ad.adLink
+          ? { ...current, discovery: adStatus === "verified" ? "verified" : undefined } : current))}>
         <Link2 size={16} aria-hidden /> {verification.pending ? "Vérification…" : "Vérifier Link AD"}
       </Action>
       <Action disabled={!canEdit} onClick={remove}>Supprimer la pub</Action>
-      <span className="market-actions" aria-live="polite">{status && <LinkBadge label="Link AD" status={status} />}</span>
+      <span className="market-actions" aria-live="polite"><AdLink discovery={ad.discovery} href={ad.adLink} status={status} /></span>
     </div>
     {verification.failure && <p className="market-alert" role="alert">{verification.failure}</p>}
   </article>;
@@ -209,34 +221,41 @@ function TikTokEntry({ ad, change, remove, canEdit }: { ad: TikTokAd; change: Up
 
 function FacebookEntry({ ad, change, remove, canEdit }: { ad: FacebookAd; change: UpdateAd<FacebookAd>; remove: () => void; canEdit: boolean }) {
   const verification = useAdVerification("facebook", ad.adLink, ad.productLink);
-  const status = ad.adLink.trim() && !adDetailUrl("facebook", ad.adLink) ? "invalid" : verification.adStatus;
+  const detail = adDetailUrl("facebook", ad.adLink);
+  const status = ad.adLink.trim() && !detail ? "invalid" : verification.adStatus;
   const patch = (fields: Partial<FacebookAd>) => change((current) => ({ ...current, ...fields }));
   return <article className="market-city market-flow">
     <fieldset className="market-stage market-ad-fields market-metrics" disabled={!canEdit}>
       <Editor label="Store Name" compact maxLength={500} value={ad.storeName} onChange={(storeName) => patch({ storeName })} />
-      <Editor label="Product page Link" compact maxLength={4096} value={ad.productLink} onChange={(productLink) => patch({ productLink })} />
+      <Editor label="Product page Link" compact maxLength={4096} value={ad.productLink} onChange={(productLink) => patch({ productLink, productVerified: undefined })} />
       <Editor label="Product Name" compact maxLength={500} value={ad.productName} onChange={(productName) => patch({ productName })} />
       <ImageLinks images={ad.images} onChange={(images) => patch({ images })} />
-      <Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink })} />
+      <Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink, discovery: undefined })} />
     </fieldset>
     <ProductImages images={ad.images} product={ad.productName} />
     <div className="market-actions">
-      <Action disabled={!canEdit || !(ad.productLink.trim() || ad.adLink.trim()) || verification.pending}
+      <Action disabled={!canEdit || !(ad.productLink.trim() || detail) || verification.pending}
         onClick={() => void verification.verify((result) => change((current) => {
-          if (current.productLink !== ad.productLink || result.productStatus !== "verified") return current;
-          const productName = current.productName === ad.productName ? result.productName ?? current.productName : current.productName;
-          const images = current.images === ad.images && result.images?.length ? result.images : current.images;
-          return productName === current.productName && images === current.images
-            ? current : { ...current, productName, images };
+          const discovery = current.adLink === ad.adLink && detail && result.adStatus
+            ? (result.adStatus === "verified" ? "verified" : undefined) : current.discovery;
+          if (current.productLink !== ad.productLink || !result.productStatus) return { ...current, discovery };
+          if (result.productStatus !== "verified") return { ...current, discovery, productVerified: undefined };
+          return {
+            ...current, discovery, productVerified: true,
+            productName: current.productName === ad.productName ? result.productName ?? current.productName : current.productName,
+            storeName: current.storeName.trim() ? current.storeName : result.storeName ?? "",
+            images: current.images === ad.images && result.images?.length ? result.images : current.images,
+          };
         }))}>
         <Link2 size={16} aria-hidden /> {verification.pending ? "Vérification…" : "Vérifier liens & extraire images"}
       </Action>
       <Action disabled={!canEdit} onClick={remove}>Supprimer la pub</Action>
       <div className="market-actions" aria-live="polite">
-        {verification.productStatus && <span className="market-link-status" data-status={verification.productStatus}>
-          {verification.productStatus === "verified" ? "Page produit vérifiée ✓" : "Page produit · Lien invalide / bloqué"}
+        {(verification.productStatus || ad.productVerified) && <span className="market-link-status" data-status={verification.productStatus ?? "verified"}>
+          {ad.productVerified && (!verification.productStatus || verification.productStatus === "verified")
+            ? "Page produit vérifiée ✓" : "Page produit · Lien invalide / bloqué"}
         </span>}
-        {status && <LinkBadge label="Link AD" status={status} />}
+        <AdLink discovery={ad.discovery} href={ad.adLink} status={status} />
       </div>
     </div>
     {verification.failure && <p className="market-alert" role="alert">{verification.failure}</p>}
@@ -287,17 +306,25 @@ function changeAds<T>(rows: { keyword: string; ads: T[] }[] | undefined, keyword
   return ads.length ? upsertKeyword(rows ?? [], { keyword, ads }) : rows?.filter((row) => row !== existing);
 }
 
-export function MarketAdsStep({ market, scope, update, platform, canEdit }: {
+function verifiedProductAd(ad: FacebookAd) {
+  return ad.discovery === "verified" && ad.productVerified && ad.storeName.trim() && ad.productName.trim() && ad.images.length > 0;
+}
+
+export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFill, autoFillDisabled }: AutoFillProps & {
   market: Market; scope: MarketScope; update: UpdateMarket; platform: AdPlatform; canEdit: boolean;
 }) {
   const [filter, setFilter] = useState<FormatFilter>("All");
+  const [foundOnly, setFoundOnly] = useState(false);
   const [pasting, setPasting] = useState<PasteTarget>();
   const { trends, monthly, cities } = market;
   const rows = useMemo(() => filterRows({ trends, monthly, cities }), [trends, monthly, cities]);
-  const page = useMarketPage(rows);
   const tiktokByKeyword = useMemo(() => new Map(market.tiktokAds?.map((row) => [keyOf(row.keyword), row.ads])), [market.tiktokAds]);
   const facebookByKeyword = useMemo(() => new Map(market.facebookAds?.map((row) => [keyOf(row.keyword), row.ads])), [market.facebookAds]);
   const formats = filter === "All" ? adFormats : [filter];
+  const visibleRows = !foundOnly ? rows : rows.filter(({ keyword }) => platform === "tiktok"
+    ? tiktokByKeyword.get(keyOf(keyword))?.some((ad) => ad.discovery === "verified" && formats.includes(ad.format))
+    : facebookByKeyword.get(keyOf(keyword))?.some(verifiedProductAd));
+  const page = useMarketPage(visibleRows);
 
   function updateTikTok(keyword: string, change: (ads: TikTokAd[]) => TikTokAd[]) {
     update((current) => {
@@ -325,19 +352,26 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit }: {
   }
 
   return <section className="market-panel">
-    <div className="market-heading">
-      <h2>{titles[platform]} · {scope.track}</h2>
+    <StepHeading title={`${titles[platform]} · ${scope.track}`} autoFill={autoFill} autoFillDisabled={autoFillDisabled || !rows.length}>
       {platform === "tiktok" && <div className="market-actions" role="group" aria-label="Filtrer par Ad Format">
-        {(["All", ...adFormats] as const).map((format) => <Action key={format} aria-pressed={filter === format} onClick={() => setFilter(format)}>
+        {(["All", ...adFormats] as const).map((format) => <Action key={format} aria-pressed={filter === format} onClick={() => {
+          setFilter(format);
+          page.reset();
+        }}>
           {format}
         </Action>)}
       </div>}
-    </div>
+      <Action aria-pressed={foundOnly} onClick={() => {
+        setFoundOnly(!foundOnly);
+        page.reset();
+      }}>Avec pubs trouvées uniquement</Action>
+    </StepHeading>
     {rows.length === 0 && <p className="market-muted">Les mots-clés de FILTRE {scope.track === "24h" ? "24H" : "7j"} apparaîtront ici.</p>}
+    {foundOnly && rows.length > 0 && visibleRows.length === 0 && <p className="market-muted">Aucune annonce vérifiée avec ces filtres.</p>}
     {page.controls}
     {page.rows.map(({ keyword }) => {
       const key = keyOf(keyword);
-      const tiktokAds = tiktokByKeyword.get(key) ?? [];
+      const tiktokAds = (tiktokByKeyword.get(key) ?? []).filter((ad) => !foundOnly || ad.discovery === "verified");
       return <KeywordAds key={key} platform={platform} keyword={keyword} country={scope.country} canEdit={canEdit}
         onPaste={(days) => setPasting({ keyword, days })} onAdd={(days) => add(keyword, days)}>
         {platform === "tiktok" ? formats.map((format) => {
@@ -348,7 +382,7 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit }: {
               change={(change) => updateTikTok(keyword, (current) => current.map((item) => item.id === ad.id ? change(item) : item))}
               remove={() => updateTikTok(keyword, (current) => current.filter((item) => item.id !== ad.id))} />)}
           </section>;
-        }) : (facebookByKeyword.get(key) ?? []).map((ad) => <FacebookEntry key={ad.id} ad={ad} canEdit={canEdit}
+        }) : (facebookByKeyword.get(key) ?? []).filter((ad) => !foundOnly || verifiedProductAd(ad)).map((ad) => <FacebookEntry key={ad.id} ad={ad} canEdit={canEdit}
           change={(change) => updateFacebook(keyword, (current) => {
             const next = current.map((item) => item.id === ad.id ? change(item) : item);
             return next.some((item, index) => item !== current[index]) ? next : current;

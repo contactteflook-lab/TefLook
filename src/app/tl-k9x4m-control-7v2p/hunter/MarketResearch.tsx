@@ -99,8 +99,9 @@ function Workspace({ prefs, select, switching, step, setStep }: {
   }
 
   async function requestAssistant<T>(body: Parameters<RequestAssistant>[0], signal = job.current?.signal) {
+    const endpoint = body.action === "discover-ads" ? "discover-ads" : "assistant";
     const send = (attemptSignal?: AbortSignal) =>
-      marketRequest<T>(`${marketEndpoint}/assistant`, "POST", { ...body, scope }, attemptSignal);
+      marketRequest<T>(`${marketEndpoint}/${endpoint}`, "POST", { ...body, scope }, attemptSignal);
     if (!signal || body.action === "auto-trends" || body.action === "deep-trends") return send(signal);
     try {
       return await requestWithBackoff(send, signal, setRetryNotice);
@@ -128,18 +129,18 @@ function Workspace({ prefs, select, switching, step, setStep }: {
         setStep(target);
         market = await runResearchStep(target, market, scope, {
           signal, request, checkpoint: workspace.saveCheckpoint,
-          progress: (done, total) => setProgress(`Étape ${index + 1}/5 · ${steps[index][1]} · ${done}/${total}`),
+          progress: (done, total) => setProgress(`Étape ${index + 1}/${steps.length} · ${steps[index][1]} · ${done}/${total}`),
           warn: (warning) => warnings.add(warning),
         });
       }
       signal.throwIfAborted();
-      notify([selected.length === 5 ? "Recherche complète enregistrée dans Supabase." : "Étape enregistrée dans Supabase.", ...warnings].join(" "));
+      notify([selected.length === steps.length ? "Recherche complète enregistrée dans Supabase." : "Étape enregistrée dans Supabase.", ...warnings].join(" "));
     });
   }
 
   const shared = workspace.market && {
     market: workspace.market, scope, update: workspace.update, notify,
-    autoFill: () => { if (step !== "tiktok" && step !== "facebook") research([step]); }, autoFillDisabled: !canStart,
+    autoFill: () => research([step]), autoFillDisabled: !canStart,
   };
   const ai = { runAssistant, requestAssistant, assistantBusy };
   const candidates = workspace.market ? activeTrends(workspace.market) : [];
@@ -220,8 +221,8 @@ function Workspace({ prefs, select, switching, step, setStep }: {
         </label>
       </div>
       <div className="market-actions">
-        <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(researchSteps.map(([key]) => key))}>
-          <Sparkles size={15} aria-hidden /> Lancer Recherche Complète (Étapes 1 → 5)
+        <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(steps.map(([key]) => key))}>
+          <Sparkles size={15} aria-hidden /> Lancer Recherche Complète (Étapes 1 → 7)
         </Action>
         <Action disabled={!canStart || !candidates.length} onClick={filterKeywords}>
           <Bot size={15} aria-hidden /> Préfiltrer les mots-clés Trends avec Gemini

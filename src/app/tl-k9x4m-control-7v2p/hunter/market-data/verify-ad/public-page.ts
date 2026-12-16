@@ -45,8 +45,10 @@ async function resolvePublic(host: string, signal: AbortSignal) {
   }
 }
 
-export async function readPublicPage(initial: URL, allowed: (url: URL) => boolean = () => true) {
-  const signal = AbortSignal.timeout(8_000);
+export async function readPublicPage(initial: URL, allowed: (url: URL) => boolean = () => true,
+  parentSignal?: AbortSignal, image = false) {
+  const timeout = AbortSignal.timeout(8_000);
+  const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout;
   let url = initial;
   for (let hop = 0; hop < 5; hop++) {
     signal.throwIfAborted();
@@ -62,7 +64,8 @@ export async function readPublicPage(initial: URL, allowed: (url: URL) => boolea
       const request = send(url, {
         signal, agent: false, family: target.family,
         lookup: (_host, _options, callback) => callback(null, target.address, target.family),
-        headers: { Accept: "text/html,application/xhtml+xml", "User-Agent": "TefLook-Hunter/1.0" },
+        headers: { Accept: image ? "image/*" : "text/html,application/xhtml+xml", "User-Agent": "TefLook-Hunter/1.0",
+          ...(image && { Range: "bytes=0-511" }) },
       }, resolve);
       request.on("error", reject);
       request.end();
@@ -75,6 +78,10 @@ export async function readPublicPage(initial: URL, allowed: (url: URL) => boolea
       if (!next || (url.protocol === "https:" && next.protocol !== "https:")) break;
       url = next;
       continue;
+    }
+    if (image) {
+      response.destroy();
+      return { status, url, html: "", isImage: (status === 200 || status === 206) && /^image\//i.test(type) };
     }
     if (status !== 200 || (type && !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(type))) {
       response.destroy();
