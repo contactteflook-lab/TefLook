@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseCsvText } from "@/lib/data-transfer";
-import { facebookAd, tiktokAd } from "./market-ad-model";
+import { facebookAd, imageUrl, linkField, tiktokAd, webUrl } from "./market-ad-model";
 
 export const countries = [
   ["MA", "Maroc"], ["SA", "Arabie saoudite"], ["AE", "Émirats arabes unis"],
@@ -60,23 +60,33 @@ export const semrushLabels = {
   questionKeywords: "KEYWORD QUESTIONS",
 } as const;
 export type Metrics = Partial<Record<keyof typeof semrushLabels, string>>;
-const metrics = z.object({
+export const metricsSchema = z.object({
   volume: field, global: field, difficulty: field, variations: field,
   keywords: field, questions: field, questionKeywords: field,
 }).partial();
+export const competitorProduct = z.object({
+  competitor: z.string().trim().min(1).max(500),
+  websiteUrl: linkField.refine((value) => Boolean(webUrl(value))),
+  productName: z.string().trim().min(1).max(500),
+  pricing: z.string().max(200),
+  images: z.array(linkField.refine((value) => Boolean(imageUrl(value)))).max(3),
+  reviews: field,
+  keyword: term.optional(),
+});
 export const marketSchema = z.object({
   trends: z.array(trend),
   monthly: z.array(monthly),
   cities: z.object({ trends: z.array(cityResearch), monthly: z.array(cityResearch), final: z.array(cityResearch) }),
   curated: z.array(z.object({ keyword: term, product: field, questions: field })),
   semrush: z.array(z.object({
-    keyword: term, metrics, estimate: z.object({
+    keyword: term, metrics: metricsSchema, estimate: z.object({
       demand: z.enum(["faible", "moyenne", "forte", "indéterminée"]),
       rationale: field, keywords: z.array(term), questions: z.array(term),
     }).optional(),
   })),
   tiktokAds: z.array(z.object({ keyword: term, ads: z.array(tiktokAd) })).optional(),
   facebookAds: z.array(z.object({ keyword: term, ads: z.array(facebookAd) })).optional(),
+  competitors: z.array(competitorProduct).optional(),
 });
 export type Market = z.infer<typeof marketSchema>;
 export type Trend = z.infer<typeof trend>;

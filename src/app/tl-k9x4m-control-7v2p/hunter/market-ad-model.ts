@@ -10,11 +10,12 @@ const name = z.string().max(500);
 const baseAd = z.object({
   id: z.string().uuid(), storeName: name, productName: name, adLink: linkField,
   discovery: z.enum(["verified", "search-ready"]).optional(),
+  source: z.literal("extension").optional(),
 });
 export const tiktokAd = baseAd.extend({
-  format: z.enum(adFormats),
+  format: z.enum(adFormats).optional(),
   objective: z.enum(adObjectives).optional(),
-  days: z.enum(adDays),
+  days: z.enum(adDays).optional(),
   likes: z.enum(likeRanges).optional(),
   exactLikes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   brandName: name,
@@ -23,6 +24,8 @@ export const facebookAd = baseAd.extend({
   productLink: linkField,
   productVerified: z.literal(true).optional(),
   images: z.array(linkField.refine((value) => Boolean(imageUrl(value)))).max(3),
+  thumbnail: linkField.refine((value) => Boolean(imageUrl(value))).optional(),
+  duplicationCount: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 });
 
 export type TikTokAd = z.infer<typeof tiktokAd>;
@@ -71,8 +74,8 @@ export const adKeyword = z.object({ keyword: z.string().trim().min(1).max(250), 
 export type AdKeyword = z.infer<typeof adKeyword>;
 export type AdDiscoveryResult<T> = { ads: T[]; notice?: string };
 
-export function adSearchUrl(platform: AdPlatform, keyword: string, country: string, days: TikTokAd["days"] = "7",
-  sales?: { format: TikTokAd["format"]; objectives: string; likes?: string }) {
+export function adSearchUrl(platform: AdPlatform, keyword: string, country: string, days: NonNullable<TikTokAd["days"]> = "7",
+  sales?: { format: NonNullable<TikTokAd["format"]>; objectives: string; likes?: string }) {
   if (platform === "facebook") {
     return `https://www.facebook.com/ads/library/?${new URLSearchParams({
       q: keyword, country, active_status: "active", ad_type: "all", search_type: "keyword_unordered",

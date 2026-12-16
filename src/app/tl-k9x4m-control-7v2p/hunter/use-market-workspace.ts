@@ -156,6 +156,14 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
 
   return {
     market: draft?.market ?? snapshot?.market, draft, conflict, failure, storageFailure, saving, update,
+    async refresh() {
+      const before = session.current.snapshot;
+      const remote = await marketRequest<Snapshot>(`${marketEndpoint}?${query}`);
+      const current = session.current;
+      if (current.draft || current.sending || current.snapshot !== before) return;
+      current.snapshot = remote;
+      setSnapshot(remote);
+    },
     async saveCheckpoint(market: Market) {
       const base = session.current.snapshot;
       if (!canEdit || !base || session.current.draft || session.current.sending || session.current.conflict) {

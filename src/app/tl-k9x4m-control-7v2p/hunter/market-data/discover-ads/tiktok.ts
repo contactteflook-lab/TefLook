@@ -38,7 +38,7 @@ export function tiktokAdRecord(html: string, id: string) {
   }
 }
 
-async function topAds(keyword: string, country: string, days: TikTokAd["days"], format: TikTokAd["format"], signal: AbortSignal) {
+async function topAds(keyword: string, country: string, days: NonNullable<TikTokAd["days"]>, format: NonNullable<TikTokAd["format"]>, signal: AbortSignal) {
   const endpoint = new URL("https://ads.tiktok.com/creative_radar_api/v1/top_ads/v2/list");
   endpoint.search = new URLSearchParams({
     country_code: country, keyword, period: days, objective: salesFilters, ad_format: format === "Spark Ads" ? "1" : "2",

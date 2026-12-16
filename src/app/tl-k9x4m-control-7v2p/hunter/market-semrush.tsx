@@ -44,6 +44,10 @@ export function SemrushStep({ market, scope, update, notify, runAssistant, reque
 } & AutoFillProps) {
   const [pasting, setPasting] = useState<string>();
   const rows = filterRows(market);
+  const keywords = new Set(rows.map(({ keyword }) => keyOf(keyword)));
+  for (const { keyword } of market.semrush) {
+    if (!keywords.has(keyOf(keyword))) rows.push({ keyword, cities: [], questions: [], products: [] });
+  }
   const page = useMarketPage(rows);
   const metricsByKeyword = new Map(market.semrush.map((row) => [keyOf(row.keyword), row]));
   function patch(keyword: string, change: (row: Market["semrush"][number]) => Market["semrush"][number]) {

@@ -1,0 +1,94 @@
+import { z } from "zod";
+import { adDetailUrl, facebookAd, likesRange, tiktokAd, webUrl } from "@/app/tl-k9x4m-control-7v2p/hunter/market-ad-model";
+import { competitorProduct, keyOf, metricsSchema, scopeSchema, upsertKeyword, type Market } from "@/app/tl-k9x4m-control-7v2p/hunter/market-model";
+
+const keyword = z.string().trim().min(1).max(250);
+const scope = scopeSchema.extend({ topic: scopeSchema.shape.topic.default("teflook") });
+const batch = <T extends z.ZodTypeAny>(item: T) => z.array(item).min(1).max(100);
+const tiktok = tiktokAd.omit({ id: true, discovery: true, source: true, likes: true }).extend({ keyword });
+const facebook = facebookAd.omit({ id: true, discovery: true, source: true, productVerified: true }).extend({ keyword });
+
+export const payloadSchema = z.discriminatedUnion("target", [
+  scope.extend({
+    target: z.literal("tiktok_ads"),
+    items: batch(tiktok.refine((item) => Boolean(adDetailUrl("tiktok", item.adLink)), "Lien Top Ads invalide.")),
+  }),
+  scope.extend({
+    target: z.literal("facebook_library"), enrich: z.boolean().optional(),
+    items: batch(facebook.refine((item) => Boolean(adDetailUrl("facebook", item.adLink)) &&
+      (!item.productLink || Boolean(webUrl(item.productLink))), "Lien Meta ou produit invalide.")),
+  }),
+  scope.extend({
+    target: z.literal("semrush"),
+    items: batch(z.object({ keyword, metrics: metricsSchema.refine(
+      (metrics) => Object.values(metrics).some((value) => value.trim()), "Aucune métrique Semrush.",
+    ) })),
+  }),
+  scope.extend({ target: z.literal("competitor"), items: batch(competitorProduct) }),
+]);
+
+export type Payload = z.infer<typeof payloadSchema>;
+
+type StoredAd = { id: string; adLink: string };
+function putAd<T extends StoredAd>(rows: { keyword: string; ads: T[] }[] | undefined, keyword: string,
+  ad: Omit<T, "id">, identity: (link: string) => string | null | undefined) {
+  const row = rows?.find((entry) => keyOf(entry.keyword) === keyOf(keyword));
+  const ads = row?.ads ?? [];
+  const index = ads.findIndex((entry) => identity(entry.adLink) === identity(ad.adLink));
+  const previous = ads[index];
+  const fields = Object.fromEntries(Object.entries(ad).filter(([, value]) =>
+    value !== undefined && value !== "" && (!Array.isArray(value) || value.length)));
+  const next = (previous ? { ...previous, ...fields } : { ...ad, id: crypto.randomUUID() }) as T;
+  return upsertKeyword(rows ?? [], {
+    keyword: row?.keyword ?? keyword,
+    ads: previous ? ads.map((entry, i) => i === index ? next : entry) : [...ads, next],
+  });
+}
+
+export function mergeImport(market: Market, payload: Payload): Market {
+  switch (payload.target) {
+    case "tiktok_ads": {
+      let tiktokAds = market.tiktokAds;
+      for (const { keyword, ...ad } of payload.items) {
+        tiktokAds = putAd(tiktokAds, keyword, {
+          ...ad, discovery: "verified", source: "extension", likes: ad.exactLikes === undefined ? undefined : likesRange(ad.exactLikes),
+        }, (link) => adDetailUrl("tiktok", link)?.pathname.split("/")[4]);
+      }
+      return { ...market, tiktokAds };
+    }
+    case "facebook_library": {
+      let facebookAds = market.facebookAds;
+      for (const { keyword, ...ad } of payload.items) {
+        facebookAds = putAd(facebookAds, keyword, { ...ad, discovery: "verified", source: "extension" },
+          (link) => adDetailUrl("facebook", link)?.searchParams.get("id"));
+      }
+      return { ...market, facebookAds };
+    }
+    case "semrush": {
+      let semrush = market.semrush;
+      for (const { keyword, metrics } of payload.items) {
+        const row = semrush.find((entry) => keyOf(entry.keyword) === keyOf(keyword));
+        const fields = Object.fromEntries(Object.entries(metrics).filter(([, value]) => value.trim()));
+        semrush = upsertKeyword(semrush, { ...row, keyword: row?.keyword ?? keyword, metrics: { ...row?.metrics, ...fields } });
+      }
+      return { ...market, semrush };
+    }
+    case "competitor": {
+      const competitors = new Map((market.competitors ?? []).map((item) => [item.websiteUrl, item]));
+      for (const item of payload.items) {
+        const url = webUrl(item.websiteUrl)!;
+        url.hash = "";
+        const websiteUrl = url.href;
+        const previous = competitors.get(websiteUrl);
+        competitors.set(websiteUrl, {
+          ...item, websiteUrl,
+          keyword: item.keyword ?? previous?.keyword,
+          pricing: item.pricing || previous?.pricing || "",
+          reviews: item.reviews || previous?.reviews || "",
+          images: item.images.length ? item.images : previous?.images ?? [],
+        });
+      }
+      return { ...market, competitors: [...competitors.values()] };
+    }
+  }
+}

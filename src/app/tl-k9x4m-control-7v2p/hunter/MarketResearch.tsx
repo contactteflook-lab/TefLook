@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Bot, ChartNoAxesCombined, Database, Filter, Library, ListTree, MapPin, Search, Sparkles } from "lucide-react";
+import { AudioLines, Bot, ChartNoAxesCombined, Database, Filter, Library, ListTree, MapPin, Search, ShoppingBag, Sparkles } from "lucide-react";
 import { exportPayloadToJson } from "@/lib/data-transfer";
 import { Action } from "./market-fields";
 import { CitiesStep, FilterStep } from "./market-cities";
 import { MonthlyStep, TrendsStep } from "./market-keywords";
 import { SemrushStep } from "./market-semrush";
 import { MarketAdsStep } from "./market-ads";
+import { ExtensionCompetitors, ExtensionSettings } from "./market-extension";
 import { adDiscoveryTimeoutMs } from "./market-ad-model";
 import type { AdTargetScope } from "./market-ad-targets";
 import { activeTrends, countries, keyOf, parseKeywordImport, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
@@ -23,7 +24,8 @@ const researchSteps = [
   ["semrush", "Semrush", Search],
 ] as const;
 const steps = [...researchSteps, ["tiktok", "TikTok Top Ads", AudioLines], ["facebook", "Facebook Library", Library]] as const;
-type Step = typeof steps[number][0];
+const navigation = [...steps, ["competitors", "Produits concurrents", ShoppingBag]] as const;
+type Step = typeof navigation[number][0];
 type Preferences = { scope: MarketScope; userId: string; canEdit: boolean };
 
 export function MarketResearch() {
@@ -155,7 +157,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
 
   const shared = workspace.market && {
     market: workspace.market, scope, update: workspace.update, notify,
-    autoFill: () => research([step]), autoFillDisabled: !canStart,
+    autoFill: () => { if (step !== "competitors") research([step]); }, autoFillDisabled: !canStart,
   };
   const ai = { runAssistant, requestAssistant, assistantBusy };
   const candidates = workspace.market ? activeTrends(workspace.market) : [];
@@ -236,6 +238,10 @@ function Workspace({ prefs, select, switching, step, setStep }: {
         </label>
       </div>
       <div className="market-actions">
+        {canEdit && <ExtensionSettings scope={scope} />}
+        <Action disabled={locked || !workspace.market || Boolean(workspace.conflict)} onClick={() => void workspace.refresh()
+          .then(() => notify("Données Hunter actualisées."))
+          .catch((error: Error) => notify(error.message))}>Actualiser les données Hunter</Action>
         <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(steps.map(([key]) => key))}>
           <Sparkles size={15} aria-hidden /> Lancer Recherche Complète (Étapes 1 → 7)
         </Action>
@@ -259,7 +265,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
       </div>
     </div>}
     <nav aria-label="Étapes Market Research" className="market-nav">
-      {steps.map(([key, label, Icon], index) =>
+      {navigation.map(([key, label, Icon], index) =>
         <Action key={key} aria-pressed={key === step} onClick={() => { setStep(key); notify(""); }}><Icon size={16} aria-hidden /> {index + 1}. {label}</Action>
       )}
     </nav>
@@ -278,6 +284,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
       {step === "cities" && <CitiesStep {...shared} />}
       {step === "filter" && <FilterStep {...shared} />}
       {step === "semrush" && <SemrushStep {...shared} {...ai} />}
+      {step === "competitors" && <ExtensionCompetitors competitors={shared.market.competitors ?? []} />}
     </fieldset>)}
   </>;
 }

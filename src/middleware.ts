@@ -30,8 +30,8 @@ export async function middleware(req: NextRequest) {
   const isAdminPage = pathname.startsWith(ADMIN_BASE_PATH);
   const isLoginPage = pathname === ADMIN_LOGIN_PATH;
 
-  // This endpoint validates the bridge bearer token in its own route handler.
-  if (pathname === "/api/ai-bridge/snapshot") {
+  // These handlers validate their own credentials.
+  if (pathname === "/api/ai-bridge/snapshot" || pathname === "/api/admin/hunter/extension-import") {
     return NextResponse.next();
   }
 
