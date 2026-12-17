@@ -1,10 +1,10 @@
 "use client";
 
 import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
-import { type FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, MessageCircle, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, MessageCircle, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
@@ -91,6 +91,75 @@ function mutate(body: object) {
 
 function ListColor({ color }: { color: string }) {
   return <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border border-foreground/20" style={{ backgroundColor: color }} />;
+}
+
+function FilterChipStrip({ children }: { children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const viewport = strip.current;
+    const content = viewport?.firstElementChild;
+    const wrapper = viewport?.parentElement;
+    if (!viewport || !content || !wrapper) return;
+
+    const desktopPointer = window.matchMedia("(min-width: 48rem) and (any-pointer: fine)");
+
+    const updateEdges = () => {
+      const { clientWidth, scrollLeft, scrollWidth } = viewport;
+      const left = scrollLeft > 1;
+      const right = scrollWidth - clientWidth - scrollLeft > 1;
+      setEdges((current) => current.left === left && current.right === right ? current : { left, right });
+    };
+
+    // React's wheel listener is passive, so use a native listener to cancel page scrolling.
+    const onWheel = (event: WheelEvent) => {
+      const { deltaMode, deltaX, deltaY } = event;
+      if (!desktopPointer.matches || !event.cancelable || event.ctrlKey || event.shiftKey ||
+        Math.abs(deltaY) <= Math.abs(deltaX) || viewport.scrollWidth <= viewport.clientWidth) return;
+
+      event.preventDefault();
+      const unit = deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewport.clientWidth : 1;
+      viewport.scrollLeft += deltaY * unit;
+    };
+
+    updateEdges();
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(viewport);
+    observer.observe(content);
+    viewport.addEventListener("scroll", updateEdges);
+    wrapper.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener("scroll", updateEdges);
+      wrapper.removeEventListener("wheel", onWheel);
+    };
+  }, []);
+
+  const arrowStyle = "absolute top-1/2 z-10 hidden size-7 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:bg-secondary hover:text-foreground md:flex";
+
+  return (
+    <div className="relative min-w-0 flex-1 max-md:contents">
+      <div ref={strip} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="contents md:flex md:w-max md:shrink-0 md:items-center md:gap-1.5">
+          {children}
+        </div>
+      </div>
+      {edges.left && (
+        <button type="button" aria-label="Faire défiler les filtres vers la gauche" className={`${arrowStyle} left-0`}
+          onClick={() => strip.current?.scrollBy({ left: -160, behavior: "smooth" })}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+      )}
+      {edges.right && (
+        <button type="button" aria-label="Faire défiler les filtres vers la droite" className={`${arrowStyle} right-0`}
+          onClick={() => strip.current?.scrollBy({ left: 160, behavior: "smooth" })}>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
 }
 
 function ListEditor({ list, onClose, onSaved, onDeleted }: {
@@ -676,7 +745,7 @@ function Inbox() {
             </button>
           </div>
           <div role="group" aria-label="Filtres rapides et listes" className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border px-3 pb-2">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <FilterChipStrip>
               {inboxChips.map(({ key, label }) => (
                 <button key={key} type="button" aria-pressed={!listId && chip === key}
                   onClick={() => { setListId(""); setChip(key); }}
@@ -703,7 +772,7 @@ function Inbox() {
                   </div>
                 );
               })}
-            </div>
+            </FilterChipStrip>
             {editable && (
               <button type="button" title="Nouvelle liste" aria-label="Nouvelle liste" aria-haspopup="dialog"
                 onClick={() => setListEditor({ list: null })}
