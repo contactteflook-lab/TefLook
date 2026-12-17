@@ -13,7 +13,6 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   ShieldCheck,
   Truck,
   Wallet,
@@ -50,10 +49,7 @@ import { AdminThemeContext, type AdminTheme } from "@/components/admin/AdminThem
 import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
 import { ArabicKeyboardProvider } from "@/components/admin/ArabicVirtualKeyboard";
 import { ResetConfirmProvider } from "@/components/admin/ResetConfirmBanner";
-import {
-  AdminCommandPalette,
-  AdminSidebar,
-} from "./AdminSidebar";
+import { AdminSidebar } from "./AdminSidebar";
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -87,7 +83,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const modeMenuRef = useRef<HTMLDivElement | null>(null);
   const [theme, setTheme] = useState<AdminTheme>("default");
   const drawerRef = useRef<HTMLDialogElement>(null);
-  const [cmdkOpen, setCmdkOpen] = useState(false);
   const [assistantSlot, setAssistantSlot] = useState<HTMLDivElement | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [isOffline, setIsOffline] = useState(false);
@@ -176,12 +171,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setMobileSidebarOpen(false);
-        setModeMenuOpen(false);
-        setCmdkOpen((prev) => !prev);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         // Ignore Ctrl+B when actively typing inside a rich editor or input
         const target = e.target as HTMLElement | null;
         if (
@@ -195,7 +185,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         e.preventDefault();
         toggleSidebarCollapsed();
       } else if (e.key === "Escape") {
-        setCmdkOpen(false);
         setMobileSidebarOpen(false);
         setModeMenuOpen(false);
       }
@@ -546,12 +535,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     title="Menu latéral (Ctrl+B)">
                     {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
                   </button>
-                  <button type="button" className="admin-icon-button inline-flex admin-search"
-                    onClick={() => setCmdkOpen(true)} aria-label="Rechercher (Ctrl+K)">
-                    <Search size={17} />
-                    <span className="hidden sm:inline">Rechercher</span>
-                    <kbd className="hidden sm:inline">Ctrl+K</kbd>
-                  </button>
                   {isInboxRoute && <div ref={setAssistantSlot} />}
                 </div>
 
@@ -618,14 +601,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </div>
 
             <AdminAiAssistant launcherContainer={isInboxRoute ? assistantSlot : null} />
-
-            <AdminCommandPalette
-              open={cmdkOpen}
-              onClose={() => setCmdkOpen(false)}
-              permissions={sessionState.permissions}
-              isSuperAdmin={sessionState.isSuperAdmin}
-              workspaceMode={effectiveWorkspaceMode}
-            />
           </div>
         </ResetConfirmProvider>
       </ArabicKeyboardProvider>

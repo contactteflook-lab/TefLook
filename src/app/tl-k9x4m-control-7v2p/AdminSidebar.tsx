@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Calculator, ChevronDown, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Search, Store, Wallet, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Calculator, ChevronDown, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Store, Wallet, X } from "lucide-react";
 import { ADMIN_BASE_PATH, ADMIN_FINANCE_PATH, ADMIN_ORDERS_PATH, ADMIN_SETTINGS_PATH, ADMIN_WHATSAPP_SETTINGS_HREF } from "@/lib/admin-config";
 import { canAccessAdminPath, type AdminPermissions } from "@/lib/admin-rbac";
 import { isHrefAllowedInMode, type WorkspaceMode } from "@/lib/csuite-modes";
 import { BrandLogo } from "@/components/ui/BrandLogo";
-import { ADMIN_SIDEBAR_GROUPS, EXTRA_COMMAND_PALETTE_ACTIONS, type AdminNavChildItem, type AdminNavGroup, type CommandPaletteAction } from "@/components/admin/AdminSidebar";
+import { ADMIN_SIDEBAR_GROUPS, type AdminNavChildItem, type AdminNavGroup } from "@/components/admin/AdminSidebar";
 import { cn } from "@/lib/utils";
 import { FINANCE_PRICING_PATH } from "./finance/model";
 
@@ -83,7 +83,7 @@ export function AdminSidebar({
     top: number;
     left: number;
   } | null>(null);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
 
   // Clear floating collapsed tooltip whenever sidebar expands or route changes
   useEffect(() => {
@@ -126,8 +126,8 @@ export function AdminSidebar({
     const hasActiveChild = visibleItems.some((item) =>
       isHrefActive(pathname, searchSection, item)
     );
-    const isExpanded = expandedGroups[group.id] ?? (group.id === "finance_analytics" && hasActiveChild);
-    const toggleGroup = () => setExpandedGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }));
+    const isExpanded = openGroupId === group.id;
+    const toggleGroup = () => setOpenGroupId((current) => current === group.id ? null : group.id);
 
     if (collapsed) {
       return (
@@ -435,187 +435,6 @@ export function AdminSidebar({
               </>
             )}
           </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ──────────────────────────────────────────────────────────────────────────
- * Quick Command Search Palette (Ctrl+K / Cmd+K)
- * ────────────────────────────────────────────────────────────────────────── */
-export function AdminCommandPalette({
-  open,
-  onClose,
-  permissions,
-  isSuperAdmin,
-  workspaceMode = "admin",
-}: {
-  open: boolean;
-  onClose: () => void;
-  permissions: AdminPermissions;
-  isSuperAdmin: boolean;
-  workspaceMode?: WorkspaceMode;
-}) {
-  const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [selectedIndex, setSelectedIndex] = useState(0);
-
-  const allEntries = useMemo(() => {
-    const groupItems: CommandPaletteAction[] = sidebarGroups.flatMap((grp) =>
-      grp.items
-        .filter(
-          (item) =>
-            item.isVisible(permissions, isSuperAdmin) &&
-            isHrefAllowedInMode(item.href, workspaceMode)
-        )
-        .map((item) => ({
-          label: item.label,
-          href: item.href,
-          group: grp.label,
-          keywords: item.keywords || "",
-          icon: item.icon,
-          isVisible: item.isVisible,
-        }))
-    );
-
-    const extras = EXTRA_COMMAND_PALETTE_ACTIONS.filter(
-      (a) =>
-        a.isVisible(permissions, isSuperAdmin) &&
-        isHrefAllowedInMode(a.href, workspaceMode)
-    );
-
-    const combined = [...extras, ...groupItems];
-    const q = query.trim().toLowerCase();
-    if (!q) return combined;
-    return combined.filter(
-      (entry) =>
-        entry.label.toLowerCase().includes(q) ||
-        entry.group.toLowerCase().includes(q) ||
-        entry.keywords.toLowerCase().includes(q)
-    );
-  }, [query, permissions, isSuperAdmin, workspaceMode]);
-
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      setSelectedIndex(0);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
-
-  if (!open) return null;
-
-  const navigateTo = (href: string) => {
-    onClose();
-    router.push(href);
-  };
-
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setSelectedIndex((prev) =>
-        allEntries.length > 0 ? (prev + 1) % allEntries.length : 0
-      );
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelectedIndex((prev) =>
-        allEntries.length > 0
-          ? (prev - 1 + allEntries.length) % allEntries.length
-          : 0
-      );
-    } else if (e.key === "Enter" && allEntries[selectedIndex]) {
-      e.preventDefault();
-      navigateTo(allEntries[selectedIndex].href);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[calc(4rem+env(safe-area-inset-top))] px-4">
-      <div
-        className="fixed inset-0 bg-black/55 backdrop-blur-xs"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Recherche rapide administration"
-        className="relative z-10 w-full max-w-xl rounded-xl border border-border bg-card shadow-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-      >
-        <div className="flex items-center gap-3 border-b border-border px-4 py-3.5">
-          <Search size={16} className="text-muted-foreground shrink-0" />
-          <input
-            type="text"
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleInputKeyDown}
-            placeholder="Rechercher une page ou un onglet…"
-            className="w-full bg-transparent text-sm outline-none text-foreground placeholder:text-muted-foreground"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[11px] font-mono text-muted-foreground hover:text-foreground px-1.5 py-0.5 rounded border border-border cursor-pointer"
-          >
-            Esc
-          </button>
-        </div>
-
-        <div className="max-h-[min(24rem,calc(100dvh-12rem))] overflow-y-auto p-2 space-y-1">
-          {allEntries.length === 0 ? (
-            <p className="py-10 text-center text-xs text-muted-foreground">
-              Aucun résultat pour « {query} ».
-            </p>
-          ) : (
-            allEntries.map((entry, idx) => {
-              const Icon = entry.icon;
-              const isSelected = idx === selectedIndex;
-              return (
-                <button
-                  key={`${entry.href}-${entry.label}-${idx}`}
-                  type="button"
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={() => navigateTo(entry.href)}
-                  className={cn(
-                    "w-full flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left text-xs font-bold transition-colors cursor-pointer",
-                    isSelected
-                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
-                      : "hover:bg-[var(--muted)] text-foreground"
-                  )}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      size={15}
-                      className={cn("shrink-0", isSelected ? "text-white" : "opacity-75")}
-                    />
-                    <div className="min-w-0 break-words">
-                      <span>{entry.label}</span>
-                      <span
-                        className={cn(
-                          "ml-2 text-[10px] font-normal",
-                          isSelected ? "text-white/80" : "text-muted-foreground"
-                        )}
-                      >
-                        {entry.group}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        <div className="border-t border-border bg-muted/30 px-4 py-2 flex items-center justify-between text-[10px] text-muted-foreground">
-          <span>Navigation : ↑↓ · Ouvrir : Entrée</span>
-          <span>Fermer : Échap</span>
         </div>
       </div>
     </div>

@@ -340,7 +340,7 @@
 }
 
 @media (min-width: 48rem) {
-  .admin-console .admin-topbar :is(.admin-search, .admin-mode-button, .admin-theme-picker) {
+  .admin-console .admin-topbar :is(.admin-mode-button, .admin-theme-picker) {
     width: auto;
     height: 34px;
     gap: 8px;
@@ -348,16 +348,9 @@
     font-size: 13px;
   }
 
-  .admin-console .admin-topbar :is(.admin-search, .admin-theme-picker) {
+  .admin-console .admin-topbar .admin-theme-picker {
     border: 1px solid var(--border);
     background: var(--admin-sidebar);
-  }
-
-  .admin-console .admin-search kbd {
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 1px 4px;
-    font-size: 10px;
   }
 
   .admin-console .admin-theme-picker select {
@@ -717,7 +710,7 @@
 }
 
 @media (pointer: coarse) {
-  .admin-console .admin-topbar :is(.admin-search, .admin-mode-button, .admin-theme-picker) {
+  .admin-console .admin-topbar :is(.admin-mode-button, .admin-theme-picker) {
     min-height: 44px;
   }
 }
@@ -765,7 +758,7 @@
     gap: 0.625rem;
   }
 
-  .admin-console .admin-topbar :is(.admin-search, .admin-mode-button) :is(span, kbd, svg:not(:first-child)) {
+  .admin-console .admin-topbar .admin-mode-button :is(span, svg:not(:first-child)) {
     display: none;
   }
 
