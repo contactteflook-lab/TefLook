@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { mapRowToCODOrder } from "@/lib/cod-service";
 import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
+import { AUDIO_PREVIEW, isWhatsAppAudioMessage, type WhatsAppAudioFields } from "../../../tl-k9x4m-control-7v2p/whatsapp-inbox/audio-message";
 import { inboxChipKeys, type InboxChipColors } from "../../../tl-k9x4m-control-7v2p/whatsapp-inbox/filter-chips";
 import {
   checkDb, findQuotedWhatsAppMessage, findWhatsAppOrder, listInboxOrders, replyToConversation,
@@ -75,9 +76,9 @@ function isMissingColumnOrTable(err: { code?: string; message?: string } | null)
   );
 }
 
-type PreviewMessage = Pick<WhatsAppMessage, "body" | "created_at" | "reaction_emoji">;
+type PreviewMessage = Pick<WhatsAppMessage, "body" | "created_at" | "reaction_emoji"> & Pick<WhatsAppAudioFields, "persona_source">;
 
-function formatThreadPreview(thread: WhatsAppConversation, latestMsg?: PreviewMessage): string | null {
+function formatThreadPreview(thread: WhatsAppConversation, latestMsg?: PreviewMessage) {
   const reactionPreview =
     typeof thread.last_reaction_preview === "string" && thread.last_reaction_preview.trim()
       ? thread.last_reaction_preview.trim()
@@ -86,13 +87,14 @@ function formatThreadPreview(thread: WhatsAppConversation, latestMsg?: PreviewMe
   const msgAt = latestMsg?.created_at ? Date.parse(String(latestMsg.created_at)) : 0;
 
   if (reactionPreview && reactionAt >= msgAt) {
-    return reactionPreview;
+    return { preview: reactionPreview };
   }
-  if (!latestMsg?.body) return reactionPreview;
+  if (!latestMsg?.body) return { preview: reactionPreview };
+  if (isWhatsAppAudioMessage(latestMsg)) return { preview: AUDIO_PREVIEW, previewIsAudio: true };
   if (isLegacyWhatsAppReaction(latestMsg.body)) {
-    return whatsAppReactionPreview(latestMsg.reaction_emoji);
+    return { preview: whatsAppReactionPreview(latestMsg.reaction_emoji) };
   }
-  return whatsAppReplyPreview(latestMsg.body);
+  return { preview: whatsAppReplyPreview(latestMsg.body) };
 }
 
 const forbidden = () => NextResponse.json({ error: "Permission insuffisante." }, { status: 403 });
@@ -138,7 +140,7 @@ export async function GET(req: NextRequest) {
 
       const listId = filters.data.listId;
       const buildThreadsQuery = (withReactionCols: boolean) => {
-        const msgCols = withReactionCols ? "body,created_at,reaction_emoji" : "body,created_at";
+        const msgCols = withReactionCols ? "body,created_at,persona_source,reaction_emoji" : "body,created_at,persona_source";
         const listsJoin = listId ? ",matching_list:whatsapp_conversation_lists!inner()" : "";
         let q = db.from("whatsapp_conversations")
           .select(`*,latest_message:whatsapp_messages(${msgCols})${listsJoin}`)
@@ -193,7 +195,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         threads: (threads.data ?? []).map(({ latest_message, ...thread }) => ({
           ...thread,
-          preview: formatThreadPreview(thread, latest_message?.[0]),
+          ...formatThreadPreview(thread, latest_message?.[0]),
         })),
         personaTypes: personaTypes.data,
         customLists,
@@ -201,25 +203,32 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const buildMessagesQuery = (withReactions: boolean) => {
-      const cols = withReactions
-        ? "id,direction,sender_type,body,created_at,delivery_state,delivery_error,reply_to_message_id,reply_to_wamid,reply_to_preview,reactions,reaction_emoji,reaction_target_wamid"
-        : "id,direction,sender_type,body,created_at,delivery_state,delivery_error,reply_to_message_id,reply_to_wamid,reply_to_preview";
+    const buildMessagesQuery = (withReactions: boolean, withAudioMetadata = true) => {
+      const columns = "id,direction,sender_type,body,created_at,delivery_state,delivery_error,reply_to_message_id,reply_to_wamid,reply_to_preview,persona_source";
+      const cols = columns + (withAudioMetadata ? ",audio_metadata" : "") +
+        (withReactions ? ",reactions,reaction_emoji,reaction_target_wamid" : "");
       const base = db.from("whatsapp_messages")
         .select(cols)
         .eq("conversation_id", id).order("created_at", { ascending: false }).limit(51);
       return (before ? base.lt("created_at", before) : base)
-        .overrideTypes<WhatsAppMessage[], { merge: false }>();
+        .overrideTypes<(WhatsAppMessage & WhatsAppAudioFields)[], { merge: false }>();
+    };
+
+    const readMessages = async (withReactions: boolean) => {
+      const result = await buildMessagesQuery(withReactions);
+      return isMissingColumnOrTable(result.error) && result.error?.message.includes("audio_metadata")
+        ? buildMessagesQuery(withReactions, false)
+        : result;
     };
 
     const [thread, historyRes, convListsRes] = await Promise.all([
       db.from("whatsapp_conversations").select("*").eq("id", id).maybeSingle(),
-      buildMessagesQuery(true),
+      readMessages(true),
       db.from("whatsapp_conversation_lists").select("list_id").eq("conversation_id", id),
     ]);
     let history = historyRes;
     if (isMissingColumnOrTable(history.error)) {
-      history = await buildMessagesQuery(false);
+      history = await readMessages(false);
     }
     checkDb(thread.error);
     checkDb(history.error);

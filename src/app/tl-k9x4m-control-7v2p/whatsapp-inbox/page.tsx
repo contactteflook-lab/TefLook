@@ -4,7 +4,7 @@ import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import { type FormEvent, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, MessageCircle, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, MessageCircle, Mic, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
@@ -14,6 +14,7 @@ import {
   type WhatsAppMessage, type WhatsAppMessageReaction,
 } from "@/lib/whatsapp-types";
 import { contrastText, inboxChipKeys, inboxChips, type InboxChip, type InboxChipColors } from "./filter-chips";
+import { AUDIO_PREVIEW, isWhatsAppAudioMessage, type WhatsAppAudioFields } from "./audio-message";
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
@@ -34,8 +35,9 @@ const chipColors = (active: boolean) => active
   ? "border-primary bg-primary/10 text-foreground"
   : "border-border bg-background text-muted-foreground hover:bg-secondary";
 
-type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean; orders: WhatsAppInboxOrder[] };
-type ThreadSummary = WhatsAppConversation & { preview: string | null };
+type InboxMessage = WhatsAppMessage & WhatsAppAudioFields;
+type ThreadPage = { thread: WhatsAppConversation; messages: InboxMessage[]; hasOlder: boolean; orders: WhatsAppInboxOrder[] };
+type ThreadSummary = WhatsAppConversation & { preview: string | null; previewIsAudio?: boolean };
 type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
 type MutationResult = { success: boolean; source?: "gemini" | "fallback"; list?: WhatsAppCustomList; color?: string };
 type EditorTarget = { type: "list"; list: WhatsAppCustomList | null } | { type: "chip"; chip: InboxChip; color: string };
@@ -46,6 +48,26 @@ function QuoteText({ label, preview }: { label: string; preview: string }) {
       <span className="block text-xs font-semibold">{label}</span>
       <span dir="auto" className="line-clamp-2 break-words text-xs opacity-80">{preview}</span>
     </>
+  );
+}
+
+function AudioBubble({ mediaId, label }: { mediaId?: string | null; label: string }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <div className="w-72 max-w-full space-y-1.5">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <Mic size={14} aria-hidden="true" /> {label}
+      </p>
+      {mediaId && !failed ? (
+        <audio controls preload="metadata" aria-label={label} className="block h-10 w-full"
+          src={`/api/admin/whatsapp/media/${encodeURIComponent(mediaId)}`} onError={() => setFailed(true)} />
+      ) : (
+        <p role={failed ? "status" : undefined} className="text-xs text-muted-foreground">
+          {failed ? "Audio indisponible. Il a peut-être expiré sur WhatsApp." : "Fichier audio indisponible."}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -282,7 +304,7 @@ function ConversationPanel({ id, refreshList, customLists }: {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const editable = isSuperAdmin || permissions.whatsapp_support.edit;
   const [page, setPage] = useState<(ThreadPage & { loadedAt: number }) | null>(null);
-  const [older, setOlder] = useState<WhatsAppMessage[]>([]);
+  const [older, setOlder] = useState<InboxMessage[]>([]);
   const olderIds = useRef<string[]>([]);
   const [hasOlder, setHasOlder] = useState<boolean>();
   const [draft, setDraft] = useState("");
@@ -561,7 +583,8 @@ function ConversationPanel({ id, refreshList, customLists }: {
         )}
         {history.size === 0 && <p className="text-sm text-muted-foreground">Aucun message.</p>}
         {[...history.values()].map((message) => {
-          if (isLegacyWhatsAppReaction(message.body)) {
+          const isAudio = isWhatsAppAudioMessage(message);
+          if (!isAudio && isLegacyWhatsAppReaction(message.body)) {
             return (
               <div key={message.id} id={`whatsapp-message-${message.id}`} tabIndex={-1} className="flex justify-center">
                 <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground">
@@ -588,7 +611,13 @@ function ConversationPanel({ id, refreshList, customLists }: {
                   {quote}
                 </button>
               ) : <div className={`${quoteStyle} mb-2`}>{quote}</div>)}
-              <div dir="auto" className="whitespace-pre-wrap break-words">{message.body}</div>
+              {isAudio && (
+                <AudioBubble key={message.audio_metadata?.media_id ?? "missing"} mediaId={message.audio_metadata?.media_id}
+                  label={message.audio_metadata?.is_voice === false ? "Message audio" : AUDIO_PREVIEW} />
+              )}
+              {(!isAudio || message.persona_source === "audio") && (
+                <div dir="auto" className={`whitespace-pre-wrap break-words${isAudio ? " mt-2" : ""}`}>{message.body}</div>
+              )}
               <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
                 <span className="opacity-70">
                   {senderLabels[message.sender_type]}
@@ -870,6 +899,7 @@ function Inbox() {
                   {name && <span className="block text-xs tabular-nums text-muted-foreground">+{thread.phone}</span>}
                   <span className="mt-1 flex items-center justify-between gap-2">
                     <span dir="auto" className={`line-clamp-2 min-w-0 text-xs ${unread ? "font-semibold" : "text-muted-foreground"}`}>
+                      {thread.previewIsAudio && <Mic size={12} aria-hidden="true" className="me-1 inline-block align-text-bottom text-muted-foreground" />}
                       {thread.preview || "Aucun message"}
                     </span>
                     {unread && (

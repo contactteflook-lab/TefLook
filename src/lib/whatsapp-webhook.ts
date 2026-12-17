@@ -18,7 +18,7 @@ type MetaMessage = {
   timestamp?: string;
   type?: string;
   text?: { body?: string };
-  audio?: { id?: string };
+  audio?: { id?: string; mime_type?: string; voice?: boolean };
   image?: { caption?: string };
   video?: { caption?: string };
   document?: { caption?: string };
@@ -380,6 +380,11 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
     conversation_id: conversation.id, direction: "inbound", sender_type: "customer",
     body, meta_message_id: event.id, created_at: receivedAt,
     persona_source: isAudio ? "audio_unavailable" : event.text?.body ? "text" : "other",
+    ...(isAudio ? { audio_metadata: {
+      media_id: event.audio?.id ?? null,
+      mime_type: event.audio?.mime_type ?? null,
+      is_voice: Boolean(event.audio?.voice),
+    } } : {}),
     ...(quotedWamid ? whatsappReplyReference(quoted, quotedWamid) : {}),
   }, { onConflict: "meta_message_id", ignoreDuplicates: true });
   checkDb(recordError);
