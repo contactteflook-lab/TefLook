@@ -45,6 +45,23 @@ export type WhatsAppConversation = {
   matched_persona_type: string | null;
   matched_priority_tier: 1 | 2 | 3 | 4 | null;
   inbox_analysis_revision: number;
+  last_reaction_preview?: string | null;
+  last_reaction_at?: string | null;
+  reaction_revision?: number;
+  list_ids?: string[];
+};
+
+export type WhatsAppMessageReaction = {
+  emoji: string;
+  reactor_phone: string;
+  reacted_at: string;
+};
+
+export type WhatsAppCustomList = {
+  id: string;
+  name: string;
+  color: string;
+  created_at?: string;
 };
 
 export type WhatsAppReplyReference = {
@@ -61,9 +78,16 @@ export type WhatsAppMessage = WhatsAppReplyReference & {
   created_at: string;
   delivery_state: "sending" | "accepted" | "failed" | null;
   delivery_error: string | null;
+  reactions?: WhatsAppMessageReaction[];
+  reaction_emoji?: string | null;
+  reaction_target_wamid?: string | null;
 };
 
+export const isLegacyWhatsAppReaction = (body: string) => body.trim() === "[reaction]";
+export const whatsAppReactionPreview = (emoji?: string | null) => emoji ? `A réagi ${emoji}` : "A réagi";
+
 export function whatsAppReplyPreview(body: string) {
+  if (isLegacyWhatsAppReaction(body)) return whatsAppReactionPreview();
   const characters = Array.from(body.replace(/\s+/g, " ").trim());
   return characters.length > 240 ? `${characters.slice(0, 239).join("")}…` : characters.join("");
 }

@@ -24,6 +24,7 @@ type MetaMessage = {
   document?: { caption?: string };
   button?: { payload?: string; text?: string };
   interactive?: { button_reply?: { id?: string; title?: string }; list_reply?: { title?: string } };
+  reaction?: { message_id?: string; emoji?: string };
   context?: { id?: string };
 };
 
@@ -344,6 +345,26 @@ async function modifyOrder(db: WhatsAppDb, conversation: WhatsAppConversation, t
 export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
   const phone = normalizeMoroccanPhone(event.from ?? "");
   if (!phone || !event.id) return;
+
+  const epoch = Number(event.timestamp) * 1000;
+  const receivedAt = Number.isFinite(epoch) && epoch > 0 && epoch <= Date.now() + 60_000
+    ? new Date(epoch).toISOString() : new Date().toISOString();
+
+  if (event.type === "reaction") {
+    const reaction = event.reaction;
+    if (typeof reaction?.message_id !== "string" || !reaction.message_id.trim() ||
+        typeof reaction.emoji !== "string") return;
+    const conversation = await getConversation(db, phone, "fr");
+    checkDb((await db.rpc("teflook_whatsapp_apply_reaction", {
+      thread_id: conversation.id,
+      event_wamid: event.id,
+      target_wamid: reaction.message_id.trim(),
+      reaction_emoji: reaction.emoji.trim(),
+      received_at: receivedAt,
+    })).error);
+    return;
+  }
+
   const payload = event.button?.payload || event.interactive?.button_reply?.id;
   const isAudio = event.type === "audio";
   const messageText = event.text?.body || event.button?.text || event.interactive?.button_reply?.title;
@@ -355,9 +376,6 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
   const quotedWamid = typeof contextId === "string" && contextId !== event.id ? contextId : null;
   const quoted = quotedWamid
     ? await findQuotedWhatsAppMessage(db, conversation.id, "meta_message_id", quotedWamid) : null;
-  const epoch = Number(event.timestamp) * 1000;
-  const receivedAt = Number.isFinite(epoch) && epoch > 0 && epoch <= Date.now() + 60_000
-    ? new Date(epoch).toISOString() : new Date().toISOString();
   const { error: recordError } = await db.from("whatsapp_messages").upsert({
     conversation_id: conversation.id, direction: "inbound", sender_type: "customer",
     body, meta_message_id: event.id, created_at: receivedAt,

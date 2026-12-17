@@ -4,12 +4,14 @@ import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import { type FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, MessageCircle, Reply, Search, Send, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronLeft, MessageCircle, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
-  ORDER_TEMPLATES, WHATSAPP_CLASSIFICATION_FILTERS, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS, whatsAppReplyPreview,
-  type OrderTemplate, type WhatsAppConversation, type WhatsAppInboxOrder, type WhatsAppLocale, type WhatsAppMessage,
+  ORDER_TEMPLATES, WHATSAPP_CLASSIFICATION_FILTERS, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS,
+  isLegacyWhatsAppReaction, whatsAppReactionPreview, whatsAppReplyPreview,
+  type OrderTemplate, type WhatsAppConversation, type WhatsAppCustomList, type WhatsAppInboxOrder, type WhatsAppLocale,
+  type WhatsAppMessage, type WhatsAppMessageReaction,
 } from "@/lib/whatsapp-types";
 
 const API = "/api/admin/whatsapp-inbox";
@@ -23,11 +25,23 @@ const senderLabels = { customer: "Client", bot: "Bot", admin: "Conseiller", temp
 const templateLabels: Record<OrderTemplate, string> = { confirmation: "Confirmation", reminder: "Rappel", shipped: "Expédition" };
 const quoteStyle = "min-w-0 rounded-md border-s-4 border-emerald-600 bg-emerald-500/10 px-2.5 py-1.5";
 const templateSelectStyle = "mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm";
+const inboxChips = [
+  { key: "all", label: "Toutes" },
+  { key: "unread", label: "Non lues" },
+  { key: "to_confirm", label: "À confirmer" },
+  { key: "confirmed", label: "Confirmées" },
+] as const;
+const listColors = ["#2A7B7B", "#2563EB", "#7C3AED", "#DB2777", "#DC2626", "#B45309", "#15803D", "#475569"];
+const chipStyle = "min-h-9 shrink-0 rounded-full border px-3 text-sm font-medium";
+const chipColors = (active: boolean) => active
+  ? "border-primary bg-primary/10 text-foreground"
+  : "border-border bg-background text-muted-foreground hover:bg-secondary";
 
 type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean; orders: WhatsAppInboxOrder[] };
 type ThreadSummary = WhatsAppConversation & { preview: string | null };
 type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
-type MutationResult = { success: boolean; source?: "gemini" | "fallback" };
+type InboxChip = (typeof inboxChips)[number]["key"];
+type MutationResult = { success: boolean; source?: "gemini" | "fallback"; list?: WhatsAppCustomList };
 
 function QuoteText({ label, preview }: { label: string; preview: string }) {
   return (
@@ -75,27 +89,146 @@ function mutate(body: object) {
   });
 }
 
-function ConversationPanel({ id, refreshList }: { id: string; refreshList: () => void }) {
+function ListColor({ color }: { color: string }) {
+  return <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border border-foreground/20" style={{ backgroundColor: color }} />;
+}
+
+function ListEditor({ list, onClose, onSaved, onDeleted }: {
+  list: WhatsAppCustomList | null;
+  onClose: () => void;
+  onSaved: (list: WhatsAppCustomList) => void;
+  onDeleted: (id: string) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState(list?.name ?? "");
+  const [color, setColor] = useState(list?.color ?? listColors[0]);
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState("");
+  const validColor = /^#[0-9a-f]{6}$/i.test(color.trim());
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !requireAdminConnection()) return;
+    if (!confirmDelete && (!name.trim() || !validColor)) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (confirmDelete && list) {
+        await mutate({ action: "delete_list", listId: list.id });
+        onDeleted(list.id);
+      } else {
+        const fields = { name: name.trim(), color: color.trim().toUpperCase() };
+        const result = await mutate(list
+          ? { action: "update_list", listId: list.id, ...fields }
+          : { action: "create_list", ...fields });
+        if (!result.list) throw new Error("La liste enregistrée est indisponible.");
+        onSaved(result.list);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Action impossible.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialog} aria-labelledby="whatsapp-list-title"
+      onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
+      className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-4 text-foreground shadow-xl backdrop:bg-black/55">
+      <form onSubmit={submit} noValidate>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="whatsapp-list-title" className="font-semibold">
+            {confirmDelete ? "Supprimer la liste" : list ? "Modifier la liste" : "Nouvelle liste"}
+          </h2>
+          <button type="button" aria-label="Fermer" disabled={busy} onClick={onClose} className="rounded-lg p-2 hover:bg-secondary disabled:opacity-50">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        {confirmDelete ? (
+          <p className="mt-3 text-sm text-muted-foreground">Supprimer « {list?.name} » et retirer ses assignations ?</p>
+        ) : (
+          <fieldset disabled={busy} className="mt-3 space-y-4">
+            <label className="block text-sm font-medium">
+              Nom
+              <input autoFocus required value={name} maxLength={60} dir="auto"
+                onChange={(event) => setName(event.target.value)}
+                className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" />
+            </label>
+            <fieldset>
+              <legend className="text-sm font-medium">Couleur</legend>
+              <div className="my-2 flex flex-wrap gap-2">
+                {listColors.map((swatch) => (
+                  <button key={swatch} type="button" aria-label={swatch} aria-pressed={color.toUpperCase() === swatch}
+                    className="grid size-9 place-items-center rounded-full border border-foreground/20 text-white"
+                    style={{ backgroundColor: swatch }} onClick={() => setColor(swatch)}>
+                    {color.toUpperCase() === swatch && <Check size={17} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+              <label className="block text-xs text-muted-foreground">
+                Code hexadécimal
+                <input value={color} onChange={(event) => setColor(event.target.value)} maxLength={7}
+                  aria-invalid={!validColor}
+                  className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-foreground" />
+              </label>
+            </fieldset>
+          </fieldset>
+        )}
+        {error && <p role="alert" className="mt-3 text-sm text-rose-600">{error}</p>}
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          {list && !confirmDelete && (
+            <button type="button" disabled={busy} onClick={() => { setError(""); setConfirmDelete(true); }}
+              className="me-auto inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm text-destructive hover:bg-secondary disabled:opacity-50">
+              <Trash2 size={15} aria-hidden="true" /> Supprimer
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={confirmDelete ? () => { setError(""); setConfirmDelete(false); } : onClose}
+            className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50">Annuler</button>
+          <button type="submit" disabled={busy || (!confirmDelete && (!name.trim() || !validColor))}
+            className={`rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 ${confirmDelete ? "bg-red-700 text-white" : "bg-primary text-primary-foreground"}`}>
+            {confirmDelete ? "Supprimer" : "Enregistrer"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function ConversationPanel({ id, refreshList, customLists }: {
+  id: string; refreshList: () => void; customLists: WhatsAppCustomList[];
+}) {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const editable = isSuperAdmin || permissions.whatsapp_support.edit;
   const [page, setPage] = useState<(ThreadPage & { loadedAt: number }) | null>(null);
   const [older, setOlder] = useState<WhatsAppMessage[]>([]);
+  const olderIds = useRef<string[]>([]);
   const [hasOlder, setHasOlder] = useState<boolean>();
   const [draft, setDraft] = useState("");
   const [quotedMessage, setQuotedMessage] = useState<WhatsAppMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [listsOpen, setListsOpen] = useState(false);
   const [templateDraft, setTemplateDraft] = useState<{ orderId: string; kind: OrderTemplate; locale: WhatsAppLocale } | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const feed = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const lastRead = useRef<number | null>(null);
+  const loadSequence = useRef(0);
+  const appliedSequence = useRef(0);
 
   const load = useCallback(async (signal?: AbortSignal) => {
+    const sequence = ++loadSequence.current;
     const data = await request<ThreadPage>(`?id=${encodeURIComponent(id)}`, { signal });
-    if (signal?.aborted) return;
+    if (signal?.aborted || sequence < appliedSequence.current) return;
+    appliedSequence.current = sequence;
     setPage({ ...data, loadedAt: Date.now() });
     const revision = data.thread.inbound_revision;
     if (navigator.onLine && data.thread.unread_count > 0 && lastRead.current !== revision) {
@@ -116,6 +249,31 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
     }, 7000);
     return () => { abort.abort(); clearInterval(timer); };
   }, [load]);
+
+  const reactionRevision = page?.thread.reaction_revision;
+  useEffect(() => {
+    const ids = olderIds.current;
+    if (!reactionRevision || ids.length === 0) return;
+    const controller = new AbortController();
+    const requests = [];
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      const params = new URLSearchParams({ id, reactionMessageIds: ids.slice(offset, offset + 50).join(",") });
+      requests.push(request<{ reactions: { message_id: string; reactions: WhatsAppMessageReaction[] }[] }>(
+        `?${params}`, { signal: controller.signal },
+      ));
+    }
+    void Promise.all(requests).then((responses) => {
+      if (controller.signal.aborted) return;
+      const updated = new Map(responses.flatMap(({ reactions }) => reactions.map((row) => [row.message_id, row.reactions] as const)));
+      setOlder((previous) => previous.map((message) => {
+        const reactions = updated.get(message.id);
+        return reactions ? { ...message, reactions } : message;
+      }));
+    }).catch((err) => {
+      if (!controller.signal.aborted) setError(err.message);
+    });
+    return () => controller.abort();
+  }, [id, reactionRevision]);
 
   const lastMessageId = page?.messages.at(-1)?.id;
   useEffect(() => {
@@ -163,6 +321,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
     setBusy(true);
     try {
       const result = await request<ThreadPage>(`?id=${encodeURIComponent(id)}&before=${encodeURIComponent(before)}`);
+      olderIds.current = [...result.messages.map((message) => message.id), ...olderIds.current];
       setOlder((previous) => [...result.messages, ...previous]);
       setHasOlder(result.hasOlder);
     } catch (err) {
@@ -210,6 +369,11 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
         </div>
         {editable && (
           <div className="admin-page-actions flex flex-wrap gap-2">
+            <button type="button" aria-expanded={listsOpen} aria-controls={listsOpen ? "whatsapp-list-assignments" : undefined}
+              onClick={() => setListsOpen((open) => !open)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-secondary">
+              <Tag size={15} aria-hidden="true" /> Assigner à une liste
+            </button>
             <button type="button" disabled={busy} aria-expanded={templateDraft !== null} onClick={() => {
               setTemplateDraft(templateDraft ? null : {
                 orderId: defaultOrder?.id ?? "", kind: "confirmation", locale: defaultOrder?.locale ?? thread.locale,
@@ -232,6 +396,20 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
               {thread.mode === "bot" ? "Prendre le relais" : "Réactiver le bot"}
             </button>
           </div>
+        )}
+        {editable && listsOpen && (
+          <fieldset id="whatsapp-list-assignments" disabled={busy} className="flex w-full min-w-0 flex-wrap gap-2 disabled:opacity-60">
+            <legend className="sr-only">Listes de la conversation</legend>
+            {customLists.length === 0 && <p className="text-xs text-muted-foreground">Aucune liste personnalisée.</p>}
+            {customLists.map((list) => (
+              <label key={list.id} className="flex min-h-9 max-w-full cursor-pointer items-center gap-2 rounded-full border border-border bg-background px-3 text-sm">
+                <input type="checkbox" checked={thread.list_ids?.includes(list.id) ?? false}
+                  onChange={(event) => void perform({ action: "toggle_conversation_list", listId: list.id, assigned: event.target.checked })} />
+                <ListColor color={list.color} />
+                <span dir="auto" className="break-all">{list.name}</span>
+              </label>
+            ))}
+          </fieldset>
         )}
         {editable && templateDraft && (orders.length ? (
           <form className="w-full" onSubmit={(event) => {
@@ -299,7 +477,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
         )}
         {notice && <p className="w-full text-xs text-muted-foreground" role="status">{notice}</p>}
       </div>
-      <div ref={feed} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-secondary/25 p-3 lg:p-4" aria-label="Messages">
+      <div ref={feed} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain bg-secondary/25 p-3 lg:p-4" aria-label="Messages">
         {(hasOlder ?? page.hasOlder) && (
           <button type="button" disabled={busy} onClick={() => void loadOlder()} className="mx-auto block text-xs underline disabled:opacity-50">
             Charger les messages précédents
@@ -307,6 +485,16 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
         )}
         {history.size === 0 && <p className="text-sm text-muted-foreground">Aucun message.</p>}
         {[...history.values()].map((message) => {
+          if (isLegacyWhatsAppReaction(message.body)) {
+            return (
+              <div key={message.id} id={`whatsapp-message-${message.id}`} tabIndex={-1} className="flex justify-center">
+                <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground">
+                  {whatsAppReactionPreview(message.reaction_emoji)}
+                </span>
+              </div>
+            );
+          }
+          const reactions = message.reactions?.filter(({ emoji }) => emoji) ?? [];
           const original = message.reply_to_message_id ? history.get(message.reply_to_message_id) : undefined;
           const hasQuote = message.reply_to_message_id || message.reply_to_wamid || message.reply_to_preview;
           const quote = hasQuote && (
@@ -317,7 +505,7 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
           );
           return (
             <article key={message.id} id={`whatsapp-message-${message.id}`} tabIndex={-1}
-              className={`max-w-[85%] rounded-2xl border border-border px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-emerald-600 ${message.direction === "inbound" ? "mr-auto bg-card" : "ml-auto bg-emerald-50 text-emerald-950"}`}>
+              className={`relative max-w-[85%] shrink-0 rounded-2xl border border-border px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-emerald-600 ${reactions.length ? "mb-3" : ""} ${message.direction === "inbound" ? "mr-auto bg-card" : "ml-auto bg-emerald-50 text-emerald-950"}`}>
               {quote && (original ? (
                 <button type="button" onClick={() => jumpToMessage(original.id)} title="Voir le message d’origine"
                   className={`${quoteStyle} mb-2 block w-full text-start hover:bg-emerald-500/20`}>
@@ -342,6 +530,12 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
               </div>
               {message.delivery_state === "failed" && message.delivery_error && (
                 <p dir="auto" className="mt-1 break-words text-xs text-rose-800">{message.delivery_error}</p>
+              )}
+              {reactions.length > 0 && (
+                <span className={`absolute -bottom-3 flex max-w-full items-center gap-0.5 rounded-full border border-border bg-card px-1.5 py-0.5 text-sm leading-none text-foreground shadow-sm ${message.direction === "inbound" ? "left-2" : "right-2"}`}>
+                  <span className="sr-only">Réactions </span>
+                  {reactions.map(({ emoji, reactor_phone }) => <span key={reactor_phone}>{emoji}</span>)}
+                </span>
               )}
             </article>
           );
@@ -387,9 +581,15 @@ function ConversationPanel({ id, refreshList }: { id: string; refreshList: () =>
 
 function Inbox() {
   const router = useRouter();
+  const { isSuperAdmin, permissions } = useAdminPermissions();
+  const editable = isSuperAdmin || permissions.whatsapp_support.edit;
   const selected = useSearchParams().get("conversation") ?? "";
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [personaTypes, setPersonaTypes] = useState<string[]>([]);
+  const [customLists, setCustomLists] = useState<WhatsAppCustomList[]>([]);
+  const [chip, setChip] = useState<InboxChip>("all");
+  const [listId, setListId] = useState("");
+  const [listEditor, setListEditor] = useState<{ list: WhatsAppCustomList | null } | null>(null);
   const [filters, setFilters] = useState<Partial<Record<ClassificationField, string>>>({});
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -401,7 +601,8 @@ function Inbox() {
   const refreshList = useCallback(() => setRefreshRevision((revision) => revision + 1), []);
 
   useEffect(() => {
-    const params = new URLSearchParams({ phone });
+    const params = new URLSearchParams({ phone, chip });
+    if (listId) params.set("listId", listId);
     for (const { field } of WHATSAPP_CLASSIFICATION_FILTERS) {
       const value = filters[field];
       if (value) params.set(field, value);
@@ -412,11 +613,13 @@ function Inbox() {
       const controller = new AbortController();
       pending = controller;
       const { signal } = controller;
-      void request<{ threads: ThreadSummary[]; personaTypes: string[] }>(`?${params}`, { signal })
+      void request<{ threads: ThreadSummary[]; personaTypes: string[]; customLists: WhatsAppCustomList[] }>(`?${params}`, { signal })
         .then((data) => {
           if (signal.aborted) return;
           setThreads(data.threads);
           setPersonaTypes(data.personaTypes);
+          setCustomLists(data.customLists);
+          if (listId && !data.customLists.some((list) => list.id === listId)) setListId("");
           setError("");
         })
         .catch((err) => { if (!signal.aborted) setError(err.message); })
@@ -427,14 +630,32 @@ function Inbox() {
       if (navigator.onLine && document.visibilityState === "visible") refresh();
     }, 7000);
     return () => { pending?.abort(); clearTimeout(first); clearInterval(timer); };
-  }, [filters, phone, refreshRevision]);
+  }, [chip, filters, listId, phone, refreshRevision]);
+
+  function saveList(list: WhatsAppCustomList) {
+    setCustomLists((current) => current.some(({ id }) => id === list.id)
+      ? current.map((item) => item.id === list.id ? list : item)
+      : [...current, list]);
+    setChip("all");
+    setListId(list.id);
+    setListEditor(null);
+    refreshList();
+  }
+
+  function deleteList(id: string) {
+    setCustomLists((current) => current.filter((list) => list.id !== id));
+    setListId((current) => current === id ? "" : current);
+    setListEditor(null);
+    refreshList();
+  }
 
   return (
     <div className="admin-inbox-layout gap-4 md:gap-2 lg:gap-4">
+      {editable && listEditor && <ListEditor list={listEditor.list} onClose={() => setListEditor(null)} onSaved={saveList} onDeleted={deleteList} />}
       <h1 className={selected ? "sr-only lg:not-sr-only" : "md:px-2 lg:px-0"}>WhatsApp Inbox</h1>
       <div className="admin-inbox-panes grid min-w-0 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card max-md:rounded-2xl lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
         <aside aria-label="Conversations" className={`relative min-h-0 min-w-0 flex-col border-border lg:flex lg:border-r ${selected ? "hidden" : "flex"}`}>
-          <div className="flex shrink-0 items-center gap-2.5 border-b border-border p-3 md:gap-2">
+          <div className="flex shrink-0 items-center gap-2.5 px-3 pb-2 pt-3 md:gap-2">
             <label className="relative min-w-0 flex-1">
               <span className="sr-only">Rechercher un numéro</span>
               <Search size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -453,6 +674,43 @@ function Inbox() {
                 </span>
               )}
             </button>
+          </div>
+          <div role="group" aria-label="Filtres rapides et listes" className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border px-3 pb-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              {inboxChips.map(({ key, label }) => (
+                <button key={key} type="button" aria-pressed={!listId && chip === key}
+                  onClick={() => { setListId(""); setChip(key); }}
+                  className={`${chipStyle} ${chipColors(!listId && chip === key)}`}>
+                  {label}
+                </button>
+              ))}
+              {customLists.map((list) => {
+                const active = listId === list.id;
+                return (
+                  <div key={list.id} className={`flex shrink-0 items-center rounded-full border ${chipColors(active)}`}>
+                    <button type="button" aria-pressed={active} onClick={() => { setChip("all"); setListId(list.id); }}
+                      title={list.name} className="flex min-h-9 max-w-40 items-center gap-1.5 rounded-full px-3 text-sm font-medium">
+                      <ListColor color={list.color} />
+                      <span dir="auto" className="truncate">{list.name}</span>
+                    </button>
+                    {editable && (
+                      <button type="button" title="Modifier la liste" aria-label={`Modifier la liste ${list.name}`}
+                        onClick={() => setListEditor({ list })}
+                        className="grid min-h-9 w-8 shrink-0 place-items-center rounded-full hover:bg-secondary">
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {editable && (
+              <button type="button" title="Nouvelle liste" aria-label="Nouvelle liste" aria-haspopup="dialog"
+                onClick={() => setListEditor({ list: null })}
+                className="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-background hover:bg-secondary">
+                <Plus size={18} aria-hidden="true" />
+              </button>
+            )}
           </div>
           <div id="whatsapp-filters" hidden={!filtersOpen}
             className="max-h-[60%] shrink-0 space-y-3 overflow-y-auto border-b border-border p-3">
@@ -527,7 +785,7 @@ function Inbox() {
               <ChevronLeft size={16} aria-hidden="true" /> Conversations
             </button>
           )}
-          {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} /> : (
+          {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} customLists={customLists} /> : (
             <div className="m-auto flex items-center gap-2 p-6 text-sm text-muted-foreground">
               <MessageCircle size={18} /> Sélectionnez une conversation.
             </div>
