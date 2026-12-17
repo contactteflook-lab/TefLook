@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import type { WhatsAppLocale, WhatsAppStatus } from "@/lib/whatsapp-types";
 import type { OrderConfirmationStatus, OrderRiskLevel } from "@/lib/order-confirmation";
+import type { ProductPageContent } from "@/lib/product-page-content";
 
 export interface CODOrderItem {
   productId: string;
@@ -386,6 +387,8 @@ export interface AdminProduct {
   title_ar?: string;
   description_ar?: string;
   categoryName_ar?: string;
+  pageContent?: ProductPageContent;
+  page_content?: ProductPageContent;
 }
 
 export interface AdminCategory {

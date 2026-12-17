@@ -11,6 +11,10 @@ import {
   type ChildStoreCategory,
 } from "./teflook-categories";
 import { PRODUCT_TRANSLATIONS_AR } from "./product-localization";
+import {
+  normalizeProductPageContent,
+  type ProductPageContent,
+} from "./product-page-content";
 
 export interface ShopifyImage {
   url: string;
@@ -72,6 +76,7 @@ export interface ShopifyProduct {
   badge?: string;
   features?: string[];
   features_ar?: string[];
+  pageContent?: ProductPageContent;
   images: {
     edges: { node: ShopifyImage }[];
   };
@@ -179,6 +184,7 @@ export function mapItemToShopifyProduct(item: any): ShopifyProduct {
     badge: typeof item.badge === "string" && item.badge.trim() ? item.badge.trim() : undefined,
     features: item.features || [],
     features_ar: item.features_ar || trAr?.features || item.features || [],
+    pageContent: normalizeProductPageContent(item.pageContent ?? item.page_content),
     tags: Array.from(
       new Set([
         ...resolvedCategories,

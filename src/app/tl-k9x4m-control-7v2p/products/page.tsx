@@ -64,7 +64,13 @@ import {
   useArabicKeyboard,
 } from "@/components/admin/ArabicVirtualKeyboard";
 import { fetchStorefrontCategories } from "@/lib/categories-service";
-import { compressImages } from "@/utils/compressImage";
+import { compressProductImageToR2WebP } from "@/lib/compress-image";
+import {
+  createEmptyProductPageContent,
+  normalizeProductPageContent,
+  type ProductPageContent,
+} from "@/lib/product-page-content";
+import { ProductDtcContentEditor } from "@/components/admin/ProductDtcContentEditor";
 
 type HunterDraft = { title: string; cost: number; image: string; description: string };
 
@@ -172,6 +178,9 @@ export default function AdminProductsPage() {
     isActive: true,
     stockQuantity: "25",
   });
+  const [pageContent, setPageContent] = useState<ProductPageContent>(
+    createEmptyProductPageContent
+  );
 
   // Inline Inventory Batch Edit State
   const [draftEdits, setDraftEdits] = useState<
@@ -348,6 +357,7 @@ export default function AdminProductsPage() {
       isActive: !draft,
       stockQuantity: draft ? "0" : "25",
     });
+    setPageContent(createEmptyProductPageContent());
     setAgeError(null);
     setCategoryError(null);
     setPendingImageUrl("");
@@ -430,6 +440,9 @@ export default function AdminProductsPage() {
         prod.stockQuantity != null ? prod.stockQuantity : prod.inStock ? 25 : 0
       ),
     });
+    setPageContent(
+      normalizeProductPageContent(prod.pageContent ?? prod.page_content)
+    );
     setAgeError(null);
     setCategoryError(null);
     setPendingImageUrl("");
@@ -496,25 +509,19 @@ export default function AdminProductsPage() {
 
     setIsUploading(true);
     try {
-      // 1. Client-side parallel WebP compression (< 180 KB, max 1200px, preserves alpha)
-      const compressedItems = await compressImages(filesToUpload, {
-        maxDimension: 1200,
-        quality: 0.78,
-        targetMaxBytes: 180 * 1024,
-      });
-
-      // 2. Parallel upload of compressed WebP assets to Supabase Storage ("products" bucket)
+      // 1. Client-side WebP compression (max 1200px, quality 0.80, target <= 150 KB) -> Cloudflare R2 ONLY
       const results = await Promise.all(
-        compressedItems.map(async ({ file }) => {
+        filesToUpload.map(async (rawFile) => {
+          const compressedFile = await compressProductImageToR2WebP(rawFile);
           const uploadData = new FormData();
-          uploadData.append("file", file);
-          const res = await adminFetch("/api/upload", {
+          uploadData.append("file", compressedFile);
+          const res = await adminFetch("/api/upload?folder=products&target=r2", {
             method: "POST",
             body: uploadData,
           });
           const json = await res.json();
           if (!res.ok || json.error || !json.url) {
-            throw new Error(json.error || `Échec pour ${file.name}`);
+            throw new Error(json.error || `Échec R2 pour ${rawFile.name}`);
           }
           return String(json.url);
         })
@@ -617,10 +624,16 @@ export default function AdminProductsPage() {
   }
 
   function handleRemoveImage(index: number) {
+    const removedUrl = formData.images[index];
     setFormData((prev) => ({
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
+    if (removedUrl) {
+      void adminFetch(`/api/upload?url=${encodeURIComponent(removedUrl)}`, {
+        method: "DELETE",
+      }).catch(() => {});
+    }
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -711,6 +724,7 @@ export default function AdminProductsPage() {
       inStock: formData.inStock && stockQty > 0,
       isActive: formData.isActive,
       stockQuantity: stockQty,
+      pageContent,
     };
 
     setIsSavingProduct(true);
@@ -1627,6 +1641,13 @@ export default function AdminProductsPage() {
                     <p className="mt-1 text-xs text-muted-foreground">Séparés par une virgule</p>
                   </div>
                 </ProductSection>
+
+                <ProductDtcContentEditor
+                  value={pageContent}
+                  disabled={!canEditProducts || isSavingProduct}
+                  onChange={setPageContent}
+                  onNotify={showToast}
+                />
               </fieldset>
 
               <div className="min-w-0 space-y-6">

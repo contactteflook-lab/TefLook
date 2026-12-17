@@ -20,6 +20,7 @@ import {
 import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { ensureStorageUrlsForImages } from "@/lib/storage-images";
+import { normalizeProductPageContent } from "@/lib/product-page-content";
 import {
   CACHE_TAGS,
   PUBLIC_CACHE_HEADERS,
@@ -212,6 +213,7 @@ function mapRowToAdminProduct(row: any): AdminProduct {
         : row.reviewsCount != null
         ? Number(row.reviewsCount)
         : 0,
+    pageContent: normalizeProductPageContent(row.page_content),
   };
 }
 
@@ -597,6 +599,13 @@ export async function POST(req: NextRequest) {
         typeof body.reference === "string" && body.reference.trim()
           ? body.reference.trim()
           : skuClean,
+      ...(body.pageContent !== undefined || body.page_content !== undefined
+        ? {
+            page_content: normalizeProductPageContent(
+              body.pageContent ?? body.page_content
+            ),
+          }
+        : {}),
       updated_at: new Date().toISOString(),
     };
 
@@ -606,7 +615,7 @@ export async function POST(req: NextRequest) {
       .select("*")
       .single();
 
-    // Compatibility retry if optional/new columns (e.g. category_ids, category_slugs, slug, compare_at_price, category_id, image_url, updated_at) don't exist yet
+    // Compatibility retry if optional/new columns (e.g. category_ids, category_slugs, slug, compare_at_price, category_id, image_url, page_content, updated_at) don't exist yet
     if (error && (error.code === "42703" || error.code === "PGRST204")) {
       console.warn("POST /api/products retrying without optional alias columns:", error.message);
       const {
@@ -616,6 +625,7 @@ export async function POST(req: NextRequest) {
         category_ids: _cids,
         category_slugs: _cslugs,
         image_url: _imgUrl,
+        page_content: _pageContent,
         updated_at: _upd,
         ...compatPayload
       } = fullPayload;
@@ -793,6 +803,11 @@ export async function PATCH(req: NextRequest) {
       }
       if (item.variants && Array.isArray(item.variants)) {
         patch.variants = item.variants;
+      }
+      if (item.pageContent !== undefined || item.page_content !== undefined) {
+        patch.page_content = normalizeProductPageContent(
+          item.pageContent ?? item.page_content
+        );
       }
 
       if (Object.keys(patch).length === 0) continue;

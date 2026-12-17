@@ -4,7 +4,13 @@ import path from "path";
 import crypto from "crypto";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
-import { R2_BUCKET_NAME, R2_CACHE_CONTROL, r2Configured } from "@/lib/r2";
+import {
+  R2_BUCKET_NAME,
+  R2_CACHE_CONTROL,
+  deleteFromR2,
+  getR2ObjectKey,
+  r2Configured,
+} from "@/lib/r2";
 import {
   ONE_YEAR_CACHE_CONTROL,
   PRODUCT_IMAGES_BUCKET,
@@ -21,12 +27,24 @@ export async function POST(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const folderParam = url.searchParams.get("folder");
+    const targetParam = url.searchParams.get("target");
+    const strictR2 = targetParam === "r2";
     const folder: "products" | "categories" | "catalog" =
       folderParam === "categories"
         ? "categories"
         : folderParam === "catalog"
         ? "catalog"
         : "products";
+
+    if (strictR2 && !r2Configured) {
+      return NextResponse.json(
+        {
+          error:
+            "Cloudflare R2 non configuré : vérifiez R2_ENDPOINT, R2_BUCKET_NAME, R2_PUBLIC_URL, R2_ACCESS_KEY_ID et R2_SECRET_ACCESS_KEY.",
+        },
+        { status: 500 }
+      );
+    }
 
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
@@ -64,7 +82,7 @@ export async function POST(req: NextRequest) {
 
     const sourceBuffer = Buffer.from(await file.arrayBuffer());
 
-    if (r2Configured || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    if (strictR2 || r2Configured || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
       const { url: publicUrl, contentType, size } = await uploadBufferToProductImagesStorage({
         buffer: sourceBuffer,
         contentType: file.type,
@@ -133,5 +151,36 @@ export async function POST(req: NextRequest) {
       },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminApiAuth(req);
+  if (!auth.authorized) return auth.response;
+
+  try {
+    const urlParam = new URL(req.url).searchParams.get("url")?.trim() || "";
+    if (!urlParam) {
+      return NextResponse.json({ error: "URL requise." }, { status: 400 });
+    }
+
+    if (!r2Configured) {
+      return NextResponse.json({ success: true, deletedFromR2: false });
+    }
+
+    const r2Key =
+      getR2ObjectKey(urlParam, "products") ||
+      getR2ObjectKey(urlParam, "catalog") ||
+      getR2ObjectKey(urlParam, "categories");
+
+    if (!r2Key) {
+      return NextResponse.json({ success: true, deletedFromR2: false });
+    }
+
+    await deleteFromR2(r2Key);
+    return NextResponse.json({ success: true, deletedFromR2: true, key: r2Key });
+  } catch (err) {
+    console.warn("DELETE /api/upload R2 cleanup warning:", err);
+    return NextResponse.json({ success: true, deletedFromR2: false });
   }
 }

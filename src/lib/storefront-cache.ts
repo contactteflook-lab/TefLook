@@ -1,6 +1,7 @@
 import { unstable_cache, revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_PILLAR_CATEGORIES, normalizeProductAgeRanges, normalizeProductCategoryIds, normalizeProductCategorySlugs, normalizeProductImages, type AdminCategory, type AdminProduct } from "@/lib/cod-service";
+import { normalizeProductPageContent } from "@/lib/product-page-content";
 import { mapDbRowToAdminCategory } from "@/lib/categories-service";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import {
@@ -76,7 +77,7 @@ export function revalidateAllCatalogPaths() {
 }
 
 const LEAN_PRODUCT_COLUMNS =
-  "id, handle, slug, title, name, title_ar, description, description_ar, price, price_mad, old_price, old_price_mad, compare_at_price, compare_at_price_mad, category, category_slug, category_slugs, category_name, category_name_ar, category_id, category_ids, age_bracket, age_ranges, age_range, skills, features, images, image, image_url, sku, reference, material, origin, variants, in_stock, is_active, stock_quantity, rating, reviews_count, created_at";
+  "id, handle, slug, title, name, title_ar, description, description_ar, price, price_mad, old_price, old_price_mad, compare_at_price, compare_at_price_mad, category, category_slug, category_slugs, category_name, category_name_ar, category_id, category_ids, age_bracket, age_ranges, age_range, skills, features, images, image, image_url, sku, reference, material, origin, variants, in_stock, is_active, stock_quantity, rating, reviews_count, page_content, created_at";
 
 const LEAN_PRODUCT_COLUMNS_FALLBACK =
   "id, handle, title, name, description, price, price_mad, old_price, old_price_mad, category, category_slug, category_name, category_id, age_bracket, age_ranges, age_range, skills, features, images, image, sku, reference, material, origin, variants, in_stock, is_active, stock_quantity, created_at";
@@ -164,6 +165,7 @@ function mapLeanRowToAdminProduct(row: Record<string, any>): AdminProduct {
     rating: row.rating != null ? Number(row.rating) : 0,
     reviewsCount:
       row.reviews_count != null ? Number(row.reviews_count) : 0,
+    pageContent: normalizeProductPageContent(row.page_content),
   };
 }
 
