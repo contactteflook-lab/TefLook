@@ -1,10 +1,10 @@
 "use client";
 
 import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
-import { type FormEvent, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, MessageCircle, Mic, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, MessageCircle, Mic, MoreVertical, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
@@ -15,9 +15,12 @@ import {
 } from "@/lib/whatsapp-types";
 import { contrastText, inboxChipKeys, inboxChips, type InboxChip, type InboxChipColors } from "./filter-chips";
 import { AUDIO_PREVIEW, isWhatsAppAudioMessage, type WhatsAppAudioFields } from "./audio-message";
+import { VoiceNotePlayer } from "./voice-note-player";
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+const shortTime = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" });
+const messageDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 const listTimeLabel = (time: string) => {
   const date = new Date(time);
   const today = date.toDateString() === new Date().toDateString();
@@ -51,26 +54,6 @@ function QuoteText({ label, preview }: { label: string; preview: string }) {
   );
 }
 
-function AudioBubble({ mediaId, label }: { mediaId?: string | null; label: string }) {
-  const [failed, setFailed] = useState(false);
-
-  return (
-    <div className="w-72 max-w-full space-y-1.5">
-      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <Mic size={14} aria-hidden="true" /> {label}
-      </p>
-      {mediaId && !failed ? (
-        <audio controls preload="metadata" aria-label={label} className="block h-10 w-full"
-          src={`/api/admin/whatsapp/media/${encodeURIComponent(mediaId)}`} onError={() => setFailed(true)} />
-      ) : (
-        <p role={failed ? "status" : undefined} className="text-xs text-muted-foreground">
-          {failed ? "Audio indisponible. Il a peut-être expiré sur WhatsApp." : "Fichier audio indisponible."}
-        </p>
-      )}
-    </div>
-  );
-}
-
 const contactName = (thread: WhatsAppConversation) =>
   thread.manual_contact_name ?? thread.ai_contact_name ?? "Contact sans nom";
 
@@ -81,12 +64,12 @@ function ThreadBadges({ thread }: { thread: WhatsAppConversation }) {
     matched_persona_type: "bg-violet-100 text-violet-950",
   };
   return (
-    <span className="mt-1.5 flex flex-wrap gap-1">
+    <span className="flex flex-wrap gap-1 has-[span]:mt-1 md:has-[span]:mt-1.5">
       {WHATSAPP_CLASSIFICATION_FILTERS.map(({ field, label }) => {
         const value = thread[field];
         return value && (
           <span key={field} title={label}
-            className={`max-w-full break-words rounded-md px-1.5 py-0.5 text-[11px] font-medium ${colors[field]}`}>
+            className={`max-w-full break-words rounded-md px-1.5 py-0.5 text-[10px] leading-tight font-medium md:text-[11px] ${colors[field]}`}>
             <span className="sr-only">{label} </span>{value}
           </span>
         );
@@ -298,8 +281,8 @@ function ListEditor({ target, onClose, onSaved, onDeleted, onChipColorSaved }: {
   );
 }
 
-function ConversationPanel({ id, refreshList, customLists }: {
-  id: string; refreshList: () => void; customLists: WhatsAppCustomList[];
+function ConversationPanel({ id, refreshList, customLists, onBack }: {
+  id: string; refreshList: () => void; customLists: WhatsAppCustomList[]; onBack: () => void;
 }) {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const editable = isSuperAdmin || permissions.whatsapp_support.edit;
@@ -313,6 +296,7 @@ function ConversationPanel({ id, refreshList, customLists }: {
   const [analyzing, setAnalyzing] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [listsOpen, setListsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [templateDraft, setTemplateDraft] = useState<{ orderId: string; kind: OrderTemplate; locale: WhatsAppLocale } | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -429,7 +413,18 @@ function ConversationPanel({ id, refreshList, customLists }: {
     }
   }
 
-  if (!page) return <p className="p-6 text-sm text-muted-foreground" role="status">{error || "Chargement de la conversation…"}</p>;
+  const mobileBack = (
+    <button type="button" onClick={onBack} aria-label="Retour aux conversations"
+      className="col-start-1 row-start-1 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary md:hidden">
+      <ChevronLeft size={20} aria-hidden="true" />
+    </button>
+  );
+  if (!page) return (
+    <div className="flex items-center gap-1 p-2 md:p-6">
+      {mobileBack}
+      <p className="text-sm text-muted-foreground" role="status">{error || "Chargement de la conversation…"}</p>
+    </div>
+  );
   const { thread, messages, orders } = page;
   const linkedOrder = thread.pending_order_id || thread.order_id;
   const defaultOrder = orders.find((order) => order.id === linkedOrder)
@@ -437,6 +432,19 @@ function ConversationPanel({ id, refreshList, customLists }: {
   const canReply = thread.last_inbound_at && page.loadedAt - Date.parse(thread.last_inbound_at) < 24 * 60 * 60_000;
   const canViewOrder = isSuperAdmin || permissions.orders.view;
   const history = new Map([...older, ...messages].map((message) => [message.id, message]));
+  const today = new Date(page.loadedAt);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const todayKey = today.toDateString();
+  const yesterdayKey = yesterday.toDateString();
+  const timeline = [...history.values()].map((message) => {
+    const date = new Date(message.created_at);
+    return { message, date, day: date.toDateString() };
+  });
+  const orderLink = linkedOrder && canViewOrder && (
+    <Link prefetch={false} className="truncate underline" title={`#${linkedOrder}`}
+      href={`${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(linkedOrder)}`}>#{linkedOrder}</Link>
+  );
 
   function send(event: FormEvent) {
     event.preventDefault();
@@ -453,50 +461,65 @@ function ConversationPanel({ id, refreshList, customLists }: {
 
   return (
     <>
-      <div className="flex max-h-[45%] shrink-0 flex-wrap items-center justify-between gap-3 overflow-y-auto overscroll-contain border-b border-border p-3 lg:max-h-[55%] lg:p-4">
-        <div className="min-w-0">
-          <h2 dir="auto" className="break-words font-semibold">{contactName(thread)}</h2>
-          <p className="text-xs text-muted-foreground">+{thread.phone}</p>
-          <p className="text-xs text-muted-foreground">
-            {thread.mode === "human" ? "Conseiller" : "Bot"}
-            {linkedOrder && canViewOrder && (
-              <> · <Link prefetch={false} className="underline" href={`${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(linkedOrder)}`}>#{linkedOrder}</Link></>
-            )}
-          </p>
-          <ThreadBadges thread={thread} />
+      <div className="grid max-h-[45%] shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1 overflow-y-auto overscroll-contain border-b border-border px-1.5 py-1.5 md:flex md:flex-wrap md:items-center md:justify-between md:gap-3 md:p-3 lg:max-h-[55%] lg:p-4">
+        <div className="contents md:block md:min-w-0">
+          {mobileBack}
+          <div className="contents md:block">
+            <h2 dir="auto" title={contactName(thread)} className="col-start-2 row-start-1 self-center truncate text-[13px] leading-tight font-semibold md:whitespace-normal md:break-words md:text-base md:leading-normal">{contactName(thread)}</h2>
+            <p className="col-span-2 col-start-2 row-start-2 flex items-baseline gap-1 text-[11px] leading-tight text-muted-foreground md:block md:text-xs md:leading-normal">
+              <span className="shrink-0">+{thread.phone}</span>
+              {orderLink && <span className="flex min-w-0 gap-1 md:hidden"><span aria-hidden="true">·</span>{orderLink}</span>}
+            </p>
+            <p className="hidden text-xs text-muted-foreground md:block">
+              {thread.mode === "human" ? "Conseiller" : "Bot"}{orderLink && <> · {orderLink}</>}
+            </p>
+            <div className="col-span-2 col-start-2 row-start-3"><ThreadBadges thread={thread} /></div>
+          </div>
         </div>
         {editable && (
-          <div className="admin-page-actions flex flex-wrap gap-2">
-            <button type="button" aria-expanded={listsOpen} aria-controls={listsOpen ? "whatsapp-list-assignments" : undefined}
-              onClick={() => setListsOpen((open) => !open)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-secondary">
-              <Tag size={15} aria-hidden="true" /> Assigner à une liste
-            </button>
-            <button type="button" disabled={busy} aria-expanded={templateDraft !== null} onClick={() => {
-              setTemplateDraft(templateDraft ? null : {
-                orderId: defaultOrder?.id ?? "", kind: "confirmation", locale: defaultOrder?.locale ?? thread.locale,
-              });
-            }} className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
-              Envoyer un modèle
-            </button>
-            <button type="button" disabled={busy} onClick={() => void perform({ action: "reanalyze" })}
-              className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
-              {analyzing ? "Analyse en cours…" : "Re-analyser"}
-            </button>
-            <button type="button" disabled={busy} aria-expanded={nameDraft !== null}
-              onClick={() => setNameDraft(thread.manual_contact_name ?? thread.ai_contact_name ?? "")}
-              className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
-              Modifier le nom
-            </button>
-            <button type="button" disabled={busy}
-              onClick={() => void perform({ action: "mode", mode: thread.mode === "bot" ? "human" : "bot" })}
-              className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
-              {thread.mode === "bot" ? "Prendre le relais" : "Réactiver le bot"}
-            </button>
+          <div className="contents md:flex md:flex-wrap md:gap-2">
+            <div className="col-start-3 row-start-1 flex items-center gap-0.5 md:contents">
+              <button type="button" aria-expanded={listsOpen} aria-controls={listsOpen ? "whatsapp-list-assignments" : undefined}
+                aria-label="Assigner à une liste" title="Assigner à une liste"
+                onClick={() => setListsOpen((open) => !open)}
+                className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-secondary aria-expanded:bg-secondary md:inline-flex md:size-auto md:gap-1.5 md:rounded-lg md:border md:border-border md:px-3 md:py-2 md:text-sm md:font-semibold">
+                <Tag size={16} aria-hidden="true" /> <span className="hidden md:inline">Assigner à une liste</span>
+              </button>
+              <button type="button" disabled={busy} aria-expanded={templateDraft !== null} aria-label="Envoyer un modèle"
+                title="Envoyer un modèle" onClick={() => {
+                setTemplateDraft(templateDraft ? null : {
+                  orderId: defaultOrder?.id ?? "", kind: "confirmation", locale: defaultOrder?.locale ?? thread.locale,
+                });
+              }} className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-secondary aria-expanded:bg-secondary disabled:opacity-50 md:block md:size-auto md:rounded-lg md:border md:border-border md:px-3 md:py-2 md:text-sm md:font-semibold">
+                <FileText size={16} aria-hidden="true" className="md:hidden" />
+                <span className="hidden md:inline">Envoyer un modèle</span>
+              </button>
+              <button type="button" aria-label="Plus d’actions" aria-expanded={moreOpen}
+                aria-controls="whatsapp-more-actions" onClick={() => setMoreOpen((open) => !open)}
+                className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-secondary aria-expanded:bg-secondary md:hidden">
+                <MoreVertical size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div id="whatsapp-more-actions" className={`col-span-full flex-wrap gap-1 px-1.5 pt-1.5 md:contents ${moreOpen ? "flex" : "hidden"}`}>
+              <button type="button" disabled={busy} onClick={() => void perform({ action: "reanalyze" })}
+                className="rounded-lg border border-border px-2 py-1.5 text-xs font-semibold hover:bg-secondary disabled:opacity-50 md:px-3 md:py-2 md:text-sm">
+                {analyzing ? "Analyse en cours…" : "Re-analyser"}
+              </button>
+              <button type="button" disabled={busy} aria-expanded={nameDraft !== null}
+                onClick={() => setNameDraft(thread.manual_contact_name ?? thread.ai_contact_name ?? "")}
+                className="rounded-lg border border-border px-2 py-1.5 text-xs font-semibold hover:bg-secondary disabled:opacity-50 md:px-3 md:py-2 md:text-sm">
+                Modifier le nom
+              </button>
+              <button type="button" disabled={busy}
+                onClick={() => void perform({ action: "mode", mode: thread.mode === "bot" ? "human" : "bot" })}
+                className="rounded-lg border border-border px-2 py-1.5 text-xs font-semibold hover:bg-secondary disabled:opacity-50 md:px-3 md:py-2 md:text-sm">
+                {thread.mode === "bot" ? "Prendre le relais" : "Réactiver le bot"}
+              </button>
+            </div>
           </div>
         )}
         {editable && listsOpen && (
-          <fieldset id="whatsapp-list-assignments" disabled={busy} className="flex w-full min-w-0 flex-wrap gap-2 disabled:opacity-60">
+          <fieldset id="whatsapp-list-assignments" disabled={busy} className="col-span-full flex w-full min-w-0 flex-wrap gap-2 px-1.5 pt-1.5 disabled:opacity-60 md:p-0">
             <legend className="sr-only">Listes de la conversation</legend>
             {customLists.length === 0 && <p className="text-xs text-muted-foreground">Aucune liste personnalisée.</p>}
             {customLists.map((list) => (
@@ -510,7 +533,7 @@ function ConversationPanel({ id, refreshList, customLists }: {
           </fieldset>
         )}
         {editable && templateDraft && (orders.length ? (
-          <form className="w-full" onSubmit={(event) => {
+          <form className="col-span-full w-full min-w-0 px-1.5 pt-1.5 md:p-0" onSubmit={(event) => {
             event.preventDefault();
             if (!busy && orders.some((order) => order.id === templateDraft.orderId)) {
               void perform({ action: "send_template", ...templateDraft });
@@ -547,9 +570,9 @@ function ConversationPanel({ id, refreshList, customLists }: {
               </button>
             </fieldset>
           </form>
-        ) : <p className="w-full text-xs text-muted-foreground" role="status">Aucune commande COD.</p>)}
+        ) : <p className="col-span-full w-full px-1.5 pt-1.5 text-xs text-muted-foreground md:p-0" role="status">Aucune commande COD.</p>)}
         {editable && nameDraft !== null && (
-          <form className="grid w-full grid-cols-1 gap-2 md:flex md:flex-wrap md:items-end" onSubmit={(event) => {
+          <form className="col-span-full grid w-full min-w-0 grid-cols-1 gap-2 px-1.5 pt-1.5 md:flex md:flex-wrap md:items-end md:p-0" onSubmit={(event) => {
             event.preventDefault();
             if (nameDraft.trim() && !busy) void perform({ action: "contact_name", name: nameDraft.trim() });
           }}>
@@ -573,24 +596,34 @@ function ConversationPanel({ id, refreshList, customLists }: {
               className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50">Annuler</button>
           </form>
         )}
-        {notice && <p className="w-full text-xs text-muted-foreground" role="status">{notice}</p>}
+        {notice && <p className="col-span-full w-full px-1.5 pt-1.5 text-xs text-muted-foreground md:p-0" role="status">{notice}</p>}
       </div>
-      <div ref={feed} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain bg-secondary/25 p-3 lg:p-4" aria-label="Messages">
+      <div ref={feed} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain bg-secondary/25 p-2 md:gap-3 md:p-3 lg:p-4" aria-label="Messages">
         {(hasOlder ?? page.hasOlder) && (
           <button type="button" disabled={busy} onClick={() => void loadOlder()} className="mx-auto block text-xs underline disabled:opacity-50">
             Charger les messages précédents
           </button>
         )}
         {history.size === 0 && <p className="text-sm text-muted-foreground">Aucun message.</p>}
-        {[...history.values()].map((message) => {
+        {timeline.map(({ message, date, day }, index) => {
+          const divider = timeline[index - 1]?.day !== day && (
+            <div className="my-1 flex shrink-0 justify-center md:hidden">
+              <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                {day === todayKey ? "Aujourd'hui" : day === yesterdayKey ? "Hier" : messageDate.format(date)}
+              </span>
+            </div>
+          );
           const isAudio = isWhatsAppAudioMessage(message);
           if (!isAudio && isLegacyWhatsAppReaction(message.body)) {
             return (
-              <div key={message.id} id={`whatsapp-message-${message.id}`} tabIndex={-1} className="flex justify-center">
-                <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground">
-                  {whatsAppReactionPreview(message.reaction_emoji)}
-                </span>
-              </div>
+              <Fragment key={message.id}>
+                {divider}
+                <div id={`whatsapp-message-${message.id}`} tabIndex={-1} className="flex justify-center">
+                  <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground">
+                    {whatsAppReactionPreview(message.reaction_emoji)}
+                  </span>
+                </div>
+              </Fragment>
             );
           }
           const reactions = message.reactions?.filter(({ emoji }) => emoji) ?? [];
@@ -603,52 +636,55 @@ function ConversationPanel({ id, refreshList, customLists }: {
             />
           );
           return (
-            <article key={message.id} id={`whatsapp-message-${message.id}`} tabIndex={-1}
-              className={`relative max-w-[85%] shrink-0 rounded-2xl border border-border px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-emerald-600 ${reactions.length ? "mb-3" : ""} ${message.direction === "inbound" ? "mr-auto bg-card" : "ml-auto bg-emerald-50 text-emerald-950"}`}>
-              {quote && (original ? (
-                <button type="button" onClick={() => jumpToMessage(original.id)} title="Voir le message d’origine"
-                  className={`${quoteStyle} mb-2 block w-full text-start hover:bg-emerald-500/20`}>
-                  {quote}
-                </button>
-              ) : <div className={`${quoteStyle} mb-2`}>{quote}</div>)}
-              {isAudio && (
-                <AudioBubble key={message.audio_metadata?.media_id ?? "missing"} mediaId={message.audio_metadata?.media_id}
-                  label={message.audio_metadata?.is_voice === false ? "Message audio" : AUDIO_PREVIEW} />
-              )}
-              {(!isAudio || message.persona_source === "audio") && (
-                <div dir="auto" className={`whitespace-pre-wrap break-words${isAudio ? " mt-2" : ""}`}>{message.body}</div>
-              )}
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
-                <span className="opacity-70">
-                  {senderLabels[message.sender_type]}
-                  {" · "}{timeLabel(message.created_at)}
-                  {message.delivery_state === "failed" && " · Échec"}
-                </span>
-                {editable && (
-                  <button type="button" disabled={busy || !canReply || thread.mode !== "human"} onClick={() => {
-                    setQuotedMessage(message);
-                    composer.current?.focus();
-                  }} className="inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium hover:underline disabled:opacity-50">
-                    <Reply size={13} aria-hidden="true" /> Répondre
+            <Fragment key={message.id}>
+              {divider}
+              <article id={`whatsapp-message-${message.id}`} tabIndex={-1}
+                className={`relative max-w-[85%] shrink-0 rounded-2xl border border-border px-3 py-2 text-[13px] leading-snug focus:ring-2 focus:ring-emerald-600 md:px-3.5 md:py-2.5 md:text-sm ${reactions.length ? "mb-3" : ""} ${message.direction === "inbound" ? "mr-auto bg-card" : "ml-auto bg-(--admin-accent-soft) text-foreground"}`}>
+                {quote && (original ? (
+                  <button type="button" onClick={() => jumpToMessage(original.id)} title="Voir le message d’origine"
+                    className={`${quoteStyle} mb-2 block w-full text-start hover:bg-emerald-500/20`}>
+                    {quote}
                   </button>
+                ) : <div className={`${quoteStyle} mb-2`}>{quote}</div>)}
+                {isAudio && (
+                  <VoiceNotePlayer key={message.audio_metadata?.media_id ?? "missing"} mediaId={message.audio_metadata?.media_id}
+                    label={message.audio_metadata?.is_voice === false ? "Message audio" : AUDIO_PREVIEW} />
                 )}
-              </div>
-              {message.delivery_state === "failed" && message.delivery_error && (
-                <p dir="auto" className="mt-1 break-words text-xs text-rose-800">{message.delivery_error}</p>
-              )}
-              {reactions.length > 0 && (
-                <span className={`absolute -bottom-3 flex max-w-full items-center gap-0.5 rounded-full border border-border bg-card px-1.5 py-0.5 text-sm leading-none text-foreground shadow-sm ${message.direction === "inbound" ? "left-2" : "right-2"}`}>
-                  <span className="sr-only">Réactions </span>
-                  {reactions.map(({ emoji, reactor_phone }) => <span key={reactor_phone}>{emoji}</span>)}
-                </span>
-              )}
-            </article>
+                {(!isAudio || message.persona_source === "audio") && (
+                  <div dir="auto" className={`whitespace-pre-wrap [overflow-wrap:anywhere]${isAudio ? " mt-2" : ""}`}>{message.body}</div>
+                )}
+                <div className="mt-0.5 flex flex-wrap items-center justify-end gap-x-1.5 text-[10px] md:mt-1 md:justify-between md:gap-x-3 md:gap-y-1 md:text-[11px]">
+                  <time dateTime={message.created_at} title={timeLabel(message.created_at)} className="tabular-nums opacity-70">
+                    <span className="md:hidden">{shortTime.format(date)}</span>
+                    <span className="hidden md:inline">{senderLabels[message.sender_type]} · {timeLabel(message.created_at)}</span>
+                    {message.delivery_state === "failed" && " · Échec"}
+                  </time>
+                  {editable && (
+                    <button type="button" aria-label="Répondre" title="Répondre" disabled={busy || !canReply || thread.mode !== "human"} onClick={() => {
+                      setQuotedMessage(message);
+                      composer.current?.focus();
+                    }} className="inline-flex min-h-5 items-center gap-1 rounded px-1 py-0.5 font-medium opacity-75 hover:bg-current/10 hover:opacity-100 disabled:opacity-45 md:opacity-100 md:hover:underline">
+                      <Reply size={13} aria-hidden="true" /> <span className="hidden md:inline">Répondre</span>
+                    </button>
+                  )}
+                </div>
+                {message.delivery_state === "failed" && message.delivery_error && (
+                  <p dir="auto" className="mt-1 break-words text-xs text-destructive">{message.delivery_error}</p>
+                )}
+                {reactions.length > 0 && (
+                  <span className={`absolute -bottom-3 flex max-w-full items-center gap-0.5 rounded-full border border-border bg-card px-1.5 py-0.5 text-sm leading-none text-foreground shadow-sm ${message.direction === "inbound" ? "left-2" : "right-2"}`}>
+                    <span className="sr-only">Réactions </span>
+                    {reactions.map(({ emoji, reactor_phone }) => <span key={reactor_phone}>{emoji}</span>)}
+                  </span>
+                )}
+              </article>
+            </Fragment>
           );
         })}
       </div>
       {error && <p className="px-4 pt-2 text-sm text-rose-600" role="alert">{error}</p>}
       {editable && (
-        <form onSubmit={send} className="shrink-0 border-t border-border p-3 lg:p-4">
+        <form onSubmit={send} className="shrink-0 border-t border-border px-2 py-1.5 md:p-3 lg:p-4">
           {quotedMessage && (
             <div className={`${quoteStyle} mb-2 flex items-start justify-between gap-2`}>
               <div className="min-w-0 flex-1">
@@ -663,18 +699,18 @@ function ConversationPanel({ id, refreshList, customLists }: {
               </button>
             </div>
           )}
-          <div className="flex items-end gap-2">
+          <div className="flex items-center gap-1.5 md:items-end md:gap-2">
             <textarea ref={composer} aria-label="Votre réponse" placeholder="Écrire une réponse…" rows={2} maxLength={4096}
               value={draft} onChange={(event) => setDraft(event.target.value)} readOnly={busy}
               disabled={!canReply || thread.mode !== "human"}
-              className="max-h-[20dvh] min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-border bg-background p-2.5 text-sm disabled:opacity-55 lg:resize-y" />
-            <button type="submit" disabled={!draft.trim() || busy || !canReply || thread.mode !== "human"}
-              className="flex items-center gap-2 rounded-lg bg-[#2A7B7B] px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-              <Send size={15} /> Envoyer
+              className="h-9 min-w-0 flex-1 resize-none border border-border bg-background px-3.5 py-2 text-[13px] leading-snug disabled:opacity-55 max-md:rounded-full! md:h-auto md:max-h-[20dvh] md:min-h-11 md:rounded-lg md:p-2.5 md:text-sm lg:resize-y" />
+            <button type="submit" aria-label="Envoyer" disabled={!draft.trim() || busy || !canReply || thread.mode !== "human"}
+              className="flex size-9 shrink-0 items-center justify-center gap-2 rounded-full bg-[#2A7B7B] text-white disabled:opacity-50 md:size-auto md:rounded-lg md:px-3 md:py-2.5 md:text-sm md:font-semibold">
+              <Send size={15} aria-hidden="true" /> <span className="hidden md:inline">Envoyer</span>
             </button>
           </div>
           {(!canReply || thread.mode !== "human") && (
-            <p className="mt-2 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] text-muted-foreground md:mt-2 md:text-xs">
               {canReply ? "Relais requis pour répondre." : "Fenêtre WhatsApp de 24 h fermée."}
             </p>
           )}
@@ -763,6 +799,15 @@ function Inbox() {
     setListId((current) => current === id ? "" : current);
     setListEditor(null);
     refreshList();
+  }
+
+  function returnToList() {
+    if (listNavigation.current) {
+      listNavigation.current = false;
+      router.back();
+    } else {
+      router.replace(ADMIN_WHATSAPP_INBOX_PATH, { scroll: false });
+    }
   }
 
   return (
@@ -915,18 +960,12 @@ function Inbox() {
         </aside>
         <section className={`min-h-0 min-w-0 flex-col lg:flex ${selected ? "flex" : "hidden"}`}>
           {selected && (
-            <button type="button" onClick={() => {
-              if (listNavigation.current) {
-                listNavigation.current = false;
-                router.back();
-              } else {
-                router.replace(ADMIN_WHATSAPP_INBOX_PATH, { scroll: false });
-              }
-            }} className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-3 text-sm text-muted-foreground lg:hidden">
+            <button type="button" onClick={returnToList}
+              className="hidden min-h-11 shrink-0 items-center gap-1 border-b border-border px-3 text-sm text-muted-foreground md:flex lg:hidden">
               <ChevronLeft size={16} aria-hidden="true" /> Conversations
             </button>
           )}
-          {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} customLists={customLists} /> : (
+          {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} customLists={customLists} onBack={returnToList} /> : (
             <div className="m-auto flex items-center gap-2 p-6 text-sm text-muted-foreground">
               <MessageCircle size={18} /> Sélectionnez une conversation.
             </div>
