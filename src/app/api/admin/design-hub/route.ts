@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_DESIGN_HUB_PATH } from "@/lib/admin-config";
+import { canAccessBrandLab } from "@/lib/admin-brand-lab-access";
 import {
   createRouteSupabaseClient,
   createServiceRoleSupabaseClient,
@@ -63,6 +65,9 @@ function parseHexSwatches(raw: unknown): string[] {
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_DESIGN_HUB_PATH, "view")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const tab = new URL(req.url).searchParams.get("tab")?.trim() || "";
@@ -106,6 +111,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_DESIGN_HUB_PATH, "edit")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const body = await req.json().catch(() => null);
@@ -180,6 +188,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_DESIGN_HUB_PATH, "edit")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const body = await req.json().catch(() => null);
@@ -258,6 +269,9 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_DESIGN_HUB_PATH, "delete")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const id = new URL(req.url).searchParams.get("id")?.trim() || "";

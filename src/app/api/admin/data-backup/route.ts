@@ -32,73 +32,82 @@ function getDbClient(req: NextRequest) {
   >;
 }
 
-async function safeSelectTable(
+async function selectImportTable(
   db: ReturnType<typeof createServiceRoleSupabaseClient>,
-  tableName: string
-): Promise<any[]> {
-  try {
-    const { data, error } = await db.from(tableName).select("*");
-    if (error || !Array.isArray(data)) return [];
-    return data;
-  } catch {
-    return [];
+  table: string
+) {
+  const { data, error } = await db.from(table).select("*");
+  if (error || !Array.isArray(data)) {
+    throw new Error(`Impossible de lire la table ${table}.`, { cause: error });
   }
+  return data;
 }
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  const format = req.nextUrl.searchParams.get("format");
+  const countsOnly = format === "counts";
+  const entityOnly = format === "entity";
+  if (!countsOnly && !entityOnly && !auth.isSuperAdmin) {
+    return NextResponse.json({ error: "Export complet réservé au Super Admin." },
+      { status: 403, headers: NO_STORE_HEADERS });
+  }
 
   try {
-    const db = getDbClient(req);
-    const [
-      orders,
-      products,
-      categories,
-      reviews,
-      faqs,
-      coupons,
-      upsellOffers,
-      newsletter,
-      siteSettings,
-    ] = await Promise.all([
-      safeSelectTable(db, "orders"),
-      safeSelectTable(db, "products"),
-      safeSelectTable(db, "categories"),
-      safeSelectTable(db, "product_reviews"),
-      safeSelectTable(db, "faqs"),
-      safeSelectTable(db, "coupons"),
-      safeSelectTable(db, "upsell_offers"),
-      safeSelectTable(db, "newsletter_subscribers"),
-      safeSelectTable(db, "site_settings"),
-    ]);
+    const db = createServiceRoleSupabaseClient();
+    const p = auth.permissions;
+    const tables = [
+      ["orders", "orders", p.orders.view],
+      ["products", "products", p.products.view],
+      ["categories", "categories", p.categories.view],
+      ["reviews", "product_reviews", p.reviews.view],
+      ["faqs", "faqs", p.products.view || p.overview.view],
+      ["coupons", "coupons", p.orders.view || p.overview.view],
+      ["upsell_offers", "upsell_offers", p.products.view || p.orders.view || p.overview.view],
+      ["newsletter", "newsletter_subscribers", p.newsletter.view],
+      ["site_settings", "site_settings", p.whatsapp_support.view],
+    ] as const;
+    const requested = req.nextUrl.searchParams.get("entity");
+    const selected = entityOnly
+      ? tables.filter(([key]) => key === requested && ["orders", "products", "reviews", "faqs", "newsletter"].includes(key))
+      : tables;
+    if (!selected.length) {
+      return NextResponse.json({ error: "Entité d’export invalide." }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+    const permitted = selected.filter(([, , canRead]) => auth.isSuperAdmin || canRead);
+    if (entityOnly && !permitted.length) {
+      return NextResponse.json({ error: "Permission insuffisante pour cet export." }, { status: 403, headers: NO_STORE_HEADERS });
+    }
+    const results = await Promise.all(permitted
+      .map(async ([key, table]) => ({
+        key, table,
+        result: await (countsOnly
+          ? db.from(table).select("*", { count: "exact", head: true })
+          : db.from(table).select("*")),
+      })));
+    const failures = results.filter(({ result }) => result.error ||
+      (countsOnly ? typeof result.count !== "number" : !Array.isArray(result.data)));
+    if (failures.length) {
+      console.error("Admin backup table queries failed", failures.map(({ table, result }) => ({
+        table, code: result.error?.code,
+      })));
+      return NextResponse.json({
+        error: "Impossible de lire les tables de sauvegarde.",
+        failedTables: failures.map(({ table }) => table),
+      }, { status: 500, headers: NO_STORE_HEADERS });
+    }
+    const counts = Object.fromEntries(results.map(({ key, result }) => [
+      key, countsOnly ? result.count : result.data!.length,
+    ]));
+    if (countsOnly) return NextResponse.json({ counts }, { headers: NO_STORE_HEADERS });
 
     return NextResponse.json(
       {
         exportedAt: new Date().toISOString(),
         version: "1.0",
-        counts: {
-          orders: orders.length,
-          products: products.length,
-          categories: categories.length,
-          reviews: reviews.length,
-          faqs: faqs.length,
-          coupons: coupons.length,
-          upsell_offers: upsellOffers.length,
-          newsletter: newsletter.length,
-          site_settings: siteSettings.length,
-        },
-        tables: {
-          orders,
-          products,
-          categories,
-          reviews,
-          faqs,
-          coupons,
-          upsell_offers: upsellOffers,
-          newsletter,
-          site_settings: siteSettings,
-        },
+        counts,
+        tables: Object.fromEntries(results.map(({ key, result }) => [key, result.data])),
       },
       { headers: NO_STORE_HEADERS }
     );
@@ -157,7 +166,7 @@ export async function POST(req: NextRequest) {
     const errors: string[] = [];
 
     if (entity === "orders") {
-      const existingOrders = await safeSelectTable(db, "orders");
+      const existingOrders = await selectImportTable(db, "orders");
       const existingById = new Map<string, any>();
       for (const o of existingOrders) {
         existingById.set(String(o.id), o);
@@ -226,7 +235,7 @@ export async function POST(req: NextRequest) {
         revalidatePath(ADMIN_ORDERS_PATH);
       } catch {}
     } else if (entity === "products") {
-      const existingProducts = await safeSelectTable(db, "products");
+      const existingProducts = await selectImportTable(db, "products");
       const existingIds = new Set(existingProducts.map((p) => String(p.id)));
       const idBySku = new Map<string, string>();
       for (const p of existingProducts) {
@@ -303,7 +312,7 @@ export async function POST(req: NextRequest) {
         revalidatePath(ADMIN_PRODUCTS_PATH);
       } catch {}
     } else if (entity === "reviews") {
-      const existingReviews = await safeSelectTable(db, "product_reviews");
+      const existingReviews = await selectImportTable(db, "product_reviews");
       const existingIds = new Set(existingReviews.map((rv) => String(rv.id)));
       const existingSigSet = new Set(
         existingReviews.map(
@@ -362,7 +371,7 @@ export async function POST(req: NextRequest) {
         revalidatePath(ADMIN_REVIEWS_PATH);
       } catch {}
     } else if (entity === "faqs") {
-      const existingFaqs = await safeSelectTable(db, "faqs");
+      const existingFaqs = await selectImportTable(db, "faqs");
       const existingIds = new Set(existingFaqs.map((f) => String(f.id)));
       const existingQuestions = new Set(
         existingFaqs.map(
@@ -421,7 +430,7 @@ export async function POST(req: NextRequest) {
         revalidatePath(ADMIN_FAQS_PATH);
       } catch {}
     } else if (entity === "newsletter") {
-      const existingSubs = await safeSelectTable(db, "newsletter_subscribers");
+      const existingSubs = await selectImportTable(db, "newsletter_subscribers");
       const existingEmails = new Set(
         existingSubs.map((s) => String(s.email || "").trim().toLowerCase())
       );

@@ -22,6 +22,9 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && (!auth.permissions.products.view || !auth.permissions.categories.view)) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: NO_STORE_HEADERS });
+  }
 
   try {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
@@ -105,7 +108,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
-  if (!auth.isSuperAdmin && !auth.permissions.products.edit) {
+  if (!auth.isSuperAdmin && (!auth.permissions.products.edit || !auth.permissions.categories.edit)) {
     return NextResponse.json(
       { error: "Permission insuffisante." },
       { status: 403, headers: NO_STORE_HEADERS }

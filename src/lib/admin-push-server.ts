@@ -1,7 +1,7 @@
 import * as webpush from "web-push";
-import { createServiceRoleSupabaseClient, isSuperAdminEmail } from "@/lib/admin-auth-server";
+import { createServiceRoleSupabaseClient, resolveAdminRoleAndPermissions } from "@/lib/admin-auth-server";
 import { sendAdminFcmNotification } from "@/lib/admin-fcm-server";
-import { normalizePermissions } from "@/lib/admin-rbac";
+import type { PermissionModuleKey } from "@/lib/admin-rbac";
 
 export type AdminPushEventType =
   | "orders"
@@ -63,6 +63,27 @@ const EVENT_COLUMN_MAP: Record<AdminPushEventType, string> = {
   stock: "notify_stock",
 };
 
+const eventPermission: Record<AdminPushEventType, PermissionModuleKey> = {
+  orders: "orders",
+  orders_cod: "orders",
+  messages: "contact_messages",
+  whatsapp_inbound: "whatsapp_support",
+  reviews: "reviews",
+  stock: "products",
+};
+
+export function normalizeWebPushEndpoint(value: string): string | null {
+  if (value.length > 4096 || /[\\\s\u0000-\u001f\u007f]/.test(value) || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.port || url.username || url.password || url.hash ||
+      url.pathname === "/") return null;
+  const host = url.hostname;
+  const allowed = ["fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com",
+    "web.push.apple.com"].includes(host) ||
+    /^[a-z0-9-]+\.(?:push\.apple\.com|notify\.windows\.com|wns\.windows\.com)$/.test(host);
+  return allowed ? url.href : null;
+}
+
 export async function sendAdminPushNotification(
   payload: AdminPushPayload
 ): Promise<{ sent: number; failed: number }> {
@@ -84,19 +105,13 @@ async function sendAdminWebPushNotification(
 
   try {
     webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
-    if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-      console.warn(
-        "Admin push: SUPABASE_SERVICE_ROLE_KEY is missing; falling back to anon client (may be blocked by RLS unless configured).",
-        { eventType: payload.eventType }
-      );
-    }
 
     const supabaseAdmin = createServiceRoleSupabaseClient();
     const prefColumn = EVENT_COLUMN_MAP[payload.eventType];
 
     const { data: subs, error } = await supabaseAdmin
       .from("admin_push_subscriptions")
-      .select("id, user_id, user_email, endpoint, p256dh, auth, updated_at")
+      .select("id, user_id, endpoint, p256dh, auth, updated_at")
       .eq("is_enabled", true)
       .eq(prefColumn, true);
 
@@ -109,30 +124,29 @@ async function sendAdminWebPushNotification(
     }
     if (!subs.length) return { sent: 0, failed: 0 };
 
-    const staffIds = [...new Set(subs.filter((sub) => !isSuperAdminEmail(sub.user_email))
-      .map((sub) => sub.user_id))];
+    const subscriptions = subs.flatMap((sub) => {
+      const endpoint = normalizeWebPushEndpoint(sub.endpoint);
+      return endpoint ? [{ ...sub, endpoint }] : [];
+    });
+    const staffIds = [...new Set(subscriptions.map((sub) => sub.user_id))];
     const activeStaffIds = new Set<string>();
-    for (let offset = 0; offset < staffIds.length; offset += 100) {
-      const { data: staff, error: staffError } = await supabaseAdmin
-        .from("admin_staff_roles")
-        .select("user_id, role, permissions")
-        .eq("is_active", true)
-        .in("user_id", staffIds.slice(offset, offset + 100));
-      if (staffError) {
-        console.error("Admin push staff lookup failed", { code: staffError.code });
-        continue;
-      }
-      for (const member of staff) {
-        if (payload.eventType !== "whatsapp_inbound" || member.role === "admin" ||
-            normalizePermissions(member.permissions, member.role).whatsapp_support.view) {
-          activeStaffIds.add(member.user_id);
+    for (let offset = 0; offset < staffIds.length; offset += 10) {
+      await Promise.all(staffIds.slice(offset, offset + 10).map(async (id) => {
+        try {
+          const { data, error } = await supabaseAdmin.auth.admin.getUserById(id);
+          const user = data?.user;
+          if (error || !user || user.id !== id || !user.email ||
+              (user.banned_until && Date.parse(user.banned_until) > Date.now())) return;
+          const identity = await resolveAdminRoleAndPermissions(id, user.email);
+          if (identity?.authorized && (identity.isSuperAdmin ||
+              identity.permissions[eventPermission[payload.eventType]].view)) activeStaffIds.add(id);
+        } catch {
+          console.warn("Admin push recipient lookup failed");
         }
-      }
+      }));
     }
 
-    const recipients = subs.filter((sub) =>
-      isSuperAdminEmail(sub.user_email) || activeStaffIds.has(sub.user_id)
-    );
+    const recipients = subscriptions.filter((sub) => activeStaffIds.has(sub.user_id));
 
     const targetUrl = payload.url || "https://teflook.com/tl-k9x4m-control-7v2p";
     const messageJson = JSON.stringify({
@@ -205,6 +219,8 @@ export async function sendTestPushToEndpoint(subscription: {
   p256dh: string;
   auth: string;
 }): Promise<{ ok: boolean; error?: string }> {
+  const endpoint = normalizeWebPushEndpoint(subscription.endpoint);
+  if (!endpoint) return { ok: false, error: "Service Web Push non autorisé." };
   const vapid = getVapidConfig();
   if (!vapid.configured || !vapid.publicKey || !vapid.privateKey) {
     return { ok: false, error: "Clés VAPID non configurées sur le serveur." };
@@ -214,7 +230,7 @@ export async function sendTestPushToEndpoint(subscription: {
     webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
     await webpush.sendNotification(
       {
-        endpoint: subscription.endpoint,
+        endpoint,
         keys: {
           p256dh: subscription.p256dh,
           auth: subscription.auth,
@@ -226,7 +242,7 @@ export async function sendTestPushToEndpoint(subscription: {
         url: "/tl-k9x4m-control-7v2p/settings",
         tag: "teflook-push-test",
       }),
-      { TTL: 60 }
+      { TTL: 60, timeout: 10_000 }
     );
     return { ok: true };
   } catch (err) {

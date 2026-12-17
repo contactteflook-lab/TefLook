@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
+import { canAccessBrandLab } from "@/lib/admin-brand-lab-access";
+import { sanitizeResearchHtml } from "@/lib/research-html";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { extractHtmlImgUrls } from "@/lib/research-hub-utils";
 import {
@@ -38,14 +41,6 @@ function isMissingProject2Table(
     code === "PGRST205" ||
     msg.includes("does not exist") ||
     msg.includes("could not find the table")
-  );
-}
-
-function stripBase64Imgs(html: string): string {
-  if (!html) return "";
-  return html.replace(
-    /<img[^>]+src\s*=\s*["']data:image\/[^"']+["'][^>]*>/gi,
-    ""
   );
 }
 
@@ -89,7 +84,7 @@ function buildInsertPayload(body: Record<string, any>) {
     typeof body.product_name === "string" ? body.product_name.trim() : "";
   const richHtml =
     typeof body.rich_notes_html === "string"
-      ? stripBase64Imgs(body.rich_notes_html.trim())
+      ? sanitizeResearchHtml(body.rich_notes_html.trim())
       : "";
   const imageUrls = sanitizeImageArray(body.image_urls, richHtml);
   let thumb =
@@ -146,6 +141,9 @@ function buildInsertPayload(body: Record<string, any>) {
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "view")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   if (!isResearchSupabaseConfigured()) {
     return NextResponse.json(
@@ -258,6 +256,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "edit")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const body = await req.json().catch(() => null);
@@ -341,6 +342,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "edit")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const body = await req.json().catch(() => null);
@@ -419,7 +423,7 @@ export async function PATCH(req: NextRequest) {
 
     let nextHtml: string | null = null;
     if (typeof body?.rich_notes_html === "string") {
-      nextHtml = stripBase64Imgs(body.rich_notes_html);
+      nextHtml = sanitizeResearchHtml(body.rich_notes_html);
       updates.rich_notes_html = nextHtml;
     }
 
@@ -468,7 +472,7 @@ export async function PATCH(req: NextRequest) {
       ]);
       const orphans = Array.from(prevSet).filter((u) => !nextActive.has(u));
       if (orphans.length > 0) {
-        removedPaths = await deleteResearchAssetsFromProject2(orphans);
+        removedPaths = await deleteResearchAssetsFromProject2(orphans, id);
       }
     }
 
@@ -488,6 +492,9 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "delete")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const id = new URL(req.url).searchParams.get("id")?.trim() || "";
@@ -518,7 +525,7 @@ export async function DELETE(req: NextRequest) {
       }
     }
 
-    const deletedPaths = await deleteResearchAssetsFromProject2(urlsToClean);
+    const deletedPaths = await deleteResearchAssetsFromProject2(urlsToClean, id);
 
     const { error } = await db
       .from("product_research_entries")

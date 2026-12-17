@@ -4,6 +4,7 @@ import type {
   ResearchTargetMarket,
 } from "@/lib/supabase-research";
 import { exportRowsToCsv, type CsvColumnDef } from "@/lib/data-transfer";
+import { safeResearchUrl, sanitizeResearchHtml } from "@/lib/research-html";
 
 export const TEFLOOK_PILLAR_OPTIONS = [
   "Discipline & Gestion de soi",
@@ -258,6 +259,7 @@ async function fetchImageAsDataUri(url: string): Promise<string> {
 }
 
 async function inlineDossierImages(html: string): Promise<string> {
+  html = sanitizeResearchHtml(html);
   const urls = extractHtmlImgUrls(html);
   if (urls.length === 0) return html;
   const pairs = await Promise.all(
@@ -284,7 +286,7 @@ function buildDossierHtmlDocument(params: {
     title: string,
     links: Array<{ label?: string; url: string }>
   ) => {
-    const clean = (links || []).filter((l) => l && l.url);
+    const clean = (links || []).filter((l) => l && typeof l.url === "string" && safeResearchUrl(l.url));
     if (clean.length === 0) return "";
     return `<div class="links-card">
       <h4>${esc(title)}</h4>
@@ -336,7 +338,7 @@ function buildDossierHtmlDocument(params: {
   <div class="sheet">
     <div class="brand">
       <span>TefLook Research Lab (Project 2)</span>
-      <span>Marché ${esc(entry.target_market)} · Score ${entry.opportunity_score}/10</span>
+      <span>Marché ${esc(entry.target_market)} · Score ${Number(entry.opportunity_score) || 0}/10</span>
     </div>
     <h1 class="title">${esc(entry.product_name)}</h1>
     <div class="meta">
@@ -355,7 +357,7 @@ function buildDossierHtmlDocument(params: {
           </div>`
         : ""
     }
-    <div class="doc-body">${bodyHtml || "<p>Aucune note détaillée.</p>"}</div>
+    <div class="doc-body">${sanitizeResearchHtml(bodyHtml, true) || "<p>Aucune note détaillée.</p>"}</div>
     <div class="links-grid">
       ${renderLinksList("Liens Fournisseurs", entry.supplier_links)}
       ${renderLinksList("Liens Concurrents", entry.competitor_links)}

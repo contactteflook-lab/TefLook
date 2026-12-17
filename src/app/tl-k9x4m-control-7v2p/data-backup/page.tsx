@@ -31,7 +31,6 @@ import {
   type CsvColumnDef,
   type TransferEntity,
 } from "@/lib/data-transfer";
-import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 interface SnapshotCounts {
   orders?: number;
@@ -148,32 +147,14 @@ export default function AdminDataBackupPage() {
         cache: "no-store",
       });
       if (res.headers.has("X-Teflook-Admin-Offline")) return;
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.counts) {
-          setCounts(data.counts);
-          return;
-        }
-      }
-      // Fallback direct counts via snapshot or supabase client
-      const supabase = getSupabaseBrowserClient();
-      if (!supabase) return;
-      const [orders, products, reviews, faqs, newsletter] = await Promise.all([
-        supabase.from("orders").select("id", { count: "exact", head: true }),
-        supabase.from("products").select("id", { count: "exact", head: true }),
-        supabase.from("product_reviews").select("id", { count: "exact", head: true }),
-        supabase.from("faqs").select("id", { count: "exact", head: true }),
-        supabase.from("newsletter_subscribers").select("id", { count: "exact", head: true }),
-      ]);
-      setCounts({
-        orders: orders.count ?? 0,
-        products: products.count ?? 0,
-        reviews: reviews.count ?? 0,
-        faqs: faqs.count ?? 0,
-        newsletter: newsletter.count ?? 0,
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.counts) throw new Error(data?.error || "Impossible de lire les compteurs.");
+      setCounts(data.counts);
+    } catch (error) {
+      setStatusBanner({
+        type: "error",
+        text: error instanceof Error ? error.message : "Impossible de lire les compteurs.",
       });
-    } catch {
-      // Ignore silent count fetch errors
     } finally {
       setLoadingCounts(false);
     }
@@ -183,8 +164,9 @@ export default function AdminDataBackupPage() {
     void loadCounts();
   }, []);
 
-  const fetchSnapshot = async () => {
-    const res = await fetch("/api/admin/data-backup?format=snapshot", {
+  const fetchSnapshot = async (entity?: TransferEntity) => {
+    const query = entity ? new URLSearchParams({ format: "entity", entity }) : new URLSearchParams({ format: "snapshot" });
+    const res = await fetch(`/api/admin/data-backup?${query}`, {
       cache: "no-store",
     });
     if (!res.ok) {
@@ -227,7 +209,7 @@ export default function AdminDataBackupPage() {
     setExportingEntity(entity);
     setStatusBanner(null);
     try {
-      const snapshot = await fetchSnapshot();
+      const snapshot = await fetchSnapshot(entity);
       const tables = snapshot?.tables || {};
       const stamp = new Date().toISOString().slice(0, 10);
 

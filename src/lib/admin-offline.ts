@@ -30,7 +30,9 @@ export async function clearAdminOfflineData() {
     });
     if (cleared) return;
   }
-  await window.caches?.delete("teflook-admin-offline-v1").catch(() => {});
+  await Promise.all(["teflook-admin-offline-v1", "teflook-admin-offline-v2"].map(
+    (key) => window.caches?.delete(key).catch(() => {})
+  ));
 }
 
 function offlineResponse() {

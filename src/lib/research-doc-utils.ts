@@ -1,3 +1,5 @@
+import { safeResearchUrl, sanitizeResearchHtml } from "@/lib/research-html";
+
 export type ResearchTab = "market_research" | "product_development";
 export type PipelineStage = "idee" | "prototype" | "packaging" | "pret_lancement";
 export type PriorityLevel = "high" | "medium" | "low";
@@ -200,6 +202,7 @@ async function fetchImageAsDataUri(url: string): Promise<string> {
 }
 
 export async function inlineDocumentImagesForExport(html: string): Promise<string> {
+  html = sanitizeResearchHtml(html);
   const urls = extractHtmlImgUrlsClient(html);
   if (urls.length === 0) return html;
   const resolved = await Promise.all(
@@ -211,7 +214,7 @@ export async function inlineDocumentImagesForExport(html: string): Promise<strin
       output = output.split(pair.original).join(pair.dataUri);
     }
   }
-  return output;
+  return sanitizeResearchHtml(output, true);
 }
 
 function buildStandaloneExportDocument(params: {
@@ -247,7 +250,7 @@ function buildStandaloneExportDocument(params: {
       : `<div class="meta-grid">
           <div><strong>Catégorie :</strong> ${escapeHtml(item.category_tag || "Market Research")}</div>
           <div><strong>Priorité :</strong> ${escapeHtml(PRIORITY_BADGES[item.priority]?.label || item.priority)}</div>
-          <div><strong>Dernière maj :</strong> ${(item.updated_at || item.created_at || "").slice(0, 10)}</div>
+          <div><strong>Dernière maj :</strong> ${escapeHtml((item.updated_at || item.created_at || "").slice(0, 10))}</div>
         </div>`;
 
   const refsHtml =
@@ -255,7 +258,7 @@ function buildStandaloneExportDocument(params: {
       ? `<section class="refs-box">
           <h3>Références &amp; Sources</h3>
           <ul>
-            ${allRefs
+            ${allRefs.filter((ref) => safeResearchUrl(ref.url))
               .map(
                 (ref) =>
                   `<li><a href="${escapeHtml(ref.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ref.label || ref.url)}</a> <span class="ref-url">(${escapeHtml(ref.url)})</span></li>`
@@ -387,7 +390,7 @@ function buildStandaloneExportDocument(params: {
     </div>
     <h1 class="doc-title">${escapeHtml(item.title)}</h1>
     ${metaLine}
-    <div class="doc-body">${bodyHtml}</div>
+    <div class="doc-body">${sanitizeResearchHtml(bodyHtml, true)}</div>
     ${refsHtml}
   </div>
 </body>

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  createRouteSupabaseClient,
   createServiceRoleSupabaseClient,
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
 import {
   getVapidConfig,
+  normalizeWebPushEndpoint,
   sendTestPushToEndpoint,
 } from "@/lib/admin-push-server";
 
@@ -18,15 +18,6 @@ const NO_STORE_HEADERS = {
   Pragma: "no-cache",
   Expires: "0",
 };
-
-function getPushDbClient(req: NextRequest) {
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-    return createServiceRoleSupabaseClient();
-  }
-  return createRouteSupabaseClient(req).supabase as unknown as ReturnType<
-    typeof createServiceRoleSupabaseClient
-  >;
-}
 
 function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -52,7 +43,7 @@ export async function GET(req: NextRequest) {
   const vapid = getVapidConfig();
 
   try {
-    const supabaseAdmin = getPushDbClient(req);
+    const supabaseAdmin = createServiceRoleSupabaseClient();
     const { data, error } = await supabaseAdmin
       .from("admin_push_subscriptions")
       .select(
@@ -126,7 +117,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => null);
-    const supabaseAdmin = getPushDbClient(req);
+    const supabaseAdmin = createServiceRoleSupabaseClient();
 
     if (body?.action === "test") {
       const endpoint = typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
@@ -160,8 +151,9 @@ export async function POST(req: NextRequest) {
     }
 
     const subscription = body?.subscription;
-    const endpoint =
-      typeof subscription?.endpoint === "string" ? subscription.endpoint.trim() : "";
+    const endpoint = typeof subscription?.endpoint === "string"
+      ? normalizeWebPushEndpoint(subscription.endpoint.trim())
+      : null;
     const p256dh =
       typeof subscription?.keys?.p256dh === "string"
         ? subscription.keys.p256dh.trim()
@@ -179,10 +171,8 @@ export async function POST(req: NextRequest) {
     }
 
     const prefs = body?.preferences || {};
-    const record = {
-      user_id: auth.userId,
+    const fields = {
       user_email: auth.email,
-      endpoint,
       p256dh,
       auth: authKey,
       notify_orders: typeof prefs.notify_orders === "boolean" ? prefs.notify_orders : true,
@@ -195,11 +185,22 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
     };
 
-    const { data: saved, error } = await supabaseAdmin
+    const columns = "id, endpoint, notify_orders, notify_messages, notify_reviews, notify_stock, is_enabled";
+    let { data: saved, error } = await supabaseAdmin
       .from("admin_push_subscriptions")
-      .upsert(record, { onConflict: "endpoint" })
-      .select("id, endpoint, notify_orders, notify_messages, notify_reviews, notify_stock, is_enabled")
-      .single();
+      .insert({ ...fields, user_id: auth.userId, endpoint })
+      .select(columns).maybeSingle();
+
+    if (error?.code === "23505") {
+      ({ data: saved, error } = await supabaseAdmin
+        .from("admin_push_subscriptions")
+        .update(fields).eq("endpoint", endpoint).eq("user_id", auth.userId)
+        .select(columns).maybeSingle());
+      if (!error && !saved) {
+        return NextResponse.json({ error: "Cette souscription appartient à un autre compte." },
+          { status: 409, headers: NO_STORE_HEADERS });
+      }
+    }
 
     if (error) {
       if (isMissingTableError(error)) {
@@ -212,7 +213,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             error:
-              "Accès refusé par RLS sur admin_push_subscriptions. Ajoutez SUPABASE_SERVICE_ROLE_KEY dans Vercel/.env.local ou exécutez la politique RLS ci-dessous dans Supabase.",
+              "Accès serveur refusé sur admin_push_subscriptions. Vérifiez la configuration Supabase.",
             needsMigration: true,
           },
           { status: 403, headers: NO_STORE_HEADERS }
@@ -254,7 +255,7 @@ export async function PATCH(req: NextRequest) {
     if (typeof prefs.notify_stock === "boolean") updates.notify_stock = prefs.notify_stock;
     if (typeof prefs.is_enabled === "boolean") updates.is_enabled = prefs.is_enabled;
 
-    const supabaseAdmin = getPushDbClient(req);
+      const supabaseAdmin = createServiceRoleSupabaseClient();
     const { error } = await supabaseAdmin
       .from("admin_push_subscriptions")
       .update(updates)
@@ -284,7 +285,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const endpoint = url.searchParams.get("endpoint")?.trim() || "";
-    const supabaseAdmin = getPushDbClient(req);
+    const supabaseAdmin = createServiceRoleSupabaseClient();
 
     const query = supabaseAdmin
       .from("admin_push_subscriptions")

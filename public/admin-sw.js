@@ -17,7 +17,8 @@ self.addEventListener("activate", (event) => {
     caches.keys().then(async (keys) => {
       await Promise.all(
         keys
-          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== STATIC_CACHE)
+          .filter((key) => (key.startsWith(CACHE_PREFIX) && key !== STATIC_CACHE) ||
+            (key.startsWith(DATA_CACHE_PREFIX) && key !== DATA_CACHE))
           .map((key) => caches.delete(key))
       );
     }).catch(() => {}).then(() => self.clients.claim())

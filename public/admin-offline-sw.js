@@ -1,4 +1,5 @@
-const DATA_CACHE = "teflook-admin-offline-v1";
+const DATA_CACHE_PREFIX = "teflook-admin-offline-";
+const DATA_CACHE = `${DATA_CACHE_PREFIX}v2`;
 const LOGIN_PATH = `${ADMIN_PATH}/login`;
 const SESSION_PATH = "/api/admin/auth/session";
 const OWNER_KEY = new URL(`${ADMIN_PATH}/__offline-owner`, self.location.origin).href;
@@ -51,8 +52,7 @@ function isPrefetch(request) {
 
 function isReadEndpoint(url) {
   return PUBLIC_READS.has(url.pathname) || ADMIN_READS.has(url.pathname) ||
-    /^\/api\/admin\/ai-assistant\/conversations\/[^/]+$/.test(url.pathname) ||
-    (url.pathname === "/api/admin/data-backup" && url.searchParams.get("format") === "counts");
+    /^\/api\/admin\/ai-assistant\/conversations\/[^/]+$/.test(url.pathname);
 }
 
 function isCacheable(request, url, response) {

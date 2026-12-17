@@ -1,6 +1,8 @@
 "use client";
 
 import { adminFetch } from "@/lib/admin-offline";
+import { escapeResearchHtml, researchNoteIcon, safeResearchUrl, sanitizeResearchHtml } from "@/lib/research-html";
+import { researchAssetIdFromUrl } from "@/lib/research-asset-id";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlignCenter,
@@ -118,7 +120,7 @@ export function ResearchRichEditor({
   );
 
   const [docImages, setDocImages] = useState<string[]>(() =>
-    extractHtmlImgUrlsClient(valueHtml)
+    extractHtmlImgUrlsClient(sanitizeResearchHtml(valueHtml || ""))
   );
   const [wordCount, setWordCount] = useState<number>(0);
 
@@ -138,7 +140,7 @@ export function ResearchRichEditor({
     const el = editorRef.current;
     if (!el) return;
     if (!initializedRef.current) {
-      el.innerHTML = valueHtml || "<p><br /></p>";
+      el.innerHTML = sanitizeResearchHtml(valueHtml || "") || "<p><br /></p>";
       initializedRef.current = true;
       const imgs = extractHtmlImgUrlsClient(el.innerHTML);
       setDocImages(imgs);
@@ -226,10 +228,7 @@ export function ResearchRichEditor({
       restoreSelection();
       const sel = window.getSelection();
       const selectedText = sel?.toString().trim() || "Point clé / Insight important";
-      const noteIcon = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle">
-        <path d="M9 18h6m-5 4h4m-5-8a6 6 0 1 1 6 0c-1 .8-1 1.5-1 2h-4c0-.5 0-1.2-1-2Z"/>
-      </svg>`;
-      const html = `<div class="teflook-callout" style="border:1px solid #F47B56;background:#FFF7F4;border-radius:12px;padding:12px 16px;margin:12px 0;"><strong>${noteIcon} Note :</strong> ${selectedText}</div><p><br /></p>`;
+      const html = `<div class="teflook-callout" style="border:1px solid #F47B56;background:#FFF7F4;border-radius:12px;padding:12px 16px;margin:12px 0;"><strong>${researchNoteIcon} Note :</strong> ${escapeResearchHtml(selectedText)}</div><p><br /></p>`;
       document.execCommand("insertHTML", false, html);
       saveSelection();
       syncStatsAndEmit();
@@ -294,7 +293,8 @@ export function ResearchRichEditor({
       setLinkPopoverOpen(false);
       return;
     }
-    const finalUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const finalUrl = safeResearchUrl(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
+    if (!finalUrl) return;
 
     if (activeAnchorEl) {
       activeAnchorEl.setAttribute("href", finalUrl);
@@ -318,7 +318,7 @@ export function ResearchRichEditor({
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
-      const safeHref = finalUrl.replace(/"/g, "&quot;");
+      const safeHref = escapeResearchHtml(finalUrl);
       document.execCommand(
         "insertHTML",
         false,
@@ -330,7 +330,7 @@ export function ResearchRichEditor({
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
-      const safeHref = finalUrl.replace(/"/g, "&quot;");
+      const safeHref = escapeResearchHtml(finalUrl);
       document.execCommand(
         "insertHTML",
         false,
@@ -387,7 +387,9 @@ export function ResearchRichEditor({
           }
 
           restoreSelection();
-          const imgHtml = `<figure style="margin:14px 0;"><img src="${data.url}" alt="${rawFile.name.replace(/"/g, "")}" style="max-width:100%;height:auto;border-radius:12px;border:1px solid #e5e7eb;" /></figure><p><br /></p>`;
+          const url = safeResearchUrl(data.url, true);
+          if (!url) throw new Error("URL de l’image invalide.");
+          const imgHtml = `<figure style="margin:14px 0;"><img src="${escapeResearchHtml(url)}" alt="${escapeResearchHtml(rawFile.name)}" style="max-width:100%;height:auto;border-radius:12px;border:1px solid #e5e7eb;" /></figure><p><br /></p>`;
           document.execCommand("insertHTML", false, imgHtml);
           saveSelection();
           syncStatsAndEmit();
@@ -416,6 +418,17 @@ export function ResearchRichEditor({
     if (!el || deletingImgUrl) return;
     setDeletingImgUrl(urlToRemove);
     try {
+      const assetId = researchAssetIdFromUrl(urlToRemove);
+      if (researchId && assetId) {
+        const res = await adminFetch(uploadEndpoint, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assetId, researchId }),
+        });
+        if (!res.ok && res.status !== 404) {
+          throw new Error("Impossible de supprimer l’image. Réessayez.");
+        }
+      }
       // Remove all matching <img> elements (and empty parent <figure>) from editor DOM
       const imgs = Array.from(el.querySelectorAll("img"));
       for (const img of imgs) {
@@ -431,15 +444,6 @@ export function ResearchRichEditor({
 
       syncStatsAndEmit();
 
-      // Immediately delete from Supabase research-assets Storage bucket + DB image_urls
-      const res = await adminFetch(uploadEndpoint, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: urlToRemove, researchId, entryId: researchId }),
-      });
-      if (!res.ok) {
-        throw new Error("Impossible de supprimer l’image. Réessayez.");
-      }
       onUploadNotify?.(
         "Image supprimée du document.",
         "success"
@@ -475,6 +479,12 @@ export function ResearchRichEditor({
       e.preventDefault();
       saveSelection();
       void compressAndUploadImages(imageFiles);
+    } else {
+      const html = e.clipboardData.getData("text/html");
+      if (!html) return;
+      e.preventDefault();
+      document.execCommand("insertHTML", false, sanitizeResearchHtml(html));
+      syncStatsAndEmit();
     }
   };
 
@@ -487,6 +497,12 @@ export function ResearchRichEditor({
       e.preventDefault();
       e.stopPropagation();
       void compressAndUploadImages(files);
+    } else {
+      const html = e.dataTransfer.getData("text/html");
+      if (!html) return;
+      e.preventDefault();
+      document.execCommand("insertHTML", false, sanitizeResearchHtml(html));
+      syncStatsAndEmit();
     }
   };
 

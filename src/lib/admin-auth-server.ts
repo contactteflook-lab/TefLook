@@ -58,8 +58,8 @@ export function isAuthorizedAdminEmail(
 }
 
 export function createServiceRoleSupabaseClient() {
-  const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!serviceKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for privileged Supabase access.");
   return createClient(SUPABASE_URL, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });

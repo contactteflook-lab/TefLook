@@ -4,7 +4,7 @@ import {
   isSuperAdminEmail,
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
-import { normalizePermissions, type StaffRole } from "@/lib/admin-rbac";
+import { normalizePermissions, type AdminPermissions, type PermissionModuleKey, type StaffRole } from "@/lib/admin-rbac";
 import type { Json } from "@/types/database.types";
 
 export const runtime = "nodejs";
@@ -18,6 +18,36 @@ const NO_STORE_HEADERS = {
 };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type StaffActor = { userId: string; isSuperAdmin: boolean; role: string; permissions: AdminPermissions };
+
+function canGrant(actor: StaffActor, role: string, permissions: AdminPermissions) {
+  if (actor.isSuperAdmin) return true;
+  if (actor.role !== "manager" || role !== "viewer") return false;
+  return (Object.keys(permissions) as PermissionModuleKey[]).every((module) => {
+    const own = actor.permissions[module] as Record<string, boolean>;
+    return Object.entries(permissions[module]).every(([action, enabled]) => !enabled || own[action]);
+  });
+}
+
+async function canManageTarget(
+  db: ReturnType<typeof createServiceRoleSupabaseClient>,
+  actor: StaffActor,
+  target: { user_id: string; role: string; permissions: unknown }
+) {
+  if (actor.userId === target.user_id || target.role === "admin") return false;
+  if (!canGrant(actor, target.role, normalizePermissions(target.permissions, target.role === "manager" ? "manager" : "viewer"))) return false;
+  const { data, error } = await db.auth.admin.getUserById(target.user_id);
+  const user = data?.user;
+  // An orphaned staff row can be cleaned up by a super-admin.
+  if (error) return actor.isSuperAdmin && error.code === "user_not_found";
+  return user?.id === target.user_id && Boolean(user.email) && !isSuperAdminEmail(user.email);
+}
+
+function staffMutationDenied() {
+  return NextResponse.json({ error: "Modification de ce compte ou de ces permissions non autorisée." },
+    { status: 403, headers: NO_STORE_HEADERS });
+}
 
 function hasServiceRoleKey(): boolean {
   return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
@@ -109,6 +139,9 @@ export async function POST(req: NextRequest) {
     const role: StaffRole = body?.role === "manager" ? "manager" : "viewer";
     const permissions = normalizePermissions(body?.permissions, role);
     const canUseModeSwitcher = Boolean(body?.can_use_mode_switcher);
+    if (!canGrant(auth, role, permissions) || (!auth.isSuperAdmin && canUseModeSwitcher)) {
+      return staffMutationDenied();
+    }
 
     if (!fullName) {
       return NextResponse.json(
@@ -265,7 +298,7 @@ export async function PATCH(req: NextRequest) {
     // Fetch existing row first
     const lookupQuery = supabaseAdmin
       .from("admin_staff_roles")
-      .select("id, user_id, email, full_name, role, permissions, is_active");
+      .select("id, user_id, email, full_name, role, permissions, is_active, updated_at");
     const { data: existing, error: fetchErr } = id
       ? await lookupQuery.eq("id", id).maybeSingle()
       : await lookupQuery.eq("user_id", userId).maybeSingle();
@@ -277,10 +310,21 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    if (!(await canManageTarget(supabaseAdmin, auth, existing))) return staffMutationDenied();
+    const resettingPassword = typeof body?.password === "string" && body.password.length > 0;
+    if (resettingPassword && !auth.isSuperAdmin) return staffMutationDenied();
+
     const nextRole: StaffRole =
       body?.role === "manager" || body?.role === "viewer"
         ? body.role
-        : existing.role;
+        : existing.role === "manager" ? "manager" : "viewer";
+    const nextPermissions = normalizePermissions(
+      body?.permissions && typeof body.permissions === "object" ? body.permissions : existing.permissions,
+      nextRole
+    );
+    if (!canGrant(auth, nextRole, nextPermissions) || (!auth.isSuperAdmin && body?.can_use_mode_switcher === true)) {
+      return staffMutationDenied();
+    }
 
     const updates: {
       full_name?: string;
@@ -300,10 +344,7 @@ export async function PATCH(req: NextRequest) {
       updates.role = body.role;
     }
     if (body?.permissions && typeof body.permissions === "object") {
-      updates.permissions = normalizePermissions(
-        body.permissions,
-        nextRole
-      ) as unknown as Json;
+      updates.permissions = nextPermissions as unknown as Json;
     }
     if (typeof body?.is_active === "boolean") {
       updates.is_active = body.is_active;
@@ -312,7 +353,11 @@ export async function PATCH(req: NextRequest) {
       updates.can_use_mode_switcher = body.can_use_mode_switcher;
     }
 
-    if (typeof body?.password === "string" && body.password.length > 0) {
+    if (resettingPassword) {
+      if (Object.keys(updates).length > 1) {
+        return NextResponse.json({ error: "Réinitialisez le mot de passe séparément des autres changements." },
+          { status: 400, headers: NO_STORE_HEADERS });
+      }
       if (body.password.length < 6) {
         return NextResponse.json(
           { error: "Le nouveau mot de passe doit contenir au moins 6 caractères." },
@@ -331,12 +376,14 @@ export async function PATCH(req: NextRequest) {
           { status: 400, headers: NO_STORE_HEADERS }
         );
       }
+      return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
     }
 
     let updateRes = await supabaseAdmin
       .from("admin_staff_roles")
       .update(updates)
       .eq("id", existing.id)
+      .eq("updated_at", existing.updated_at)
       .select("id, user_id, email, full_name, role, permissions, is_active, can_use_mode_switcher, created_at, updated_at")
       .single();
 
@@ -351,12 +398,17 @@ export async function PATCH(req: NextRequest) {
         .from("admin_staff_roles")
         .update(compatUpdates)
         .eq("id", existing.id)
+        .eq("updated_at", existing.updated_at)
         .select("id, user_id, email, full_name, role, permissions, is_active, created_at, updated_at")
         .single()) as typeof updateRes;
     }
 
     const updatedRow = updateRes.data as Record<string, any> | null;
     if (updateRes.error || !updatedRow) {
+      if (updateRes.error?.code === "PGRST116") {
+        return NextResponse.json({ error: "Le compte a changé. Actualisez la liste." },
+          { status: 409, headers: NO_STORE_HEADERS });
+      }
       return NextResponse.json(
         { error: updateRes.error?.message || "Erreur lors de la mise à jour du membre." },
         { status: 500, headers: NO_STORE_HEADERS }
@@ -421,7 +473,7 @@ export async function DELETE(req: NextRequest) {
 
     const lookupQuery = supabaseAdmin
       .from("admin_staff_roles")
-      .select("id, user_id");
+      .select("id, user_id, role, permissions, updated_at");
     const { data: existing, error: fetchErr } = id
       ? await lookupQuery.eq("id", id).maybeSingle()
       : await lookupQuery.eq("user_id", userIdParam).maybeSingle();
@@ -440,10 +492,15 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const { error: deleteRowError } = await supabaseAdmin
+    if (!(await canManageTarget(supabaseAdmin, auth, existing))) return staffMutationDenied();
+
+    const { data: deleted, error: deleteRowError } = await supabaseAdmin
       .from("admin_staff_roles")
       .delete()
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .eq("updated_at", existing.updated_at)
+      .select("id")
+      .maybeSingle();
 
     if (deleteRowError) {
       return NextResponse.json(
@@ -451,6 +508,8 @@ export async function DELETE(req: NextRequest) {
         { status: 500, headers: NO_STORE_HEADERS }
       );
     }
+    if (!deleted) return NextResponse.json({ error: "Le compte a changé. Actualisez la liste." },
+      { status: 409, headers: NO_STORE_HEADERS });
 
     const { error: deleteAuthError } = await supabaseAdmin.auth.admin.deleteUser(
       existing.user_id

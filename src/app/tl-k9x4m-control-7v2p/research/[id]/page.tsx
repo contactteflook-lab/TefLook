@@ -1,6 +1,7 @@
 "use client";
 
 import { adminFetch } from "@/lib/admin-offline";
+import { researchAssetIdFromUrl } from "@/lib/research-asset-id";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -307,17 +308,22 @@ export default function AdminResearchDossierPage() {
 
   async function handleRemoveThumbnail() {
     if (!thumbnailUrl) return;
-    const prev = thumbnailUrl;
-    setThumbnailUrl("");
-    markDirty();
     try {
-      await adminFetch("/api/research/assets", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: prev, entryId }),
-      });
+      const assetId = researchAssetIdFromUrl(thumbnailUrl);
+      if (assetId) {
+        const res = await adminFetch("/api/research/assets", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assetId, entryId }),
+        });
+        if (!res.ok && res.status !== 404) throw new Error("Impossible de supprimer l’image. Réessayez.");
+      }
+      setThumbnailUrl("");
+      markDirty();
       showToast("Miniature supprimée.");
-    } catch {}
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Erreur suppression de la miniature.", "error");
+    }
   }
 
   function addLinkToList(

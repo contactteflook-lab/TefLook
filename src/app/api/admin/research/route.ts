@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
+import { canAccessBrandLab } from "@/lib/admin-brand-lab-access";
+import { escapeResearchHtml, safeResearchUrl, sanitizeResearchHtml } from "@/lib/research-html";
 import {
   createRouteSupabaseClient,
   createServiceRoleSupabaseClient,
@@ -74,15 +77,6 @@ function stripHtmlServer(html: string): string {
     .trim();
 }
 
-function sanitizeRichHtmlNoBase64(html: string): string {
-  if (!html) return "";
-  // Strip any accidental inline Base64 data:image tags so PostgreSQL never bloats
-  return html.replace(
-    /<img[^>]+src\s*=\s*["']data:image\/[^"']+["'][^>]*>/gi,
-    ""
-  );
-}
-
 function sanitizeImageUrlsArray(urls: unknown, html: string): string[] {
   const fromArray = Array.isArray(urls)
     ? urls
@@ -101,7 +95,7 @@ function sanitizeReferences(
   for (let i = 0; i < refs.length; i++) {
     const r = refs[i] as Record<string, unknown> | null;
     if (!r || typeof r !== "object") continue;
-    const url = typeof r.url === "string" ? r.url.trim() : "";
+    const url = typeof r.url === "string" ? safeResearchUrl(r.url) : null;
     if (!url) continue;
     const label =
       typeof r.label === "string" && r.label.trim() ? r.label.trim() : url;
@@ -119,7 +113,7 @@ function normalizeResearchRow(row: Record<string, any>) {
     typeof row.content_html === "string" ? row.content_html : "";
   const hasHtmlInNotes = /<[a-z][\s\S]*>/i.test(contentNotes);
   const resolvedHtml =
-    rawContentHtml || (hasHtmlInNotes ? contentNotes : "");
+    sanitizeResearchHtml(rawContentHtml || (hasHtmlInNotes ? contentNotes : ""));
   const htmlImgs = extractImageUrlsFromHtml(resolvedHtml);
   const trackedImgs = Array.isArray(row.image_urls) ? row.image_urls : [];
   const mergedImgs = Array.from(new Set([...trackedImgs, ...htmlImgs]));
@@ -148,6 +142,9 @@ const VALID_PRIORITIES = new Set(["high", "medium", "low"]);
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "view")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const sp = new URL(req.url).searchParams;
@@ -245,6 +242,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "edit")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const body = await req.json().catch(() => null);
@@ -258,14 +258,14 @@ export async function POST(req: NextRequest) {
 
     const rawHtml =
       typeof body?.content_html === "string"
-        ? sanitizeRichHtmlNoBase64(body.content_html.trim())
+        ? sanitizeResearchHtml(body.content_html.trim())
         : "";
     const rawPlainNotes =
       typeof body?.content_notes === "string" ? body.content_notes.trim() : "";
     const resolvedPlainNotes =
       rawPlainNotes || (rawHtml ? stripHtmlServer(rawHtml) : "");
     const resolvedHtml =
-      rawHtml || (rawPlainNotes ? `<p>${rawPlainNotes.replace(/\n/g, "<br />")}</p>` : "");
+      rawHtml || (rawPlainNotes ? `<p>${escapeResearchHtml(rawPlainNotes).replace(/\n/g, "<br />")}</p>` : "");
 
     const imageUrls = sanitizeImageUrlsArray(body?.image_urls, resolvedHtml);
     const coverUrl =
@@ -359,6 +359,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "edit")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const body = await req.json().catch(() => null);
@@ -418,7 +421,7 @@ export async function PATCH(req: NextRequest) {
 
     let nextHtml: string | null = null;
     if (typeof body?.content_html === "string") {
-      nextHtml = sanitizeRichHtmlNoBase64(body.content_html);
+      nextHtml = sanitizeResearchHtml(body.content_html);
       richUpdates.content_html = nextHtml;
       baseUpdates.content_notes = stripHtmlServer(nextHtml);
       richUpdates.content_notes = baseUpdates.content_notes;
@@ -495,7 +498,7 @@ export async function PATCH(req: NextRequest) {
       const activeSet = new Set<string>(nextTrackedUrls);
       const removedUrls = Array.from(prevUrls).filter((u) => !activeSet.has(u));
       if (removedUrls.length > 0) {
-        const resCleanup = await deleteResearchStorageUrls(removedUrls);
+        const resCleanup = await deleteResearchStorageUrls(removedUrls, id);
         deletedOrphanPaths = resCleanup.removedPaths;
       }
     }
@@ -521,6 +524,9 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!canAccessBrandLab(auth, ADMIN_RESEARCH_PATH, "delete")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const id = new URL(req.url).searchParams.get("id")?.trim() || "";
@@ -556,7 +562,7 @@ export async function DELETE(req: NextRequest) {
       }
     }
 
-    const cleanup = await deleteResearchStorageUrls(urlsToClean);
+    const cleanup = await deleteResearchStorageUrls(urlsToClean, id);
 
     // 2. Delete database record
     const { error } = await db

@@ -730,6 +730,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !auth.permissions.orders.edit && !auth.permissions.funnel_analytics.edit) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: NO_STORE_HEADERS });
+  }
 
   try {
     const body = await req.json();
@@ -791,6 +794,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !auth.permissions.orders.edit && !auth.permissions.funnel_analytics.edit) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: NO_STORE_HEADERS });
+  }
 
   try {
     const body = await req.json();
@@ -850,6 +856,9 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !auth.permissions.orders.edit && !auth.permissions.funnel_analytics.edit) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: NO_STORE_HEADERS });
+  }
 
   try {
     const id = new URL(req.url).searchParams.get("id")?.trim() || "";
