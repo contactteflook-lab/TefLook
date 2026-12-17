@@ -227,6 +227,7 @@ function TefLookStorefront() {
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
         onOpenCart={() => setIsCartOpen(true)}
+        isCartOpen={isCartOpen}
         defaultSearchOpen={false}
       />
 

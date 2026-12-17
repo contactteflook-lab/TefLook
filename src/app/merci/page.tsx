@@ -30,10 +30,17 @@ export default async function MerciPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-lg px-5 py-16 text-center">
-      <h1 className="font-display text-2xl font-bold">Votre commande TefLook</h1>
-      <p className="my-4">Aucune commande récente dans ce navigateur.</p>
-      <Link href="/" className="font-semibold underline">Retour à la boutique</Link>
-    </main>
+    <div className="min-h-screen bg-[#FAF8F5] text-[#1A3C34] flex items-center justify-center px-4 py-16">
+      <main className="w-full max-w-lg rounded-3xl border border-[#4B9393]/15 bg-white p-8 text-center shadow-sm space-y-4">
+        <h1 className="font-display text-2xl font-bold text-[#1A3C34]">Votre commande TefLook</h1>
+        <p className="text-sm text-[#1A3C34]/70">Aucune commande récente n&apos;a été trouvée dans ce navigateur.</p>
+        <Link
+          href="/"
+          className="inline-flex items-center justify-center rounded-xl bg-[#4B9393] px-5 py-3 text-sm font-bold text-white hover:bg-[#3d7c7c] transition-colors"
+        >
+          Retour à la boutique
+        </Link>
+      </main>
+    </div>
   );
 }

@@ -1,11 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import {
+  Banknote,
+  BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  HeartHandshake,
   LoaderCircle,
   Minus,
   Plus,
@@ -16,7 +20,6 @@ import {
   Sparkles,
   Star,
   Truck,
-  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -51,7 +54,11 @@ import { ProductInfoTabs } from "@/components/product/ProductInfoTabs";
 import { ProductCard } from "@/components/product/ProductCard";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
 import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
-import { formatAgeBracketLabel, normalizeProductAgeRanges } from "@/lib/cod-service";
+import {
+  formatAgeBracketLabel,
+  normalizeProductAgeRanges,
+  type CODOrderItem,
+} from "@/lib/cod-service";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import { cn } from "@/lib/utils";
 
@@ -86,8 +93,18 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
     images.length > 0 ? Math.min(selectedImageIndex, images.length - 1) : 0;
   const activeImage = images[safeImageIndex];
   const [quantity, setQuantity] = useState(1);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCODModalOpen, setIsCODModalOpen] = useState(false);
+  const [directCodItem, setDirectCodItem] = useState<CODOrderItem | undefined>(
+    undefined
+  );
+  const [showStickyBar, setShowStickyBar] = useState(false);
+  const [openAccordion, setOpenAccordion] = useState<
+    "description" | "specs" | "shipping" | null
+  >("description");
+  const orderBoxRef = useRef<HTMLDivElement | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
   const [notice, setNotice] = useState("");
   const [noticeTick, setNoticeTick] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -124,7 +141,34 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
 
   const { error: cartError } = useCartStore();
 
+  useEffect(() => {
+    setSelectedVariantId(null);
+    setQuantity(1);
+  }, [product.id]);
+
+  useEffect(() => {
+    const el = orderBoxRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const scrolledPast =
+          !entry.isIntersecting && entry.boundingClientRect.top < 0;
+        setShowStickyBar(scrolledPast);
+      },
+      { threshold: 0.05 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const currentVariant =
+    (selectedVariantId
+      ? product.variants.edges.find((e) => e.node.id === selectedVariantId)?.node
+      : null) ||
     product.variants.edges.find((e) => e.node.availableForSale)?.node ||
     product.variants.edges[0]?.node;
 
@@ -164,12 +208,47 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
       ? Math.round(((comparePrice - currentPrice) / comparePrice) * 100)
       : null;
 
+  const savingsMad =
+    comparePrice && comparePrice > currentPrice
+      ? Math.round(comparePrice - currentPrice)
+      : null;
+
   const canonicalCategory = getChildStoreCategory(product);
   const productCategories = getProductCategories(product);
   const categorySlug = getCollectionSlug(canonicalCategory);
   const localized = getLocalizedProduct(product, locale);
   const ageBrackets = normalizeProductAgeRanges(product);
   const isAvailable = Boolean(currentVariant?.availableForSale);
+
+  const benefitHook = useMemo(() => {
+    const raw = String(localized.description || "")
+      .replace(/^#+\s*/gm, "")
+      .split(/\n+/)
+      .map((l) => l.replace(/^[•\-\*]\s*/, "").trim())
+      .find((l) => l.length > 18);
+    if (!raw) return "";
+    return raw.length > 145 ? `${raw.slice(0, 142).trim()}…` : raw;
+  }, [localized.description]);
+
+  function handleDirectCodCheckout() {
+    if (!isAvailable) return;
+    setDirectCodItem({
+      productId: product.id,
+      title: localized.title,
+      variantTitle:
+        currentVariant?.title && currentVariant.title !== "Default Title"
+          ? currentVariant.title
+          : undefined,
+      price: currentPrice,
+      quantity,
+      imageUrl: activeImage?.url,
+    });
+    setIsCODModalOpen(true);
+  }
+
+  function scrollToOrderBox() {
+    orderBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 
   async function handleShareProduct() {
     if (typeof window === "undefined") return;
@@ -223,14 +302,18 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   )}`;
 
   return (
-    <div lang={locale} dir={direction} className="min-h-screen bg-[#F3EFE6]/45 text-[#1A3C34] flex flex-col">
-      {/* 1. Sticky Header & Expandable Search Bar */}
-      <Header onOpenCart={() => setIsCartOpen(true)} defaultSearchOpen={false} />
+    <div lang={locale} dir={direction} className="min-h-screen bg-[#FAF8F5] text-[#1A3C34] flex flex-col">
+      {/* 1. Auto-Hide Sticky Header */}
+      <Header
+        onOpenCart={() => setIsCartOpen(true)}
+        isCartOpen={isCartOpen}
+        defaultSearchOpen={false}
+      />
 
       {/* 2. Breadcrumb */}
       <nav
         aria-label={locale === "ar" ? "مسار التنقل" : "Fil d'Ariane"}
-        className="border-b border-[#4B9393]/15 bg-[#F3EFE6]/70 py-3"
+        className="border-b border-[#4B9393]/15 bg-white/75 py-3"
       >
         <div className="store-shell flex items-center gap-2 text-xs font-sans text-[#1A3C34]/70 truncate">
           <Link href="/" className="hover:text-[#4B9393] transition-colors">
@@ -245,25 +328,55 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
         </div>
       </nav>
 
-      {/* 3. Main Product Details (Balanced High-Whitespace Two-Column Layout) */}
-      <main className="flex-1 store-shell py-12 lg:py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-          {/* Left Column: Architectural Limestone Gallery Frame */}
-          <div className="lg:col-span-7 flex flex-col gap-4 lg:sticky lg:top-28">
-            <div className="rounded-3xl border border-[#4B9393]/15 bg-[#F3EFE6] p-3 sm:p-4 shadow-sm">
-              {/* Main Preview Image */}
-              <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-white group">
-                <img
-                  key={activeImage?.url || "fallback-product-img"}
-                  src={activeImage?.url || "/images/Untitled Design.png"}
-                  alt={activeImage?.altText || localized.title}
-                  className="size-full object-cover animate-in fade-in duration-300 transition-transform duration-500 group-hover:scale-105"
-                />
-                {discountPercent && (
-                  <span className="absolute top-4 start-4 rounded-full bg-[#F67D56] px-3.5 py-1.5 font-sans text-xs font-bold uppercase tracking-wider text-white shadow-sm">
-                    -{discountPercent}% Promo
-                  </span>
-                )}
+      {/* 3. Above-the-Fold Shopify DTC Gallery + Buy Box */}
+      <main className="flex-1">
+        <section className="store-shell py-8 sm:py-12 lg:py-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {/* Left Column: Sharp Aspect-Square Gallery with Mobile Swipe */}
+            <div className="lg:col-span-6 flex flex-col gap-3.5 lg:sticky lg:top-24">
+              <div className="rounded-3xl border border-[#4B9393]/15 bg-white p-2.5 sm:p-3.5 shadow-sm">
+                <div
+                  className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#FAF8F5] group touch-pan-y"
+                  onTouchStart={(e) => {
+                    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+                  }}
+                  onTouchEnd={(e) => {
+                    if (touchStartXRef.current === null || images.length <= 1) return;
+                    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+                    const diff = touchStartXRef.current - endX;
+                    touchStartXRef.current = null;
+                    if (Math.abs(diff) < 36) return;
+                    if (diff > 0) {
+                      setSelectedImageIndex((safeImageIndex + 1) % images.length);
+                    } else {
+                      setSelectedImageIndex(
+                        (safeImageIndex - 1 + images.length) % images.length
+                      );
+                    }
+                  }}
+                >
+                  <img
+                    key={activeImage?.url || "fallback-product-img"}
+                    src={activeImage?.url || "/images/Untitled Design.png"}
+                    alt={activeImage?.altText || localized.title}
+                    className="size-full object-cover animate-in fade-in duration-300 transition-transform duration-500 group-hover:scale-105"
+                  />
+
+                  {/* Subtle Top Badges: Promo + Age Range */}
+                  <div className="absolute top-3.5 start-3.5 flex flex-wrap items-center gap-2">
+                    {discountPercent && (
+                      <span className="rounded-full bg-[#F67D56] px-3 py-1 font-sans text-xs font-bold uppercase tracking-wider text-white shadow-sm">
+                        -{discountPercent}%
+                      </span>
+                    )}
+                    <span className="rounded-full bg-white/95 backdrop-blur-xs border border-[#4B9393]/20 px-3 py-1 font-sans text-xs font-bold text-[#1A3C34] shadow-2xs">
+                      {ageBrackets.length > 0
+                        ? formatAgeBracketLabel(ageBrackets[0], locale)
+                        : locale === "ar"
+                        ? "5 إلى 15 سنة"
+                        : "5–15 ans"}
+                    </span>
+                  </div>
 
                 {images.length > 1 && (
                   <>
@@ -341,109 +454,95 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
             )}
           </div>
 
-          {/* Right Column: Product Information & Calm Purchase Card */}
-          <div className="lg:col-span-5 flex flex-col gap-7">
-            {/* Editorial Title, Pillar Badge & Rating */}
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <span className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-[#4B9393]">
-                  {localized.vendor}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(productCategories.length > 0 ? productCategories : [canonicalCategory]).map(
-                    (catKey) => {
-                      const cfg = getChildStoreCategoryConfig(catKey);
-                      const slug = getCollectionSlug(catKey);
-                      const badgeText = locale === "ar" ? cfg.titleAr : cfg.titleFr;
-                      return (
-                        <Link
-                          key={catKey}
-                          href={`/collections/${slug}`}
-                          className="inline-flex items-center rounded-full bg-[#4B9393]/10 text-[#4B9393] hover:bg-[#4B9393]/15 px-3 py-1.5 font-sans text-xs font-semibold transition-colors"
-                        >
-                          {badgeText}
-                        </Link>
-                      );
-                    }
-                  )}
-                </div>
+          {/* Right Column: DTC Buy Box */}
+          <div className="lg:col-span-6 flex flex-col gap-5">
+            {/* Pillar Pill, Title & Conditional Real Reviews Anchor */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {(productCategories.length > 0 ? productCategories : [canonicalCategory]).map(
+                  (catKey) => {
+                    const cfg = getChildStoreCategoryConfig(catKey);
+                    const slug = getCollectionSlug(catKey);
+                    const badgeText = locale === "ar" ? cfg.titleAr : cfg.titleFr;
+                    return (
+                      <Link
+                        key={catKey}
+                        href={`/collections/${slug}`}
+                        className="inline-flex items-center rounded-full bg-[#4B9393]/12 text-[#4B9393] hover:bg-[#4B9393]/20 px-3 py-1 font-sans text-xs font-bold transition-colors"
+                      >
+                        {badgeText}
+                      </Link>
+                    );
+                  }
+                )}
               </div>
 
               <h1
                 className={cn(
-                  "font-display font-bold text-2xl sm:text-3xl lg:text-4xl text-[#1A3C34] tracking-tight mb-4 leading-[1.15]",
+                  "font-display font-bold text-2xl sm:text-3xl lg:text-[2.25rem] text-[#1A3C34] tracking-tight leading-[1.15]",
                   locale === "ar" && "font-sans tracking-normal leading-snug"
                 )}
               >
                 {localized.title}
               </h1>
 
-              {/* Star Rating Row */}
-              <a
-                href="#avis-clients"
-                className="inline-flex items-center gap-2 font-sans text-xs font-medium text-[#1A3C34]/75 hover:text-[#4B9393] transition-colors min-h-[1.5rem]"
-              >
-                {isMounted && liveRatingSummary.reviewsCount > 0 ? (
-                  <>
-                    <div className="flex items-center gap-0.5 text-[#FCC846]">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          size={15}
-                          className={cn(
-                            i < Math.round(liveRatingSummary.rating)
-                              ? "fill-[#FCC846] text-[#FCC846]"
-                              : "text-[#1A3C34]/20 fill-none"
-                          )}
-                        />
-                      ))}
-                    </div>
-                    <span className="font-bold text-[#1A3C34] tabular-nums">
-                      {liveRatingSummary.rating.toFixed(1)}
-                    </span>
-                    <span>
-                      ({liveRatingSummary.reviewsCount}{" "}
-                      {locale === "ar"
-                        ? "تقييم معتمد"
-                        : liveRatingSummary.reviewsCount > 1
-                        ? "avis certifiés"
-                        : "avis certifié"}
-                      )
-                    </span>
-                  </>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EFE6] border border-[#4B9393]/15 px-3 py-1 font-sans text-xs font-medium text-[#1A3C34]/75">
-                    <Star size={13} className="text-[#FCC846] fill-[#FCC846]" />
-                    <span>
-                      {isMounted && locale === "ar"
-                        ? "منتج جديد • كن أول من يقيّم"
-                        : "Nouveau produit • Soyez le premier à donner votre avis"}
-                    </span>
+              {/* Rating anchor: rendered ONLY when real reviews exist */}
+              {isMounted && liveRatingSummary.reviewsCount > 0 && (
+                <a
+                  href="#avis-clients"
+                  className="inline-flex items-center gap-2 font-sans text-xs font-medium text-[#1A3C34]/80 hover:text-[#4B9393] transition-colors"
+                >
+                  <div className="flex items-center gap-0.5 text-[#FCC846]">
+                    {[...Array(5)].map((_, i) => (
+                      <Star
+                        key={i}
+                        size={15}
+                        className={cn(
+                          i < Math.round(liveRatingSummary.rating)
+                            ? "fill-[#FCC846] text-[#FCC846]"
+                            : "text-[#1A3C34]/20 fill-none"
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <span className="font-bold text-[#1A3C34] tabular-nums">
+                    {liveRatingSummary.rating.toFixed(1)}
                   </span>
-                )}
-              </a>
-            </div>
+                  <span>
+                    ({liveRatingSummary.reviewsCount}{" "}
+                    {locale === "ar"
+                      ? "تقييم معتمد"
+                      : liveRatingSummary.reviewsCount > 1
+                      ? "avis vérifiés"
+                      : "avis vérifié"}
+                    )
+                  </span>
+                </a>
+              )}
 
-            {/* Warm Limestone Wrapper + Elevated White Purchase Box */}
-            <div className="rounded-3xl border border-[#4B9393]/15 bg-white p-6 lg:p-10 shadow-sm">
-              {/* Crisp Sans-Serif Price & Stock Status */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-baseline gap-3" dir="ltr">
-                  <span className="font-sans text-3xl sm:text-4xl font-extrabold text-[#1A3C34] tabular-nums">
+              {/* Price + Compare-at + Savings Badge */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-baseline gap-2.5" dir="ltr">
+                  <span className="font-sans text-3xl font-extrabold text-[#1A3C34] tabular-nums">
                     {currentPrice} MAD
                   </span>
-                  {comparePrice && (
-                    <span className="font-sans text-base sm:text-lg font-medium text-[#1A3C34]/45 line-through tabular-nums">
+                  {comparePrice && comparePrice > currentPrice && (
+                    <span className="font-sans text-base font-medium text-[#1A3C34]/45 line-through tabular-nums">
                       {comparePrice} MAD
+                    </span>
+                  )}
+                  {savingsMad && savingsMad > 0 && (
+                    <span className="rounded-full bg-[#FCC846]/25 px-2.5 py-0.5 text-xs font-bold text-[#1A3C34]">
+                      {locale === "ar" ? `وفر ${savingsMad} درهم` : `Économisez ${savingsMad} MAD`}
                     </span>
                   )}
                 </div>
 
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-sans text-xs font-semibold",
+                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-sans text-xs font-semibold",
                     isAvailable
-                      ? "bg-[#4B9393]/10 text-[#4B9393]"
+                      ? "bg-[#4B9393]/12 text-[#4B9393]"
                       : "bg-slate-100 text-slate-600"
                   )}
                 >
@@ -456,7 +555,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   />
                   {isAvailable
                     ? locale === "ar"
-                      ? "متوفر في المخزون"
+                      ? "متوفر"
                       : "En stock"
                     : locale === "ar"
                     ? "نفدت الكمية"
@@ -464,224 +563,366 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                 </span>
               </div>
 
-              <p className="mt-2 font-sans text-xs text-[#1A3C34]/65">
-                {locale === "ar"
-                  ? "شامل للضريبة · الدفع نقداً عند الاستلام في جميع أنحاء المغرب"
-                  : "TVA incluse · Paiement en espèces à la livraison partout au Maroc"}
-              </p>
-
-              {/* Soft Pastel Age-Bracket & Pillar Badges */}
-              {(ageBrackets.length > 0 ||
-                (product.variants.edges.length > 0 && currentVariant?.selectedOptions)) && (
-                <div className="mt-6 border-t border-[#4B9393]/15 pt-5">
-                  <p className="font-sans text-xs font-semibold uppercase tracking-wider text-[#1A3C34]/60 mb-3">
-                    {locale === "ar" ? "الفئات العمرية :" : "Tranches d'âge :"}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {ageBrackets.length > 0
-                      ? ageBrackets.map((age) => (
-                          <span
-                            key={age}
-                            className="bg-[#4B9393]/10 text-[#4B9393] px-3 py-1.5 rounded-full font-sans text-xs font-semibold"
-                          >
-                            {formatAgeBracketLabel(age, locale)}
-                          </span>
-                        ))
-                      : product.variants.edges.map(({ node: v }) => (
-                          <span
-                            key={v.id}
-                            className="bg-[#4B9393]/10 text-[#4B9393] px-3 py-1.5 rounded-full font-sans text-xs font-semibold"
-                          >
-                            {v.title}
-                          </span>
-                        ))}
-                  </div>
-                </div>
+              {/* Concise 1-2 line Benefit Hook */}
+              {benefitHook && (
+                <p className="text-sm leading-relaxed text-[#1A3C34]/80">
+                  {benefitHook}
+                </p>
               )}
+            </div>
 
-              {/* Minimal Secondary Controls (Quantity & Share) + High-Conversion Coral CTAs */}
-              <div className="mt-7 flex flex-col gap-3.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="inline-flex h-12 items-center rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/60 px-1.5">
-                    <button
-                      type="button"
-                      disabled={quantity <= 1}
-                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                      aria-label={locale === "ar" ? "تقليل الكمية" : "Diminuer la quantité"}
-                      className="grid size-9 place-items-center rounded-xl text-[#1A3C34]/75 hover:bg-white hover:text-[#4B9393] transition-colors disabled:opacity-35 cursor-pointer"
-                    >
-                      <Minus size={15} />
-                    </button>
-                    <span className="w-10 text-center font-sans font-bold text-sm text-[#1A3C34] tabular-nums">
-                      {quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuantity((q) => q + 1)}
-                      aria-label={locale === "ar" ? "زيادة الكمية" : "Augmenter la quantité"}
-                      className="grid size-9 place-items-center rounded-xl text-[#1A3C34]/75 hover:bg-white hover:text-[#4B9393] transition-colors cursor-pointer"
-                    >
-                      <Plus size={15} />
-                    </button>
-                  </div>
+            {/* Interactive Variant Selector Pills (when multiple variants exist) */}
+            {product.variants.edges.length > 1 && (
+              <div className="space-y-2">
+                <p className="font-sans text-xs font-bold uppercase tracking-wider text-[#1A3C34]/65">
+                  {locale === "ar" ? "اختر الخيار :" : "Choisir votre option :"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {product.variants.edges.map(({ node: v }) => {
+                    const isSelected = currentVariant?.id === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(v.id)}
+                        className={cn(
+                          "rounded-xl border px-3.5 py-2 text-xs font-bold transition-all cursor-pointer",
+                          isSelected
+                            ? "border-[#4B9393] bg-[#4B9393] text-white shadow-2xs"
+                            : "border-[#1A3C34]/15 bg-white text-[#1A3C34] hover:border-[#4B9393]/60"
+                        )}
+                      >
+                        {v.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
+            {/* Compact Trustworthy COD Order Card */}
+            <div
+              id="product-order-box"
+              ref={orderBoxRef}
+              className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-sm space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1A3C34]/10 pb-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A3C34]">
+                  <Banknote className="h-4 w-4 text-[#4B9393]" />
+                  {locale === "ar"
+                    ? "اطلب الآن — الدفع نقداً عند الاستلام"
+                    : "Commande rapide — Paiement à la livraison"}
+                </span>
+                <span className="rounded-full bg-[#FCC846]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#1A3C34]">
+                  {locale === "ar" ? "دفع آمن 100%" : "0 DH à payer en ligne"}
+                </span>
+              </div>
+
+              {/* Quantity & Share */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="inline-flex h-11 items-center rounded-xl border border-[#4B9393]/20 bg-[#FAF8F5] px-1">
                   <button
                     type="button"
-                    onClick={() => void handleShareProduct()}
-                    aria-label={locale === "ar" ? "مشاركة المنتج" : "Partager ce produit"}
-                    className="inline-flex h-12 items-center gap-2 rounded-2xl border border-[#4B9393]/20 bg-[#F3EFE6]/60 px-4 font-sans text-xs font-semibold text-[#1A3C34] hover:bg-white hover:border-[#4B9393]/40 hover:text-[#4B9393] transition-all cursor-pointer"
+                    disabled={quantity <= 1}
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    aria-label={locale === "ar" ? "تقليل الكمية" : "Diminuer la quantité"}
+                    className="grid size-9 place-items-center rounded-lg text-[#1A3C34]/75 hover:bg-white hover:text-[#4B9393] transition-colors disabled:opacity-35 cursor-pointer"
                   >
-                    {copiedShare ? (
-                      <>
-                        <Check size={15} className="text-[#4B9393]" />
-                        <span>{locale === "ar" ? "تم النسخ" : "Lien copié"}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Share2 size={15} />
-                        <span>{locale === "ar" ? "مشاركة" : "Partager"}</span>
-                      </>
-                    )}
+                    <Minus size={15} />
+                  </button>
+                  <span className="w-9 text-center font-sans font-bold text-sm text-[#1A3C34] tabular-nums">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => q + 1)}
+                    aria-label={locale === "ar" ? "زيادة الكمية" : "Augmenter la quantité"}
+                    className="grid size-9 place-items-center rounded-lg text-[#1A3C34]/75 hover:bg-white hover:text-[#4B9393] transition-colors cursor-pointer"
+                  >
+                    <Plus size={15} />
                   </button>
                 </div>
 
-                {/* Product Page Upsell Offers */}
-                <ProductPageUpsellCards
-                  productId={product.id}
-                  currentProductPriceMad={currentPrice}
-                  isAr={locale === "ar"}
-                />
-
-                {/* Primary High-Conversion Add to Cart CTA */}
-                <Button
-                  onClick={handleAddToCart}
-                  disabled={adding || !isAvailable}
-                  className="h-auto bg-[#F67D56] hover:bg-[#e06d48] text-white font-sans font-semibold text-sm sm:text-base py-4 px-8 rounded-2xl shadow-md hover:shadow-lg transition-all duration-300 w-full text-center flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
+                <button
+                  type="button"
+                  onClick={() => void handleShareProduct()}
+                  aria-label={locale === "ar" ? "مشاركة المنتج" : "Partager ce produit"}
+                  className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#4B9393]/20 bg-[#FAF8F5] px-3.5 font-sans text-xs font-semibold text-[#1A3C34] hover:bg-white hover:border-[#4B9393]/45 hover:text-[#4B9393] transition-all cursor-pointer"
                 >
-                  {adding ? (
-                    <LoaderCircle className="animate-spin size-5" />
+                  {copiedShare ? (
+                    <>
+                      <Check size={14} className="text-[#4B9393]" />
+                      <span>{locale === "ar" ? "تم النسخ" : "Lien copié"}</span>
+                    </>
                   ) : (
                     <>
-                      <ShoppingBag size={18} className="shrink-0" />
-                      <span>
-                        {locale === "ar"
-                          ? `إضافة إلى السلة • ${currentPrice * quantity} درهم`
-                          : `Ajouter au panier • ${currentPrice * quantity} MAD`}
-                      </span>
+                      <Share2 size={14} />
+                      <span>{locale === "ar" ? "مشاركة" : "Partager"}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Product Page Upsell Offers */}
+              <ProductPageUpsellCards
+                productId={product.id}
+                currentProductPriceMad={currentPrice}
+                isAr={locale === "ar"}
+              />
+
+              {/* Primary Direct COD Order CTA */}
+              <Button
+                type="button"
+                onClick={handleDirectCodCheckout}
+                disabled={!isAvailable}
+                className="h-auto w-full rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] py-4 px-6 font-sans text-sm sm:text-base font-bold text-white shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
+              >
+                {locale === "ar"
+                  ? `اطلب الآن — الدفع عند الاستلام • ${currentPrice * quantity} درهم`
+                  : `Commander — Paiement à la livraison • ${currentPrice * quantity} MAD`}
+              </Button>
+
+              {/* Secondary Add to Cart + WhatsApp */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleAddToCart}
+                  disabled={adding || !isAvailable}
+                  className="h-11 rounded-xl border-[#4B9393]/30 bg-white hover:bg-[#FAF8F5] text-[#1A3C34] font-sans text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {adding ? (
+                    <LoaderCircle className="animate-spin size-4" />
+                  ) : (
+                    <>
+                      <ShoppingBag size={15} />
+                      <span>{locale === "ar" ? "أضف إلى السلة" : "Ajouter au panier"}</span>
                     </>
                   )}
                 </Button>
 
-                {/* Instant WhatsApp Order Secondary CTA */}
                 <a
                   href={whatsappOrderUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2.5 w-full rounded-2xl border border-[#4B9393]/25 bg-[#F3EFE6]/70 hover:bg-[#4B9393]/10 hover:border-[#4B9393]/45 text-[#1A3C34] font-sans text-xs sm:text-sm font-semibold py-3.5 px-6 transition-all duration-300 text-center"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#25D366]/35 bg-[#25D366]/8 hover:bg-[#25D366]/15 text-[#1A3C34] font-sans text-xs font-bold px-4 transition-colors"
                 >
                   <img
                     src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg"
                     alt=""
                     className="size-4 shrink-0"
                   />
-                  <span>
-                    {locale === "ar"
-                      ? "طلب مباشر عبر واتساب"
-                      : "Commander directement via WhatsApp"}
-                  </span>
+                  <span>{locale === "ar" ? "طلب عبر واتساب" : "Commander via WhatsApp"}</span>
                 </a>
               </div>
             </div>
 
-            {/* Moroccan Service & Trust Guarantees inside Warm Limestone Wrapper */}
-            <div className="rounded-3xl border border-[#4B9393]/15 bg-[#F3EFE6]/80 p-4 sm:p-5">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex items-start gap-2.5 rounded-2xl border border-[#4B9393]/10 bg-white p-3.5 shadow-2xs">
-                  <Truck size={18} className="text-[#4B9393] shrink-0 mt-0.5" />
-                  <div className="font-sans text-xs leading-snug">
-                    <span className="font-bold block text-[#1A3C34]">
-                      {locale === "ar" ? "توصيل سريع" : "Livraison Express"}
-                    </span>
-                    <span className="text-[#1A3C34]/65">
-                      {locale === "ar" ? "24 إلى 48 ساعة في كافة مدن المغرب" : "24 à 48h partout au Maroc"}
-                    </span>
+            {/* Slim 3-Item Trust Bar */}
+            <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#4B9393]/15 bg-white px-3 py-3 text-center">
+              <div className="flex flex-col items-center gap-1">
+                <Sparkles className="h-4 w-4 text-[#FCC846]" />
+                <span className="text-[11px] font-bold leading-tight text-[#1A3C34]">
+                  {locale === "ar" ? "بدون شاشات · 5-15 سنة" : "Sans écran · 5–15 ans"}
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1 border-x border-[#1A3C34]/10 px-1">
+                <Truck className="h-4 w-4 text-[#4B9393]" />
+                <span className="text-[11px] font-bold leading-tight text-[#1A3C34]">
+                  {locale === "ar" ? "توصيل بكل المغرب" : "Livraison Maroc"}
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <ShieldCheck className="h-4 w-4 text-[#4B9393]" />
+                <span className="text-[11px] font-bold leading-tight text-[#1A3C34]">
+                  {locale === "ar" ? "الدفع عند الاستلام" : "Paiement livraison"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        </section>
+
+        {/* 4. Editorial Below-the-Fold Sections (Alternating White / Cream) */}
+        <section className="bg-white border-y border-[#4B9393]/12 py-12 sm:py-16">
+          <div className="store-shell space-y-12">
+            {/* Pourquoi les mamans l'adorent */}
+            <div className="space-y-6">
+              <div className="text-center max-w-xl mx-auto space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#F67D56]">
+                  {locale === "ar" ? "لماذا تفضله الأمهات" : "L'approche TefLook"}
+                </span>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
+                  {locale === "ar" ? "لماذا تحبه الأمهات؟" : "Pourquoi les mamans l'adorent"}
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+                <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 space-y-2">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#4B9393]/15 text-[#4B9393]">
+                    <Sparkles className="h-5 w-5" />
                   </div>
+                  <h3 className="font-display text-base font-bold text-[#1A3C34]">
+                    {locale === "ar" ? "نمو حقيقي بدون شاشات" : "Éveil concret sans écran"}
+                  </h3>
+                  <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/75">
+                    {locale === "ar"
+                      ? "يساعد طفلك من 5 إلى 15 سنة على التركيز والاستقلالية بعيداً عن الهواتف."
+                      : "Conçu pour les enfants de 5 à 15 ans afin de développer autonomie, calme et concentration loin des écrans."}
+                  </p>
                 </div>
-                <div className="flex items-start gap-2.5 rounded-2xl border border-[#4B9393]/10 bg-white p-3.5 shadow-2xs">
-                  <ShieldCheck size={18} className="text-[#4B9393] shrink-0 mt-0.5" />
-                  <div className="font-sans text-xs leading-snug">
-                    <span className="font-bold block text-[#1A3C34]">
-                      {locale === "ar" ? "دفع آمن" : "Paiement Sécurisé"}
-                    </span>
-                    <span className="text-[#1A3C34]/65">
-                      {locale === "ar" ? "عند استلام ومعاينة طلبيتك" : "À la réception de votre colis"}
-                    </span>
+
+                <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 space-y-2">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F67D56]/15 text-[#F67D56]">
+                    <HeartHandshake className="h-5 w-5" />
                   </div>
+                  <h3 className="font-display text-base font-bold text-[#1A3C34]">
+                    {locale === "ar" ? "مناسب للحياة اليومية" : "Pensé pour la vie de famille"}
+                  </h3>
+                  <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/75">
+                    {locale === "ar"
+                      ? "سهل الاستخدام يومياً ويعزز التواصل الهادئ بين الآباء والأبناء."
+                      : "Facile à intégrer au quotidien à la maison, pour des moments complices sans cris ni stress."}
+                  </p>
                 </div>
-                <div className="flex items-start gap-2.5 rounded-2xl border border-[#4B9393]/10 bg-white p-3.5 shadow-2xs">
-                  <Sparkles size={18} className="text-[#FCC846] shrink-0 mt-0.5" />
-                  <div className="font-sans text-xs leading-snug">
-                    <span className="font-bold block text-[#1A3C34]">
-                      {locale === "ar" ? "100% غير سام" : "100% Non Toxique"}
-                    </span>
-                    <span className="text-[#1A3C34]/65">
-                      {locale === "ar" ? "مواد آمنة ومعتمدة للأطفال" : "Matériaux certifiés sûrs"}
-                    </span>
+
+                <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 space-y-2">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FCC846]/25 text-[#1A3C34]">
+                    <ShieldCheck className="h-5 w-5" />
                   </div>
-                </div>
-                <div className="flex items-start gap-2.5 rounded-2xl border border-[#4B9393]/10 bg-white p-3.5 shadow-2xs">
-                  <RotateCcw size={18} className="text-[#4B9393] shrink-0 mt-0.5" />
-                  <div className="font-sans text-xs leading-snug">
-                    <span className="font-bold block text-[#1A3C34]">
-                      {locale === "ar" ? "ضمان تيفلوك" : "Garantie TefLook"}
-                    </span>
-                    <span className="text-[#1A3C34]/65">
-                      {locale === "ar" ? "إرجاع واستبدال بكل سهولة" : "Échange & retour faciles"}
-                    </span>
-                  </div>
+                  <h3 className="font-display text-base font-bold text-[#1A3C34]">
+                    {locale === "ar" ? "شراء مريح وآمن" : "Sérénité & Paiement à réception"}
+                  </h3>
+                  <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/75">
+                    {locale === "ar"
+                      ? "توصيل سريع لجميع مدن المغرب مع إمكانية الدفع عند الاستلام."
+                      : "Expédition rapide partout au Maroc et règlement en espèces uniquement lorsque vous recevez votre colis."}
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* Two-Tab Information Section inside Clean Elevated Container */}
-            <div className="rounded-3xl border border-[#4B9393]/15 bg-white p-6 lg:p-8 shadow-sm">
-              <ProductInfoTabs product={product} />
+            {/* Interactive Accordion: Description, Specs & Shipping */}
+            <div className="max-w-4xl mx-auto space-y-3">
+              {/* Accordion 1: Description & Specs */}
+              <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenAccordion(openAccordion === "description" ? null : "description")
+                  }
+                  className="flex w-full items-center justify-between px-5 py-4 text-start font-display text-base font-bold text-[#1A3C34] cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <BookOpen className="h-4 w-4 text-[#4B9393]" />
+                    {locale === "ar"
+                      ? "الوصف التفصيلي والمواصفات"
+                      : "Description & Détails pédagogiques"}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 text-[#4B9393] transition-transform",
+                      openAccordion === "description" && "rotate-180"
+                    )}
+                  />
+                </button>
+                {openAccordion === "description" && (
+                  <div className="border-t border-[#4B9393]/15 bg-white p-5 sm:p-6">
+                    <ProductInfoTabs product={product} />
+                  </div>
+                )}
+              </div>
+
+              {/* Accordion 2: Shipping & Returns Morocco */}
+              <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenAccordion(openAccordion === "shipping" ? null : "shipping")
+                  }
+                  className="flex w-full items-center justify-between px-5 py-4 text-start font-display text-base font-bold text-[#1A3C34] cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Truck className="h-4 w-4 text-[#4B9393]" />
+                    {locale === "ar"
+                      ? "الشحن والإرجاع في المغرب"
+                      : "Livraison & Retours au Maroc"}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 text-[#4B9393] transition-transform",
+                      openAccordion === "shipping" && "rotate-180"
+                    )}
+                  />
+                </button>
+                {openAccordion === "shipping" && (
+                  <div className="border-t border-[#4B9393]/15 bg-white p-5 sm:p-6 grid gap-3 sm:grid-cols-2 text-xs sm:text-sm text-[#1A3C34]/80">
+                    <div className="flex items-start gap-2.5">
+                      <Truck className="h-4 w-4 shrink-0 text-[#4B9393] mt-0.5" />
+                      <p>
+                        <strong className="text-[#1A3C34] block">
+                          {locale === "ar" ? "توصيل 24 إلى 48 ساعة" : "Livraison Express 24–48h"}
+                        </strong>
+                        {locale === "ar"
+                          ? "في جميع مدن المغرب (الدار البيضاء، الرباط، مراكش، طنجة، فاس، أكادير...)."
+                          : "Partout au Maroc (Casablanca, Rabat, Marrakech, Tanger, Fès, Agadir...)."}
+                      </p>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <RotateCcw className="h-4 w-4 shrink-0 text-[#4B9393] mt-0.5" />
+                      <p>
+                        <strong className="text-[#1A3C34] block">
+                          {locale === "ar" ? "استبدال وإرجاع مرن" : "Échange & retour simplifiés"}
+                        </strong>
+                        {locale === "ar"
+                          ? "فريقنا عبر واتساب يرافقك لأي استبدال خلال 7 أيام."
+                          : "Notre support WhatsApp vous accompagne pour tout échange sous 7 jours."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* 4. Customer & Parent Reviews Section */}
-        <ProductReviewsSection
-          productId={product.id}
-          productHandle={product.handle}
-          productTitle={localized.title}
-          onSummaryCalculated={handleSummaryCalculated}
-        />
+        {/* 5. Customer Reviews Section (Cream background, real data only) */}
+        <section className="store-shell py-8 sm:py-12">
+          <ProductReviewsSection
+            productId={product.id}
+            productHandle={product.handle}
+            productTitle={localized.title}
+            onSummaryCalculated={handleSummaryCalculated}
+          />
+        </section>
 
-        {/* 5. Collapsible FAQ Section */}
-        <FAQAccordion product={product} />
+        {/* 6. Product FAQ Section (White background, dynamic /api/faqs) */}
+        <section className="bg-white border-t border-[#4B9393]/12 py-8 sm:py-12">
+          <div className="store-shell">
+            <FAQAccordion product={product} />
+          </div>
+        </section>
 
-        {/* 6. Related Products Section ("Vous aimerez aussi") */}
+        {/* 7. Related Products Row */}
         {relatedProducts.length > 0 && (
-          <section className="mt-16 sm:mt-24 border-t border-border pt-12 sm:pt-16">
-            <div className="mb-8 flex items-end justify-between">
+          <section className="store-shell py-12 sm:py-16 border-t border-[#4B9393]/12">
+            <div className="mb-8 flex items-end justify-between gap-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#F67D56]">
                   {locale === "ar" ? "أكمل تشكيلتك المختارة" : "Complétez votre sélection"}
                 </p>
-                <h2 className="mt-2 font-display text-2xl sm:text-3xl font-extrabold text-[#1A3C34]">
+                <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-[#1A3C34]">
                   {locale === "ar" ? "قد يعجبك أيضاً" : "Vous aimerez aussi"}
                 </h2>
               </div>
               <Link
-                href="/#boutique"
-                className="text-xs font-bold text-[#4B9393] hover:text-[#F67D56] transition-colors"
+                href="/collections"
+                className="text-xs font-bold text-[#4B9393] hover:text-[#F67D56] transition-colors shrink-0"
               >
-                {locale === "ar" ? "استكشف كامل المتجر ←" : "Explorer toute la boutique →"}
+                {locale === "ar" ? "استكشف الكتالوج ←" : "Voir tout le catalogue →"}
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-8 pt-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-8">
               {relatedProducts.map((rel) => (
                 <ProductCard
                   key={rel.id}
@@ -695,6 +936,31 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
         )}
       </main>
 
+      {/* Sticky Mobile Bottom CTA (< md) when scrolled past the Buy Box */}
+      {showStickyBar && isAvailable && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#4B9393]/20 bg-white/95 backdrop-blur-md px-4 py-3 shadow-[0_-8px_24px_-8px_rgba(26,60,52,0.16)]">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-semibold text-[#1A3C34]/70">
+                {localized.title}
+              </p>
+              <p className="font-sans text-base font-extrabold text-[#1A3C34] tabular-nums" dir="ltr">
+                {currentPrice * quantity} MAD
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={scrollToOrderBox}
+              className="shrink-0 rounded-xl bg-[#F67D56] hover:bg-[#e56b43] px-4 py-2.5 text-xs font-bold text-white shadow-sm cursor-pointer"
+            >
+              {locale === "ar"
+                ? "اطلب — الدفع عند الاستلام"
+                : "Commander — Paiement à la livraison"}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* 5. Footer */}
       <Footer />
 
@@ -702,11 +968,21 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
       <CartSheet
         open={isCartOpen}
         onOpenChange={setIsCartOpen}
-        onOpenCODCheckout={() => setIsCODModalOpen(true)}
+        onOpenCODCheckout={() => {
+          setDirectCodItem(undefined);
+          setIsCODModalOpen(true);
+        }}
       />
 
       {/* Cash on Delivery Modal */}
-      <CODCheckoutModal open={isCODModalOpen} onOpenChange={setIsCODModalOpen} />
+      <CODCheckoutModal
+        open={isCODModalOpen}
+        onOpenChange={(open) => {
+          setIsCODModalOpen(open);
+          if (!open) setDirectCodItem(undefined);
+        }}
+        directItem={directCodItem}
+      />
 
       {/* 7. Notification Toast */}
       <CartNoticeToast

@@ -65,6 +65,7 @@ export interface HeaderProps {
   searchTerm?: string;
   onSearchChange?: (value: string) => void;
   onOpenCart: () => void;
+  isCartOpen?: boolean;
   defaultSearchOpen?: boolean;
 }
 
@@ -74,6 +75,7 @@ export function Header({
   searchTerm,
   onSearchChange,
   onOpenCart,
+  isCartOpen = false,
   defaultSearchOpen = false,
 }: HeaderProps) {
   const router = useRouter();
@@ -83,8 +85,11 @@ export function Header({
   const [isSearchOpen, setIsSearchOpen] = useState(defaultSearchOpen);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isHeaderVisible, setIsHeaderVisible] = useState(true);
   const [internalQuery, setInternalQuery] = useState(searchTerm ?? "");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastScrollYRef = useRef(0);
+  const rafIdRef = useRef<number | null>(null);
 
   const currentQuery = searchTerm !== undefined ? searchTerm : internalQuery;
   const isAr = isMounted && locale === "ar";
@@ -95,13 +100,49 @@ export function Header({
   }, []);
 
   useEffect(() => {
-    const onScroll = () => {
-      setIsScrolled(window.scrollY > 8);
+    lastScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
+    setIsScrolled(lastScrollYRef.current > 8);
+
+    const updateOnScroll = () => {
+      rafIdRef.current = null;
+      const currentY = Math.max(0, window.scrollY);
+      setIsScrolled(currentY > 8);
+
+      if (currentY < 80) {
+        setIsHeaderVisible(true);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      const delta = currentY - lastScrollYRef.current;
+      if (Math.abs(delta) < 9) {
+        return;
+      }
+
+      if (delta > 0) {
+        setIsHeaderVisible(false);
+      } else {
+        setIsHeaderVisible(true);
+      }
+      lastScrollYRef.current = currentY;
     };
-    onScroll();
+
+    const onScroll = () => {
+      if (rafIdRef.current !== null) return;
+      rafIdRef.current = window.requestAnimationFrame(updateOnScroll);
+    };
+
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+      }
+    };
   }, []);
+
+  const shouldForceVisible = menuOpen || isSearchOpen || isCartOpen;
+  const showHeader = shouldForceVisible || isHeaderVisible;
 
   useEffect(() => {
     if (searchTerm !== undefined) {
@@ -195,8 +236,9 @@ export function Header({
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 w-full transition-shadow duration-200",
-        isScrolled && "shadow-[0_6px_24px_-8px_rgba(26,60,52,0.12)]"
+        "sticky top-0 z-40 w-full transition-[transform,box-shadow] duration-300 ease-out will-change-transform",
+        showHeader ? "translate-y-0" : "-translate-y-full",
+        isScrolled && showHeader && "shadow-[0_6px_24px_-8px_rgba(26,60,52,0.12)]"
       )}
       dir={direction}
     >
