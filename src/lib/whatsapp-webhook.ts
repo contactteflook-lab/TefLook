@@ -1,3 +1,4 @@
+import { archiveWhatsAppAudio } from "@/app/api/admin/whatsapp/media/audio";
 import { mapRowToCODOrder, type CODOrder } from "@/lib/cod-service";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import { whatsAppConfirmationRequest } from "@/lib/order-confirmation";
@@ -388,6 +389,10 @@ export async function handleInbound(db: WhatsAppDb, event: MetaMessage) {
     ...(quotedWamid ? whatsappReplyReference(quoted, quotedWamid) : {}),
   }, { onConflict: "meta_message_id", ignoreDuplicates: true });
   checkDb(recordError);
+
+  if (isAudio && typeof event.audio?.id === "string" && /^\d{1,32}$/.test(event.audio.id)) {
+    await archiveWhatsAppAudio(db, event.audio.id, event.id);
+  }
 
   const now = new Date().toISOString();
   const { data: claim, error: claimError } = await db.from("whatsapp_messages")
