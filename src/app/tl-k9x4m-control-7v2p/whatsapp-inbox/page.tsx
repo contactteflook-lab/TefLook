@@ -13,6 +13,7 @@ import {
   type OrderTemplate, type WhatsAppConversation, type WhatsAppCustomList, type WhatsAppInboxOrder, type WhatsAppLocale,
   type WhatsAppMessage, type WhatsAppMessageReaction,
 } from "@/lib/whatsapp-types";
+import { contrastText, inboxChipKeys, inboxChips, type InboxChip, type InboxChipColors } from "./filter-chips";
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
@@ -25,14 +26,10 @@ const senderLabels = { customer: "Client", bot: "Bot", admin: "Conseiller", temp
 const templateLabels: Record<OrderTemplate, string> = { confirmation: "Confirmation", reminder: "Rappel", shipped: "Expédition" };
 const quoteStyle = "min-w-0 rounded-md border-s-4 border-emerald-600 bg-emerald-500/10 px-2.5 py-1.5";
 const templateSelectStyle = "mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm";
-const inboxChips = [
-  { key: "all", label: "Toutes" },
-  { key: "unread", label: "Non lues" },
-  { key: "to_confirm", label: "À confirmer" },
-  { key: "confirmed", label: "Confirmées" },
-] as const;
-const listColors = ["#2A7B7B", "#2563EB", "#7C3AED", "#DB2777", "#DC2626", "#B45309", "#15803D", "#475569"];
-const chipStyle = "min-h-9 shrink-0 rounded-full border px-3 text-sm font-medium";
+const listColors = [
+  "#2A7B7B", "#2563EB", "#7C3AED", "#DB2777", "#DC2626", "#B45309", "#15803D", "#475569",
+  ...inboxChipKeys.map((key) => inboxChips[key].color),
+];
 const chipColors = (active: boolean) => active
   ? "border-primary bg-primary/10 text-foreground"
   : "border-border bg-background text-muted-foreground hover:bg-secondary";
@@ -40,8 +37,8 @@ const chipColors = (active: boolean) => active
 type ThreadPage = { thread: WhatsAppConversation; messages: WhatsAppMessage[]; hasOlder: boolean; orders: WhatsAppInboxOrder[] };
 type ThreadSummary = WhatsAppConversation & { preview: string | null };
 type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
-type InboxChip = (typeof inboxChips)[number]["key"];
-type MutationResult = { success: boolean; source?: "gemini" | "fallback"; list?: WhatsAppCustomList };
+type MutationResult = { success: boolean; source?: "gemini" | "fallback"; list?: WhatsAppCustomList; color?: string };
+type EditorTarget = { type: "list"; list: WhatsAppCustomList | null } | { type: "chip"; chip: InboxChip; color: string };
 
 function QuoteText({ label, preview }: { label: string; preview: string }) {
   return (
@@ -162,19 +159,22 @@ function FilterChipStrip({ children }: { children: ReactNode }) {
   );
 }
 
-function ListEditor({ list, onClose, onSaved, onDeleted }: {
-  list: WhatsAppCustomList | null;
+function ListEditor({ target, onClose, onSaved, onDeleted, onChipColorSaved }: {
+  target: EditorTarget;
   onClose: () => void;
   onSaved: (list: WhatsAppCustomList) => void;
   onDeleted: (id: string) => void;
+  onChipColorSaved: (chip: InboxChip, color: string) => void;
 }) {
+  const list = target.type === "list" ? target.list : null;
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(list?.name ?? "");
-  const [color, setColor] = useState(list?.color ?? listColors[0]);
+  const [color, setColor] = useState(target.type === "chip" ? target.color : list?.color ?? listColors[0]);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
   const validColor = /^#[0-9a-f]{6}$/i.test(color.trim());
+  const validFields = validColor && (target.type === "chip" || Boolean(name.trim()));
 
   useEffect(() => {
     const element = dialog.current;
@@ -185,11 +185,15 @@ function ListEditor({ list, onClose, onSaved, onDeleted }: {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || !requireAdminConnection()) return;
-    if (!confirmDelete && (!name.trim() || !validColor)) return;
+    if (!confirmDelete && !validFields) return;
     setBusy(true);
     setError("");
     try {
-      if (confirmDelete && list) {
+      if (target.type === "chip") {
+        const result = await mutate({ action: "update_chip_color", chip: target.chip, color: color.trim() });
+        if (!result.color) throw new Error("La couleur enregistrée est indisponible.");
+        onChipColorSaved(target.chip, result.color);
+      } else if (confirmDelete && list) {
         await mutate({ action: "delete_list", listId: list.id });
         onDeleted(list.id);
       } else {
@@ -213,7 +217,8 @@ function ListEditor({ list, onClose, onSaved, onDeleted }: {
       <form onSubmit={submit} noValidate>
         <div className="flex items-center justify-between gap-3">
           <h2 id="whatsapp-list-title" className="font-semibold">
-            {confirmDelete ? "Supprimer la liste" : list ? "Modifier la liste" : "Nouvelle liste"}
+            {target.type === "chip" ? `Modifier la couleur — ${inboxChips[target.chip].label}`
+              : confirmDelete ? "Supprimer la liste" : list ? "Modifier la liste" : "Nouvelle liste"}
           </h2>
           <button type="button" aria-label="Fermer" disabled={busy} onClick={onClose} className="rounded-lg p-2 hover:bg-secondary disabled:opacity-50">
             <X size={18} aria-hidden="true" />
@@ -223,26 +228,28 @@ function ListEditor({ list, onClose, onSaved, onDeleted }: {
           <p className="mt-3 text-sm text-muted-foreground">Supprimer « {list?.name} » et retirer ses assignations ?</p>
         ) : (
           <fieldset disabled={busy} className="mt-3 space-y-4">
-            <label className="block text-sm font-medium">
-              Nom
-              <input autoFocus required value={name} maxLength={60} dir="auto"
-                onChange={(event) => setName(event.target.value)}
-                className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" />
-            </label>
+            {target.type === "list" && (
+              <label className="block text-sm font-medium">
+                Nom
+                <input autoFocus required value={name} maxLength={60} dir="auto"
+                  onChange={(event) => setName(event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" />
+              </label>
+            )}
             <fieldset>
               <legend className="text-sm font-medium">Couleur</legend>
               <div className="my-2 flex flex-wrap gap-2">
                 {listColors.map((swatch) => (
                   <button key={swatch} type="button" aria-label={swatch} aria-pressed={color.toUpperCase() === swatch}
-                    className="grid size-9 place-items-center rounded-full border border-foreground/20 text-white"
-                    style={{ backgroundColor: swatch }} onClick={() => setColor(swatch)}>
+                    className="grid size-9 place-items-center rounded-full border border-foreground/20"
+                    style={{ backgroundColor: swatch, color: contrastText(swatch) }} onClick={() => setColor(swatch)}>
                     {color.toUpperCase() === swatch && <Check size={17} aria-hidden="true" />}
                   </button>
                 ))}
               </div>
               <label className="block text-xs text-muted-foreground">
                 Code hexadécimal
-                <input value={color} onChange={(event) => setColor(event.target.value)} maxLength={7}
+                <input autoFocus={target.type === "chip"} value={color} onChange={(event) => setColor(event.target.value)} maxLength={7}
                   aria-invalid={!validColor}
                   className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-foreground" />
               </label>
@@ -259,7 +266,7 @@ function ListEditor({ list, onClose, onSaved, onDeleted }: {
           )}
           <button type="button" disabled={busy} onClick={confirmDelete ? () => { setError(""); setConfirmDelete(false); } : onClose}
             className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50">Annuler</button>
-          <button type="submit" disabled={busy || (!confirmDelete && (!name.trim() || !validColor))}
+          <button type="submit" disabled={busy || (!confirmDelete && !validFields)}
             className={`rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 ${confirmDelete ? "bg-red-700 text-white" : "bg-primary text-primary-foreground"}`}>
             {confirmDelete ? "Supprimer" : "Enregistrer"}
           </button>
@@ -656,9 +663,10 @@ function Inbox() {
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [personaTypes, setPersonaTypes] = useState<string[]>([]);
   const [customLists, setCustomLists] = useState<WhatsAppCustomList[]>([]);
+  const [chipColorOverrides, setChipColorOverrides] = useState<InboxChipColors>({});
   const [chip, setChip] = useState<InboxChip>("all");
   const [listId, setListId] = useState("");
-  const [listEditor, setListEditor] = useState<{ list: WhatsAppCustomList | null } | null>(null);
+  const [listEditor, setListEditor] = useState<EditorTarget | null>(null);
   const [filters, setFilters] = useState<Partial<Record<ClassificationField, string>>>({});
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -666,6 +674,7 @@ function Inbox() {
   const [refreshRevision, setRefreshRevision] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const listNavigation = useRef(false);
+  const pendingListRequest = useRef<AbortController | null>(null);
   const activeFilters = Object.values(filters).filter(Boolean).length;
   const refreshList = useCallback(() => setRefreshRevision((revision) => revision + 1), []);
 
@@ -676,18 +685,20 @@ function Inbox() {
       const value = filters[field];
       if (value) params.set(field, value);
     }
-    let pending: AbortController | undefined;
     function refresh() {
-      pending?.abort();
+      pendingListRequest.current?.abort();
       const controller = new AbortController();
-      pending = controller;
+      pendingListRequest.current = controller;
       const { signal } = controller;
-      void request<{ threads: ThreadSummary[]; personaTypes: string[]; customLists: WhatsAppCustomList[] }>(`?${params}`, { signal })
+      void request<{
+        threads: ThreadSummary[]; personaTypes: string[]; customLists: WhatsAppCustomList[]; chipColors: InboxChipColors;
+      }>(`?${params}`, { signal })
         .then((data) => {
           if (signal.aborted) return;
           setThreads(data.threads);
           setPersonaTypes(data.personaTypes);
           setCustomLists(data.customLists);
+          setChipColorOverrides(data.chipColors ?? {});
           if (listId && !data.customLists.some((list) => list.id === listId)) setListId("");
           setError("");
         })
@@ -698,8 +709,15 @@ function Inbox() {
     const timer = setInterval(() => {
       if (navigator.onLine && document.visibilityState === "visible") refresh();
     }, 7000);
-    return () => { pending?.abort(); clearTimeout(first); clearInterval(timer); };
+    return () => { pendingListRequest.current?.abort(); clearTimeout(first); clearInterval(timer); };
   }, [chip, filters, listId, phone, refreshRevision]);
+
+  function saveChipColor(key: InboxChip, color: string) {
+    pendingListRequest.current?.abort();
+    setChipColorOverrides((current) => ({ ...current, [key]: color }));
+    setListEditor(null);
+    refreshList();
+  }
 
   function saveList(list: WhatsAppCustomList) {
     setCustomLists((current) => current.some(({ id }) => id === list.id)
@@ -720,7 +738,10 @@ function Inbox() {
 
   return (
     <div className="admin-inbox-layout gap-4 md:gap-2 lg:gap-4">
-      {editable && listEditor && <ListEditor list={listEditor.list} onClose={() => setListEditor(null)} onSaved={saveList} onDeleted={deleteList} />}
+      {editable && listEditor && (
+        <ListEditor target={listEditor} onClose={() => setListEditor(null)}
+          onSaved={saveList} onDeleted={deleteList} onChipColorSaved={saveChipColor} />
+      )}
       <h1 className={selected ? "sr-only lg:not-sr-only" : "md:px-2 lg:px-0"}>WhatsApp Inbox</h1>
       <div className="admin-inbox-panes grid min-w-0 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card max-md:rounded-2xl lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
         <aside aria-label="Conversations" className={`relative min-h-0 min-w-0 flex-col border-border lg:flex lg:border-r ${selected ? "hidden" : "flex"}`}>
@@ -746,13 +767,34 @@ function Inbox() {
           </div>
           <div role="group" aria-label="Filtres rapides et listes" className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border px-3 pb-2">
             <FilterChipStrip>
-              {inboxChips.map(({ key, label }) => (
-                <button key={key} type="button" aria-pressed={!listId && chip === key}
-                  onClick={() => { setListId(""); setChip(key); }}
-                  className={`${chipStyle} ${chipColors(!listId && chip === key)}`}>
-                  {label}
-                </button>
-              ))}
+              {inboxChipKeys.map((key) => {
+                const { label, color: defaultColor } = inboxChips[key];
+                const color = chipColorOverrides[key] ?? defaultColor;
+                const active = !listId && chip === key;
+                const activeText = active ? contrastText(color) : undefined;
+                return (
+                  <div key={key} className="flex shrink-0 items-center rounded-full border text-foreground"
+                    style={{
+                      backgroundColor: active ? color : `color-mix(in srgb, ${color} 10%, var(--card))`,
+                      borderColor: active ? color : `color-mix(in srgb, ${color} 54%, var(--card))`,
+                      color: activeText,
+                    }}>
+                    <button type="button" aria-pressed={active} onClick={() => { setListId(""); setChip(key); }}
+                      className="flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2">
+                      <ListColor color={activeText ?? color} />
+                      {label}
+                    </button>
+                    {editable && (
+                      <button type="button" aria-label={`Modifier la couleur de « ${label} »`} aria-haspopup="dialog"
+                        title={`Modifier la couleur de « ${label} »`}
+                        onClick={() => setListEditor({ type: "chip", chip: key, color })}
+                        className="grid min-h-9 w-8 shrink-0 place-items-center rounded-full -outline-offset-4 hover:outline hover:outline-1 focus-visible:outline-2">
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
               {customLists.map((list) => {
                 const active = listId === list.id;
                 return (
@@ -764,7 +806,7 @@ function Inbox() {
                     </button>
                     {editable && (
                       <button type="button" title="Modifier la liste" aria-label={`Modifier la liste ${list.name}`}
-                        onClick={() => setListEditor({ list })}
+                        onClick={() => setListEditor({ type: "list", list })}
                         className="grid min-h-9 w-8 shrink-0 place-items-center rounded-full hover:bg-secondary">
                         <Pencil size={14} aria-hidden="true" />
                       </button>
@@ -775,7 +817,7 @@ function Inbox() {
             </FilterChipStrip>
             {editable && (
               <button type="button" title="Nouvelle liste" aria-label="Nouvelle liste" aria-haspopup="dialog"
-                onClick={() => setListEditor({ list: null })}
+                onClick={() => setListEditor({ type: "list", list: null })}
                 className="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-background hover:bg-secondary">
                 <Plus size={18} aria-hidden="true" />
               </button>

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { mapRowToCODOrder } from "@/lib/cod-service";
 import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
+import { inboxChipKeys, type InboxChipColors } from "../../../tl-k9x4m-control-7v2p/whatsapp-inbox/filter-chips";
 import {
   checkDb, findQuotedWhatsAppMessage, findWhatsAppOrder, listInboxOrders, replyToConversation,
   sendInboxOrderTemplate, whatsappDb, whatsappReplyReference,
@@ -16,11 +17,12 @@ export const maxDuration = 60;
 
 const idSchema = z.string().uuid();
 const hexColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/);
+const inboxChipSchema = z.enum(inboxChipKeys);
 const filtersSchema = z.object({
   situation: z.enum(WHATSAPP_SITUATIONS).optional(),
   funnel_stage: z.enum(WHATSAPP_FUNNEL_STAGES).optional(),
   matched_persona_type: z.string().trim().min(1).max(100).optional(),
-  chip: z.enum(["all", "unread", "to_confirm", "confirmed"]).optional(),
+  chip: inboxChipSchema.optional(),
   listId: idSchema.optional(),
 });
 const mutationSchema = z.discriminatedUnion("action", [
@@ -49,6 +51,7 @@ const mutationSchema = z.discriminatedUnion("action", [
     color: hexColorSchema,
   }),
   z.object({ action: z.literal("delete_list"), listId: idSchema }),
+  z.object({ action: z.literal("update_chip_color"), chip: inboxChipSchema, color: hexColorSchema }),
   z.object({
     action: z.literal("toggle_conversation_list"),
     id: idSchema,
@@ -167,10 +170,11 @@ export async function GET(req: NextRequest) {
         return q.overrideTypes<(WhatsAppConversation & { latest_message: PreviewMessage[] })[], { merge: false }>();
       };
 
-      const [threadsRes, personaTypes, customListsRes] = await Promise.all([
+      const [threadsRes, personaTypes, customListsRes, chipColorsRes] = await Promise.all([
         buildThreadsQuery(true),
         db.rpc("teflook_whatsapp_persona_types"),
         db.from("whatsapp_custom_lists").select("*").order("created_at", { ascending: true }),
+        db.from("whatsapp_inbox_filter_colors").select("chip_key,color"),
       ]);
       const threads = isMissingColumnOrTable(threadsRes.error) ? await buildThreadsQuery(false) : threadsRes;
       checkDb(threads.error);
@@ -178,6 +182,14 @@ export async function GET(req: NextRequest) {
       const customLists = isMissingColumnOrTable(customListsRes.error)
         ? []
         : (checkDb(customListsRes.error), customListsRes.data ?? []);
+      const chipColors: InboxChipColors = {};
+      if (!isMissingColumnOrTable(chipColorsRes.error)) {
+        checkDb(chipColorsRes.error);
+        for (const { chip_key, color } of chipColorsRes.data ?? []) {
+          const key = inboxChipSchema.safeParse(chip_key);
+          if (key.success) chipColors[key.data] = color;
+        }
+      }
       return NextResponse.json({
         threads: (threads.data ?? []).map(({ latest_message, ...thread }) => ({
           ...thread,
@@ -185,6 +197,7 @@ export async function GET(req: NextRequest) {
         })),
         personaTypes: personaTypes.data,
         customLists,
+        chipColors,
       });
     }
 
@@ -256,6 +269,13 @@ export async function PATCH(req: NextRequest) {
         .eq("id", body.id).select("id").maybeSingle();
       checkDb(error);
       if (!data) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
+    } else if (body.action === "update_chip_color") {
+      const color = body.color.toUpperCase();
+      const { error } = await db
+        .from("whatsapp_inbox_filter_colors")
+        .upsert({ chip_key: body.chip, color }, { onConflict: "chip_key" });
+      checkDb(error);
+      return NextResponse.json({ success: true, color });
     } else if (body.action === "create_list") {
       const { data, error } = await db
         .from("whatsapp_custom_lists")
