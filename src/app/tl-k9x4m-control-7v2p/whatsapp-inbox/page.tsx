@@ -1,10 +1,10 @@
 "use client";
 
-import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
+import { ADMIN_CONNECTION_REQUIRED, adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import { type FormEvent, type ReactNode, Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, FileText, MessageCircle, Mic, MoreVertical, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, MessageCircle, MoreVertical, Pencil, Plus, Reply, Search, Send, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
 import {
@@ -16,16 +16,13 @@ import {
 import { contrastText, inboxChipKeys, inboxChips, type InboxChip, type InboxChipColors } from "./filter-chips";
 import { AUDIO_PREVIEW, isWhatsAppAudioMessage, type WhatsAppAudioFields } from "./audio-message";
 import { VoiceNotePlayer } from "./voice-note-player";
+import { ConversationRow, ListColor, QuickListAssignment, type QuickListTarget, type ThreadSummary } from "./quick-list-assignment";
+import { readListMemberships } from "./list-memberships";
 
 const API = "/api/admin/whatsapp-inbox";
 const timeLabel = (time: string) => new Date(time).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 const shortTime = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" });
 const messageDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
-const listTimeLabel = (time: string) => {
-  const date = new Date(time);
-  const today = date.toDateString() === new Date().toDateString();
-  return date.toLocaleString("fr-FR", today ? { timeStyle: "short" } : { day: "numeric", month: "short" });
-};
 const senderLabels = { customer: "Client", bot: "Bot", admin: "Conseiller", template: "Modèle" };
 const templateLabels: Record<OrderTemplate, string> = { confirmation: "Confirmation", reminder: "Rappel", shipped: "Expédition" };
 const quoteStyle = "min-w-0 rounded-md border-s-4 border-emerald-600 bg-emerald-500/10 px-2.5 py-1.5";
@@ -40,7 +37,6 @@ const chipColors = (active: boolean) => active
 
 type InboxMessage = WhatsAppMessage & WhatsAppAudioFields;
 type ThreadPage = { thread: WhatsAppConversation; messages: InboxMessage[]; hasOlder: boolean; orders: WhatsAppInboxOrder[] };
-type ThreadSummary = WhatsAppConversation & { preview: string | null; previewIsAudio?: boolean };
 type ClassificationField = (typeof WHATSAPP_CLASSIFICATION_FILTERS)[number]["field"];
 type MutationResult = { success: boolean; source?: "gemini" | "fallback"; list?: WhatsAppCustomList; color?: string };
 type EditorTarget = { type: "list"; list: WhatsAppCustomList | null } | { type: "chip"; chip: InboxChip; color: string };
@@ -89,10 +85,6 @@ function mutate(body: object) {
   return request<MutationResult>("", {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
-}
-
-function ListColor({ color }: { color: string }) {
-  return <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border border-foreground/20" style={{ backgroundColor: color }} />;
 }
 
 function FilterChipStrip({ children }: { children: ReactNode }) {
@@ -732,6 +724,12 @@ function Inbox() {
   const [chip, setChip] = useState<InboxChip>("all");
   const [listId, setListId] = useState("");
   const [listEditor, setListEditor] = useState<EditorTarget | null>(null);
+  const [quickListTarget, setQuickListTarget] = useState<QuickListTarget | null>(null);
+  const [memberships, setMemberships] = useState<Record<string, string[]>>({});
+  const [pendingAssignments, setPendingAssignments] = useState<Record<string, boolean>>({});
+  const savingAssignments = useRef(new Set<string>());
+  const [membershipError, setMembershipError] = useState("");
+  const [assignmentError, setAssignmentError] = useState<{ id: string; message: string } | null>(null);
   const [filters, setFilters] = useState<Partial<Record<ClassificationField, string>>>({});
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -742,6 +740,7 @@ function Inbox() {
   const pendingListRequest = useRef<AbortController | null>(null);
   const activeFilters = Object.values(filters).filter(Boolean).length;
   const refreshList = useCallback(() => setRefreshRevision((revision) => revision + 1), []);
+  const closeQuickLists = useCallback(() => setQuickListTarget(null), []);
 
   useEffect(() => {
     const params = new URLSearchParams({ phone, chip });
@@ -758,14 +757,34 @@ function Inbox() {
       void request<{
         threads: ThreadSummary[]; personaTypes: string[]; customLists: WhatsAppCustomList[]; chipColors: InboxChipColors;
       }>(`?${params}`, { signal })
-        .then((data) => {
+        .then(async (data) => {
           if (signal.aborted) return;
           setThreads(data.threads);
+          setQuickListTarget((current) => current?.presentation === "popover" && !data.threads.some(({ id }) => id === current.id) ? null : current);
           setPersonaTypes(data.personaTypes);
           setCustomLists(data.customLists);
           setChipColorOverrides(data.chipColors ?? {});
           if (listId && !data.customLists.some((list) => list.id === listId)) setListId("");
           setError("");
+          if (!data.threads.length || !data.customLists.length) {
+            setMemberships((current) => ({ ...current, ...Object.fromEntries(data.threads.map(({ id }) => [id, []])) }));
+            setMembershipError("");
+            return;
+          }
+
+          try {
+            const result = await readListMemberships(data.threads.map(({ id }) => id));
+            if (signal.aborted) return;
+            if (!result.memberships) {
+              setMembershipError(result.error);
+              return;
+            }
+            const loadedMemberships = result.memberships;
+            setMemberships((current) => ({ ...current, ...loadedMemberships }));
+            setMembershipError("");
+          } catch {
+            if (!signal.aborted) setMembershipError(navigator.onLine ? "Impossible de charger les assignations aux listes." : ADMIN_CONNECTION_REQUIRED);
+          }
         })
         .catch((err) => { if (!signal.aborted) setError(err.message); })
         .finally(() => { if (!signal.aborted) setLoading(false); });
@@ -776,6 +795,43 @@ function Inbox() {
     }, 7000);
     return () => { pendingListRequest.current?.abort(); clearTimeout(first); clearInterval(timer); };
   }, [chip, filters, listId, phone, refreshRevision]);
+
+  function assignedListIds(id: string) {
+    const saved = memberships[id];
+    if (!saved) return undefined;
+    return customLists.filter((list) => pendingAssignments[`${id}:${list.id}`] ?? saved.includes(list.id)).map((list) => list.id);
+  }
+
+  async function toggleAssignment(id: string, listId: string, assigned: boolean) {
+    const key = `${id}:${listId}`;
+    if (savingAssignments.current.has(key)) return;
+    if (!requireAdminConnection()) {
+      setAssignmentError({ id, message: ADMIN_CONNECTION_REQUIRED });
+      return;
+    }
+    savingAssignments.current.add(key);
+    setPendingAssignments((current) => ({ ...current, [key]: assigned }));
+    setAssignmentError(null);
+    try {
+      await mutate({ action: "toggle_conversation_list", id, listId, assigned });
+      // A poll started before this write completed may still contain the previous membership.
+      pendingListRequest.current?.abort();
+      setMemberships((current) => {
+        const ids = (current[id] ?? []).filter((existing) => existing !== listId);
+        return { ...current, [id]: assigned ? [...ids, listId] : ids };
+      });
+      refreshList();
+    } catch (err) {
+      setAssignmentError({ id, message: err instanceof Error ? err.message : "Impossible de modifier cette assignation." });
+    } finally {
+      savingAssignments.current.delete(key);
+      setPendingAssignments((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+    }
+  }
 
   function saveChipColor(key: InboxChip, color: string) {
     pendingListRequest.current?.abort();
@@ -812,6 +868,15 @@ function Inbox() {
 
   return (
     <div className="admin-inbox-layout gap-4 md:gap-2 lg:gap-4">
+      {editable && quickListTarget && (
+        <QuickListAssignment key={`${quickListTarget.id}:${quickListTarget.presentation}`} target={quickListTarget}
+          lists={customLists} assignedIds={assignedListIds(quickListTarget.id)} loadError={membershipError}
+          pending={(id) => `${quickListTarget.id}:${id}` in pendingAssignments}
+          error={assignmentError?.id === quickListTarget.id ? assignmentError.message : ""}
+          onToggle={(id, assigned) => void toggleAssignment(quickListTarget.id, id, assigned)}
+          onRetry={refreshList} onClose={closeQuickLists}
+          onEdit={(list) => { closeQuickLists(); setListEditor({ type: "list", list }); }} />
+      )}
       {editable && listEditor && (
         <ListEditor target={listEditor} onClose={() => setListEditor(null)}
           onSaved={saveList} onDeleted={deleteList} onChipColorSaved={saveChipColor} />
@@ -925,36 +990,17 @@ function Inbox() {
             )}
           </div>
           {error && <p role="alert" className="p-3 text-sm text-rose-600">{error}</p>}
+          {assignmentError && assignmentError.id !== quickListTarget?.id && (
+            <p role="alert" className="px-3 py-2 text-sm text-destructive">{assignmentError.message}</p>
+          )}
           {threads.length === 0 && !error && <p className="p-4 text-sm text-muted-foreground">{loading ? "Chargement…" : "Aucune conversation."}</p>}
           <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain">
             {threads.map((thread) => {
-              const name = thread.manual_contact_name ?? thread.ai_contact_name;
-              const unread = thread.unread_count > 0;
-              return (
-                <Link key={thread.id} href={`${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${encodeURIComponent(thread.id)}`}
-                  scroll={false} replace={Boolean(selected)} prefetch={false}
-                  onNavigate={() => { if (!selected) listNavigation.current = true; }}
-                  aria-current={selected === thread.id ? "true" : undefined}
-                  className={`block px-3 py-3 hover:bg-secondary max-md:min-h-11 md:py-2.5 focus-visible:bg-secondary ${selected === thread.id ? "bg-secondary" : ""}`}>
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span dir="auto" className="min-w-0 text-sm font-semibold">{name || `+${thread.phone}`}</span>
-                    <time dateTime={thread.last_message_at} title={timeLabel(thread.last_message_at)}
-                      className="shrink-0 text-xs tabular-nums text-muted-foreground">{listTimeLabel(thread.last_message_at)}</time>
-                  </span>
-                  {name && <span className="block text-xs tabular-nums text-muted-foreground">+{thread.phone}</span>}
-                  <span className="mt-1 flex items-center justify-between gap-2">
-                    <span dir="auto" className={`line-clamp-2 min-w-0 text-xs ${unread ? "font-semibold" : "text-muted-foreground"}`}>
-                      {thread.previewIsAudio && <Mic size={12} aria-hidden="true" className="me-1 inline-block align-text-bottom text-muted-foreground" />}
-                      {thread.preview || "Aucun message"}
-                    </span>
-                    {unread && (
-                      <span className="size-2 shrink-0 rounded-full bg-primary">
-                        <span className="sr-only">{thread.unread_count} non lu(s)</span>
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              );
+              const assigned = assignedListIds(thread.id);
+              return <ConversationRow key={thread.id} thread={thread} selected={selected} editable={editable}
+                lists={customLists.filter((list) => assigned?.includes(list.id))} expanded={quickListTarget?.id === thread.id}
+                onNavigate={() => { closeQuickLists(); if (!selected) listNavigation.current = true; }}
+                onAssignment={(target, toggle) => setQuickListTarget((current) => toggle && current?.id === target.id ? null : target)} />;
             })}
           </div>
         </aside>
