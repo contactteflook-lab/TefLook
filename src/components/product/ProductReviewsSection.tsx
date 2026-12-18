@@ -9,7 +9,6 @@ import {
   ImagePlus,
   LoaderCircle,
   MessageSquare,
-  MessageSquarePlus,
   PenLine,
   Pencil,
   Quote,

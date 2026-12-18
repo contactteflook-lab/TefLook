@@ -1395,7 +1395,7 @@ function CartSheet({
   onOpenCODCheckout?: () => void;
 }) {
   const { locale, direction, t } = useTefLookLanguage();
-  const { items, isLoading, isSyncing, error } = useCartStore();
+  const { items, isLoading, error } = useCartStore();
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
   const syncCart = useCartStore((state) => state.syncCart);

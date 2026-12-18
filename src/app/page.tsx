@@ -3,12 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Check,
   Minus,
   Plus,
   ShoppingBag,
   Trash2,
-  X,
 } from "lucide-react";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -35,10 +33,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useCartStore } from "@/lib/shopify-cart";
-import { fetchProducts, type ShopifyProduct } from "@/lib/shopify-storefront";
+import { fetchProducts } from "@/lib/shopify-storefront";
 import {
-  CHILD_STORE_CATEGORIES,
-  getChildStoreCategory,
   getCollectionSlug,
   matchesProductCategory,
   resolveChildStoreCategory,
@@ -50,7 +46,6 @@ import {
   matchesProductAgeFilter,
 } from "@/lib/cod-service";
 import { CHILD_STORE_CATEGORY_MESSAGE_KEYS, useTefLookLanguage } from "@/lib/teflook-language";
-import { getLocalizedProduct } from "@/lib/product-localization";
 import { cn } from "@/lib/utils";
 
 const formatPrice = (
@@ -97,7 +92,6 @@ function TefLookStorefront() {
   const [isCODModalOpen, setIsCODModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeTick, setNoticeTick] = useState(0);
-  const [isMounted, setIsMounted] = useState(false);
   const { error: cartError } = useCartStore();
 
   const showNotice = useCallback((msg: string) => {
@@ -111,7 +105,6 @@ function TefLookStorefront() {
   }, []);
 
   useEffect(() => {
-    setIsMounted(true);
     void useCartStore.persist.rehydrate();
 
     // Support URL search/category/age params when navigating from product pages
@@ -513,7 +506,7 @@ function CartSheet({
   onOpenCODCheckout?: () => void;
 }) {
   const { locale, direction, t } = useTefLookLanguage();
-  const { items, isLoading, isSyncing, error } = useCartStore();
+  const { items, isLoading, error } = useCartStore();
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
   const syncCart = useCartStore((state) => state.syncCart);

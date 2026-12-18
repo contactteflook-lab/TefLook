@@ -70,8 +70,6 @@ export interface HeaderProps {
 }
 
 export function Header({
-  activeCategory = "all",
-  onSelectCategory,
   searchTerm,
   onSearchChange,
   onOpenCart,
