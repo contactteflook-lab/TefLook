@@ -8,12 +8,12 @@ import {
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
 import { DEFAULT_PILLAR_CATEGORIES, type AdminCategory } from "@/lib/cod-service";
-import { mapDbRowToAdminCategory } from "@/lib/categories-service";
+import { CATEGORY_COVER_URL_ERROR, mapDbRowToAdminCategory, parseCategoryCoverUrl } from "@/lib/categories-service";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { offloadSingleImageToStorage } from "@/lib/storage-images";
 import { COLLECTION_COVER_MAX_DIMENSION, COLLECTION_COVER_UPLOAD_LIMIT } from "@/lib/compress-image";
 import { PublicRequestError, publicBody } from "@/lib/public-request";
-import { deleteFromR2, getR2ObjectKey, R2_BUCKET_NAME, r2Configured, uploadToR2 } from "@/lib/r2";
+import { deleteFromR2, r2Configured, uploadToR2 } from "@/lib/r2";
 import {
   CACHE_TAGS,
   getCachedPublicCategoriesData,
@@ -37,6 +37,43 @@ const supabaseAnonKey =
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COVER_PREFIX = "collections/covers/";
+
+function describeCoverUploadError(error: unknown): { message: string; status: number } {
+  const failure = error as {
+    code?: string;
+    cause?: { code?: string };
+    name?: string;
+    message?: string;
+    $metadata?: { httpStatusCode?: number };
+  } | null;
+  const code = failure?.code || failure?.cause?.code || failure?.name;
+  if (code === "R2_CONFIG" && failure?.message) {
+    return { message: failure.message, status: 503 };
+  }
+  switch (code) {
+    case "NoSuchBucket":
+    case "InvalidBucketName":
+      return { message: `Cloudflare R2 (${code}) : vérifiez R2_BUCKET_NAME et le compte associé à R2_ENDPOINT.`, status: 502 };
+    case "AccessDenied":
+    case "InvalidAccessKeyId":
+    case "SignatureDoesNotMatch":
+      return { message: `Cloudflare R2 (${code}) : vérifiez les identifiants et les droits d’écriture sur le bucket.`, status: 502 };
+    case "AbortError":
+    case "TimeoutError":
+    case "ETIMEDOUT":
+      return { message: "Cloudflare R2 : le délai d’envoi de l’image a expiré.", status: 504 };
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+    case "ECONNREFUSED":
+    case "ECONNRESET":
+      return { message: `Cloudflare R2 (${code}) : vérifiez R2_ENDPOINT et la connexion HTTPS au compte R2.`, status: 502 };
+    default: {
+      const status = failure?.$metadata?.httpStatusCode;
+      const detail = typeof status === "number" ? ` (HTTP ${status})` : "";
+      return { message: `Cloudflare R2${detail} : impossible d’envoyer l’image. Vérifiez la configuration du stockage R2.`, status: 502 };
+    }
+  }
+}
 
 async function readCover(file: File) {
   if (file.type !== "image/webp" || file.size > COLLECTION_COVER_UPLOAD_LIMIT) return null;
@@ -354,16 +391,30 @@ async function handleUpsertCategory(req: NextRequest) {
       slug;
 
     const rawIconUrl = String(body?.iconUrl || "").trim();
-    const removeCover = body?.removeCover === true || body?.imageUrl === "";
-    const changingCover = cover !== null || removeCover;
+    const rawCoverUrl: unknown = body?.imageUrl;
+    const coverUrl = typeof rawCoverUrl === "string" && rawCoverUrl.trim()
+      ? parseCategoryCoverUrl(rawCoverUrl)
+      : null;
+    if (rawCoverUrl !== undefined &&
+        (typeof rawCoverUrl !== "string" || (rawCoverUrl.trim() && !coverUrl))) {
+      return NextResponse.json({ error: CATEGORY_COVER_URL_ERROR }, { status: 400 });
+    }
+    const removeCover = body?.removeCover === true || (typeof rawCoverUrl === "string" && !rawCoverUrl.trim());
+    if ((coverUrl && (cover !== null || removeCover)) || (cover !== null && removeCover)) {
+      return NextResponse.json({ error: "Choisissez une seule action pour l’image de couverture." }, { status: 400 });
+    }
+    const changingCover = cover !== null || coverUrl !== null || removeCover;
     let coverBytes: Buffer | undefined;
     if (cover !== null) {
-      const bytes = cover instanceof File && !removeCover ? await readCover(cover) : null;
+      const bytes = cover instanceof File ? await readCover(cover) : null;
       if (!bytes) {
         return NextResponse.json({ error: "L’image doit être un WebP fixe de 700 × 700 pixels maximum et de moins de 1 Mo." }, { status: 400 });
       }
-      if (!r2Configured || R2_BUCKET_NAME !== "teflook-media") {
-        return NextResponse.json({ error: "Le stockage Cloudflare R2 (teflook-media) doit être configuré." }, { status: 503 });
+      if (!r2Configured) {
+        const missing = ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PUBLIC_URL"]
+          .filter((name) => !process.env[name]?.trim());
+        const detail = missing.length ? `Variables manquantes (${missing.join(", ")}).` : "Vérifiez R2_PUBLIC_URL.";
+        return NextResponse.json({ error: `Cloudflare R2 : ${detail}` }, { status: 503 });
       }
       coverBytes = bytes;
     }
@@ -426,7 +477,7 @@ async function handleUpsertCategory(req: NextRequest) {
       previousCover = data.image_url;
     }
 
-    if (removeCover) dbPayload.image_url = "";
+    if (coverUrl || removeCover) dbPayload.image_url = coverUrl ?? "";
     const coverKey = coverBytes && `${COVER_PREFIX}${randomUUID()}.webp`;
     if (coverBytes && coverKey) {
       try {
@@ -437,8 +488,9 @@ async function handleUpsertCategory(req: NextRequest) {
           signal: AbortSignal.timeout(15_000),
         });
       } catch (error) {
-        console.error("[categories] Cloudflare R2 cover upload failed:", error);
-        return NextResponse.json({ error: "Impossible d’envoyer l’image vers Cloudflare R2." }, { status: 502 });
+        const { message, status } = describeCoverUploadError(error);
+        console.error("[categories] Cloudflare R2 cover upload failed:", message);
+        return NextResponse.json({ error: message }, { status });
       }
     }
 
@@ -446,7 +498,7 @@ async function handleUpsertCategory(req: NextRequest) {
       ? writeClient.from("categories").update(dbPayload).eq("id", targetRowId)
       : writeClient.from("categories").insert(dbPayload);
     if (targetRowId && changingCover) {
-      // Only remove the old object if this request actually replaced that version.
+      // Reject concurrent cover edits made since reading the current URL.
       write = previousCover === null ? write.is("image_url", null) : write.eq("image_url", previousCover);
     }
     const result = await write.select("*").maybeSingle();
@@ -482,10 +534,7 @@ async function handleUpsertCategory(req: NextRequest) {
     }
 
     revalidateStorefrontCategoryPaths();
-    const previousKey = previousCover && getR2ObjectKey(previousCover, "collections");
-    if (previousKey && previousKey.startsWith(COVER_PREFIX) && R2_BUCKET_NAME === "teflook-media") {
-      removeCoverObject(previousKey);
-    }
+    // Keep published R2 objects available because their URLs can be reused by other collections.
     const countsMap = await computeProductCountsByPillar(writeClient);
     const savedCategory: AdminCategory = mapDbRowToAdminCategory(
       result.data as Record<string, unknown>,

@@ -19,8 +19,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { getAdminCategories, type AdminCategory } from "@/lib/cod-service";
 import {
+  CATEGORY_COVER_URL_ERROR,
   CATEGORIES_STORAGE_KEY,
   fetchStorefrontCategories,
+  parseCategoryCoverUrl,
 } from "@/lib/categories-service";
 import {
   PILLAR_COLOR_PRESETS,
@@ -194,6 +196,7 @@ export default function AdminCategoriesPage() {
     setModalError(null);
     try {
       setCoverFile(await compressCollectionCover(file));
+      setFormData((previous) => ({ ...previous, imageUrl: "" }));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Impossible de préparer l’image de couverture.";
       setModalError(message);
@@ -251,6 +254,11 @@ export default function AdminCategoriesPage() {
     e.preventDefault();
     if (!formData.name.trim() || isSaving || isPreparingCover || isUploadingIcon) return;
 
+    if (coverUrlInvalid) {
+      setModalError(CATEGORY_COVER_URL_ERROR);
+      return;
+    }
+
     setIsSaving(true);
     setModalError(null);
 
@@ -267,7 +275,7 @@ export default function AdminCategoriesPage() {
       iconName: formData.iconName || "Target",
       iconUrl: iconMode === "custom" ? formData.iconUrl.trim() : "",
       badgeColor: formData.badgeColor || "#4B9393",
-      removeCover: !coverFile && !formData.imageUrl && Boolean(editingCategory?.imageUrl),
+      ...(!coverFile && coverUrlChanged ? { imageUrl: parsedCoverUrl ?? "" } : {}),
       itemCount: formData.itemCount,
       sortOrder: formData.sortOrder,
     };
@@ -288,7 +296,9 @@ export default function AdminCategoriesPage() {
 
       if (!res.ok || json?.error) {
         const errMsg =
-          json?.error || `Erreur serveur (${res.status}) lors de l'enregistrement.`;
+          typeof json?.error === "string" && json.error.trim()
+            ? json.error
+            : `Erreur serveur (${res.status}) lors de l'enregistrement.`;
         setModalError(errMsg);
         showToast(errMsg, "error");
         return;
@@ -381,7 +391,10 @@ export default function AdminCategoriesPage() {
   }
 
   const previewTheme = resolvePillarColorTheme(formData.badgeColor);
-  const coverSrc = coverPreview || formData.imageUrl;
+  const parsedCoverUrl = parseCategoryCoverUrl(formData.imageUrl);
+  const coverUrlChanged = formData.imageUrl.trim() !== (editingCategory?.imageUrl ?? "").trim();
+  const coverUrlInvalid = coverUrlChanged && Boolean(formData.imageUrl.trim()) && !parsedCoverUrl;
+  const coverSrc = coverPreview || parsedCoverUrl;
   const modalBusy = isSaving || isPreparingCover || isUploadingIcon;
 
   return (
@@ -538,17 +551,17 @@ export default function AdminCategoriesPage() {
               </button>
             </div>
 
+            {modalError && (
+              <div role="alert" className="mx-5 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+                <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                <span className="break-words min-w-0">{modalError}</span>
+              </div>
+            )}
+
             <form
               onSubmit={handleSave}
               className="p-5 space-y-4 text-xs overflow-y-auto flex-1"
             >
-              {modalError && (
-                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700 font-medium">
-                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                  <span>{modalError}</span>
-                </div>
-              )}
-
               {/* Live Storefront Card Preview */}
               <div className="rounded-xl border border-slate-200/80 bg-[#F7FAFA] p-3.5">
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2 text-center">
@@ -557,7 +570,7 @@ export default function AdminCategoriesPage() {
                 <div className="mx-auto max-w-[260px] rounded-2xl bg-white border border-slate-200/80 p-5 flex flex-col items-center text-center shadow-xs">
                   {coverSrc ? (
                     // eslint-disable-next-line @next/next/no-img-element -- Includes local blob previews.
-                    <img src={coverSrc} alt="" decoding="async" className="mb-3 aspect-square w-full rounded-lg object-contain" />
+                    <img src={coverSrc} alt="Couverture de la collection" decoding="async" referrerPolicy="no-referrer" className="mb-3 aspect-square w-full rounded-lg object-contain" />
                   ) : (
                     <div
                       className="w-full h-7 rounded-full flex items-center justify-center mb-3"
@@ -594,7 +607,7 @@ export default function AdminCategoriesPage() {
                     {isPreparingCover ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
                     {isPreparingCover ? "Optimisation de l’image…" : coverSrc ? "Remplacer l’image" : "Téléverser une image"}
                   </Button>
-                  {coverSrc && (
+                  {(coverFile || formData.imageUrl) && (
                     <Button type="button" variant="outline" onClick={() => {
                       clearPendingCover();
                       setFormData((previous) => ({ ...previous, imageUrl: "" }));
@@ -605,6 +618,29 @@ export default function AdminCategoriesPage() {
                   )}
                 </div>
                 <p className="text-muted-foreground">JPG, PNG ou WebP, 10 Mo maximum. L’image est envoyée à l’enregistrement.</p>
+                <label htmlFor="collection-cover-url" className="block pt-1 font-bold text-foreground">
+                  URL d'une image existante
+                </label>
+                <input
+                  id="collection-cover-url"
+                  type="text"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="https://..."
+                  value={formData.imageUrl}
+                  aria-invalid={coverUrlInvalid}
+                  aria-describedby={coverUrlInvalid ? "collection-cover-url-error" : undefined}
+                  onChange={(event) => {
+                    clearPendingCover();
+                    setFormData((previous) => ({ ...previous, imageUrl: event.target.value }));
+                    setModalError(null);
+                  }}
+                  className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-brand-teal aria-invalid:border-red-400"
+                />
+                {coverUrlInvalid && (
+                  <p id="collection-cover-url-error" className="text-red-700">{CATEGORY_COVER_URL_ERROR}</p>
+                )}
               </fieldset>
 
               <div>

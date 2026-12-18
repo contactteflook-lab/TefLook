@@ -3,6 +3,27 @@ import { resolveChildStoreCategory, type ChildStoreCategory } from "@/lib/tefloo
 
 export const CATEGORIES_STORAGE_KEY = "teflook_admin_categories_v2";
 
+export const CATEGORY_COVER_URL_ERROR = "Saisissez une URL HTTPS valide vers une image au format autre que SVG.";
+
+export function parseCategoryCoverUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!/^https:\/\/[^/\\?#]/i.test(trimmed) || /[\s\\\x00-\x1f\x7f]/.test(trimmed)) return null;
+
+  try {
+    const url = new URL(trimmed);
+    const path = decodeURIComponent(url.pathname);
+    const query = decodeURIComponent(url.search);
+    if (url.protocol !== "https:" || url.username || url.password ||
+        /\.svgz?(?:$|[^\w.-])/i.test(path) ||
+        /(?:\.svgz?(?:$|[^\w.-])|image\/svg\+xml|[?&][^=&#]+=svgz?(?:[&#]|$))/i.test(query)) {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeSlug(value: string): string {
   return value
     .trim()
