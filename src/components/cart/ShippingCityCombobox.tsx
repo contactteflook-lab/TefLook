@@ -9,6 +9,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export interface ShippingCityComboboxProps {
+  inputId: string;
   value: string;
   onChange: (cityValue: string, isCustomOther: boolean) => void;
   shippingSettings: ShippingSettings;
@@ -32,6 +33,7 @@ function normalizeSearchToken(raw: string): string {
 }
 
 export function ShippingCityCombobox({
+  inputId,
   value,
   onChange,
   shippingSettings,
@@ -48,6 +50,8 @@ export function ShippingCityCombobox({
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customCityInputRef = useRef<HTMLInputElement>(null);
+  const listboxId = `${inputId}-options`;
+  const customCityId = `${inputId}-custom`;
 
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState(value || "");
@@ -206,7 +210,9 @@ export function ShippingCityCombobox({
     : "Autre ville (non listée)";
 
   return (
-    <div ref={containerRef} className="relative space-y-2">
+    <div ref={containerRef} className="relative space-y-2" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+    }}>
       {/* Main Searchable City Combobox */}
       <div
         className={cn(
@@ -220,11 +226,13 @@ export function ShippingCityCombobox({
 
         <input
           ref={searchInputRef}
+          id={inputId}
           type="text"
           role="combobox"
           aria-expanded={isOpen}
           aria-autocomplete="list"
-          aria-controls="shipping-city-listbox"
+          aria-controls={isOpen ? listboxId : undefined}
+          aria-activedescendant={isOpen ? `${listboxId}-${highlightedIndex}` : undefined}
           required={required && !isOtherSelected}
           placeholder={
             placeholder ||
@@ -298,8 +306,9 @@ export function ShippingCityCombobox({
       {/* Searchable Dropdown Menu */}
       {isOpen && (
         <div
-          id="shipping-city-listbox"
+          id={listboxId}
           role="listbox"
+          aria-label={isAr ? "المدن" : "Villes"}
           className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-64 overflow-y-auto rounded-xl border border-[#4B9393]/25 bg-white shadow-xl py-1.5 animate-in fade-in slide-in-from-top-1 duration-150"
         >
           {filteredCities.length > 0 ? (
@@ -315,12 +324,12 @@ export function ShippingCityCombobox({
                   key={item.city}
                   type="button"
                   role="option"
+                  id={`${listboxId}-${idx}`}
+                  tabIndex={-1}
                   aria-selected={isSelected}
                   onMouseEnter={() => setHighlightedIndex(idx)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handleSelectConfiguredCity(item.city);
-                  }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSelectConfiguredCity(item.city)}
                   className={cn(
                     "w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm transition-colors cursor-pointer text-start",
                     isHighlighted ? "bg-[#F3EFE6]/75" : "hover:bg-[#F3EFE6]/50",
@@ -371,12 +380,12 @@ export function ShippingCityCombobox({
             <button
               type="button"
               role="option"
+              id={`${listboxId}-${filteredCities.length}`}
+              tabIndex={-1}
               aria-selected={isOtherSelected}
               onMouseEnter={() => setHighlightedIndex(filteredCities.length)}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                handleSelectOtherCity();
-              }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleSelectOtherCity}
               className={cn(
                 "w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm transition-colors cursor-pointer text-start",
                 highlightedIndex === filteredCities.length
@@ -409,7 +418,7 @@ export function ShippingCityCombobox({
       {isOtherSelected && (
         <div className="pt-1 space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
           <label
-            htmlFor="cod-custom-other-city"
+            htmlFor={customCityId}
             className="block text-xs font-bold text-[#1A3C34]"
           >
             {isAr
@@ -422,7 +431,7 @@ export function ShippingCityCombobox({
             </div>
             <input
               ref={customCityInputRef}
-              id="cod-custom-other-city"
+              id={customCityId}
               type="text"
               required={required}
               value={value}

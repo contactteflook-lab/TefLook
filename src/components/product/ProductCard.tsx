@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Check, LoaderCircle, ShoppingBag, Star, Tag } from "lucide-react";
 import { useCartStore } from "@/lib/shopify-cart";
@@ -9,6 +10,7 @@ import { useTefLookLanguage } from "@/lib/teflook-language";
 import { getLocalizedProduct } from "@/lib/product-localization";
 import { formatAgeBracketLabel, normalizeProductAgeRanges } from "@/lib/cod-service";
 import { cn } from "@/lib/utils";
+import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
 
 export interface ProductCardProps {
   product: ShopifyProduct;
@@ -88,7 +90,7 @@ export function ProductCard({ product, onAdded, onNotice }: ProductCardProps) {
     if (hasDiscount && discountPercent > 0) {
       return {
         text: isAr ? `وفّر ${discountPercent}%` : `ÉCONOMISEZ ${discountPercent}%`,
-        bgClass: "bg-brand-orange",
+        bgClass: "bg-brand-orange text-[#102820]",
         showTagIcon: true,
       };
     }
@@ -170,20 +172,28 @@ export function ProductCard({ product, onAdded, onNotice }: ProductCardProps) {
       <Link
         href={`/product/${product.handle}`}
         aria-label={localized.title}
-        className="w-full aspect-square flex items-center justify-center overflow-hidden rounded-xl mb-2.5 sm:mb-4 bg-[#F9F8F6]"
+        className="relative w-full aspect-square flex items-center justify-center overflow-hidden rounded-xl mb-2.5 sm:mb-4 bg-[#F9F8F6]"
       >
         {image ? (
-          <img
+          <Image
             src={image.url}
             alt={image.altText || localized.title}
+            fill
+            sizes="(min-width: 1240px) 236px, (min-width: 1024px) 25vw, 50vw"
+            unoptimized={!canOptimizeStorefrontImage(image.url)}
             loading="lazy"
+            decoding="async"
             className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         ) : (
           <div className="grid size-full place-items-center bg-[#F9F8F6] text-[#4b9797]">
-            <img
+            <Image
               src="/images/teflook-logo.png"
               alt={localized.title}
+              width={64}
+              height={64}
+              loading="lazy"
+              decoding="async"
               className="size-12 sm:size-16 rounded-xl opacity-50 object-contain"
             />
           </div>

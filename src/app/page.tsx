@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   Check,
@@ -24,7 +23,7 @@ import {
   applyProductFilterAndSort,
   type ProductFilterState,
 } from "@/components/product/ProductFilterSortBar";
-import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
+import { LazyCODCheckoutModal } from "@/components/cart/LazyCODCheckoutModal";
 import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import { CartDrawerUpsell } from "@/components/upsell/StorefrontUpsells";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
@@ -63,16 +62,6 @@ const formatPrice = (
     currency: price.currencyCode,
     maximumFractionDigits: 2,
   }).format(Number(price.amount));
-
-const HERO_SLIDES = [
-  {
-    id: "mother-child-connection",
-    desktopImage: "/images/teflook-desktop-1920x800.webp",
-    mobileImage: "/images/teflook-mobile-1080x1350.webp",
-    altFr: "TefLook - Mère et enfant partageant un moment de joie et d'épanouissement",
-    altAr: "تيفلوك - أم وطفلتها في لحظة فرح ونمو معاً",
-  },
-] as const;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -237,34 +226,21 @@ function TefLookStorefront() {
         aria-label={locale === "ar" ? "الواجهة الرئيسية" : "Bannière principale"}
       >
         <div className="relative w-full h-[70dvh] sm:h-[520px] md:h-[480px] lg:h-[580px] xl:h-[640px] 2xl:h-[720px] overflow-hidden pb-16 sm:pb-20 lg:pb-24">
-          {HERO_SLIDES.map((slide) => {
-            const altText = locale === "ar" ? slide.altAr : slide.altFr;
-            return (
-              <React.Fragment key={slide.id}>
-                {/* Desktop Hero Banner (1920x800 landscape) */}
-                <Image
-                  src={slide.desktopImage}
-                  alt={altText}
-                  fill
-                  priority
-                  quality={100}
-                  sizes="100vw"
-                  className="hidden md:block object-cover object-center opacity-100"
-                />
-
-                {/* Mobile Hero Banner (1080x1350 portrait) */}
-                <Image
-                  src={slide.mobileImage}
-                  alt={altText}
-                  fill
-                  priority
-                  quality={100}
-                  sizes="100vw"
-                  className="block md:hidden object-cover object-[35%_center] sm:object-[50%_42%] opacity-100"
-                />
-              </React.Fragment>
-            );
-          })}
+          <h1 className="sr-only">
+            {locale === "ar" ? "تيفلوك — ألعاب وأدوات لتنمية الطفل" : "TefLook — Jeux et outils pour le développement de l’enfant"}
+          </h1>
+          <picture>
+            <source media="(min-width: 48rem)" srcSet="/images/teflook-desktop-1920x800.webp" />
+            {/* The two art-directed crops are already compressed WebP assets. */}
+            <img
+              src="/images/teflook-mobile-1080x1350.webp"
+              alt={locale === "ar"
+                ? "تيفلوك - أم وطفلتها في لحظة فرح ونمو معاً"
+                : "TefLook - Mère et enfant partageant un moment de joie et d'épanouissement"}
+              fetchPriority="high"
+              className="absolute inset-0 size-full object-cover object-[35%_center] sm:object-[50%_42%] md:object-center"
+            />
+          </picture>
 
           {/* Subtle Deep-Forest Bottom Scrim for Scroll-Cue Contrast on Bright Photo */}
           <div
@@ -513,7 +489,7 @@ function TefLookStorefront() {
       />
 
       {/* Cash on Delivery Modal */}
-      <CODCheckoutModal open={isCODModalOpen} onOpenChange={setIsCODModalOpen} />
+      <LazyCODCheckoutModal open={isCODModalOpen} onOpenChange={setIsCODModalOpen} />
 
       {/* Toast Notification */}
       <CartNoticeToast

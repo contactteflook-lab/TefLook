@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Banknote,
@@ -27,7 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
-import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
+import { LazyCODCheckoutModal } from "@/components/cart/LazyCODCheckoutModal";
 import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import {
   CartDrawerUpsell,
@@ -50,7 +52,6 @@ import {
 } from "@/lib/teflook-categories";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { getLocalizedProduct } from "@/lib/product-localization";
-import { ProductReviewsSection } from "@/components/product/ProductReviewsSection";
 import type { ProductRatingSummary } from "@/lib/reviews-service";
 import { ProductInfoTabs } from "@/components/product/ProductInfoTabs";
 import { ProductCard } from "@/components/product/ProductCard";
@@ -69,6 +70,11 @@ import {
 } from "@/lib/product-page-content";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import { cn } from "@/lib/utils";
+import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
+
+const ProductReviewsSection = dynamic(() => import("./ProductReviewsSection").then((mod) => mod.ProductReviewsSection), {
+  ssr: false,
+});
 
 interface ProductDetailViewProps {
   product: ShopifyProduct;
@@ -100,6 +106,20 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   const safeImageIndex =
     images.length > 0 ? Math.min(selectedImageIndex, images.length - 1) : 0;
   const activeImage = images[safeImageIndex];
+  const mainImageSrc = activeImage?.url || "/images/Untitled Design.png";
+  const reviewsSectionRef = useRef<HTMLElement>(null);
+  const [showReviews, setShowReviews] = useState(false);
+
+  useEffect(() => {
+    const section = reviewsSectionRef.current;
+    if (!section || showReviews) return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setShowReviews(true);
+    }, { rootMargin: "600px 0px" });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [showReviews]);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
@@ -400,17 +420,22 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     }
                   }}
                 >
-                  <img
-                    key={activeImage?.url || "fallback-product-img"}
-                    src={activeImage?.url || "/images/Untitled Design.png"}
+                  <Image
+                    key={mainImageSrc}
+                    src={mainImageSrc}
                     alt={activeImage?.altText || localized.title}
+                    fill
+                    sizes="(min-width: 1240px) 535px, (min-width: 1024px) calc((100vw - 144px) / 2), (min-width: 640px) calc(100vw - 78px), calc(100vw - 54px)"
+                    unoptimized={!canOptimizeStorefrontImage(mainImageSrc)}
+                    loading="eager"
+                    fetchPriority={safeImageIndex === 0 ? "high" : undefined}
                     className="size-full object-cover animate-in fade-in duration-300 transition-transform duration-500 group-hover:scale-105"
                   />
 
                   {/* Subtle Top Badges: Promo + Age Range */}
                   <div className="absolute top-3.5 start-3.5 flex flex-wrap items-center gap-2">
                     {discountPercent && (
-                      <span className="rounded-full bg-[#F67D56] px-3 py-1 font-sans text-xs font-bold uppercase tracking-wider text-white shadow-sm">
+                      <span className="rounded-full bg-[#F67D56] px-3 py-1 font-sans text-xs font-bold uppercase tracking-wider text-[#102820] shadow-sm">
                         -{discountPercent}%
                       </span>
                     )}
@@ -487,9 +512,14 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                           : "border-[#4B9393]/15 opacity-75 hover:opacity-100 hover:border-[#4B9393]/50"
                       )}
                     >
-                      <img
+                      <Image
                         src={img.url}
                         alt={`${localized.title} - ${index + 1}`}
+                        fill
+                        sizes="(min-width: 640px) 76px, 60px"
+                        unoptimized={!canOptimizeStorefrontImage(img.url)}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     </button>
@@ -535,6 +565,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               {isMounted && liveRatingSummary.reviewsCount > 0 && (
                 <a
                   href="#avis-clients"
+                  onClick={() => setShowReviews(true)}
                   className="inline-flex items-center gap-2 font-sans text-xs font-medium text-[#1A3C34]/80 hover:text-[#4B9393] transition-colors"
                 >
                   <div className="flex items-center gap-0.5 text-[#FCC846]">
@@ -672,7 +703,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                         )}
                       >
                         {pack.badge && (
-                          <span className="absolute -top-2.5 end-3 rounded-full bg-[#F67D56] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-2xs">
+                          <span className="absolute -top-2.5 end-3 rounded-full bg-[#F67D56] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#102820] shadow-2xs">
                             {pack.badge}
                           </span>
                         )}
@@ -691,6 +722,8 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                             <img
                               src={pack.thumbnail_url}
                               alt={pack.label}
+                              loading="lazy"
+                              decoding="async"
                               className="h-11 w-11 shrink-0 rounded-xl border border-[#1A3C34]/10 object-cover bg-[#FAF8F5]"
                             />
                           )}
@@ -806,7 +839,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                 type="button"
                 onClick={handleDirectCodCheckout}
                 disabled={!isAvailable}
-                className="h-auto w-full rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] py-4 px-6 font-sans text-sm sm:text-base font-bold text-white shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                className="h-auto w-full rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] py-4 px-6 font-sans text-sm sm:text-base font-bold text-[#102820] shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
               >
                 {locale === "ar"
                   ? `اطلب الآن — الدفع عند الاستلام • ${effectiveTotalMad} درهم`
@@ -993,6 +1026,8 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     <img
                       src={pageContent.showcase_image_url}
                       alt={localized.title}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-auto max-h-[460px] object-contain mx-auto"
                     />
                   </div>
@@ -1157,6 +1192,8 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   <img
                     src={pageContent.spotlight_image_url}
                     alt={pageContent.spotlight_headline || localized.title}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-auto max-h-[420px] object-contain mx-auto"
                   />
                 </div>
@@ -1236,13 +1273,15 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
         </section>
 
         {/* 9. Customer Reviews Section (Cream background, real data only) */}
-        <section className="store-shell py-8 sm:py-12">
-          <ProductReviewsSection
-            productId={product.id}
-            productHandle={product.handle}
-            productTitle={localized.title}
-            onSummaryCalculated={handleSummaryCalculated}
-          />
+        <section id="avis-clients" ref={reviewsSectionRef} className="store-shell py-8 sm:py-12">
+          {showReviews && (
+            <ProductReviewsSection
+              productId={product.id}
+              productHandle={product.handle}
+              productTitle={localized.title}
+              onSummaryCalculated={handleSummaryCalculated}
+            />
+          )}
         </section>
 
         {/* 6. Product FAQ Section (White background, dynamic /api/faqs) */}
@@ -1301,7 +1340,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
             <Button
               type="button"
               onClick={scrollToOrderBox}
-              className="shrink-0 rounded-xl bg-[#F67D56] hover:bg-[#e56b43] px-4 py-2.5 text-xs font-bold text-white shadow-sm cursor-pointer"
+              className="shrink-0 rounded-xl bg-[#F67D56] hover:bg-[#e56b43] px-4 py-2.5 text-xs font-bold text-[#102820] shadow-sm cursor-pointer"
             >
               {locale === "ar"
                 ? "اطلب — الدفع عند الاستلام"
@@ -1325,7 +1364,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
       />
 
       {/* Cash on Delivery Modal */}
-      <CODCheckoutModal
+      <LazyCODCheckoutModal
         open={isCODModalOpen}
         onOpenChange={(open) => {
           setIsCODModalOpen(open);

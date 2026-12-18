@@ -222,7 +222,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
               target="_blank"
               rel="noopener noreferrer"
               className={cn(
-                "inline-flex h-13 items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#1ebe5d]",
+                "inline-flex h-13 items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-5 text-sm font-bold text-[#102820] shadow-sm transition-colors hover:bg-[#1ebe5d]",
                 !confirmed && order.status !== "pending" && !inactive && "sm:col-span-2"
               )}
             >

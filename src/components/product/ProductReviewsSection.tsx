@@ -496,7 +496,6 @@ export function ProductReviewsSection({
 
   return (
     <section
-      id="avis-clients"
       dir={direction}
       className={cn("mt-14 sm:mt-20 border-t border-border pt-12 sm:pt-16", className)}
       aria-label={t("reviews.title")}

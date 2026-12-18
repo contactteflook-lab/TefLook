@@ -319,6 +319,7 @@ export const getCachedPublicCategoriesData = unstable_cache(
     const seen = new Set<string>();
     const result: AdminCategory[] = [];
     for (const row of catRes.data) {
+      if (row.is_active === false) continue;
       const mapped = mapDbRowToAdminCategory(row, countsMap);
       const key =
         resolveChildStoreCategory(mapped.pillarKey || mapped.slug || mapped.name) ||
@@ -330,7 +331,7 @@ export const getCachedPublicCategoriesData = unstable_cache(
 
     return result;
   },
-  ["public-categories-v1"],
+  ["public-categories-v2"],
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.categories, CACHE_TAGS.products],

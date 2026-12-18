@@ -4,6 +4,7 @@ import { mapItemToShopifyProduct } from "@/lib/shopify-storefront";
 import { getCachedPublicProductsData } from "@/lib/storefront-cache";
 import { matchesProductCategory } from "@/lib/teflook-categories";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
+import { productPath, STOREFRONT_ORIGIN, STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 
 export const revalidate = 300;
 
@@ -53,20 +54,27 @@ export async function generateMetadata({
     };
   }
 
+  const title = `${product.title} — TefLook`;
+  const description = product.description;
+  const url = productPath(product.handle);
+  const images = productImageUrls(product.images.edges.map(({ node }) => node.url));
+  const shareImages = images.length ? [{ url: images[0], alt: product.title }] : [STOREFRONT_SHARE_IMAGE];
+
   return {
-    title: `${product.title} — TefLook`,
-    description: product.description,
-    openGraph: {
-      title: `${product.title} — TefLook`,
-      description: product.description,
-      images: [
-        {
-          url: product.images.edges[0]?.node?.url || "/images/teflook-mark.png",
-          alt: product.title,
-        },
-      ],
-    },
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title, description, url, images: shareImages, siteName: "TefLook", type: "website" },
+    twitter: { card: "summary_large_image", title, description, images: shareImages },
   };
+}
+
+function productImageUrls(sources: string[]) {
+  return [...new Set(sources.flatMap((src) => {
+    if (!URL.canParse(src, STOREFRONT_ORIGIN)) return [];
+    const url = new URL(src, STOREFRONT_ORIGIN);
+    return url.protocol === "https:" || url.protocol === "http:" ? [url.href] : [];
+  }))];
 }
 
 export default async function ProductPage({
@@ -81,5 +89,34 @@ export default async function ProductPage({
     notFound();
   }
 
-  return <ProductDetailView product={product} relatedProducts={relatedProducts} />;
+  const url = `${STOREFRONT_ORIGIN}${productPath(product.handle)}`;
+  const availableVariant = product.variants.edges.find(({ node }) => node.availableForSale)?.node;
+  const price = Number((availableVariant ?? product.variants.edges[0]?.node)?.price.amount ?? product.priceRange.minVariantPrice.amount);
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${url}#product`,
+    url,
+    name: product.title,
+    description: product.description || undefined,
+    image: productImageUrls(product.images.edges.map(({ node }) => node.url)),
+    sku: product.sku,
+    brand: { "@type": "Brand", name: product.vendor },
+    offers: Number.isFinite(price) && price >= 0 ? {
+      "@type": "Offer",
+      url,
+      price,
+      priceCurrency: "MAD",
+      availability: availableVariant ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+    } : undefined,
+  };
+
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{
+        __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+      }} />
+      <ProductDetailView product={product} relatedProducts={relatedProducts} />
+    </>
+  );
 }

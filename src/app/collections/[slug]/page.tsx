@@ -8,9 +8,11 @@ import {
 } from "@/lib/storefront-cache";
 import {
   getChildStoreCategoryConfig,
+  getCollectionSlug,
   resolveChildStoreCategory,
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
+import { collectionPath } from "@/lib/storefront-seo";
 
 export const revalidate = 300;
 
@@ -18,15 +20,16 @@ async function resolveSlugFromDatabase(slug: string): Promise<{
   category: ChildStoreCategory | null;
   name?: string;
   description?: string;
+  slug?: string;
+  imageUrl?: string;
 }> {
   const staticResolved = resolveChildStoreCategory(slug);
   try {
     const categories = await getCachedPublicCategoriesData();
-    const matched = categories.find(
-      (c) =>
-        c.slug.toLowerCase() === slug.toLowerCase() ||
+    const matched = categories.find((c) => c.slug.toLowerCase() === slug.toLowerCase()) ||
+      (staticResolved && categories.find((c) =>
         resolveChildStoreCategory(c.pillarKey || c.slug || c.name) === staticResolved
-    );
+      ));
     if (matched) {
       const cat =
         staticResolved ||
@@ -36,6 +39,8 @@ async function resolveSlugFromDatabase(slug: string): Promise<{
         category: cat,
         name: matched.name,
         description: matched.description,
+        slug: matched.slug,
+        imageUrl: matched.imageUrl,
       };
     }
   } catch {
@@ -60,10 +65,17 @@ export async function generateMetadata({
   }
 
   const config = getChildStoreCategoryConfig(resolved.category);
+  const title = `${resolved.name || config.titleFr} — Collections TefLook`;
+  const description = resolved.description || config.descFr;
+  const url = collectionPath(resolved.slug || getCollectionSlug(resolved.category));
+  const images = [{ url: resolved.imageUrl || config.imageUrl, alt: resolved.name || config.titleFr }];
 
   return {
-    title: `${resolved.name || config.titleFr} — Collections TefLook`,
-    description: resolved.description || config.descFr,
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title, description, url, images, siteName: "TefLook", type: "website" },
+    twitter: { card: "summary_large_image", title, description, images },
   };
 }
 

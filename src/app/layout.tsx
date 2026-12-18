@@ -15,6 +15,7 @@ import { TrackingScripts } from "@/components/analytics/TrackingScripts";
 import { StorageResetter } from "@/components/system/StorageResetter";
 import { getCachedTrackingPixelsData } from "@/lib/storefront-cache";
 import { extractMetaTagsFromHtml } from "@/lib/tracking-pixels";
+import { STOREFRONT_ORIGIN, STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 
 const bricolageGrotesque = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -45,7 +46,7 @@ const ibmPlexSansArabic = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://teflook.com"),
+  metadataBase: new URL(STOREFRONT_ORIGIN),
   title: "TefLook | Développement, Éveil & Protection de l'Enfant",
   description:
     "Maison TefLook : Favoriser le développement et la connexion de l'enfant. Kits de sécurité domestique certifiés, jouets d'éveil sensoriel Montessori et jeux de connexion parent-enfant.",
@@ -70,15 +71,9 @@ export const metadata: Metadata = {
     siteName: "TefLook",
     locale: "fr_FR",
     type: "website",
-    images: [
-      {
-        url: "/images/teflook-brand-horizontal.png",
-        width: 1200,
-        height: 630,
-        alt: "TefLook - Développement & Connexion de l'Enfant",
-      },
-    ],
+    images: [STOREFRONT_SHARE_IMAGE],
   },
+  twitter: { card: "summary_large_image", images: [STOREFRONT_SHARE_IMAGE] },
 };
 
 export default async function RootLayout({

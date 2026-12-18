@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   LoaderCircle,
   Package,
@@ -78,6 +78,9 @@ export function CODCheckoutModal({
   const currentDirection = isMounted ? direction : "ltr";
   const isAr = currentLocale === "ar";
 
+  const checkoutId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const checkoutItems: Array<CODOrderItem & { variantId: string }> = directItem
     ? [{ ...directItem, variantId: directItem.variantId ?? "var-" + directItem.productId }]
@@ -160,6 +163,7 @@ export function CODCheckoutModal({
   }, []);
 
   useEffect(() => {
+    if (!open) return;
     const refreshSettings = () => {
       fetchSiteSettings().then((s) => {
         if (s?.shipping_settings) {
@@ -260,7 +264,23 @@ export function CODCheckoutModal({
     [fieldsConfig]
   );
 
-  if (!open) return null;
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+
+    const previouslyFocused = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (previouslyFocused === document.body || !previouslyFocused?.isConnected) {
+        document.getElementById("storefront-cart-toggle")?.focus();
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && errorMsg) errorRef.current?.focus();
+  }, [open, errorMsg]);
 
   function setValue(key: string, value: string | boolean) {
     setFieldValues((prev) => ({ ...prev, [key]: value }));
@@ -495,10 +515,21 @@ export function CODCheckoutModal({
 
   const addonBoxClass = getAddonBoxClass(isAr);
 
+  if (!open) return <dialog ref={dialogRef} />;
+
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       dir={currentDirection}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      lang={currentLocale}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${checkoutId}-title`}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
+      className="fixed inset-0 z-50 m-0 h-dvh max-h-none w-full max-w-none items-center justify-center overflow-y-auto bg-transparent p-3 text-inherit backdrop:bg-transparent open:flex sm:p-4"
     >
       {/* Backdrop */}
       <div
@@ -516,7 +547,7 @@ export function CODCheckoutModal({
               <ShoppingBag size={18} />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-bold text-[#1A3C34] leading-snug">
+              <h2 id={`${checkoutId}-title`} className="font-display text-base sm:text-lg font-bold text-[#1A3C34] leading-snug">
                 {isAr
                   ? "يرجى ملء الاستمارة للطلب"
                   : "Veuillez remplir le formulaire pour commander"}
@@ -543,12 +574,14 @@ export function CODCheckoutModal({
           onSubmit={handleSubmit}
           className="p-5 sm:p-6 space-y-4 max-h-[80vh] overflow-y-auto"
         >
-          {errorMsg && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 font-medium flex items-center gap-2">
-              <X size={15} className="shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+          <div ref={errorRef} tabIndex={-1} className={errorMsg ? undefined : "sr-only"} aria-live="polite" aria-atomic="true">
+            {errorMsg && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 font-medium flex items-center gap-2">
+                <X size={15} className="shrink-0" aria-hidden="true" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+          </div>
 
           {/* 1. Compact Horizontal Product Summary Row(s) with Floating Quantity Badge */}
           {checkoutItems.length > 0 && (
@@ -689,6 +722,7 @@ export function CODCheckoutModal({
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
+                    aria-label={isAr ? "كود الخصم" : "Code promo"}
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                     placeholder={isAr ? "كود الخصم (اختياري)" : "Code promo (optionnel)"}
@@ -737,6 +771,7 @@ export function CODCheckoutModal({
                   ? field.placeholder_ar || field.placeholder_fr
                   : field.placeholder_fr || field.placeholder_ar;
                 const rawValue = fieldValues[field.field_key];
+                const fieldId = `${checkoutId}-field-${field.id}`;
 
                 if (field.field_type === "checkbox") {
                   const checked = Boolean(rawValue);
@@ -827,7 +862,7 @@ export function CODCheckoutModal({
                 ) {
                   return (
                     <div key={field.id}>
-                      <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                      <label htmlFor={fieldId} className="block text-xs font-bold text-[#1A3C34] mb-1">
                         {label}{" "}
                         {field.is_required && (
                           <span className="text-[#F67D56]">*</span>
@@ -838,6 +873,7 @@ export function CODCheckoutModal({
                           <CheckoutFieldAddonIcon field={field} size={16} />
                         </div>
                         <input
+                          id={fieldId}
                           type="tel"
                           inputMode="tel"
                           dir="ltr"
@@ -860,13 +896,14 @@ export function CODCheckoutModal({
                 if (field.field_key === "city") {
                   return (
                     <div key={field.id}>
-                      <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                      <label htmlFor={fieldId} className="block text-xs font-bold text-[#1A3C34] mb-1">
                         {label}{" "}
                         {field.is_required && (
                           <span className="text-[#F67D56]">*</span>
                         )}
                       </label>
                       <ShippingCityCombobox
+                        inputId={fieldId}
                         value={String(rawValue ?? "")}
                         onChange={(cityVal, isOther) => {
                           setIsOtherCitySelected(isOther);
@@ -907,7 +944,7 @@ export function CODCheckoutModal({
 
                   return (
                     <div key={field.id}>
-                      <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                      <label htmlFor={fieldId} className="block text-xs font-bold text-[#1A3C34] mb-1">
                         {label}{" "}
                         {field.is_required && (
                           <span className="text-[#F67D56]">*</span>
@@ -918,6 +955,7 @@ export function CODCheckoutModal({
                           <CheckoutFieldAddonIcon field={field} size={16} />
                         </div>
                         <select
+                          id={fieldId}
                           required={field.is_required}
                           value={selectValue}
                           onChange={(e) =>
@@ -951,7 +989,7 @@ export function CODCheckoutModal({
                 if (field.field_type === "textarea") {
                   return (
                     <div key={field.id}>
-                      <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                      <label htmlFor={fieldId} className="block text-xs font-bold text-[#1A3C34] mb-1">
                         {label}{" "}
                         {field.is_required && (
                           <span className="text-[#F67D56]">*</span>
@@ -962,6 +1000,7 @@ export function CODCheckoutModal({
                           <CheckoutFieldAddonIcon field={field} size={16} />
                         </div>
                         <textarea
+                          id={fieldId}
                           required={field.is_required}
                           rows={2}
                           placeholder={placeholder}
@@ -996,7 +1035,7 @@ export function CODCheckoutModal({
 
                 return (
                   <div key={field.id}>
-                    <label className="block text-xs font-bold text-[#1A3C34] mb-1">
+                    <label htmlFor={fieldId} className="block text-xs font-bold text-[#1A3C34] mb-1">
                       {label}{" "}
                       {field.is_required && (
                         <span className="text-[#F67D56]">*</span>
@@ -1007,6 +1046,7 @@ export function CODCheckoutModal({
                         <CheckoutFieldAddonIcon field={field} size={16} />
                       </div>
                       <input
+                        id={fieldId}
                         type={inputType}
                         inputMode={inputMode}
                         required={field.is_required}
@@ -1036,7 +1076,7 @@ export function CODCheckoutModal({
             <Button
               type="submit"
               disabled={isSubmitting || checkoutItems.length === 0}
-              className="h-auto bg-[#F67D56] hover:bg-[#e56c45] text-white font-bold py-4 px-6 rounded-xl shadow-md transition-all w-full flex items-center justify-center gap-2.5 text-sm sm:text-base cursor-pointer disabled:opacity-50"
+              className="h-auto bg-[#F67D56] hover:bg-[#e56c45] text-[#102820] font-bold py-4 px-6 rounded-xl shadow-md transition-all w-full flex items-center justify-center gap-2.5 text-sm sm:text-base cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
                 <LoaderCircle className="animate-spin size-5" />
@@ -1068,6 +1108,6 @@ export function CODCheckoutModal({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

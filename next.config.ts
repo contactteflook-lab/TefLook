@@ -4,6 +4,22 @@ const r2PublicUrl = process.env.R2_PUBLIC_URL?.trim();
 const r2PublicOrigin = r2PublicUrl && URL.canParse(r2PublicUrl) ? new URL(r2PublicUrl) : null;
 
 const nextConfig: NextConfig = {
+  ...(r2PublicOrigin?.protocol === "https:" ? {
+    env: {
+      NEXT_PUBLIC_STOREFRONT_R2_IMAGE_BASE: `${r2PublicOrigin.origin}${r2PublicOrigin.pathname.replace(/\/+$/, "")}/`,
+    },
+  } : {}),
+  async headers() {
+    return [{
+      source: "/:path((?!tl-k9x4m-control-7v2p(?:/|$)|(?:api/)?admin(?:/|$)|dashboard(?:/|$)).*)",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      ],
+    }];
+  },
   images: {
     qualities: [75, 100],
     remotePatterns: [

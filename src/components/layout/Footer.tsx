@@ -269,7 +269,7 @@ export function Footer() {
                   type="submit"
                   disabled={isSubmittingNewsletter}
                   className={cn(
-                    "mt-3 w-full rounded-2xl bg-[#F67D56] hover:bg-[#E06740] active:scale-[0.99] py-3.5 px-6 font-display font-semibold text-white text-[15px] shadow-sm transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#4B9393] focus-visible:ring-white cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70",
+                    "mt-3 w-full rounded-2xl bg-[#F67D56] hover:bg-[#E06740] active:scale-[0.99] py-3.5 px-6 font-display font-semibold text-[#102820] text-[15px] shadow-sm transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#4B9393] focus-visible:ring-white cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70",
                     isAr && "font-sans"
                   )}
                 >

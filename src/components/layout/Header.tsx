@@ -318,6 +318,7 @@ export function Header({
             <button
               type="button"
               onClick={onOpenCart}
+              id="storefront-cart-toggle"
               aria-label={`${t("a11y.cart")}, ${count}`}
               className="relative w-10 h-10 rounded-xl flex items-center justify-center text-[#1A3C34] hover:bg-white hover:text-[#F67D56] border border-transparent hover:border-[#4B9393]/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9393] cursor-pointer"
             >
