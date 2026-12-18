@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Package, Search, Sparkles, X } from "lucide-react";
 import type { AdminProduct } from "@/lib/cod-service";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,7 @@ export function ProductCombobox({
   className,
   ariaLabel = "Sélectionner un produit",
 }: ProductComboboxProps) {
+  const popupId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -168,6 +169,7 @@ export function ProductCombobox({
         role="combobox"
         tabIndex={0}
         aria-expanded={isOpen}
+        aria-controls={isOpen ? popupId : undefined}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
         onClick={() => setIsOpen((prev) => !prev)}
@@ -232,6 +234,7 @@ export function ProductCombobox({
       {/* Dropdown Panel */}
       {isOpen && (
         <div
+          id={popupId}
           role="listbox"
           className="absolute left-0 right-0 top-[calc(100%+6px)] z-[70] md:min-w-[270px] rounded-2xl border border-[#3D998A]/25 bg-white shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150"
         >

@@ -262,7 +262,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
               <button
                 type="button"
                 onClick={() => setIsFullScreen((v) => !v)}
-                className="size-7 rounded-lg bg-white/15 hover:bg-white/25 grid place-items-center cursor-pointer"
+                className="size-7 rounded-lg hover:bg-[var(--admin-accent-soft)] grid place-items-center cursor-pointer"
                 title={isFullScreen ? "Réduire" : "Agrandir"}
                 aria-label={isFullScreen ? "Réduire" : "Agrandir"}
               >
@@ -271,7 +271,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="size-7 rounded-lg bg-white/15 hover:bg-white/25 grid place-items-center cursor-pointer"
+                className="size-7 rounded-lg hover:bg-[var(--admin-accent-soft)] grid place-items-center cursor-pointer"
                 aria-label="Fermer"
               >
                 <X size={14} />
@@ -279,7 +279,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#3D998A]/15 px-3 py-2">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
             <button
               type="button"
               aria-expanded={historyOpen}
@@ -290,8 +290,8 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                 if (!historyOpen) void loadHistory();
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#1A3C34] hover:bg-[#F3EFE6] disabled:opacity-50",
-                historyOpen && "bg-[#F3EFE6]"
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50",
+                historyOpen && "bg-muted"
               )}
             >
               <History size={15} />
@@ -305,7 +305,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                 setConfirmDelete(null);
                 setHistoryOpen(false);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2B7A6E] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#23655B] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-[var(--primary-hover)] disabled:opacity-50"
             >
               <Plus size={15} />
               Nouvelle conversation
@@ -313,9 +313,9 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
           </div>
 
           {historyOpen ? (
-            <section aria-label="Historique des conversations" className="min-h-0 flex-1 overflow-y-auto bg-[#F3EFE6]/45 p-3">
+            <section aria-label="Historique des conversations" className="min-h-0 flex-1 overflow-y-auto bg-background p-3">
               {historyError && (
-                <div role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                <div role="alert" className="mb-3 rounded-xl border border-destructive/25 bg-[var(--admin-danger-soft)] p-3 text-xs text-destructive">
                   {historyError}
                   {!confirmDelete && (
                     <button
@@ -330,15 +330,15 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                 </div>
               )}
               {!historyLoading && !historyError && conversations.length === 0 && (
-                <p className="p-3 text-sm text-[#1A3C34]/75">Aucune conversation enregistrée.</p>
+                <p className="p-3 text-sm text-muted-foreground">Aucune conversation enregistrée.</p>
               )}
               <ul className="space-y-2">
                 {conversations.map((entry) => (
                   <li
                     key={entry.id}
                     className={cn(
-                      "rounded-xl border bg-white",
-                      conversationId === entry.id ? "border-[#3D998A]" : "border-[#3D998A]/20"
+                      "rounded-xl border bg-card",
+                      conversationId === entry.id ? "border-[var(--admin-accent)]" : "border-border"
                     )}
                   >
                     <div className="flex items-center gap-1 p-1.5">
@@ -347,11 +347,11 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                         disabled={busy || historyLoading || confirmDelete !== null}
                         aria-current={conversationId === entry.id ? "true" : undefined}
                         onClick={() => void openConversation(entry.id)}
-                        className="min-w-0 flex-1 rounded-lg px-2 py-1.5 text-left text-[#1A3C34] hover:bg-[#F3EFE6]/60 disabled:cursor-default"
+                        className="min-w-0 flex-1 rounded-lg px-2 py-1.5 text-left text-foreground hover:bg-muted disabled:cursor-default"
                       >
                         <span dir="auto" className="block truncate text-xs font-bold">{entry.title}</span>
-                        <span dir="auto" className="mt-0.5 block truncate text-xs text-[#1A3C34]/75">{entry.preview}</span>
-                        <time dateTime={entry.updated_at} className="mt-1 block text-[11px] text-[#1A3C34]/70">
+                        <span dir="auto" className="mt-0.5 block truncate text-xs text-muted-foreground">{entry.preview}</span>
+                        <time dateTime={entry.updated_at} className="mt-1 block text-[11px] text-muted-foreground">
                           {historyDate.format(new Date(entry.updated_at))}
                         </time>
                       </button>
@@ -364,20 +364,20 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                           setHistoryError("");
                           setConfirmDelete(entry);
                         }}
-                        className="grid size-9 shrink-0 place-items-center rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        className="grid size-9 shrink-0 place-items-center rounded-lg text-destructive hover:bg-[var(--admin-danger-soft)] disabled:opacity-50"
                       >
                         {historyAction === entry.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}
                       </button>
                     </div>
                     {confirmDelete?.id === entry.id && (
-                      <div role="group" aria-label="Confirmer la suppression" className="border-t border-red-100 px-3 py-2.5">
+                      <div role="group" aria-label="Confirmer la suppression" className="border-t border-destructive/25 px-3 py-2.5">
                         <p className="text-xs text-red-900">Supprimer définitivement cette conversation et ses messages ?</p>
                         <div className="mt-2 flex justify-end gap-2 text-xs font-semibold">
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => setConfirmDelete(null)}
-                            className="rounded-lg px-2.5 py-1.5 text-[#1A3C34] hover:bg-[#F3EFE6] disabled:opacity-50"
+                            className="rounded-lg px-2.5 py-1.5 text-foreground hover:bg-muted disabled:opacity-50"
                           >
                             Annuler
                           </button>
@@ -396,7 +396,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                 ))}
               </ul>
               {historyLoading && (
-                <p role="status" className="flex items-center gap-2 p-3 text-xs text-[#1A3C34]">
+                <p role="status" className="flex items-center gap-2 p-3 text-xs text-foreground">
                   <LoaderCircle size={14} className="animate-spin" />
                   Chargement de l’historique…
                 </p>
@@ -406,7 +406,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                   type="button"
                   disabled={busy || confirmDelete !== null}
                   onClick={() => void loadHistory(nextOffset)}
-                  className="mt-2 w-full rounded-lg px-3 py-2 text-xs font-semibold text-[#2B7A6E] hover:bg-white disabled:opacity-50"
+                  className="mt-2 w-full rounded-lg px-3 py-2 text-xs font-semibold text-[var(--admin-accent)] hover:bg-card disabled:opacity-50"
                 >
                   Afficher plus
                 </button>
@@ -418,7 +418,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
               {/* Messages */}
               <div
                 ref={scrollRef}
-                className="min-h-0 flex-1 overflow-y-auto p-4 space-y-3 bg-[#F3EFE6]/45"
+                className="min-h-0 flex-1 overflow-y-auto p-4 space-y-3 bg-background"
               >
                 {displayMessages.map((msg) => (
                   <div
@@ -434,7 +434,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                         "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap wrap-break-word",
                         msg.role === "user"
                           ? "bg-[#F47B56] text-white rounded-br-sm"
-                          : "bg-white border border-[#3D998A]/20 text-[#1A3C34] rounded-bl-sm shadow-2xs"
+                          : "bg-card border border-border text-foreground rounded-bl-sm shadow-2xs"
                       )}
                     >
                       {msg.content}
@@ -443,8 +443,8 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                 ))}
                 {sending && (
                   <div className="flex justify-start">
-                    <div className="rounded-2xl rounded-bl-sm bg-white border border-[#3D998A]/20 px-3.5 py-2.5 text-xs text-[#1A3C34]/70 inline-flex items-center gap-2">
-                      <LoaderCircle size={13} className="animate-spin text-[#3D998A]" />
+                    <div className="rounded-2xl rounded-bl-sm bg-card border border-border px-3.5 py-2.5 text-xs text-muted-foreground inline-flex items-center gap-2">
+                      <LoaderCircle size={13} className="animate-spin text-[var(--admin-accent)]" />
                       <span>Analyse des données autorisées...</span>
                     </div>
                   </div>
@@ -453,14 +453,14 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
 
               {/* Quick Prompts */}
               {quickPrompts.length > 0 && (
-                <div className="px-3 py-2 border-t border-[#3D998A]/15 bg-white flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="px-3 py-2 border-t border-border bg-card flex flex-wrap items-center gap-1.5 shrink-0">
                   {quickPrompts.map((qp) => (
                     <button
                       key={qp}
                       type="button"
                       disabled={busy}
                       onClick={() => void sendMessage(qp)}
-                      className="shrink-0 rounded-full border border-[#3D998A]/25 bg-[#F3EFE6]/60 px-2.5 py-1 text-[10px] font-bold text-[#1A3C34] hover:border-[#3D998A] hover:text-[#3D998A] transition-colors cursor-pointer"
+                      className="shrink-0 rounded-full border border-border bg-muted px-2.5 py-1 text-[10px] font-bold text-foreground hover:border-[var(--admin-accent)] hover:text-[var(--admin-accent)] transition-colors cursor-pointer"
                     >
                       {qp}
                     </button>
@@ -469,7 +469,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
               )}
 
               {chatError && (
-                <p role="alert" className="shrink-0 border-t border-red-100 bg-red-50 px-3 py-2 text-xs text-red-800">
+                <p role="alert" className="shrink-0 border-t border-destructive/25 bg-[var(--admin-danger-soft)] px-3 py-2 text-xs text-destructive">
                   {chatError}
                 </p>
               )}
@@ -480,7 +480,7 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                   e.preventDefault();
                   void sendMessage(input);
                 }}
-                className="p-3 border-t border-[#3D998A]/15 bg-white flex items-center gap-2 shrink-0"
+                className="p-3 border-t border-border bg-card flex items-center gap-2 shrink-0"
               >
                 <input
                   type="text"
@@ -489,13 +489,13 @@ export function AdminAiAssistant({ launcherContainer }: { launcherContainer: HTM
                   onChange={(e) => setInput(e.target.value)}
                   aria-label="Votre question"
                   placeholder="Posez une question sur la boutique..."
-                  className="min-w-0 flex-1 h-9 px-3 rounded-xl border border-[#3D998A]/25 bg-[#F3EFE6]/40 text-xs text-[#1A3C34] outline-none focus:border-[#3D998A]"
+                  className="min-w-0 flex-1 h-9 px-3 rounded-xl border border-border bg-background text-xs text-foreground outline-none focus:border-[var(--admin-accent)]"
                 />
                 <button
                   type="submit"
                   disabled={busy || !input.trim()}
                   aria-label="Envoyer"
-                  className="size-9 rounded-xl bg-[#3D998A] hover:bg-[#2E7D70] text-white grid place-items-center disabled:opacity-50 cursor-pointer shrink-0"
+                  className="size-9 rounded-xl bg-primary hover:bg-[var(--primary-hover)] text-primary-foreground grid place-items-center disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   <Send size={14} />
                 </button>

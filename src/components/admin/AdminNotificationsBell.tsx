@@ -31,6 +31,19 @@ const filters = [
 ] as const;
 
 const panelActionClass = "grid size-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-[var(--muted)] hover:text-[var(--foreground)] aria-disabled:cursor-default aria-disabled:opacity-40 md:size-8";
+const seenIdLimit = 256;
+const staleLabel = "Notifications · Mise à jour indisponible";
+
+function rememberIds(knownIds: Set<string>, items: AdminNotificationItem[]) {
+  for (const { id } of items) {
+    knownIds.delete(id);
+    knownIds.add(id);
+  }
+  for (const id of knownIds) {
+    if (knownIds.size <= seenIdLimit) break;
+    knownIds.delete(id);
+  }
+}
 
 export function AdminNotificationsBell() {
   const router = useRouter();
@@ -40,12 +53,15 @@ export function AdminNotificationsBell() {
   const [liveToast, setLiveToast] = useState<AdminNotificationItem | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [whatsappUnread, setWhatsappUnread] = useState(0);
+  const [isStale, setIsStale] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const bellRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const knownIdsRef = useRef<Set<string>>(new Set());
   const isInitializedRef = useRef(false);
+  const isMountedRef = useRef(false);
+  const syncRequestRef = useRef<{ controller: AbortController; arrivals: Set<string> } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showLiveAlert = useCallback((item: AdminNotificationItem) => {
@@ -61,7 +77,9 @@ export function AdminNotificationsBell() {
     (incoming: AdminNotificationItem) => {
       if (!incoming.id) return;
       const isBrandNew = !knownIdsRef.current.has(incoming.id);
-      knownIdsRef.current.add(incoming.id);
+      rememberIds(knownIdsRef.current, [incoming]);
+      const arrivals = syncRequestRef.current?.arrivals;
+      if (arrivals) rememberIds(arrivals, [incoming]);
 
       setNotifications((prev) => {
         const filtered = prev.filter((item) => item.id !== incoming.id);
@@ -75,36 +93,68 @@ export function AdminNotificationsBell() {
     [showLiveAlert]
   );
 
-  const syncNotifications = useCallback(async () => {
-    if (!navigator.onLine) return;
+  const syncNotifications = useCallback(async (replacePending = false) => {
+    if (!isMountedRef.current) return;
+    if (!navigator.onLine) {
+      setIsStale(true);
+      return;
+    }
+    if (syncRequestRef.current && !replacePending) return;
+    syncRequestRef.current?.controller.abort();
+    const controller = new AbortController();
+    const request = { controller, arrivals: new Set<string>() };
+    syncRequestRef.current = request;
+    const { signal } = controller;
     try {
       const [local, whatsapp] = await Promise.all([
-        fetchRecentAdminNotifications(),
-        fetch("/api/admin/whatsapp-notifications", { cache: "no-store" })
-          .then(async (res) => res.ok ? await res.json() as { items: AdminNotificationItem[]; unread: number } : null)
+        fetchRecentAdminNotifications(signal),
+        fetch("/api/admin/whatsapp-notifications", { cache: "no-store", signal })
+          .then(async (res) => {
+            if (!res.ok || res.headers.has("X-Teflook-Admin-Offline")) return null;
+            const data: { items: AdminNotificationItem[]; unread: number } = await res.json();
+            return Array.isArray(data.items) && Number.isSafeInteger(data.unread) && data.unread >= 0 ? data : null;
+          })
           .catch(() => null),
       ]);
-      const latest = [...local, ...(whatsapp?.items ?? [])].sort((a, b) =>
-        Number(a.isRead) - Number(b.isRead) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
-      setWhatsappUnread(whatsapp?.unread ?? 0);
+      if (signal.aborted) return;
+      const order = local.order;
+      const review = local.review;
+      setIsStale(!order || !review || !whatsapp);
+      if (whatsapp) setWhatsappUnread(whatsapp.unread);
+
+      const newestFirst = (a: AdminNotificationItem, b: AdminNotificationItem) =>
+        Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      const latest = [...(order ?? []), ...(review ?? [])].sort(newestFirst).slice(0, 18)
+        .concat(whatsapp?.items ?? [])
+        .sort((a, b) => Number(a.isRead) - Number(b.isRead) || newestFirst(a, b));
       const firstNewUnread = isInitializedRef.current
         ? latest.find((item) => !knownIdsRef.current.has(item.id) && !item.isRead)
         : undefined;
 
-      for (const item of latest) {
-        knownIdsRef.current.add(item.id);
-      }
-      isInitializedRef.current = true;
-      setNotifications(latest);
+      rememberIds(knownIdsRef.current, latest);
+      if (order || review || whatsapp) isInitializedRef.current = true;
+      const latestIds = new Set(latest.map(({ id }) => id));
+      setNotifications((previous) => {
+        const failedSource = { order: !order, review: !review, whatsapp: !whatsapp };
+        const retained = previous.filter(({ id, type }) => !latestIds.has(id) &&
+          (failedSource[type] || request.arrivals.has(id)));
+        return [...latest, ...retained]
+          .sort((a, b) => Number(a.isRead) - Number(b.isRead) || newestFirst(a, b));
+      });
 
       if (firstNewUnread) {
         showLiveAlert(firstNewUnread);
       }
-    } catch {}
+    } catch {
+      if (!signal.aborted) setIsStale(true);
+    } finally {
+      if (syncRequestRef.current === request) syncRequestRef.current = null;
+    }
   }, [showLiveAlert]);
 
   useEffect(() => {
-    void syncNotifications();
+    isMountedRef.current = true;
+    const initialSync = setTimeout(() => void syncNotifications(), 0);
 
     // Keep relative timestamps fresh every minute while mounted
     const tickInterval = setInterval(() => {
@@ -122,6 +172,11 @@ export function AdminNotificationsBell() {
       if (document.visibilityState === "visible") {
         void syncNotifications();
       }
+    };
+    const handleOffline = () => {
+      syncRequestRef.current?.controller.abort();
+      syncRequestRef.current = null;
+      setIsStale(true);
     };
 
     const syncReadFromStorage = () => {
@@ -148,6 +203,8 @@ export function AdminNotificationsBell() {
     window.addEventListener("teflook:cod-order-created", handleCustomOrder);
     window.addEventListener("teflook:notifications-read-updated", syncReadFromStorage);
     window.addEventListener("storage", syncReadFromStorage);
+    window.addEventListener("online", handleVisibility);
+    window.addEventListener("offline", handleOffline);
     document.addEventListener("visibilitychange", handleVisibility);
 
     let channel: BroadcastChannel | null = null;
@@ -194,6 +251,10 @@ export function AdminNotificationsBell() {
       : null;
 
     return () => {
+      isMountedRef.current = false;
+      syncRequestRef.current?.controller.abort();
+      syncRequestRef.current = null;
+      clearTimeout(initialSync);
       clearInterval(tickInterval);
       clearInterval(pollInterval);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -204,6 +265,8 @@ export function AdminNotificationsBell() {
         syncReadFromStorage
       );
       window.removeEventListener("storage", syncReadFromStorage);
+      window.removeEventListener("online", handleVisibility);
+      window.removeEventListener("offline", handleOffline);
       document.removeEventListener("visibilitychange", handleVisibility);
       if (channel) channel.close();
       if (supabase && realtimeChannel) {
@@ -252,7 +315,7 @@ export function AdminNotificationsBell() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(id ? { id: id.slice("whatsapp:".length) } : {}),
-    }).then(() => syncNotifications()).catch(() => {});
+    }).then(() => syncNotifications(true)).catch(() => {});
   }
 
   function handleMarkAllRead() {
@@ -293,11 +356,12 @@ export function AdminNotificationsBell() {
           }}
           aria-expanded={isOpen}
           aria-controls={isOpen ? "admin-notification-panel" : undefined}
-          aria-label="Notifications"
-          title="Notifications"
+          aria-label={isStale ? staleLabel : "Notifications"}
+          title={isStale ? staleLabel : "Notifications"}
           className="admin-icon-button relative inline-flex"
         >
           <Bell size={18} />
+          {isStale && <span aria-hidden="true" className="absolute -bottom-0.5 -left-0.5 size-2 rounded-full bg-[var(--admin-warning)] ring-2 ring-[var(--card)]" />}
           {unreadCount > 0 && (
             <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-[10px] font-extrabold flex items-center justify-center shadow-xs tabular-nums leading-none">
               {unreadCount > 9 ? "9+" : unreadCount}

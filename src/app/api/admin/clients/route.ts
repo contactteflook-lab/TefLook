@@ -6,9 +6,11 @@ import {
 } from "@/lib/admin-auth-server";
 import { aggregateAdminClients } from "@/lib/admin-clients";
 import { mapRowToCODOrder, type CODOrder } from "@/lib/cod-service";
+import { createOrderProjection, type ProjectedOrderRow } from "../order-projection";
 
 const headers = { "Cache-Control": "private, no-store" };
 const PAGE_SIZE = 500;
+const clientOrderColumns = ["id", "created_at", "customer_name", "customer_phone", "customer_city", "items", "total_mad", "status"];
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdminApiAuth(request);
@@ -23,10 +25,14 @@ export async function GET(request: NextRequest) {
 
   try {
     const orders: CODOrder[] = [];
+    const readClientOrders = createOrderProjection(clientOrderColumns);
     let after: string | undefined;
     for (;;) {
-      const query = db.from("orders").select("*").order("id").limit(PAGE_SIZE);
-      const { data, error } = await (after ? query.gt("id", after) : query);
+      const { data, error } = await readClientOrders((columns) => {
+        const query = db.from("orders").select(columns).order("id").limit(PAGE_SIZE);
+        return (after ? query.gt("id", after) : query)
+          .overrideTypes<ProjectedOrderRow[], { merge: false }>();
+      });
       if (error) throw error;
       if (!data.length) break;
       for (const row of data) orders.push(mapRowToCODOrder(row));

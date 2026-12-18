@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Check,
@@ -46,10 +47,14 @@ import {
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AdminPermissionsProvider } from "@/components/admin/AdminPermissionsContext";
 import { AdminThemeContext, type AdminTheme } from "@/components/admin/AdminThemeContext";
-import { AdminAiAssistant } from "@/components/admin/AdminAiAssistant";
 import { ArabicKeyboardProvider } from "@/components/admin/ArabicVirtualKeyboard";
 import { ResetConfirmProvider } from "@/components/admin/ResetConfirmBanner";
 import { AdminSidebar } from "./AdminSidebar";
+
+const AdminAiAssistant = dynamic(
+  () => import("@/components/admin/AdminAiAssistant").then((module) => module.AdminAiAssistant),
+  { ssr: false },
+);
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

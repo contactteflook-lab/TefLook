@@ -891,6 +891,10 @@ export default function AdminInstagramPreviewPage() {
                           <img
                             src={hl.image_url}
                             alt={hl.title || "Highlight"}
+                            loading="lazy"
+                            decoding="async"
+                            width={50}
+                            height={50}
                             className="size-full rounded-full object-cover"
                           />
                         ) : (
@@ -968,6 +972,10 @@ export default function AdminInstagramPreviewPage() {
                       <img
                         src={item.image_url}
                         alt={item.title || "Instagram asset"}
+                        loading="lazy"
+                        decoding="async"
+                        width={144}
+                        height={igTab === "reels" ? 256 : 144}
                         className="size-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
                       {item.asset_type === "reel" && (
@@ -1527,6 +1535,10 @@ export default function AdminInstagramPreviewPage() {
                       <img
                         src={asset.image_url}
                         alt={asset.title || asset.asset_type}
+                        loading="lazy"
+                        decoding="async"
+                        width={56}
+                        height={56}
                         className={cn(
                           "size-14 object-cover shrink-0 border border-black/10",
                           asset.asset_type === "highlight" ? "rounded-full" : "rounded-xl"
@@ -1588,6 +1600,7 @@ export default function AdminInstagramPreviewPage() {
                             onClick={() => void handleMoveAsset(index, -1)}
                             className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-primary/15 hover:text-primary disabled:opacity-30 cursor-pointer"
                             title="Monter dans la grille"
+                            aria-label="Monter dans la grille"
                           >
                             <ArrowUp size={13} />
                           </button>
@@ -1597,6 +1610,7 @@ export default function AdminInstagramPreviewPage() {
                             onClick={() => void handleMoveAsset(index, 1)}
                             className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-primary/15 hover:text-primary disabled:opacity-30 cursor-pointer"
                             title="Descendre dans la grille"
+                            aria-label="Descendre dans la grille"
                           >
                             <ArrowDown size={13} />
                           </button>
@@ -1605,6 +1619,7 @@ export default function AdminInstagramPreviewPage() {
                             onClick={() => openEditAssetModal(asset)}
                             className="grid size-7 place-items-center rounded-lg text-primary hover:bg-primary/15 transition-colors cursor-pointer"
                             title="Modifier ce visuel"
+                            aria-label="Modifier ce visuel"
                           >
                             <Pencil size={13} />
                           </button>
@@ -1616,6 +1631,7 @@ export default function AdminInstagramPreviewPage() {
                           onClick={() => void handleDelete(asset)}
                           className="grid size-7 place-items-center rounded-lg text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
                           title="Supprimer ce visuel"
+                          aria-label="Supprimer ce visuel"
                         >
                           <Trash2 size={13} />
                         </button>

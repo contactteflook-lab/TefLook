@@ -12,10 +12,18 @@ import {
   type AdminOverview,
 } from "@/lib/admin-overview";
 import { isDeliveredPaidOrder, isMissingOrderColumnError, mapRowToCODOrder } from "@/lib/cod-service";
+import { createOrderProjection, type ProjectedOrderRow } from "../order-projection";
 
 const headers = { "Cache-Control": "private, no-store" };
 const pageSize = 500;
 const confirmedStatuses = new Set(["confirmed", "preparing", "shipped", "returned"]);
+const recentOrderColumns = [
+  "id", "created_at", "customer_name", "customer_phone", "customer_city", "customer_address",
+  "notes", "custom_fields", "custom_fields_summary", "items", "total_mad", "shipping_fee",
+  "discount_mad", "coupon_code", "checkout_locale", "whatsapp_status", "was_modified_by_customer",
+  "modified_fields_json", "status", "risk_level", "confirmation_status",
+];
+const summaryOrderColumns = ["id", "status", "confirmation_status", "total_mad", "total_amount", "items"];
 
 interface CatalogProduct {
   id: string;
@@ -114,10 +122,14 @@ export async function GET(req: NextRequest) {
       return null;
     });
 
-    const ordersInPeriod = () => db.from("orders").select("*")
+    const ordersInPeriod = (columns: string) => db.from("orders").select(columns)
       .gte("created_at", range.start).lt("created_at", range.end);
+    const readRecentOrders = createOrderProjection(recentOrderColumns);
+    const readSummaryOrders = createOrderProjection(summaryOrderColumns);
     const [recent, sessionCount, trackedExpenses] = await Promise.all([
-      ordersInPeriod().order("created_at", { ascending: false }).order("id", { ascending: false }).limit(5),
+      readRecentOrders((columns) => ordersInPeriod(columns)
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(5)
+        .overrideTypes<ProjectedOrderRow[], { merge: false }>()),
       visits,
       expenses,
       catalog,
@@ -133,10 +145,11 @@ export async function GET(req: NextRequest) {
     let productCosts = 0;
     let missingProductCosts = false;
 
-    await readPages((after) => {
-      const query = ordersInPeriod().order("id").limit(pageSize);
-      return after ? query.gt("id", after) : query;
-    }, (order) => {
+    await readPages((after) => readSummaryOrders((columns) => {
+      const query = ordersInPeriod(columns).order("id").limit(pageSize);
+      return (after ? query.gt("id", after) : query)
+        .overrideTypes<ProjectedOrderRow[], { merge: false }>();
+    }), (order) => {
       const status = String(order.status || "pending").trim().toLowerCase();
       const delivered = isDeliveredPaidOrder(status);
       const total = Number(order.total_mad ?? order.total_amount ?? order.total_price) || 0;

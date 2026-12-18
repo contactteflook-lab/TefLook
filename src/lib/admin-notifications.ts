@@ -119,40 +119,26 @@ export function mapReviewToNotification(
   };
 }
 
-export async function fetchRecentAdminNotifications(): Promise<
-  AdminNotificationItem[]
-> {
-  const readIds = new Set(getReadNotificationIds());
-
+export async function fetchRecentAdminNotifications(signal: AbortSignal) {
   const [ordersResult, reviewsResult] = await Promise.allSettled([
-    fetchSyncedCODOrders(),
-    fetch("/api/reviews", { cache: "no-store" }).then((res) =>
-      res.ok ? res.json() : []
-    ),
+    fetchSyncedCODOrders({ signal, throwOnFailure: true }),
+    fetch("/api/reviews?notificationFeed=true", { cache: "no-store", signal }).then(async (res): Promise<ProductReview[]> => {
+      if (!res.ok || res.headers.has("X-Teflook-Admin-Offline")) throw new Error("Reviews unavailable");
+      const reviews = await res.json();
+      if (!Array.isArray(reviews)) throw new Error("Invalid reviews response");
+      return reviews;
+    }),
   ]);
 
-  const orders: CODOrder[] =
-    ordersResult.status === "fulfilled" && Array.isArray(ordersResult.value)
-      ? ordersResult.value.slice(0, 12)
-      : [];
-
-  const reviews: ProductReview[] =
-    reviewsResult.status === "fulfilled" && Array.isArray(reviewsResult.value)
-      ? reviewsResult.value.slice(0, 8)
-      : [];
-
-  const items: AdminNotificationItem[] = [
-    ...orders
-      .filter((o) => Boolean(o?.id))
-      .map((o) => mapOrderToNotification(o, readIds)),
-    ...reviews
-      .filter((r) => Boolean(r?.id))
-      .map((r) => mapReviewToNotification(r, readIds)),
-  ];
-
-  return items
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .slice(0, 18);
+  const readIds = new Set(getReadNotificationIds());
+  return {
+    order: ordersResult.status === "fulfilled"
+      ? ordersResult.value.slice(0, 12).filter((order) => order?.id).map((order) => mapOrderToNotification(order, readIds))
+      : null,
+    review: reviewsResult.status === "fulfilled"
+      ? reviewsResult.value.slice(0, 8).filter((review) => review?.id).map((review) => mapReviewToNotification(review, readIds))
+      : null,
+  };
 }
 
 export function formatRelativeTimeFr(

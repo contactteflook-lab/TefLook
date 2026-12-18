@@ -116,7 +116,10 @@ export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
   const id = params.get("id");
   const before = params.get("before");
-  if ((id && !idSchema.safeParse(id).success) || (before && !z.string().datetime({ offset: true }).safeParse(before).success)) {
+  const beforeId = params.get("beforeId");
+  if ((id && !idSchema.safeParse(id).success) ||
+      (before && !z.string().datetime({ offset: true }).safeParse(before).success) ||
+      (beforeId !== null && (!before || !idSchema.safeParse(beforeId).success))) {
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
 
@@ -209,9 +212,12 @@ export async function GET(req: NextRequest) {
         (withReactions ? ",reactions,reaction_emoji,reaction_target_wamid" : "");
       const base = db.from("whatsapp_messages")
         .select(cols)
-        .eq("conversation_id", id).order("created_at", { ascending: false }).limit(51);
-      return (before ? base.lt("created_at", before) : base)
-        .overrideTypes<(WhatsAppMessage & WhatsAppAudioFields)[], { merge: false }>();
+        .eq("conversation_id", id)
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(51);
+      const query = before && beforeId
+        ? base.or(`created_at.lt."${before}",and(created_at.eq."${before}",id.lt.${beforeId})`)
+        : before ? base.lt("created_at", before) : base;
+      return query.overrideTypes<(WhatsAppMessage & WhatsAppAudioFields)[], { merge: false }>();
     };
 
     const readMessages = async (withReactions: boolean) => {

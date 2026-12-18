@@ -41,8 +41,25 @@ function revalidateReviewPaths(productHandle?: string | null) {
 }
 
 export async function GET(req: NextRequest) {
+  const forNotifications = req.nextUrl.searchParams.get("notificationFeed") === "true";
+  if (forNotifications) {
+    const auth = await requireAdminApiAuth(req);
+    if (!auth.authorized) return auth.response;
+  }
+
   try {
     const supabase = getSupabaseAdmin();
+    if (forNotifications) {
+      const recentReviews = () => supabase.from("product_reviews")
+        .select("id,author_name,rating,created_at").order("created_at", { ascending: false }).limit(8);
+      let result = await recentReviews().neq("is_active", false);
+      if (result.error && (result.error.code === "42703" || result.error.code === "PGRST204")) {
+        result = await recentReviews();
+      }
+      if (result.error) throw result.error;
+      return NextResponse.json(result.data, { headers: NO_STORE_HEADERS });
+    }
+
     const { searchParams } = new URL(req.url);
     const productId = searchParams.get("productId");
     const handle = searchParams.get("handle");
@@ -145,6 +162,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(normalized, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("GET /api/reviews error:", error);
+    if (forNotifications) {
+      return NextResponse.json({ error: "Avis indisponibles." }, { status: 502, headers: NO_STORE_HEADERS });
+    }
     return NextResponse.json([], { headers: NO_STORE_HEADERS });
   }
 }

@@ -3,6 +3,7 @@
 import { adminFetch } from "@/lib/admin-offline";
 import { researchAssetIdFromUrl } from "@/lib/research-asset-id";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -26,7 +27,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdminCollapsibleSection } from "@/components/admin/AdminCollapsibleSection";
-import { ResearchRichEditor } from "@/components/admin/ResearchRichEditor";
 import {
   computeEntryMargin,
   exportDossierAsHtml,
@@ -45,6 +45,10 @@ import type {
 import { compressImage } from "@/utils/compressImage";
 import { cn } from "@/lib/utils";
 
+const ResearchRichEditor = dynamic(
+  () => import("@/components/admin/ResearchRichEditor").then((module) => module.ResearchRichEditor),
+  { ssr: false },
+);
 type LinkEntry = { label?: string; url: string };
 
 export default function AdminResearchDossierPage() {

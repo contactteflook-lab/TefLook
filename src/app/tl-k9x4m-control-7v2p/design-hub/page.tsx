@@ -438,6 +438,10 @@ export default function AdminDesignHubPage() {
                       <img
                         src={asset.preview_image_url}
                         alt={asset.title}
+                        loading="lazy"
+                        decoding="async"
+                        width={320}
+                        height={200}
                         className="size-full object-cover"
                       />
                     </div>
@@ -693,6 +697,8 @@ export default function AdminDesignHubPage() {
                   <img
                     src={form.preview_image_url}
                     alt="Aperçu"
+                    loading="lazy"
+                    decoding="async"
                     className="h-28 w-auto rounded-xl border border-border object-cover"
                   />
                 )}

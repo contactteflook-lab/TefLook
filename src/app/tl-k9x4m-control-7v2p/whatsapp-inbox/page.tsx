@@ -87,6 +87,50 @@ function mutate(body: object) {
   });
 }
 
+type QueueInboxRequest = (work: () => Promise<void>) => Promise<void>;
+
+function startInboxPolling(queue: QueueInboxRequest, refresh: (signal: AbortSignal) => Promise<void>, initialDelay = 0) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: AbortController | undefined;
+  let stopped = false;
+  let initial = true;
+
+  function schedule(delay: number) {
+    clearTimeout(timer);
+    if (stopped || pending || document.hidden || (!initial && !navigator.onLine)) return;
+    timer = setTimeout(() => {
+      const controller = new AbortController();
+      pending = controller;
+      void queue(async () => {
+        if (controller.signal.aborted || document.hidden || (!initial && !navigator.onLine)) return;
+        initial = false;
+        await refresh(controller.signal);
+      }).finally(() => {
+        pending = undefined;
+        schedule(controller.signal.aborted ? 0 : 7000);
+      });
+    }, delay);
+  }
+
+  function handleAvailability() {
+    if (document.hidden || !navigator.onLine) pending?.abort();
+    schedule(0);
+  }
+
+  document.addEventListener("visibilitychange", handleAvailability);
+  window.addEventListener("online", handleAvailability);
+  window.addEventListener("offline", handleAvailability);
+  schedule(initialDelay);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    pending?.abort();
+    document.removeEventListener("visibilitychange", handleAvailability);
+    window.removeEventListener("online", handleAvailability);
+    window.removeEventListener("offline", handleAvailability);
+  };
+}
+
 function FilterChipStrip({ children }: { children: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -273,8 +317,8 @@ function ListEditor({ target, onClose, onSaved, onDeleted, onChipColorSaved }: {
   );
 }
 
-function ConversationPanel({ id, refreshList, customLists, onBack }: {
-  id: string; refreshList: () => void; customLists: WhatsAppCustomList[]; onBack: () => void;
+function ConversationPanel({ id, refreshList, customLists, onBack, queue }: {
+  id: string; refreshList: () => void; customLists: WhatsAppCustomList[]; onBack: () => void; queue: QueueInboxRequest;
 }) {
   const { isSuperAdmin, permissions } = useAdminPermissions();
   const editable = isSuperAdmin || permissions.whatsapp_support.edit;
@@ -295,14 +339,12 @@ function ConversationPanel({ id, refreshList, customLists, onBack }: {
   const feed = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const lastRead = useRef<number | null>(null);
-  const loadSequence = useRef(0);
-  const appliedSequence = useRef(0);
+  const lifetime = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    const sequence = ++loadSequence.current;
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (signal.aborted) return;
     const data = await request<ThreadPage>(`?id=${encodeURIComponent(id)}`, { signal });
-    if (signal?.aborted || sequence < appliedSequence.current) return;
-    appliedSequence.current = sequence;
+    if (signal.aborted) return;
     setPage({ ...data, loadedAt: Date.now() });
     const revision = data.thread.inbound_revision;
     if (navigator.onLine && data.thread.unread_count > 0 && lastRead.current !== revision) {
@@ -313,16 +355,13 @@ function ConversationPanel({ id, refreshList, customLists, onBack }: {
   }, [id, refreshList]);
 
   useEffect(() => {
-    const abort = new AbortController();
-    const refresh = () => void load(abort.signal).catch((err) => {
-      if (!abort.signal.aborted) setError(err.message);
-    });
-    refresh();
-    const timer = setInterval(() => {
-      if (navigator.onLine && document.visibilityState === "visible") refresh();
-    }, 7000);
-    return () => { abort.abort(); clearInterval(timer); };
-  }, [load]);
+    const controller = new AbortController();
+    lifetime.current = controller;
+    const stop = startInboxPolling(queue, (signal) => load(signal).catch((err) => {
+      if (!signal.aborted) setError(err.message);
+    }));
+    return () => { controller.abort(); stop(); };
+  }, [load, queue]);
 
   const reactionRevision = page?.thread.reaction_revision;
   useEffect(() => {
@@ -357,6 +396,8 @@ function ConversationPanel({ id, refreshList, customLists, onBack }: {
 
   async function perform(action: { action: string } & Record<string, unknown>) {
     if (!requireAdminConnection()) return;
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -375,11 +416,11 @@ function ConversationPanel({ id, refreshList, customLists, onBack }: {
       if (result.source) {
         setNotice(result.source === "gemini" ? "Analyse mise à jour." : "Analyse limitée mise à jour. Relancez l’analyse pour obtenir des résultats plus complets.");
       }
-      await load();
+      await queue(() => load(signal));
       refreshList();
     } catch (err) {
       if (action.action === "send_template") {
-        await load().catch(() => undefined);
+        await queue(() => load(signal)).catch(() => undefined);
         refreshList();
       }
       setError(err instanceof Error ? err.message : "Action impossible.");
@@ -390,11 +431,12 @@ function ConversationPanel({ id, refreshList, customLists, onBack }: {
   }
 
   async function loadOlder() {
-    const before = older[0]?.created_at || page?.messages[0]?.created_at;
-    if (!before) return;
+    const oldest = older[0] ?? page?.messages[0];
+    if (!oldest) return;
+    const params = new URLSearchParams({ id, before: oldest.created_at, beforeId: oldest.id });
     setBusy(true);
     try {
-      const result = await request<ThreadPage>(`?id=${encodeURIComponent(id)}&before=${encodeURIComponent(before)}`);
+      const result = await request<ThreadPage>(`?${params}`);
       olderIds.current = [...result.messages.map((message) => message.id), ...olderIds.current];
       setOlder((previous) => [...result.messages, ...previous]);
       setHasOlder(result.hasOlder);
@@ -737,7 +779,13 @@ function Inbox() {
   const [refreshRevision, setRefreshRevision] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const listNavigation = useRef(false);
-  const pendingListRequest = useRef<AbortController | null>(null);
+  const stopListPolling = useRef<(() => void) | null>(null);
+  const inboxRequests = useRef(Promise.resolve());
+  const queue = useCallback<QueueInboxRequest>((work) => {
+    const request = inboxRequests.current.then(work);
+    inboxRequests.current = request.catch(() => undefined);
+    return request;
+  }, []);
   const activeFilters = Object.values(filters).filter(Boolean).length;
   const refreshList = useCallback(() => setRefreshRevision((revision) => revision + 1), []);
   const closeQuickLists = useCallback(() => setQuickListTarget(null), []);
@@ -749,12 +797,8 @@ function Inbox() {
       const value = filters[field];
       if (value) params.set(field, value);
     }
-    function refresh() {
-      pendingListRequest.current?.abort();
-      const controller = new AbortController();
-      pendingListRequest.current = controller;
-      const { signal } = controller;
-      void request<{
+    function refresh(signal: AbortSignal) {
+      return request<{
         threads: ThreadSummary[]; personaTypes: string[]; customLists: WhatsAppCustomList[]; chipColors: InboxChipColors;
       }>(`?${params}`, { signal })
         .then(async (data) => {
@@ -789,12 +833,10 @@ function Inbox() {
         .catch((err) => { if (!signal.aborted) setError(err.message); })
         .finally(() => { if (!signal.aborted) setLoading(false); });
     }
-    const first = setTimeout(refresh, 200);
-    const timer = setInterval(() => {
-      if (navigator.onLine && document.visibilityState === "visible") refresh();
-    }, 7000);
-    return () => { pendingListRequest.current?.abort(); clearTimeout(first); clearInterval(timer); };
-  }, [chip, filters, listId, phone, refreshRevision]);
+    const stop = startInboxPolling(queue, refresh, 200);
+    stopListPolling.current = stop;
+    return stop;
+  }, [chip, filters, listId, phone, queue, refreshRevision]);
 
   function assignedListIds(id: string) {
     const saved = memberships[id];
@@ -815,7 +857,7 @@ function Inbox() {
     try {
       await mutate({ action: "toggle_conversation_list", id, listId, assigned });
       // A poll started before this write completed may still contain the previous membership.
-      pendingListRequest.current?.abort();
+      stopListPolling.current?.();
       setMemberships((current) => {
         const ids = (current[id] ?? []).filter((existing) => existing !== listId);
         return { ...current, [id]: assigned ? [...ids, listId] : ids };
@@ -834,7 +876,7 @@ function Inbox() {
   }
 
   function saveChipColor(key: InboxChip, color: string) {
-    pendingListRequest.current?.abort();
+    stopListPolling.current?.();
     setChipColorOverrides((current) => ({ ...current, [key]: color }));
     setListEditor(null);
     refreshList();
@@ -1011,7 +1053,7 @@ function Inbox() {
               <ChevronLeft size={16} aria-hidden="true" /> Conversations
             </button>
           )}
-          {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} customLists={customLists} onBack={returnToList} /> : (
+          {selected ? <ConversationPanel key={selected} id={selected} refreshList={refreshList} customLists={customLists} onBack={returnToList} queue={queue} /> : (
             <div className="m-auto flex items-center gap-2 p-6 text-sm text-muted-foreground">
               <MessageCircle size={18} /> Sélectionnez une conversation.
             </div>

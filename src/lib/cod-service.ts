@@ -488,31 +488,41 @@ export function mapRowToCODOrder(row: Record<string, any>): CODOrder {
   };
 }
 
-export async function fetchSyncedCODOrders(): Promise<CODOrder[]> {
+export async function fetchSyncedCODOrders(
+  { signal, throwOnFailure = false }: { signal?: AbortSignal; throwOnFailure?: boolean } = {},
+): Promise<CODOrder[]> {
   if (typeof window !== "undefined") {
-    try {
-      const res = await fetch("/api/orders", { cache: "no-store" });
-      if (res.status === 401 || res.status === 403 || res.headers.has("X-Teflook-Admin-Offline")) {
-        return [];
+    const res = await fetch("/api/orders", { cache: "no-store", signal }).catch(() => null);
+    signal?.throwIfAborted();
+    if (res?.status === 401 || res?.status === 403) {
+      if (throwOnFailure) throw new Error("Orders session unavailable");
+      return [];
+    }
+    if (res?.headers.has("X-Teflook-Admin-Offline") && !throwOnFailure) return [];
+    if (res?.ok && !res.headers.has("X-Teflook-Admin-Offline")) {
+      const serverOrders = await res.json().catch(() => null);
+      signal?.throwIfAborted();
+      if (Array.isArray(serverOrders)) {
+        return serverOrders.sort(
+          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+        );
       }
-      if (res.ok) {
-        const serverOrders = await res.json();
-        if (Array.isArray(serverOrders)) {
-          return serverOrders.sort(
-            (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
-          );
-        }
-      }
-    } catch {}
+    }
+    if (throwOnFailure) throw new Error("Orders unavailable");
   }
 
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
-  const { data, error } = await supabase
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (throwOnFailure) throw new Error("Orders unavailable offline");
+    return [];
+  }
+  const query = supabase
     .from("orders")
     .select("*")
     .order("created_at", { ascending: false });
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
 
   if (error || !Array.isArray(data)) {
+    if (throwOnFailure) throw error ?? new Error("Invalid orders response");
     return [];
   }
 
