@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { mapItemToShopifyProduct } from "@/lib/shopify-storefront";
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+import { mapItemToShopifyProduct, type ShopifyProduct } from "@/lib/shopify-storefront";
 import { getCachedPublicProductsData } from "@/lib/storefront-cache";
-import { matchesProductCategory } from "@/lib/teflook-categories";
+import { CHILD_STORE_CATEGORIES, matchesProductCategory } from "@/lib/teflook-categories";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
 import { productPath, STOREFRONT_ORIGIN, STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 
@@ -55,7 +56,7 @@ export async function generateMetadata({
   }
 
   const title = `${product.title} — TefLook`;
-  const description = product.description;
+  const description = productMetaDescription(product);
   const url = productPath(product.handle);
   const images = productImageUrls(product.images.edges.map(({ node }) => node.url));
   const shareImages = images.length ? [{ url: images[0], alt: product.title }] : [STOREFRONT_SHARE_IMAGE];
@@ -67,6 +68,74 @@ export async function generateMetadata({
     openGraph: { title, description, url, images: shareImages, siteName: "TefLook", type: "website" },
     twitter: { card: "summary_large_image", title, description, images: shareImages },
   };
+}
+
+const MIN_DESCRIPTION_LENGTH = 120;
+const MAX_DESCRIPTION_LENGTH = 160;
+
+function textFromHtml(node: DefaultTreeAdapterTypes.ChildNode): string {
+  if (node.nodeName === "#text") return (node as DefaultTreeAdapterTypes.TextNode).value;
+  if (!("tagName" in node) || /^(script|style|template)$/.test(node.tagName)) return "";
+
+  const text = node.childNodes.map(textFromHtml).join("");
+  return /^(address|article|blockquote|br|div|h[1-6]|hr|li|p|section|td|th|tr)$/.test(node.tagName)
+    ? ` ${text} `
+    : text;
+}
+
+function metaPlainText(value?: string) {
+  if (!value) return "";
+  return parseFragment(value).childNodes.map(textFromHtml).join("")
+    .replace(/[\u00ad\u200b\ufeff]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function truncateMetaText(text: string, maxLength: number, minLength = 0) {
+  if (text.length <= maxLength) return text;
+
+  const excerpt = text.slice(0, maxLength - 1).replace(/[\uD800-\uDBFF]$/, "");
+  const lastSpace = text.lastIndexOf(" ", excerpt.length);
+  const end = lastSpace >= Math.max(minLength - 1, excerpt.length - 12) ? lastSpace : excerpt.length;
+  return `${excerpt.slice(0, end)}…`;
+}
+
+function metaSentence(text: string) {
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
+function productMetaDescription(product: ShopifyProduct) {
+  const summary = metaPlainText(product.description_fr)
+    || metaPlainText(product.description)
+    || metaPlainText(product.pageContent?.story_intro);
+  if (summary.length >= MIN_DESCRIPTION_LENGTH) {
+    return truncateMetaText(summary, MAX_DESCRIPTION_LENGTH, MIN_DESCRIPTION_LENGTH);
+  }
+
+  const delivery = "Paiement à la livraison sur TefLook.";
+  const context = `Jeu éducatif sans écran pour enfants au Maroc. ${delivery}`;
+  const sentence = summary ? metaSentence(summary) : "";
+  if (summary) {
+    for (const ending of [delivery, `Disponible au Maroc. ${delivery}`, context]) {
+      const description = `${sentence} ${ending}`;
+      if (description.length >= MIN_DESCRIPTION_LENGTH && description.length <= MAX_DESCRIPTION_LENGTH) {
+        return description;
+      }
+    }
+  }
+
+  const title = metaPlainText(product.title_fr) || metaPlainText(product.title) || "ce jeu";
+  const age = metaPlainText(product.ageBracket);
+  const pillar = CHILD_STORE_CATEGORIES.find(({ value }) => value === product.category)?.titleFr;
+  const label = summary ? title : [title, age, pillar].filter(Boolean).join(" · ");
+  const intro = `Découvrez ${label}`;
+  const details = sentence ? `${sentence} ` : "";
+  const fallbackContext = `${details}${context}`;
+  const ending = `${metaSentence(intro)} ${fallbackContext}`.length >= MIN_DESCRIPTION_LENGTH
+    ? fallbackContext
+    : `${details}Un jeu éducatif sans écran pour enfants, disponible au Maroc. Commandez sur TefLook et payez à la livraison.`;
+  const introBudget = MAX_DESCRIPTION_LENGTH - ending.length - 2;
+  return `${metaSentence(truncateMetaText(intro, introBudget))} ${ending}`;
 }
 
 function productImageUrls(sources: string[]) {
