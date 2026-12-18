@@ -2,6 +2,7 @@ import { cache } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/admin-auth-server";
 import { normalizeProductImages } from "@/lib/cod-service";
+import { guideReadingMinutes } from "@/lib/guide-body";
 import {
   GUIDE_CARD_COLUMNS, GUIDE_PAGE_SIZE, GUIDE_SLUG_PATTERN,
   type Guide, type GuideAge, type GuideCard,
@@ -26,12 +27,28 @@ function handlePublicError(error: { code: string; message: string }) {
   throw new Error(`Unable to read published guides (${error.code}): ${error.message}`);
 }
 
+const CARD_QUERY = `${GUIDE_CARD_COLUMNS},body_fr,body_ar`;
+type CardRow = Omit<GuideCard, "minutesFr" | "minutesAr"> & Pick<Guide, "body_fr" | "body_ar">;
+
+function withReadingTime(row: CardRow) {
+  return {
+    ...row,
+    minutesFr: guideReadingMinutes(row.body_fr),
+    minutesAr: guideReadingMinutes(row.body_ar?.trim() || row.body_fr),
+  };
+}
+
+function guideCard(row: CardRow): GuideCard {
+  const { body_fr, body_ar, ...card } = withReadingTime(row);
+  return card;
+}
+
 export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, page: number) {
   const db = publicGuidesClient();
   if (!db) return { guides: [], hasNext: false };
 
   const offset = (page - 1) * GUIDE_PAGE_SIZE;
-  let query = db.from("seo_guides").select(GUIDE_CARD_COLUMNS).eq("status", "published");
+  let query = db.from("seo_guides").select(CARD_QUERY).eq("status", "published");
   if (age) query = query.contains("age_stages", [age]);
   if (pillar) query = query.eq("pillar_slug", pillar);
 
@@ -41,13 +58,63 @@ export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: 
   if (error) handlePublicError(error);
 
   return {
-    guides: (data ?? []).slice(0, GUIDE_PAGE_SIZE) as GuideCard[],
+    guides: ((data ?? []).slice(0, GUIDE_PAGE_SIZE) as unknown as CardRow[]).map(guideCard),
     hasNext: (data?.length ?? 0) > GUIDE_PAGE_SIZE,
   };
 }
 
-const PUBLIC_ARTICLE_COLUMNS = `${GUIDE_CARD_COLUMNS},quick_answer_fr,body_fr,faq_items,related_product_handles,updated_at`;
-export type PublishedGuide = GuideCard & Pick<Guide, "quick_answer_fr" | "body_fr" | "faq_items" | "related_product_handles" | "updated_at">;
+export async function getRecommendedGuideCards(currentSlug?: string) {
+  const db = publicGuidesClient();
+  if (!db) return [];
+  const query = () => db.from("seo_guides").select(CARD_QUERY).eq("status", "published");
+  if (!currentSlug) {
+    const { data, error } = await query()
+      .order("is_recommended", { ascending: false }).order("view_count", { ascending: false })
+      .order("published_at", { ascending: false, nullsFirst: false }).order("slug").limit(3);
+    if (error) handlePublicError(error);
+    return ((data ?? []) as unknown as CardRow[]).map(guideCard);
+  }
+
+  // Cards with the same pillar and age set receive the same personalization
+  // score. Only their three strongest entries can make the final top three.
+  const groups = new Map<string, CardRow[]>();
+  const batchSize = 100;
+  let afterSlug = "";
+  for (;;) {
+    const { data, error } = await query().neq("slug", currentSlug).gt("slug", afterSlug)
+      .order("slug").limit(batchSize);
+    if (error) {
+      handlePublicError(error);
+      break;
+    }
+    for (const row of data as unknown as CardRow[]) {
+      const key = JSON.stringify([row.pillar_slug, [...row.age_stages].sort()]);
+      const group = groups.get(key) ?? [];
+      group.push(row);
+      group.sort((a, b) => Number(b.is_recommended) - Number(a.is_recommended) ||
+        b.view_count - a.view_count || (b.published_at ?? "").localeCompare(a.published_at ?? "") ||
+        a.slug.localeCompare(b.slug));
+      if (group.length > 3) group.pop();
+      groups.set(key, group);
+    }
+    if (data.length < batchSize) break;
+    afterSlug = data[data.length - 1].slug;
+  }
+  return Array.from(groups.values()).flat().map(guideCard);
+}
+
+export async function incrementGuideViews(slug: string) {
+  try {
+    const db = adminGuidesClient();
+    const result = await db?.rpc("increment_seo_guide_views", { guide_slug: slug }).abortSignal(AbortSignal.timeout(3000));
+    if (result?.error) console.warn("Guide view count", result.error.code);
+  } catch (error) {
+    console.warn("Guide view count", error);
+  }
+}
+
+const PUBLIC_ARTICLE_COLUMNS = `${CARD_QUERY},quick_answer_fr,quick_answer_ar,faq_items,related_product_handles,updated_at`;
+export type PublishedGuide = GuideCard & Pick<Guide, "quick_answer_fr" | "quick_answer_ar" | "body_fr" | "body_ar" | "faq_items" | "related_product_handles" | "updated_at">;
 
 export const getPublishedGuide = cache(async (slug: string) => {
   if (slug.length > 120 || !GUIDE_SLUG_PATTERN.test(slug)) return null;
@@ -57,7 +124,7 @@ export const getPublishedGuide = cache(async (slug: string) => {
   const { data, error } = await db.from("seo_guides").select(PUBLIC_ARTICLE_COLUMNS)
     .eq("status", "published").eq("slug", slug).maybeSingle();
   if (error) handlePublicError(error);
-  return data as PublishedGuide | null;
+  return data ? withReadingTime(data as unknown as Omit<PublishedGuide, "minutesFr" | "minutesAr">) as PublishedGuide : null;
 });
 
 export async function getPublishedGuideSitemapEntries() {

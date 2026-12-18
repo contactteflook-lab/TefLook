@@ -2,7 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { GuideCover, GuideFaqs, GuideMarkdown, QuickAnswer } from "@/components/guides/GuideContent";
+import { Eye, EyeOff, Star } from "lucide-react";
+import { GuideCover, GuideFaqs, QuickAnswer } from "@/components/guides/GuideContent";
+import { GuideMarkdown } from "@/components/guides/GuideMarkdown";
+import { GuideCoverUpload, GuideEditor } from "@/components/guides/GuideEditor";
 import {
   GUIDE_AGES, GUIDE_FAQ_LIMIT, GUIDE_PRODUCT_LIMIT, guideAgeLabel, guidePath,
   slugifyGuide, type Guide, type GuideFaq, type GuideFields, type GuideSummary,
@@ -13,6 +16,7 @@ import styles from "./guides.module.css";
 const endpoint = "/api/admin/guides";
 const emptyGuide: GuideFields = {
   slug: "", status: "draft", title_fr: "", excerpt_fr: "", quick_answer_fr: "", body_fr: "",
+  is_recommended: false,
   title_ar: null, excerpt_ar: null, quick_answer_ar: null, body_ar: null, cover_image_url: null,
   target_keyword: "", secondary_keywords: [], age_stages: [], pillar_slug: null,
   faq_items: [], related_product_handles: [],
@@ -41,7 +45,7 @@ function message(error: unknown) {
 function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState<GuideFields>(() => {
     if (!guide) return emptyGuide;
-    return Object.fromEntries(Object.entries(guide).filter(([key]) => Object.hasOwn(emptyGuide, key))) as GuideFields;
+    return { ...emptyGuide, ...Object.fromEntries(Object.entries(guide).filter(([key]) => Object.hasOwn(emptyGuide, key))) };
   });
   const [autoSlug, setAutoSlug] = useState(!guide);
   const [secondary, setSecondary] = useState(form.secondary_keywords.join("\n"));
@@ -49,7 +53,12 @@ function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => 
   const [options, setOptions] = useState<Options | null>(null);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [pending, setPending] = useState(false);
+  const [uploads, setUploads] = useState(0);
   const [error, setError] = useState("");
+
+  function uploadState(uploading: boolean) {
+    setUploads((count) => count + (uploading ? 1 : -1));
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,6 +84,11 @@ function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || uploads) return;
+    if (form.body_fr.length > 32_000 || (form.body_ar?.length ?? 0) > 32_000) {
+      setError("Réduisez le contenu de la version française ou arabe. La limite est de 32 000 caractères par version, mise en forme comprise.");
+      return;
+    }
     setPending(true);
     setError("");
     try {
@@ -82,7 +96,8 @@ function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => 
         ...form,
         slug: slugifyGuide(form.slug || form.title_fr),
         secondary_keywords: secondary.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean),
-        faq_items: form.faq_items.filter(({ question, answer }) => question.trim() || answer.trim()),
+        faq_items: form.faq_items.filter(({ question, answer, question_ar, answer_ar }) =>
+          question.trim() || answer.trim() || question_ar?.trim() || answer_ar?.trim()),
         ...(guide ? { expected_updated_at: guide.updated_at } : {}),
       };
       await request(guide ? `${endpoint}/${guide.id}` : endpoint, {
@@ -151,21 +166,24 @@ function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => 
         <label>Réponse rapide
           <textarea rows={3} maxLength={1200} value={form.quick_answer_fr} onChange={(event) => change("quick_answer_fr", event.target.value)} />
         </label>
-        <label>Contenu en français
-          <textarea className={styles.editor} rows={12} maxLength={32000} value={form.body_fr} onChange={(event) => change("body_fr", event.target.value)} />
-          <small>Texte simple ou Markdown. Utilisez # pour les titres de section, - pour les listes et **texte** pour le gras.</small>
-        </label>
+        <GuideEditor label="Contenu en français" source={form.body_fr} disabled={pending} onChange={(value) => change("body_fr", value)} onUploadState={uploadState} />
         {form.age_stages.includes("9-14") && <p className={styles.muted}>Pour les 9–14 ans, privilégiez « outils », « projets », « activités » et « défis », avec un vocabulaire non clinique.</p>}
 
         <fieldset className={styles.fields}>
           <legend>Questions fréquentes</legend>
           {form.faq_items.map((faq, index) => (
             <div key={index} className={styles.faqRow}>
-              <label>Question
+              <label>Question en français
                 <input value={faq.question} maxLength={250} onChange={(event) => changeFaq(index, "question", event.target.value)} />
               </label>
-              <label>Réponse
+              <label>Réponse en français
                 <textarea rows={2} value={faq.answer} maxLength={2000} onChange={(event) => changeFaq(index, "answer", event.target.value)} />
+              </label>
+              <label>Question en arabe
+                <input dir="rtl" value={faq.question_ar ?? ""} maxLength={250} onChange={(event) => changeFaq(index, "question_ar", event.target.value)} />
+              </label>
+              <label>Réponse en arabe
+                <textarea dir="rtl" rows={2} value={faq.answer_ar ?? ""} maxLength={2000} onChange={(event) => changeFaq(index, "answer_ar", event.target.value)} />
               </label>
               <button type="button" className={styles.danger} onClick={() => change("faq_items", form.faq_items.filter((_, position) => position !== index))}>Retirer la question</button>
             </div>
@@ -199,6 +217,7 @@ function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => 
         <label>URL de l’image de couverture
           <input value={form.cover_image_url ?? ""} maxLength={2048} placeholder="https://…" onChange={(event) => change("cover_image_url", event.target.value || null)} />
         </label>
+        <GuideCoverUpload onUploaded={(url) => change("cover_image_url", url)} onUploadState={uploadState} />
 
         <details className={styles.translation}>
           <summary>Version arabe facultative</summary>
@@ -206,7 +225,7 @@ function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => 
             <label>Titre en arabe<input dir="rtl" value={form.title_ar ?? ""} maxLength={150} onChange={(event) => change("title_ar", event.target.value)} /></label>
             <label>Résumé en arabe<textarea dir="rtl" rows={2} value={form.excerpt_ar ?? ""} maxLength={400} onChange={(event) => change("excerpt_ar", event.target.value)} /></label>
             <label>Réponse rapide en arabe<textarea dir="rtl" rows={3} value={form.quick_answer_ar ?? ""} maxLength={1200} onChange={(event) => change("quick_answer_ar", event.target.value)} /></label>
-            <label>Contenu en arabe<textarea dir="rtl" rows={7} value={form.body_ar ?? ""} maxLength={32000} onChange={(event) => change("body_ar", event.target.value)} /></label>
+            <GuideEditor label="Contenu en arabe" source={form.body_ar ?? ""} rtl disabled={pending} onChange={(value) => change("body_ar", value || null)} onUploadState={uploadState} />
           </div>
         </details>
 
@@ -217,8 +236,8 @@ function GuideForm({ guide, onClose, onSaved }: { guide?: Guide; onClose: () => 
         </fieldset>
         {error && <p role="alert" className={styles.error}>{error}</p>}
         <div className={styles.actions}>
-          <button type="submit" className={styles.primary}>{pending ? "Enregistrement…" : "Enregistrer"}</button>
-          <button type="button" onClick={onClose}>Annuler</button>
+          <button type="submit" className={styles.primary} disabled={Boolean(uploads)}>{pending ? "Enregistrement…" : "Enregistrer"}</button>
+          <button type="button" onClick={onClose} disabled={Boolean(uploads)}>Annuler</button>
         </div>
       </fieldset>
     </form>
@@ -298,6 +317,29 @@ export default function AdminGuidesPage() {
     }
   }
 
+  async function updateGuide(guide: GuideSummary, changes: Partial<Pick<GuideSummary, "status" | "is_recommended">>) {
+    function replaceRow(fields: Partial<GuideSummary>) {
+      setList((current) => current && ({
+        ...current, guides: current.guides.map((entry) => entry.id === guide.id ? { ...entry, ...fields } : entry),
+      }));
+    }
+    setBusy(true);
+    setError("");
+    replaceRow(changes);
+    try {
+      const { guide: saved } = await request<{ guide: Guide }>(`${endpoint}/${guide.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...changes, expected_updated_at: guide.updated_at }),
+      });
+      replaceRow({ status: saved.status, is_recommended: saved.is_recommended, view_count: saved.view_count, updated_at: saved.updated_at });
+    } catch (failure) {
+      replaceRow(guide);
+      setError(message(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className={styles.page}>
       <header className={styles.heading}>
@@ -326,11 +368,22 @@ export default function AdminGuidesPage() {
                   <div>
                     <div className={styles.rowTitle}>
                       <h2>{guide.title_fr}</h2>
-                      <span className={guide.status === "published" ? styles.published : styles.draft}>{guide.status === "published" ? "Publié" : "Brouillon"}</span>
+                      {!list.canEdit && <span className={guide.status === "published" ? styles.published : styles.draft}>{guide.status === "published" ? "Visible" : "Masqué"}</span>}
+                      <span className={styles.views}>{new Intl.NumberFormat("fr-MA").format(guide.view_count)} {guide.view_count === 1 ? "vue" : "vues"}</span>
+                      {!list.canEdit && guide.is_recommended && <span className={styles.views}>Recommandé</span>}
                     </div>
                     <p className={styles.muted}>{[guide.target_keyword || "Mot-clé non renseigné", pillar?.titleFr, ...guide.age_stages.map(guideAgeLabel)].filter(Boolean).join(" · ")}</p>
                   </div>
                   <div className={styles.actions}>
+                    {list.canEdit && <button type="button" disabled={busy} aria-label="Visibilité du guide" aria-pressed={guide.status === "published"}
+                      onClick={() => void updateGuide(guide, { status: guide.status === "published" ? "draft" : "published" })}>
+                      {guide.status === "published" ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+                      {guide.status === "published" ? "Visible" : "Masqué"}
+                    </button>}
+                    {list.canEdit && <button type="button" disabled={busy} aria-pressed={guide.is_recommended}
+                      onClick={() => void updateGuide(guide, { is_recommended: !guide.is_recommended })}>
+                      <Star size={16} fill={guide.is_recommended ? "currentColor" : "none"} aria-hidden="true" /> Recommandé
+                    </button>}
                     {guide.status === "published" ? <Link href={guidePath(guide.slug)} target="_blank" rel="noopener">Aperçu ↗</Link> :
                       <button type="button" disabled={busy} onClick={() => void openGuide(guide.id, "preview")}>Aperçu</button>}
                     {list.canEdit && <button type="button" disabled={busy} onClick={() => void openGuide(guide.id, "edit")}>Modifier</button>}

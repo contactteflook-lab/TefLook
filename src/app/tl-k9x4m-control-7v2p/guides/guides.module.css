@@ -105,10 +105,6 @@
   accent-color: var(--admin-accent);
 }
 
-.editor {
-  font-family: ui-monospace, monospace;
-}
-
 .faqRow, .translation {
   display: grid;
   gap: .6rem;
@@ -150,6 +146,14 @@
   opacity: .55;
 }
 
+.actions button {
+  gap: .35rem;
+}
+
+.actions button[aria-pressed="true"] {
+  background: var(--admin-accent-soft);
+}
+
 .page :is(button, input, textarea, select, a, summary):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -176,7 +180,7 @@
   background: var(--admin-danger-soft);
 }
 
-.published, .draft {
+.published, .draft, .views {
   border-radius: 999px;
   padding: .2rem .6rem;
   font-size: .78rem;
@@ -185,6 +189,7 @@
 
 .published { background: var(--admin-success-soft); color: var(--admin-success); }
 .draft { background: var(--admin-warning-soft); color: var(--admin-warning); }
+.views { background: var(--muted); color: var(--muted-foreground); }
 
 .productOptions, .selectedProducts {
   display: flex;

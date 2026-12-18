@@ -120,6 +120,10 @@ export async function POST(req: NextRequest) {
         p_shipping_settings: orderDetails.shippingSettings,
       });
       if (error?.message === "checkout_coupon_changed") throw invalidCoupon;
+      if (error?.message === "checkout_first_coupon_used") throw new PublicRequestError(409,
+        "Ce code est réservé à la première commande et a déjà été utilisé avec ce numéro ou cette adresse e-mail.",
+        "هذا الرمز مخصص للطلب الأول، وقد سبق استخدامه مع رقم الهاتف أو البريد الإلكتروني هذا.",
+      );
       if (error?.message === "checkout_stock_unavailable") throw unavailable;
       if (error?.code === "PT409") throw changedQuote;
       if (error) throw error;

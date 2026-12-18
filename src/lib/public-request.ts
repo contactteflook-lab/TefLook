@@ -14,8 +14,9 @@ export class PublicRequestError extends Error {
 }
 
 export function requestLocale(req: Request): RequestLocale {
-  return req.headers.get("x-teflook-locale") === "ar" ||
-    /^ar\b/i.test(req.headers.get("accept-language") ?? "") ? "ar" : "fr";
+  const requested = req.headers.get("x-teflook-locale");
+  if (requested === "ar" || requested === "fr") return requested;
+  return /^ar\b/i.test(req.headers.get("accept-language") ?? "") ? "ar" : "fr";
 }
 
 export function publicError(error: PublicRequestError, locale: RequestLocale) {

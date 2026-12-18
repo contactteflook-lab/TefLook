@@ -1,19 +1,27 @@
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
+import { StoreCartSheet } from "@/components/cart/StoreCartSheet";
+import { CODCheckoutModal } from "@/components/cart/CODCheckoutModal";
+import { useCartStore } from "@/lib/shopify-cart";
+import { useTefLookLanguage } from "@/lib/teflook-language";
 
 export default function GuidesLayout({ children }: { children: ReactNode }) {
+  const { locale, direction } = useTefLookLanguage();
+  const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+
+  useEffect(() => { void useCartStore.persist.rehydrate(); }, []);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAF8F5] text-[#1A3C34]">
-      <header className="border-b border-[#4B9393]/25">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <BrandLogo size="sm" />
-          <Link href="/collections" className="text-sm font-semibold underline-offset-4 hover:underline">Voir la boutique</Link>
-        </div>
-      </header>
+    <div lang={locale} dir={direction} className="flex min-h-screen flex-col bg-[#FAF8F5] text-[#1A3C34]">
+      <Header onOpenCart={() => setCartOpen(true)} isCartOpen={cartOpen} defaultSearchOpen={false} />
       {children}
       <Footer />
+      <StoreCartSheet open={cartOpen} onOpenChange={setCartOpen} onOpenCODCheckout={() => setCheckoutOpen(true)} />
+      <CODCheckoutModal open={checkoutOpen} onOpenChange={setCheckoutOpen} />
     </div>
   );
 }

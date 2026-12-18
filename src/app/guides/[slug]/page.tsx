@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import Image from "next/image";
-import Link from "next/link";
+import { after } from "next/server";
+import { GuideArticle } from "@/components/guides/GuideArticle";
+import { GuideMarkdown } from "@/components/guides/GuideMarkdown";
 import { notFound } from "next/navigation";
-import { GuideCover, GuideFaqs, GuideMarkdown, QuickAnswer, visibleGuideFaqs } from "@/components/guides/GuideContent";
-import { guideAgeLabel, guideImageUrl, guidePath } from "@/lib/guides";
-import { getGuideCatalog, getPublishedGuide, type PublishedGuide } from "@/lib/guides-server";
-import { productPath, serializeJsonLd, STOREFRONT_ORIGIN, STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
-import { CHILD_STORE_CATEGORIES } from "@/lib/teflook-categories";
+import { visibleGuideFaqs } from "@/components/guides/GuideContent";
+import { guideImageUrl, guidePath } from "@/lib/guides";
+import { getGuideCatalog, getPublishedGuide, getRecommendedGuideCards, incrementGuideViews, type PublishedGuide } from "@/lib/guides-server";
+import { serializeJsonLd, STOREFRONT_ORIGIN, STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 
 export const dynamic = "force-dynamic";
 type PageProps = { params: Promise<{ slug: string }> };
@@ -75,67 +75,33 @@ function GuideStructuredData({ guide }: { guide: PublishedGuide }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 }
 
-async function RelatedProducts({ handles }: { handles: string[] }) {
-  if (!handles.length) return null;
-  const productsByHandle = await getGuideCatalog(handles).catch((error) => {
-    console.error("Guide related products", error);
-    return [];
-  });
-  const catalog = new Map(productsByHandle.map((product) => [product.handle, product]));
-  const products = [...new Set(handles)].flatMap((handle) => {
-    const product = catalog.get(handle);
-    return product ? [product] : [];
-  });
-  if (!products.length) return null;
-  const price = new Intl.NumberFormat("fr-MA", { style: "currency", currency: "MAD" });
-  return (
-    <section aria-labelledby="guide-products" className="space-y-4">
-      <h2 id="guide-products" className="text-2xl font-bold">À découvrir chez TefLook</h2>
-      <ul className="grid gap-4 sm:grid-cols-2">
-        {products.map((product) => {
-          const image = guideImageUrl(product.image);
-          return (
-            <li key={product.handle} className="overflow-hidden rounded-xl border border-[#4B9393]/25 bg-white">
-              <Link href={productPath(product.handle)} className="group flex h-full items-center gap-3 p-3">
-                {image && <Image src={image} alt="" width={80} height={80} unoptimized className="size-20 shrink-0 rounded-lg bg-[#FAF8F5] object-cover" />}
-                <div className="min-w-0 space-y-1">
-                  <h3 className="font-semibold wrap-anywhere group-hover:underline">{product.title}</h3>
-                  <p className="text-sm">{price.format(product.price)}</p>
-                </div>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
 export default async function GuidePage({ params }: PageProps) {
   const guide = await getPublishedGuide((await params).slug);
   if (!guide) notFound();
 
-  const pillar = CHILD_STORE_CATEGORIES.find(({ slug }) => slug === guide.pillar_slug);
-  const topics = [pillar?.titleFr, ...guide.age_stages.map(guideAgeLabel)].filter(Boolean);
+  after(() => incrementGuideViews(guide.slug));
+  const [candidates, products] = await Promise.all([
+    getRecommendedGuideCards(guide.slug).catch((error) => {
+      console.error("Guide recommendations", error);
+      return [];
+    }),
+    guide.related_product_handles.length
+      ? getGuideCatalog(guide.related_product_handles).catch(() => [])
+      : [],
+  ]);
+  const catalog = new Map(products.map((product) => [product.handle, product]));
+  const related = [...new Set(guide.related_product_handles)].flatMap((handle) => {
+    const product = catalog.get(handle);
+    return product ? [product] : [];
+  });
+  const { body_fr, body_ar, ...article } = guide;
+
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8 sm:py-12">
+    <>
       <GuideStructuredData guide={guide} />
-      <nav aria-label="Fil d’Ariane" className="mb-6 flex flex-wrap gap-2 text-sm font-semibold">
-        <Link href="/" className="underline underline-offset-4">Accueil</Link><span aria-hidden="true">/</span>
-        <Link href="/guides" className="underline underline-offset-4">Guides</Link>
-      </nav>
-      <article className="space-y-8 sm:space-y-10">
-        <header className="space-y-3">
-          {topics.length > 0 && <p className="text-sm font-semibold">{topics.join(" · ")}</p>}
-          <h1 className="font-display text-4xl font-bold tracking-tight wrap-anywhere sm:text-5xl">{guide.title_fr}</h1>
-          {guide.excerpt_fr && <p className="text-lg leading-relaxed wrap-anywhere">{guide.excerpt_fr}</p>}
-        </header>
-        <QuickAnswer answer={guide.quick_answer_fr} />
-        {guide.cover_image_url && <div className="overflow-hidden rounded-2xl"><GuideCover url={guide.cover_image_url} priority /></div>}
-        <GuideMarkdown source={guide.body_fr} />
-        <GuideFaqs items={guide.faq_items} />
-        <RelatedProducts handles={guide.related_product_handles} />
-      </article>
-    </main>
+      <GuideArticle key={guide.slug} guide={article} candidates={candidates} products={related}
+        bodyFr={<GuideMarkdown source={body_fr} />}
+        bodyAr={body_ar?.trim() ? <GuideMarkdown source={body_ar} /> : null} />
+    </>
   );
 }

@@ -2,6 +2,7 @@
 
 import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { rememberProductPillar } from "@/lib/guide-interests";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
@@ -271,6 +272,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   const canonicalCategory = getChildStoreCategory(product);
   const productCategories = getProductCategories(product);
   const categorySlug = getCollectionSlug(canonicalCategory);
+  useEffect(() => { rememberProductPillar(categorySlug); }, [categorySlug]);
   const localized = getLocalizedProduct(product, locale);
   const ageBrackets = normalizeProductAgeRanges(product);
   const isAvailable = Boolean(currentVariant?.availableForSale);

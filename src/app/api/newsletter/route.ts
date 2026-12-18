@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { ADMIN_NEWSLETTER_PATH } from "@/lib/admin-config";
+import { isDisposableEmail, normalizeEmail } from "@/lib/email-guard";
 import {
   isSupabaseMissingTableError,
   normalizeNewsletterSource,
@@ -19,8 +20,6 @@ const NO_STORE_HEADERS = {
   Pragma: "no-cache",
   Expires: "0",
 };
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function normalizeSubscriber(row: Record<string, any>): NewsletterSubscriber {
   return {
@@ -76,34 +75,36 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const limited = limitPublicRequests(req, "newsletter", 12);
   if (limited) return limited;
+  const locale = requestLocale(req);
   try {
     const body = await publicBody(req, 4 * 1024, (request) => request.json());
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (!EMAIL_REGEX.test(email) || email.length > 200) {
+    const email = normalizeEmail(body?.email);
+    if (!email) {
       return publicError(new PublicRequestError(400,
-        "Veuillez entrer une adresse e-mail valide.", "???? ????? ???? ???????? ????.",
-      ), requestLocale(req));
+        "Veuillez entrer une adresse e-mail valide.", "يرجى إدخال عنوان بريد إلكتروني صالح.",
+      ), locale);
+    }
+    if (isDisposableEmail(email)) {
+      return publicError(new PublicRequestError(400,
+        "Veuillez utiliser une adresse e-mail réelle et non temporaire.",
+        "يرجى استخدام عنوان بريد إلكتروني حقيقي وغير مؤقت.",
+      ), locale);
     }
 
     const db = createServiceRoleSupabaseClient();
-    let { error } = await db.from("newsletter_subscribers").upsert(
-      { email, status: "active", source: "footer" }, { onConflict: "email", ignoreDuplicates: true },
-    );
-    if (error && ["42703", "PGRST204"].includes(error.code)) {
-      ({ error } = await db.from("newsletter_subscribers").upsert(
-        { email, status: "active" }, { onConflict: "email", ignoreDuplicates: true },
-      ));
-    }
+    const { error } = await db.rpc("subscribe_newsletter_email", { address: email, signup_source: "footer" });
     if (error) throw error;
     try {
       revalidatePath(ADMIN_NEWSLETTER_PATH);
     } catch {}
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    if (error instanceof PublicRequestError) return publicError(error, requestLocale(req));
+    if (error instanceof PublicRequestError) return publicError(error, locale);
     console.error("POST /api/newsletter failed", error);
-    return NextResponse.json({ error: "Impossible d'enregistrer votre inscription pour le moment." },
-      { status: 500, headers: NO_STORE_HEADERS });
+    return publicError(new PublicRequestError(500,
+      "Impossible d’enregistrer votre inscription pour le moment.",
+      "تعذّر تسجيل اشتراكك الآن. يرجى المحاولة لاحقاً.",
+    ), locale);
   }
 }
 

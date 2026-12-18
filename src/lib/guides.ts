@@ -3,11 +3,12 @@ export type GuideAge = (typeof GUIDE_AGES)[number];
 export const guideAgeLabel = (age: GuideAge) => `${age.replace("-", "–")} ans`;
 export const GUIDE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export type GuideFaq = { question: string; answer: string };
+export type GuideFaq = { question: string; answer: string; question_ar?: string | null; answer_ar?: string | null };
 
 export interface GuideFields {
   slug: string;
   status: "draft" | "published";
+  is_recommended: boolean;
   title_fr: string;
   excerpt_fr: string;
   quick_answer_fr: string;
@@ -27,15 +28,19 @@ export interface GuideFields {
 
 export interface Guide extends GuideFields {
   id: string;
+  view_count: number;
   published_at: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export const GUIDE_CARD_COLUMNS = "slug,title_fr,excerpt_fr,cover_image_url,age_stages,pillar_slug,published_at";
-export type GuideCard = Pick<Guide, "slug" | "title_fr" | "excerpt_fr" | "cover_image_url" | "age_stages" | "pillar_slug" | "published_at">;
-export const GUIDE_ADMIN_COLUMNS = "id,slug,status,title_fr,target_keyword,age_stages,pillar_slug,updated_at";
-export type GuideSummary = Pick<Guide, "id" | "slug" | "status" | "title_fr" | "target_keyword" | "age_stages" | "pillar_slug" | "updated_at">;
+export const GUIDE_CARD_COLUMNS = "slug,title_fr,title_ar,excerpt_fr,excerpt_ar,cover_image_url,age_stages,pillar_slug,published_at,is_recommended,view_count";
+export type GuideCard = Pick<Guide, "slug" | "title_fr" | "title_ar" | "excerpt_fr" | "excerpt_ar" | "cover_image_url" | "age_stages" | "pillar_slug" | "published_at" | "is_recommended" | "view_count"> & {
+  minutesFr: number;
+  minutesAr: number;
+};
+export const GUIDE_ADMIN_COLUMNS = "id,slug,status,title_fr,target_keyword,age_stages,pillar_slug,updated_at,is_recommended,view_count";
+export type GuideSummary = Pick<Guide, "id" | "slug" | "status" | "title_fr" | "target_keyword" | "age_stages" | "pillar_slug" | "updated_at" | "is_recommended" | "view_count">;
 export const GUIDE_PRODUCT_LIMIT = 12;
 export const GUIDE_FAQ_LIMIT = 12;
 export const GUIDE_PAGE_SIZE = 24;

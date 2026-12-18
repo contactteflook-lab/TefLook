@@ -9,6 +9,10 @@ const allowedTags = new Set([
 ]);
 const voidTags = new Set(["br", "hr", "img"]);
 const discardContents = new Set(["script", "style", "template", "iframe", "object", "noscript"]);
+const guideTags = new Set([
+  "a", "b", "blockquote", "br", "code", "div", "em", "h2", "h3", "h4", "h5", "h6", "i",
+  "img", "li", "ol", "p", "pre", "strong", "ul",
+]);
 const allowedStyles = new Set([
   "background", "background-color", "border", "border-color", "border-radius", "border-style",
   "border-width", "color", "direction", "display", "font-family", "font-size", "font-style",
@@ -57,11 +61,12 @@ const tagAttributes: Record<string, readonly string[]> = {
   td: ["colspan", "rowspan"], th: ["colspan", "rowspan", "scope"],
 };
 
-function cleanNode(node: Node, embeddedImages: boolean, depth: number): string {
+function cleanNode(node: Node, embeddedImages: boolean, depth: number, guide = false): string {
   if (depth > 100) return "";
   if ("value" in node) return escapeResearchHtml(node.value);
   if (!("tagName" in node)) return "";
   if (node.namespaceURI !== htmlNamespace) {
+    if (guide) return "";
     // Preserve only the editor’s known icon, using its fixed markup.
     if (node.tagName === "svg" && node.childNodes.some((child) =>
       "tagName" in child && child.tagName === "path" && child.attrs.some(({ name, value }) =>
@@ -70,13 +75,19 @@ function cleanNode(node: Node, embeddedImages: boolean, depth: number): string {
   }
   const tag = node.tagName;
   if (discardContents.has(tag)) return "";
-  const children = () => node.childNodes.map((child) => cleanNode(child, embeddedImages, depth + 1)).join("");
-  if (!allowedTags.has(tag)) return children();
+  const children = () => node.childNodes.map((child) => cleanNode(child, embeddedImages, depth + 1, guide)).join("");
+  if (!(guide ? guideTags : allowedTags).has(tag)) return children();
   const attrs = new Map<string, string>();
   for (const { name, value, namespace } of node.attrs) {
     if (namespace) continue;
     let cleaned: string | null = null;
-    if (name === "style") cleaned = cleanStyle(value);
+    if (guide) {
+      if ((tag === "a" && name === "href") || (tag === "img" && name === "src")) {
+        cleaned = safeResearchUrl(value, tag === "img");
+        if (cleaned && !/^(?:\/|#|https:\/\/)/i.test(cleaned)) cleaned = null;
+        if (tag === "img" && cleaned && !/^https:\/\//i.test(cleaned)) cleaned = null;
+      } else if (tag === "img" && name === "alt") cleaned = value;
+    } else if (name === "style") cleaned = cleanStyle(value);
     else if (name === "dir" && /^(ltr|rtl|auto)$/.test(value)) cleaned = value;
     else if (name === "align" && /^(left|right|center|justify)$/.test(value)) cleaned = value;
     else if (name === "class" && tag === "div" && value.split(/\s+/).includes("teflook-callout")) cleaned = "teflook-callout";
@@ -86,9 +97,13 @@ function cleanNode(node: Node, embeddedImages: boolean, depth: number): string {
     if (cleaned !== null) attrs.set(name, cleaned);
   }
   if (tag === "img" && !attrs.has("src")) return "";
-  if (tag === "a" && attrs.has("href")) {
+  if (tag === "a" && attrs.has("href") && (!guide || /^https:\/\//i.test(attrs.get("href")!))) {
     attrs.set("target", "_blank");
     attrs.set("rel", "noopener noreferrer");
+  }
+  if (guide && tag === "img") {
+    attrs.set("loading", "lazy");
+    attrs.set("decoding", "async");
   }
   const attributes = Array.from(attrs, ([name, value]) => ` ${name}="${escapeResearchHtml(value)}"`).join("");
   return voidTags.has(tag) ? `<${tag}${attributes}>` : `<${tag}${attributes}>${children()}</${tag}>`;
@@ -96,4 +111,8 @@ function cleanNode(node: Node, embeddedImages: boolean, depth: number): string {
 
 export function sanitizeResearchHtml(html: string, embeddedImages = false): string {
   return parseFragment(html).childNodes.map((node) => cleanNode(node, embeddedImages, 0)).join("");
+}
+
+export function sanitizeGuideHtml(html: string): string {
+  return parseFragment(html).childNodes.map((node) => cleanNode(node, false, 0, true)).join("");
 }

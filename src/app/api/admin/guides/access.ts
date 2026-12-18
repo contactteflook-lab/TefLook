@@ -9,25 +9,30 @@ import {
 } from "@/lib/guides";
 import { publicBody, PublicRequestError } from "@/lib/public-request";
 import { CHILD_STORE_CATEGORIES } from "@/lib/teflook-categories";
+import { cleanGuideBody } from "@/lib/guide-body";
 
 const buckets = new Map<string, { count: number; expires: number }>();
 const forbiddenControls = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const field = (max: number, min = 0) => z.string().trim().min(min).max(max).refine((text) => !forbiddenControls.test(text));
 const optionalText = (max: number) => field(max).nullable().transform((value) => value || null);
 const unique = <T,>(values: T[]) => [...new Set(values)];
-const faq = z.object({ question: field(250, 1), answer: field(2000, 1) }).strict();
+const faq = z.object({
+  question: field(250, 1), answer: field(2000, 1),
+  question_ar: optionalText(250).optional(), answer_ar: optionalText(2000).optional(),
+}).strict();
 
 const fields = z.object({
   slug: field(300).transform(slugifyGuide).pipe(z.string().regex(GUIDE_SLUG_PATTERN)),
   status: z.enum(["draft", "published"]),
+  is_recommended: z.boolean(),
   title_fr: field(150, 1),
   excerpt_fr: field(400),
   quick_answer_fr: field(1200),
-  body_fr: field(32_000),
+  body_fr: field(32_000).transform(cleanGuideBody),
   title_ar: optionalText(150),
   excerpt_ar: optionalText(400),
   quick_answer_ar: optionalText(1200),
-  body_ar: optionalText(32_000),
+  body_ar: optionalText(32_000).transform((value) => value && cleanGuideBody(value) || null),
   cover_image_url: field(2048).nullable()
     .refine((value) => !value || Boolean(guideImageUrl(value)), "URL de couverture invalide.")
     .transform(guideImageUrl),
@@ -128,7 +133,7 @@ export function publicationError(guide: Partial<GuideFields>) {
 
 export function guideDbError(error: { code?: string; message?: string }) {
   if (error.code === "23505") return json({ error: "Cette adresse de guide est déjà utilisée." }, 409);
-  if (error.code === "PGRST205" || error.code === "42P01") {
+  if (["PGRST205", "42P01", "42703"].includes(error.code ?? "")) {
     return json({ error: "Appliquez la migration seo_guides au compte Supabase 3." }, 503);
   }
   console.error("Guides database", error);

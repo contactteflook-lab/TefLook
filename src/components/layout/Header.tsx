@@ -184,6 +184,7 @@ export function Header({
   const navLinks = [
     { key: "home", label: t("nav.home"), href: "/" },
     { key: "collections", label: t("nav.collections"), href: "/collections" },
+    { key: "guides", label: t("nav.guides"), href: "/guides" },
     { key: "about", label: t("nav.about"), href: "/about" },
     { key: "contact", label: t("nav.contact"), href: "/contact" },
   ] as const;
@@ -336,7 +337,7 @@ export function Header({
             id="teflook-navigation-menu"
             className="border-t border-[#4B9393]/15 bg-white px-4 sm:px-6 lg:px-8 py-3 shadow-sm"
           >
-            <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1 sm:gap-2">
+            <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-1 sm:gap-2">
               {navLinks.map((item) => (
                 <Link
                   key={item.key}
