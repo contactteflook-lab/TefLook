@@ -6,12 +6,15 @@ import {
   REVIEW_EDIT_WINDOW_MS,
 } from "@/lib/reviews-service";
 import {
-  getSupabaseAdmin,
   MAX_REVIEW_IMAGES,
+  MAX_UPLOAD_SIZE_BYTES,
   normalizeUrlList,
   uploadReviewImage,
+  validReviewContent,
   verifyReviewToken,
 } from "@/lib/review-server";
+import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
+import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 import { ADMIN_PRODUCTS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
 import {
   CACHE_TAGS,
@@ -23,13 +26,15 @@ async function handleUpdateReview(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const limited = limitPublicRequests(req, "review-edit", 20);
+  if (limited) return limited;
   try {
     const { id } = await context.params;
     if (!id) {
       return NextResponse.json({ error: "Identifiant d'avis manquant." }, { status: 400 });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = createServiceRoleSupabaseClient();
     const contentType = req.headers.get("content-type") || "";
     const headerToken = req.headers.get("x-review-token");
 
@@ -42,12 +47,13 @@ async function handleUpdateReview(
     let newImageFiles: File[] = [];
 
     if (contentType.includes("multipart/form-data")) {
-      const formData = await req.formData();
+      const formData = await publicBody(req, MAX_UPLOAD_SIZE_BYTES * MAX_REVIEW_IMAGES + 64 * 1024,
+        (request) => request.formData());
       editToken = String(formData.get("editToken") || headerToken || "").trim();
       authorName = String(formData.get("authorName") || formData.get("author_name") || "").trim();
       authorRole = String(formData.get("authorRole") || formData.get("author_role") || "").trim();
       comment = String(formData.get("comment") || "").trim();
-      rating = Math.max(1, Math.min(5, Math.round(Number(formData.get("rating")) || 5)));
+      rating = Number(formData.get("rating") ?? 5);
 
       const existingRaw = formData.get("existingImageUrls");
       if (typeof existingRaw === "string" && existingRaw.trim()) {
@@ -65,12 +71,15 @@ async function handleUpdateReview(
         (entry): entry is File => entry instanceof File && entry.size > 0
       );
     } else {
-      const body = await req.json();
+      const body = await publicBody(req, 32 * 1024, (request) => request.json());
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new PublicRequestError(400, "Avis invalide.", "التقييم غير صالح.");
+      }
       editToken = String(body.editToken || headerToken || "").trim();
       authorName = String(body.authorName || body.author_name || "").trim();
       authorRole = String(body.authorRole || body.author_role || "").trim();
       comment = String(body.comment || "").trim();
-      rating = Math.max(1, Math.min(5, Math.round(Number(body.rating) || 5)));
+      rating = Number(body.rating ?? 5);
       existingImageUrls = normalizeUrlList(
         body.existingImageUrls ?? body.imageUrls ?? body.image_urls,
         body.imageUrl ?? body.image_url
@@ -84,7 +93,7 @@ async function handleUpdateReview(
       );
     }
 
-    if (!authorName || !comment) {
+    if (!validReviewContent(authorName, authorRole, comment, rating)) {
       return NextResponse.json(
         { error: "Le nom et le commentaire sont obligatoires." },
         { status: 400 }
@@ -100,7 +109,7 @@ async function handleUpdateReview(
 
     const { data: existingReview, error: fetchError } = await supabase
       .from("product_reviews")
-      .select("id, product_id, product_handle, author_role, created_at")
+      .select("id, product_id, product_handle, author_role, created_at, image_urls, image_url")
       .eq("id", id)
       .maybeSingle();
 
@@ -125,6 +134,13 @@ async function handleUpdateReview(
         { status: 403 }
       );
     }
+
+    const { data: product, error: productError } = await supabase.from("products")
+      .select("id").eq("id", existingReview.product_id).eq("is_active", true).maybeSingle();
+    if (productError) throw productError;
+    if (!product) throw new PublicRequestError(404, "Produit indisponible.", "المنتج غير متاح.");
+    const storedImages = normalizeUrlList(existingReview.image_urls, existingReview.image_url);
+    existingImageUrls = existingImageUrls.filter((url) => storedImages.includes(url));
 
     let uploadedUrls: string[] = [];
     if (newImageFiles.length > 0) {
@@ -209,6 +225,7 @@ async function handleUpdateReview(
       summary,
     });
   } catch (error) {
+    if (error instanceof PublicRequestError) return publicError(error, requestLocale(req));
     console.error("PATCH /api/reviews/[id] error:", error);
     return NextResponse.json(
       { error: "Erreur serveur lors de la modification de l'avis." },

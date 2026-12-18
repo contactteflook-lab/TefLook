@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
 import { getSupabaseAdmin } from "@/lib/review-server";
@@ -77,13 +78,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = limitPublicRequests(req, "contact", 10);
+  if (limited) return limited;
   try {
-    const body = await req.json();
+    const body = await publicBody(req, 24 * 1024, (request) => request.json());
 
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    const email = typeof body.email === "string" ? body.email.trim() : "";
-    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
-    const message = typeof body.message === "string" ? body.message.trim() : "";
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
+    const message = typeof body?.message === "string" ? body.message.trim() : "";
 
     if (name.length < 2 || name.length > 120) {
       return NextResponse.json(
@@ -113,7 +116,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = createServiceRoleSupabaseClient();
     const baseRow = {
       name,
       email,
@@ -124,14 +127,14 @@ export async function POST(req: NextRequest) {
     let { data, error } = await supabase
       .from("contact_messages")
       .insert([{ ...baseRow, status: "unread" }])
-      .select("*")
+      .select("id")
       .single();
 
     if (error && isSupabaseMissingColumnError(error, "status")) {
       const retry = await supabase
         .from("contact_messages")
         .insert([baseRow])
-        .select("*")
+        .select("id")
         .single();
       data = retry.data;
       error = retry.error;
@@ -142,7 +145,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: "Impossible d'enregistrer votre message pour le moment.",
-          needsMigration: isSupabaseMissingTableError(error),
         },
         { status: 500, headers: NO_STORE_HEADERS }
       );
@@ -157,15 +159,14 @@ export async function POST(req: NextRequest) {
       source: "contact",
     });
 
-    const normalized = normalizeContactMessage(data);
     await sendAdminPushNotification({
       eventType: "messages",
       title: "Nouveau message WhatsApp",
-      body: `${normalized.name} • ${normalized.message.slice(0, 100)}`,
+      body: `${name} • ${message.slice(0, 100)}`,
       icon: "https://teflook.com/logo-icon.png",
       badge: "https://teflook.com/logo-icon.png",
       url: "https://teflook.com/tl-k9x4m-control-7v2p/contact-messages",
-      tag: `contact-msg-${normalized.id}`,
+      tag: `contact-msg-${data?.id}`,
       vibrate: [200, 100, 200],
       actions: [{ action: "view", title: "Voir le message" }],
     }).catch((err) => console.error("Contact push notification error:", err));
@@ -173,11 +174,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        contactMessage: normalized,
       },
       { status: 201, headers: NO_STORE_HEADERS }
     );
   } catch (error) {
+    if (error instanceof PublicRequestError) return publicError(error, requestLocale(req));
     console.error("POST /api/contact unexpected error:", error);
     return NextResponse.json(
       { error: "Erreur serveur lors de l'envoi du message." },

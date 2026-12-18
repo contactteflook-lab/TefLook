@@ -248,6 +248,14 @@ export function normalizeCheckoutField(
   };
 }
 
+/** COD needs a delivery city even if an older checkout configuration omitted it. */
+export function storefrontCheckoutFields(fields: CheckoutFieldConfig[]): CheckoutFieldConfig[] {
+  const enabled = fields.filter((field) => field.is_enabled);
+  const city = enabled.find((field) => field.field_key === "city");
+  if (city) return enabled.map((field) => field === city ? { ...field, is_required: true } : field);
+  return [...enabled, DEFAULT_CHECKOUT_FIELDS.find((field) => field.field_key === "city")!];
+}
+
 export function sortCheckoutFields(
   fields: CheckoutFieldConfig[]
 ): CheckoutFieldConfig[] {

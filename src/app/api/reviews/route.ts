@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getReviewImages } from "@/lib/reviews-service";
 import {
@@ -9,6 +10,8 @@ import {
   normalizeUrlList,
   signReviewToken,
   uploadReviewImage,
+  validReviewContent,
+  MAX_UPLOAD_SIZE_BYTES,
 } from "@/lib/review-server";
 import { ADMIN_PRODUCTS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
 import {
@@ -170,8 +173,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = limitPublicRequests(req, "reviews", 10);
+  if (limited) return limited;
   try {
-    const supabase = getSupabaseAdmin();
+    const supabase = createServiceRoleSupabaseClient();
     const contentType = req.headers.get("content-type") || "";
 
     let productId = "";
@@ -180,13 +185,14 @@ export async function POST(req: NextRequest) {
     let authorRole = "Parent";
     let comment = "";
     let rating = 5;
-    let isVerified = true;
-    let isActive = true;
+    let requestedVerified: unknown;
+    let requestedActive: unknown;
     let imageUrls: string[] = [];
     let imageFiles: File[] = [];
 
     if (contentType.includes("multipart/form-data")) {
-      const formData = await req.formData();
+      const formData = await publicBody(req, MAX_UPLOAD_SIZE_BYTES * MAX_REVIEW_IMAGES + 64 * 1024,
+        (request) => request.formData());
       productId = String(formData.get("productId") || formData.get("product_id") || "").trim();
       productHandle =
         String(formData.get("productHandle") || formData.get("product_handle") || "").trim() ||
@@ -195,11 +201,9 @@ export async function POST(req: NextRequest) {
       authorRole =
         String(formData.get("authorRole") || formData.get("author_role") || "").trim() || "Parent";
       comment = String(formData.get("comment") || "").trim();
-      rating = Math.max(1, Math.min(5, Math.round(Number(formData.get("rating")) || 5)));
-      const verifiedRaw = formData.get("isVerified");
-      isVerified = verifiedRaw !== null ? verifiedRaw !== "false" : true;
-      const activeRaw = formData.get("isActive") ?? formData.get("is_active");
-      isActive = activeRaw !== null ? activeRaw !== "false" : true;
+      rating = Number(formData.get("rating") ?? 5);
+      requestedVerified = formData.get("isVerified");
+      requestedActive = formData.get("isActive") ?? formData.get("is_active");
 
       const rawFiles = [...formData.getAll("images"), ...formData.getAll("image")];
       imageFiles = rawFiles.filter(
@@ -216,33 +220,46 @@ export async function POST(req: NextRequest) {
       const existingUrl = formData.get("imageUrl");
       imageUrls = normalizeUrlList(formData.getAll("imageUrls"), existingUrl);
     } else {
-      const body = await req.json();
+      const body = await publicBody(req, 32 * 1024, (request) => request.json());
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new PublicRequestError(400, "Avis invalide.", "التقييم غير صالح.");
+      }
       productId = String(body.productId || body.product_id || "").trim();
       productHandle =
         String(body.productHandle || body.product_handle || "").trim() || productId;
       authorName = String(body.authorName || body.author_name || "").trim();
       authorRole = String(body.authorRole || body.author_role || "").trim() || "Parent";
       comment = String(body.comment || "").trim();
-      rating = Math.max(1, Math.min(5, Math.round(Number(body.rating) || 5)));
-      isVerified = body.isVerified !== undefined ? Boolean(body.isVerified) : true;
-      isActive =
-        body.isActive !== undefined
-          ? Boolean(body.isActive)
-          : body.is_active !== undefined
-          ? Boolean(body.is_active)
-          : true;
+      rating = Number(body.rating ?? 5);
+      requestedVerified = body.isVerified;
+      requestedActive = body.isActive ?? body.is_active;
       imageUrls = normalizeUrlList(
         body.imageUrls ?? body.image_urls,
         body.imageUrl ?? body.image_url
       );
     }
 
-    if (!productId || !authorName || !comment) {
+    if (!productId || productId.length > 128 || !validReviewContent(authorName, authorRole, comment, rating)) {
       return NextResponse.json(
         { error: "Le produit, le nom et le commentaire sont obligatoires." },
         { status: 400 }
       );
     }
+
+    const elevated = (requestedVerified != null || requestedActive != null) &&
+      req.headers.get("sec-fetch-site") !== "cross-site"
+      ? await requireAdminApiAuth(req) : null;
+    const canModerate = elevated?.authorized && (elevated.isSuperAdmin || elevated.permissions.reviews.edit);
+    const isVerified = Boolean(canModerate && (requestedVerified === true || requestedVerified === "true"));
+    const isActive = Boolean(canModerate && (requestedActive === true || requestedActive === "true"));
+    const { data: product, error: productError } = await supabase.from("products")
+      .select("id, handle, slug, is_active").eq("id", productId).maybeSingle();
+    if (productError) throw productError;
+    if (!product || (!canModerate && product.is_active !== true)) {
+      throw new PublicRequestError(404, "Produit indisponible.", "المنتج غير متاح.");
+    }
+    productHandle = String(product.handle || product.slug || product.id);
+    if (!canModerate) imageUrls = [];
 
     if (imageFiles.length > 0) {
       const uploaded = await Promise.all(
@@ -341,6 +358,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof PublicRequestError) return publicError(error, requestLocale(req));
     console.error("POST /api/reviews error:", error);
     return NextResponse.json(
       { error: "Erreur serveur lors de la publication de l'avis." },

@@ -114,7 +114,7 @@ export function ContactPageView() {
     try {
       const res = await fetch("/api/contact", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Teflook-Locale": isAr ? "ar" : "fr" },
         body: JSON.stringify({
           name: trimmedName,
           email: trimmedEmail,

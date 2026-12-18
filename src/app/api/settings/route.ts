@@ -70,14 +70,14 @@ export async function GET(req: NextRequest) {
     const supabase = getSupabaseReadClient();
     const { data, error } = await supabase
       .from("site_settings")
-      .select("*")
+      .select("whatsapp_phone, whatsapp_enabled, whatsapp_position, instagram_url, shipping_settings, updated_at")
       .eq("id", "default")
       .maybeSingle();
 
     if (error) {
       console.error("GET /api/settings Supabase error:", error.message);
       return NextResponse.json(
-        { error: error.message },
+        { error: "Erreur lors de la lecture des paramètres." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
     }

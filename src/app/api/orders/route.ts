@@ -1,21 +1,17 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
-import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { requireAdminApiAuth, createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
 import { ADMIN_ORDERS_PATH } from "@/lib/admin-config";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { captureNewsletterSubscriber } from "@/lib/newsletter-capture";
-import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import { applyOrderStockAdjustment } from "@/lib/order-stock";
 import { sendShippingNotifications } from "@/lib/whatsapp-server";
-import { ORDER_REFERENCE } from "@/lib/order-confirmation";
 import { createOrderConfirmationSession, ORDER_CONFIRMATION_COOKIE, ORDER_CONFIRMATION_MAX_AGE } from "@/lib/order-confirmation-session";
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
-import {
-  isMissingOrderColumnError,
-  mapRowToCODOrder,
-  type CODOrder,
-} from "@/lib/cod-service";
+import { mapRowToCODOrder } from "@/lib/cod-service";
+import { cents, changedQuote, invalidCheckout, invalidCoupon, orderInput, priceCoupon, pricePublicCart, readCheckoutDetails, unavailable } from "@/lib/public-checkout";
+import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,176 +54,118 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function checkoutReceipt(id: string, createdAt: string) {
+  const response = NextResponse.json(
+    { success: true, savedToSupabase: true, order: { id } },
+    { headers: NO_STORE_HEADERS },
+  );
+  response.cookies.set(ORDER_CONFIRMATION_COOKIE, createOrderConfirmationSession(id, createdAt), {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict",
+    path: "/", maxAge: ORDER_CONFIRMATION_MAX_AGE,
+  });
+  return response;
+}
+
 export async function POST(req: NextRequest) {
+  const limited = limitPublicRequests(req, "orders", 20);
+  if (limited) return limited;
+  let locale = requestLocale(req);
   try {
-    const body = (await req.json()) as Partial<CODOrder>;
-    if (Array.isArray(body.items) && body.items.some((item) => isLegacyBundleLine(item))) {
-      return NextResponse.json(
-        { error: "Un article de votre panier est indisponible. Veuillez actualiser la page." },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
+    const parsed = orderInput.safeParse(await publicBody(req, 64 * 1024, (body) => body.json()));
+    const key = req.headers.get("idempotency-key") ?? "";
+    if (!parsed.success || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) {
+      throw invalidCheckout;
     }
-    const supabase = getSupabaseAdmin();
-
-    const orderId = body.id || `CMD-${randomBytes(8).toString("hex").toUpperCase()}`;
-    if (typeof orderId !== "string" || orderId.length > 64 || !ORDER_REFERENCE.test(orderId)) {
-      return NextResponse.json({ error: "Référence de commande invalide." }, { status: 400, headers: NO_STORE_HEADERS });
-    }
-    const createdAt = new Date().toISOString();
-    const session = createOrderConfirmationSession(orderId, createdAt);
-    const corePayload = {
-      id: orderId,
-      created_at: createdAt,
-      customer_name: body.customerName || "",
-      customer_phone: body.customerPhone || "",
-      customer_city: body.customerCity || "",
-      customer_address: body.customerAddress || "",
-      notes: body.notes || null,
-      items: body.items || [],
-      total_mad: Number(body.totalMad || 0),
-      status: "pending",
-      payment_method: "COD",
-    };
-
-    const customFieldsObj =
-      body.customFields && typeof body.customFields === "object"
-        ? { ...body.customFields, __stock_deducted: true }
-        : { __stock_deducted: true };
-
-    const fullPayload = {
-      ...corePayload,
-      shipping_fee: Number(body.shippingFee || 0),
-      total_amount: Number(body.totalMad || 0),
-      coupon_code: body.couponCode ? String(body.couponCode).trim().toUpperCase() : null,
-      discount_mad: Number(body.discountMad || 0),
-      custom_fields: customFieldsObj,
-      custom_fields_summary: body.customFieldsSummary || [],
-    };
-
-    let { data, error } = await supabase
-      .from("orders")
-      .insert([{
-        ...fullPayload, checkout_locale: body.checkoutLocale === "ar" ? "ar" : "fr",
-      }])
-      .select("*")
-      .single();
-
-    if (error && isMissingOrderColumnError(error) && /checkout_locale/.test(error.message)) {
-      const retry = await supabase.from("orders").insert([fullPayload]).select("*").single();
-      data = retry.data;
-      error = retry.error;
-    }
-    if (error && isMissingOrderColumnError(error)) {
-      const retry = await supabase
-        .from("orders")
-        .insert([corePayload])
-        .select("*")
-        .single();
-      data = retry.data;
-      error = retry.error;
+    const input = parsed.data;
+    locale = input.checkoutLocale;
+    const hash = createHash("sha256").update(JSON.stringify({
+      items: input.items.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })),
+      customFields: Object.entries(input.customFields).sort(),
+      couponCode: input.couponCode ?? "",
+    })).digest("hex");
+    const db = createServiceRoleSupabaseClient();
+    const readAttempt = () => db.from("orders").select("id, created_at, checkout_request_hash")
+      .eq("checkout_idempotency_key", key).maybeSingle();
+    const existing = await readAttempt();
+    if (existing.error) throw existing.error;
+    if (existing.data) {
+      if (existing.data.checkout_request_hash !== hash) throw changedQuote;
+      return checkoutReceipt(existing.data.id, existing.data.created_at);
     }
 
-    if (error) {
-      console.error("POST /api/orders Supabase error:", error.message);
-      return NextResponse.json(
-        { success: false, savedToSupabase: false, error: error.message },
-        { status: 500, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    const mappedOrder = mapRowToCODOrder(data);
-
-    // Decrement stock for the ordered products.
+    let saved;
+    let orderDetails;
+    let total;
     try {
-      const updatedStockCount = await applyOrderStockAdjustment({
-        items: mappedOrder.items,
-        db: supabase,
-        direction: -1,
+      const cart = await pricePublicCart(db, input.items, locale);
+      const { coupon, discount } = await priceCoupon(db, input.couponCode, cart.subtotal);
+      orderDetails = await readCheckoutDetails(db, input, cart.subtotal - discount);
+      total = cart.subtotal - discount + orderDetails.shipping;
+      if (cents(input.discountMad) !== discount) throw invalidCoupon;
+      if (cents(input.shippingFee) !== orderDetails.shipping || cents(input.totalMad) !== total) throw changedQuote;
+
+      const id = `CMD-${randomBytes(8).toString("hex").toUpperCase()}`;
+      createOrderConfirmationSession(id, new Date().toISOString());
+      const { data, error } = await db.rpc("create_public_cod_order", {
+        p_key: key,
+        p_hash: hash,
+        p_order: {
+          id, name: orderDetails.name, phone: orderDetails.phone, city: orderDetails.city,
+          address: orderDetails.address, notes: orderDetails.notes, items: cart.priced,
+          total: total / 100, shipping: orderDetails.shipping / 100, discount: discount / 100,
+          locale, customFields: orderDetails.customFields, summary: orderDetails.summary,
+        },
+        p_reservations: cart.reservations,
+        p_coupon: coupon,
+        p_shipping_settings: orderDetails.shippingSettings,
       });
-      if (updatedStockCount > 0) {
+      if (error?.message === "checkout_coupon_changed") throw invalidCoupon;
+      if (error?.message === "checkout_stock_unavailable") throw unavailable;
+      if (error?.code === "PT409") throw changedQuote;
+      if (error) throw error;
+      saved = data as { id: string; createdAt: string; replayed: boolean };
+    } catch (error) {
+      // An identical in-flight request can commit between the first lookup and pricing.
+      if (error instanceof PublicRequestError) {
+        const { data: replay } = await readAttempt();
+        if (replay?.checkout_request_hash === hash) return checkoutReceipt(replay.id, replay.created_at);
+      }
+      throw error;
+    }
+    if (!saved.replayed) {
+      try {
         revalidateStorefrontTag(CACHE_TAGS.products);
         revalidateAllCatalogPaths();
+      } catch (error) {
+        console.error("Order catalog invalidation failed", error);
       }
-    } catch (stockErr) {
-      console.warn("POST /api/orders stock deduction note:", stockErr);
-    }
-    // Capture checkout customer email if provided on the order / custom checkout fields
-    const bodyRecord = body as Record<string, unknown>;
-    const checkoutEmail =
-      (typeof bodyRecord.email === "string" && bodyRecord.email) ||
-      (typeof bodyRecord.customerEmail === "string" && bodyRecord.customerEmail) ||
-      Object.entries((body.customFields || {}) as Record<string, unknown>).find(
-        ([k, v]) => k.toLowerCase().includes("email") && typeof v === "string" && v.includes("@")
-      )?.[1];
-    if (typeof checkoutEmail === "string" && checkoutEmail.trim()) {
-      await captureNewsletterSubscriber({
-        email: checkoutEmail,
-        source: "checkout",
+      const { id } = saved;
+      const { name, city, email, customFields } = orderDetails;
+      after(async () => {
+        await Promise.all([
+          email ? captureNewsletterSubscriber({ email: String(customFields[email]), source: "checkout" }) : undefined,
+          sendAdminPushNotification({
+            eventType: "orders_cod",
+            title: `??? Nouvelle commande #${id} ? ${new Intl.NumberFormat("fr-MA").format(total / 100)} DH`,
+            body: `${name} ? ${city}`,
+            icon: "https://teflook.com/logo-icon.png",
+            badge: "https://teflook.com/logo-icon.png",
+            url: `https://teflook.com${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(id)}`,
+            tag: `order-${id}`,
+            vibrate: [200, 100, 200],
+            actions: [{ action: "view", title: "Voir la commande" }],
+          }),
+        ]);
       });
     }
-
-    // Increment coupon used_count when a valid coupon code was applied
-    if (body.couponCode) {
-      const normalizedCode = String(body.couponCode).trim().toUpperCase();
-      try {
-        const { data: couponRow } = await supabase
-          .from("coupons")
-          .select("id, used_count")
-          .eq("code", normalizedCode)
-          .maybeSingle();
-        if (couponRow?.id) {
-          await supabase
-            .from("coupons")
-            .update({ used_count: Number(couponRow.used_count || 0) + 1 })
-            .eq("id", couponRow.id);
-        }
-      } catch {}
-    }
-    const formattedTotal = new Intl.NumberFormat("fr-MA", { maximumFractionDigits: 2 }).format(mappedOrder.totalMad);
-    const itemCount = mappedOrder.items.reduce((sum, item) => sum + Math.max(1, Number(item.quantity) || 1), 0);
-    const summary = [
-      mappedOrder.customerName,
-      mappedOrder.customerCity,
-      `${itemCount} ${itemCount === 1 ? "article" : "articles"}`,
-    ].map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ");
-
-    after(async () => {
-      await sendAdminPushNotification({
-        eventType: "orders_cod",
-        title: `🛍️ Nouvelle commande #${mappedOrder.id} · ${formattedTotal} DH`,
-        body: summary,
-        icon: "https://teflook.com/logo-icon.png",
-        badge: "https://teflook.com/logo-icon.png",
-        url: `https://teflook.com${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(mappedOrder.id)}`,
-        tag: `order-${mappedOrder.id.slice(0, 64)}`,
-        vibrate: [200, 100, 200],
-        actions: [{ action: "view", title: "Voir la commande" }],
-      });
-    });
-
-    const response = NextResponse.json(
-      {
-        success: true,
-        savedToSupabase: true,
-        order: mappedOrder,
-      },
-      { headers: NO_STORE_HEADERS }
-    );
-    response.cookies.set(ORDER_CONFIRMATION_COOKIE, session, {
-      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict",
-      path: "/", maxAge: ORDER_CONFIRMATION_MAX_AGE,
-    });
-    return response;
-  } catch (err) {
-    console.error("POST /api/orders exception:", err);
-    return NextResponse.json(
-      {
-        success: false,
-        savedToSupabase: false,
-        error: "Erreur serveur lors de l'enregistrement de la commande.",
-      },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return checkoutReceipt(saved.id, saved.createdAt);
+  } catch (error) {
+    if (error instanceof PublicRequestError) return publicError(error, locale);
+    console.error("POST /api/orders failed", error);
+    return publicError(new PublicRequestError(500,
+      "Erreur serveur lors de l'enregistrement de la commande.",
+      "???? ????? ?????. ???? ????? ????????.",
+    ), locale);
   }
 }
 

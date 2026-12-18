@@ -265,9 +265,10 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   }, [localized.description]);
 
   function handleDirectCodCheckout() {
-    if (!isAvailable) return;
+    if (!isAvailable || !currentVariant) return;
     setDirectCodItem({
       productId: product.id,
+      variantId: activePack ? `${currentVariant.id}__${activePack.id}` : currentVariant.id,
       title: localized.title,
       variantTitle: activePack
         ? activePack.label

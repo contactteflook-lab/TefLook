@@ -14,7 +14,6 @@ import { trackAnalyticsEvent } from "@/lib/analytics";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import {
   CheckoutFieldAddonIcon,
-  DEFAULT_SHIPPING_FEE_MAD,
   SPLIT_INPUT_GROUP_CLASS,
   getAddonBoxClass,
 } from "@/components/cart/CheckoutFieldAddonIcon";
@@ -22,13 +21,11 @@ import {
   DEFAULT_CHECKOUT_FIELDS,
   MOROCCAN_CITIES_OPTIONS,
   fetchCheckoutFields,
+  storefrontCheckoutFields,
   type CheckoutFieldConfig,
 } from "@/lib/checkout-fields";
 import { ShippingCityCombobox } from "@/components/cart/ShippingCityCombobox";
-import {
-  type CODOrderCustomFieldEntry,
-  type CODOrderItem,
-} from "@/lib/cod-service";
+import type { CODOrderItem } from "@/lib/cod-service";
 import { useCartStore } from "@/lib/shopify-cart";
 import {
   DEFAULT_SHIPPING_SETTINGS,
@@ -81,10 +78,12 @@ export function CODCheckoutModal({
   const currentDirection = isMounted ? direction : "ltr";
   const isAr = currentLocale === "ar";
 
-  const checkoutItems: CODOrderItem[] = directItem
-    ? [directItem]
+  const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const checkoutItems: Array<CODOrderItem & { variantId: string }> = directItem
+    ? [{ ...directItem, variantId: directItem.variantId ?? "var-" + directItem.productId }]
     : items.map((i) => ({
         productId: i.product.id,
+        variantId: i.variantId,
         title: i.product.title,
         variantTitle: i.variantTitle,
         price: Number(i.price.amount),
@@ -92,6 +91,7 @@ export function CODCheckoutModal({
         imageUrl: i.product.images.edges[0]?.node?.url,
       }));
 
+  const orderLines = checkoutItems.map(({ productId, variantId, quantity, price }) => ({ productId, variantId, quantity, price }));
   const subtotalMad = checkoutItems.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0
@@ -256,7 +256,7 @@ export function CODCheckoutModal({
   }, [loadFields]);
 
   const activeFields = useMemo(
-    () => sortFields(fieldsConfig.filter((f) => f.is_enabled)),
+    () => sortFields(storefrontCheckoutFields(fieldsConfig)),
     [fieldsConfig]
   );
 
@@ -346,85 +346,44 @@ export function CODCheckoutModal({
     setIsSubmitting(true);
 
     try {
-      const customFields: Record<string, string | boolean> = {};
-      const customFieldsSummary: CODOrderCustomFieldEntry[] = [];
-
-      for (const field of activeFields) {
-        const raw = fieldValues[field.field_key];
-        if (field.field_type === "checkbox") {
-          const checked = Boolean(raw);
-          customFields[field.field_key] = checked;
-          customFieldsSummary.push({
-            key: field.field_key,
-            labelFr: field.label_fr,
-            labelAr: field.label_ar,
-            value: checked ? "Oui / نعم" : "Non / لا",
-          });
-        } else {
-          const textVal = String(raw ?? "").trim();
-          customFields[field.field_key] = textVal;
-          if (textVal) {
-            customFieldsSummary.push({
-              key: field.field_key,
-              labelFr: field.label_fr,
-              labelAr: field.label_ar,
-              value: textVal,
-            });
-          }
-        }
+      const customFields = Object.fromEntries(activeFields.map((field) => {
+        const value = fieldValues[field.field_key];
+        return [field.field_key, field.field_type === "checkbox" ? Boolean(value) : String(value ?? "").trim()];
+      }));
+      const customerCity = String(customFields.city ?? "");
+      const payload = JSON.stringify({
+        checkoutLocale: currentLocale, customFields, items: orderLines,
+        shippingFee: effectiveShippingFee, totalMad: totalWithShipping,
+        couponCode: appliedCoupon?.code, discountMad,
+      });
+      // A refreshed quote must still resolve to the original attempt after a lost response.
+      const intent = JSON.stringify({
+        items: orderLines.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })),
+        customFields: Object.entries(customFields).sort(),
+        couponCode: appliedCoupon?.code ?? "",
+      });
+      const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(intent))),
+        (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const attemptStorageKey = `teflook:checkout:${fingerprint}`;
+      let storedKey: string | null = null;
+      try { storedKey = sessionStorage.getItem(attemptStorageKey); } catch {}
+      if (checkoutAttempt.current?.fingerprint !== fingerprint) {
+        checkoutAttempt.current = { fingerprint, key: storedKey ?? crypto.randomUUID() };
       }
-
-      const firstNonEmptyText =
-        activeFields
-          .filter(
-            (f) =>
-              f.field_type !== "checkbox" &&
-              typeof fieldValues[f.field_key] === "string" &&
-              String(fieldValues[f.field_key]).trim().length > 0
-          )
-          .map((f) => String(fieldValues[f.field_key]).trim())[0] || "";
-
-      const customerName =
-        String(fieldValues.full_name ?? "").trim() ||
-        firstNonEmptyText ||
-        (isAr ? "زبون تيفلوك" : "Client TefLook");
-      const customerPhone = String(fieldValues.phone ?? "").trim();
-      const customerCity = String(fieldValues.city ?? "").trim() || "-";
-      const neighborhoodVal = String(fieldValues.neighborhood ?? "").trim();
-      const customerAddress =
-        String(fieldValues.address ?? "").trim() || neighborhoodVal || "-";
-      const rawNotes = String(fieldValues.notes ?? "").trim();
-      const combinedNotes =
-        [
-          neighborhoodVal ? `Quartier: ${neighborhoodVal}` : "",
-          rawNotes,
-        ]
-          .filter(Boolean)
-          .join(" • ") || undefined;
-
+      const key = checkoutAttempt.current.key;
+      try { sessionStorage.setItem(attemptStorageKey, key); } catch {}
       const apiRes = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          checkoutLocale: currentLocale === "ar" ? "ar" : "fr",
-          customerName,
-          customerPhone,
-          customerCity,
-          customerAddress,
-          notes: combinedNotes,
-          customFields,
-          customFieldsSummary,
-          items: checkoutItems,
-          shippingFee: effectiveShippingFee,
-          totalMad: totalWithShipping,
-          couponCode: appliedCoupon?.code,
-          discountMad,
-          status: "pending",
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key, "X-Teflook-Locale": currentLocale },
+        body: payload,
       });
       const apiJson = await apiRes.json().catch(() => null);
       if (!apiRes.ok || !apiJson?.savedToSupabase) {
-        throw new Error(apiJson?.error || "Order could not be saved.");
+        if (typeof apiJson?.error === "string") {
+          setErrorMsg(apiJson.error);
+          return;
+        }
+        throw new Error("Order could not be saved.");
       }
 
       const liveOrder = apiJson.order;
@@ -477,6 +436,7 @@ export function CODCheckoutModal({
         useCartStore.setState({ items: [] });
       }
 
+      try { sessionStorage.removeItem(attemptStorageKey); } catch {}
       window.location.assign("/merci");
     } catch (err) {
       console.error("COD order submission failed:", err);
@@ -498,8 +458,8 @@ export function CODCheckoutModal({
     try {
       const res = await fetch("/api/coupons/validate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: trimmed, subtotalMad }),
+        headers: { "Content-Type": "application/json", "X-Teflook-Locale": currentLocale },
+        body: JSON.stringify({ code: trimmed, items: orderLines }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.valid) {

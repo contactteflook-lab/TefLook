@@ -103,7 +103,7 @@ export function Footer() {
     try {
       const res = await fetch("/api/newsletter", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Teflook-Locale": isAr ? "ar" : "fr" },
         body: JSON.stringify({ email: trimmed, source: "footer" }),
       });
 

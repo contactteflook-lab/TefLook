@@ -1,6 +1,7 @@
+import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { ADMIN_NEWSLETTER_PATH } from "@/lib/admin-config";
 import {
@@ -73,154 +74,36 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = limitPublicRequests(req, "newsletter", 12);
+  if (limited) return limited;
   try {
-    const body = await req.json();
-    const rawEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const source = normalizeNewsletterSource(body?.source);
-
-    if (!EMAIL_REGEX.test(rawEmail) || rawEmail.length > 200) {
-      return NextResponse.json(
-        { error: "Veuillez entrer une adresse e-mail valide." },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
+    const body = await publicBody(req, 4 * 1024, (request) => request.json());
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!EMAIL_REGEX.test(email) || email.length > 200) {
+      return publicError(new PublicRequestError(400,
+        "Veuillez entrer une adresse e-mail valide.", "???? ????? ???? ???????? ????.",
+      ), requestLocale(req));
     }
 
-    const supabase = getSupabaseAdmin();
-
-    // Check existing subscriber first for clean duplicate handling
-    const { data: existing, error: lookupError } = await supabase
-      .from("newsletter_subscribers")
-      .select("id, email, status, created_at")
-      .eq("email", rawEmail)
-      .maybeSingle();
-
-    if (lookupError && isSupabaseMissingTableError(lookupError)) {
-      return NextResponse.json(
-        {
-          error:
-            "Table newsletter_subscribers non initialisée dans Supabase.",
-          needsMigration: true,
-        },
-        { status: 500, headers: NO_STORE_HEADERS }
-      );
+    const db = createServiceRoleSupabaseClient();
+    let { error } = await db.from("newsletter_subscribers").upsert(
+      { email, status: "active", source: "footer" }, { onConflict: "email", ignoreDuplicates: true },
+    );
+    if (error && ["42703", "PGRST204"].includes(error.code)) {
+      ({ error } = await db.from("newsletter_subscribers").upsert(
+        { email, status: "active" }, { onConflict: "email", ignoreDuplicates: true },
+      ));
     }
-
-    if (existing) {
-      if (existing.status === "unsubscribed") {
-        // Reactivate unsubscribed email cleanly
-        let { data: reactivated, error: reactivateErr } = await supabase
-          .from("newsletter_subscribers")
-          .update({ status: "active", source })
-          .eq("id", existing.id)
-          .select("*")
-          .single();
-
-        if (
-          reactivateErr &&
-          (reactivateErr.code === "42703" || reactivateErr.code === "PGRST204")
-        ) {
-          const retry = await supabase
-            .from("newsletter_subscribers")
-            .update({ status: "active" })
-            .eq("id", existing.id)
-            .select("*")
-            .single();
-          reactivated = retry.data;
-          reactivateErr = retry.error;
-        }
-
-        if (reactivateErr) {
-          return NextResponse.json(
-            { error: "Impossible de réactiver votre inscription." },
-            { status: 500, headers: NO_STORE_HEADERS }
-          );
-        }
-
-        try {
-          revalidatePath(ADMIN_NEWSLETTER_PATH);
-        } catch {}
-
-        return NextResponse.json(
-          {
-            success: true,
-            reactivated: true,
-            subscriber: normalizeSubscriber(reactivated),
-          },
-          { status: 201, headers: NO_STORE_HEADERS }
-        );
-      }
-
-      return NextResponse.json(
-        {
-          code: "DUPLICATE_EMAIL",
-          alreadySubscribed: true,
-          error: "Cette adresse e-mail est déjà inscrite à notre newsletter.",
-        },
-        { status: 409, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    let { data, error } = await supabase
-      .from("newsletter_subscribers")
-      .insert([{ email: rawEmail, status: "active", source }])
-      .select("*")
-      .single();
-
-    if (error && (error.code === "42703" || error.code === "PGRST204")) {
-      const retry = await supabase
-        .from("newsletter_subscribers")
-        .insert([{ email: rawEmail, status: "active" }])
-        .select("*")
-        .single();
-      data = retry.data;
-      error = retry.error;
-    }
-
-    if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          {
-            code: "DUPLICATE_EMAIL",
-            alreadySubscribed: true,
-            error: "Cette adresse e-mail est déjà inscrite à notre newsletter.",
-          },
-          { status: 409, headers: NO_STORE_HEADERS }
-        );
-      }
-      if (isSupabaseMissingTableError(error)) {
-        return NextResponse.json(
-          {
-            error:
-              "Table newsletter_subscribers non initialisée dans Supabase.",
-            needsMigration: true,
-          },
-          { status: 500, headers: NO_STORE_HEADERS }
-        );
-      }
-      console.error("POST /api/newsletter Supabase error:", error.message);
-      return NextResponse.json(
-        { error: "Impossible d'enregistrer votre inscription pour le moment." },
-        { status: 500, headers: NO_STORE_HEADERS }
-      );
-    }
-
+    if (error) throw error;
     try {
       revalidatePath(ADMIN_NEWSLETTER_PATH);
     } catch {}
-
-    return NextResponse.json(
-      {
-        success: true,
-        subscriber: normalizeSubscriber(data),
-      },
-      { status: 201, headers: NO_STORE_HEADERS }
-    );
-  } catch (err) {
-    console.error("POST /api/newsletter unexpected error:", err);
-    return NextResponse.json(
-      { error: "Erreur serveur lors de l'inscription." },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
+  } catch (error) {
+    if (error instanceof PublicRequestError) return publicError(error, requestLocale(req));
+    console.error("POST /api/newsletter failed", error);
+    return NextResponse.json({ error: "Impossible d'enregistrer votre inscription pour le moment." },
+      { status: 500, headers: NO_STORE_HEADERS });
   }
 }
 

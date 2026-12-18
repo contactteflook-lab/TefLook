@@ -217,6 +217,23 @@ function mapRowToAdminProduct(row: any): AdminProduct {
   };
 }
 
+function publicProduct(product: AdminProduct) {
+  const {
+    id, title, handle, categorySlug, categorySlugs, categoryId, categoryIds,
+    categoryName, priceMad, oldPriceMad, inStock, isActive, stockQuantity,
+    ageBracket, ageRanges, ageRange, createdAt, skills, sku, reference, images,
+    description, material, origin, title_ar, description_ar, categoryName_ar,
+    features, rating, reviewsCount,
+  } = product;
+  return {
+    id, title, handle, categorySlug, categorySlugs, categoryId, categoryIds,
+    categoryName, priceMad, oldPriceMad, inStock, isActive, stockQuantity,
+    ageBracket, ageRanges, age_ranges: ageRanges, ageRange, createdAt, skills, sku, reference, images,
+    description, material, origin, title_ar, description_ar, categoryName_ar,
+    features, rating, reviewsCount, pageContent: normalizeProductPageContent(product.pageContent),
+  };
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -225,11 +242,11 @@ export async function GET(req: NextRequest) {
     const category = searchParams.get("category");
     const includeInactive = searchParams.get("includeInactive") === "true";
 
-    const readClient = getProductsReadClient();
-
     // Public catalog requests: serve from Next.js unstable_cache (5-min ISR) with Edge CDN headers
     if (!includeInactive) {
-      const products = await getCachedPublicProductsData();
+      const products = (await getCachedPublicProductsData())
+        .filter((product) => product.isActive === true)
+        .map(publicProduct);
 
       if (handle) {
         const normalizedHandle = handle.trim().toLowerCase();
@@ -290,7 +307,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(products, { headers: PUBLIC_CACHE_HEADERS });
     }
 
-    // Admin view (?includeInactive=true): fresh query with lean columns
+    const auth = await requireAdminApiAuth(req);
+    if (!auth.authorized) return auth.response;
+    if (!auth.isSuperAdmin && !auth.permissions.products.view) {
+      return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers: NO_STORE_HEADERS });
+    }
+    const readClient = getProductsReadClient();
+    // Authenticated catalog management.
     const [productsRes, reviewsRes] = await Promise.all([
       readClient
         .from("products")

@@ -6,6 +6,7 @@ import type { OrderConfirmationStatus, OrderRiskLevel } from "@/lib/order-confir
 import type { ProductPageContent } from "@/lib/product-page-content";
 
 export interface CODOrderItem {
+  variantId?: string;
   productId: string;
   title: string;
   variantTitle?: string;

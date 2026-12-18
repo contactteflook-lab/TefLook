@@ -21,19 +21,20 @@ export function getSupabaseAdmin() {
   });
 }
 
-function getReviewTokenSecret(): string {
+function getReviewTokenSecret(): string | undefined {
   return (
     process.env.REVIEW_EDIT_SECRET ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.ADMIN_SESSION_SECRET ||
-    "teflook-review-ownership-hmac-key"
+    process.env.ADMIN_SESSION_SECRET
   );
 }
 
-export function signReviewToken(reviewId: string): string {
+export function signReviewToken(reviewId: string): string | undefined {
+  const secret = getReviewTokenSecret();
+  if (!secret) return undefined;
   const nonce = crypto.randomBytes(12).toString("hex");
   const signature = crypto
-    .createHmac("sha256", getReviewTokenSecret())
+    .createHmac("sha256", secret)
     .update(`${reviewId}:${nonce}`)
     .digest("hex");
   return `${nonce}.${signature}`;
@@ -43,14 +44,15 @@ export function verifyReviewToken(
   reviewId: string,
   token: string | null | undefined
 ): boolean {
-  if (!reviewId || !token || typeof token !== "string") return false;
+  const secret = getReviewTokenSecret();
+  if (!secret || !reviewId || !token || typeof token !== "string") return false;
   const parts = token.split(".");
   if (parts.length !== 2) return false;
   const [nonce, providedSig] = parts;
   if (!nonce || !providedSig) return false;
 
   const expectedSig = crypto
-    .createHmac("sha256", getReviewTokenSecret())
+    .createHmac("sha256", secret)
     .update(`${reviewId}:${nonce}`)
     .digest("hex");
 
@@ -59,6 +61,12 @@ export function verifyReviewToken(
   if (providedBuf.length !== expectedBuf.length) return false;
 
   return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+export function validReviewContent(name: string, role: string, comment: string, rating: number) {
+  return name.length > 0 && name.length <= 120 && role.length <= 100 &&
+    comment.length > 0 && comment.length <= 4000 &&
+    Number.isInteger(rating) && rating >= 1 && rating <= 5;
 }
 
 export function normalizeUrlList(rawUrls: unknown, singleUrl?: unknown): string[] {
