@@ -4,7 +4,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/admin-auth-server";
 import { normalizeProductImages } from "@/lib/cod-service";
 import { guideReadingMinutes } from "@/lib/guide-body";
 import {
-  GUIDE_CARD_COLUMNS, GUIDE_PAGE_SIZE, GUIDE_SLUG_PATTERN,
+  GUIDE_CARD_COLUMNS, GUIDE_SLUG_PATTERN,
   type Guide, type GuideAge, type GuideCard, type GuideSort,
 } from "@/lib/guides";
 
@@ -41,42 +41,36 @@ function guideCard({ body_fr, body_ar, ...card }: CardRow): GuideCard {
   return { ...card, ...readingTime({ body_fr, body_ar }) };
 }
 
-export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, sort: GuideSort, page: number) {
+export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, sort: GuideSort) {
   const db = publicGuidesClient();
   if (!db) return { guides: [], count: 0, hasPublished: false };
 
-  const offset = (page - 1) * GUIDE_PAGE_SIZE;
-  let query = db.from("seo_guides").select(CARD_QUERY, { count: "exact" }).eq("status", "published");
-  if (age) query = query.contains("age_stages", [age]);
-  if (pillar) query = query.eq("pillar_slug", pillar);
-  if (sort === "featured") query = query.order("is_recommended", { ascending: false }).order("view_count", { ascending: false });
+  const guides: GuideCard[] = [];
+  const batchSize = 100;
+  let matching = 0;
+  do {
+    const offset = guides.length;
+    let query = db.from("seo_guides").select(CARD_QUERY, offset === 0 ? { count: "exact" } : {}).eq("status", "published");
+    if (age) query = query.contains("age_stages", [age]);
+    if (pillar) query = query.eq("pillar_slug", pillar);
+    if (sort === "featured") query = query.order("is_recommended", { ascending: false }).order("view_count", { ascending: false });
 
-  const { data, count, error } = await query
-    .order("published_at", { ascending: false, nullsFirst: false }).order("id")
-    .range(offset, offset + GUIDE_PAGE_SIZE - 1);
-  // PostgREST returns an unsatisfiable range for some out-of-bounds pages.
-  if (error && error.code !== "PGRST103") handlePublicError(error);
+    const { data, count, error } = await query
+      .order("published_at", { ascending: false, nullsFirst: false }).order("id")
+      .range(offset, offset + batchSize - 1);
+    if (error && error.code !== "PGRST103") handlePublicError(error);
+    matching = count ?? matching;
+    if (!data?.length) break;
+    guides.push(...(data as unknown as CardRow[]).map(guideCard));
+  } while (guides.length < matching);
 
-  let matching = count ?? 0;
-  if (error?.code === "PGRST103") {
-    let totals = db.from("seo_guides").select("id", { count: "exact", head: true }).eq("status", "published");
-    if (age) totals = totals.contains("age_stages", [age]);
-    if (pillar) totals = totals.eq("pillar_slug", pillar);
-    const result = await totals;
-    if (result.error) handlePublicError(result.error);
-    matching = result.count ?? 0;
+  let hasPublished = guides.length > 0;
+  if (!hasPublished && (age || pillar)) {
+    const { data, error } = await db.from("seo_guides").select("id").eq("status", "published").limit(1);
+    if (error) handlePublicError(error);
+    hasPublished = Boolean(data?.length);
   }
-  let hasPublished = matching > 0;
-  if (!hasPublished && (age || pillar) && (!error || error.code === "PGRST103")) {
-    const result = await db.from("seo_guides").select("id").eq("status", "published").limit(1);
-    if (result.error) handlePublicError(result.error);
-    hasPublished = Boolean(result.data?.length);
-  }
-  return {
-    guides: ((data ?? []) as unknown as CardRow[]).map(guideCard),
-    count: matching,
-    hasPublished,
-  };
+  return { guides, hasPublished };
 }
 
 export async function getRecommendedGuideCards(currentSlug: string) {

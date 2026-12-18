@@ -84,6 +84,9 @@ export function BackToTopButton() {
       className={cn(
         "fixed z-40 w-11 h-11 rounded-full bg-[#4b9797]/85 hover:bg-[#3a7d7d] backdrop-blur-md border border-white/40 text-white shadow-[0_8px_22px_-4px_rgba(0,0,0,0.28)] flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer",
         bottomOffsetClass,
+        hasConsented
+          ? "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[calc(6rem+env(safe-area-inset-bottom))]"
+          : "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[max(10rem,calc(6rem+env(safe-area-inset-bottom)))]",
         isLeftCorner ? "left-4 sm:left-6" : "right-4 sm:right-6",
         isVisible
           ? "opacity-100 scale-100 translate-y-0"

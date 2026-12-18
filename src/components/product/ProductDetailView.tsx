@@ -1330,7 +1330,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
 
       {/* Sticky Mobile Bottom CTA (< md) when scrolled past the Buy Box */}
       {showStickyBar && isAvailable && (
-        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#4B9393]/20 bg-white/95 backdrop-blur-md px-4 py-3 shadow-[0_-8px_24px_-8px_rgba(26,60,52,0.16)]">
+        <div data-mobile-order-bar className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#4B9393]/20 bg-white/95 backdrop-blur-md px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-8px_rgba(26,60,52,0.16)]">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate text-[11px] font-semibold text-[#1A3C34]/70">

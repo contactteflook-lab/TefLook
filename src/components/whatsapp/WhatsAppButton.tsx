@@ -84,6 +84,9 @@ export function WhatsAppButton({ className, defaultMessage }: WhatsAppButtonProp
       className={cn(
         "fixed z-40 flex items-center group select-none transition-all duration-300",
         bottomOffsetClass,
+        hasConsented
+          ? "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[calc(6rem+env(safe-area-inset-bottom))]"
+          : "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[max(10rem,calc(6rem+env(safe-area-inset-bottom)))]",
         isLeft ? "left-4 sm:left-6" : "right-4 sm:right-6",
         className
       )}

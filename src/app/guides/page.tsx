@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { GuideHub } from "@/components/guides/GuideHub";
 import { CHILD_STORE_CATEGORIES } from "@/lib/teflook-categories";
-import { GUIDE_AGES, guidePageNumber } from "@/lib/guides";
+import { GUIDE_AGES } from "@/lib/guides";
 import { getPublishedGuideCards } from "@/lib/guides-server";
 import { STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 
@@ -17,13 +17,12 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function GuidesPage({ searchParams }: {
-  searchParams: Promise<{ age?: string | string[]; pilier?: string | string[]; sort?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<{ age?: string | string[]; pilier?: string | string[]; sort?: string | string[] }>;
 }) {
   const query = await searchParams;
   const age = GUIDE_AGES.find((value) => value === query.age);
   const pillar = CHILD_STORE_CATEGORIES.find(({ slug }) => slug === query.pilier)?.slug;
-  const page = guidePageNumber(typeof query.page === "string" ? query.page : null);
   const sort = query.sort === "featured" ? "featured" : "newest";
-  const results = await getPublishedGuideCards(age, pillar, sort, page);
-  return <GuideHub age={age} pillar={pillar} sort={sort} page={page} {...results} />;
+  const results = await getPublishedGuideCards(age, pillar, sort);
+  return <GuideHub age={age} pillar={pillar} sort={sort} {...results} />;
 }
