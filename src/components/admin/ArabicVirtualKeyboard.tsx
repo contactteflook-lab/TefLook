@@ -603,22 +603,23 @@ export function ArabicKeyboardProvider({
 /**
  * Compact inline keyboard toggle for any Arabic input or textarea.
  */
-export function ArabicKeyboardToggleButton({
-  targetRef,
+function ArabicKeyboardToggleButton({
+  target,
   className,
+  showActiveRing,
 }: {
-  targetRef: React.RefObject<EditableElement | null>;
+  target: EditableElement | null;
   className?: string;
+  showActiveRing?: boolean;
 }) {
   const ctx = useArabicKeyboard();
-  const isCurrentActive =
-    Boolean(ctx?.isOpen) && ctx?.activeElement === targetRef.current;
+  const isCurrentActive = Boolean(ctx?.isOpen && target && ctx.activeElement === target);
 
   return (
     <button
       type="button"
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => ctx?.toggleForElement(targetRef.current)}
+      onClick={() => ctx?.toggleForElement(target)}
       aria-expanded={isCurrentActive}
       aria-label="Clavier Arabe Virtuel"
       title="Clavier Arabe (لوحة المفاتيح)"
@@ -627,7 +628,8 @@ export function ArabicKeyboardToggleButton({
         isCurrentActive
           ? "bg-[#2A7B7B] text-white border-[#2A7B7B] shadow-xs"
           : "bg-[#F3EFE6]/90 text-[#2A7B7B] border-[#2A7B7B]/25 hover:bg-[#2A7B7B] hover:text-white",
-        className
+        className,
+        showActiveRing && isCurrentActive && "ring-1 ring-[#2A7B7B]/40"
       )}
     >
       <Keyboard size={12} />
@@ -648,16 +650,16 @@ export function ArabicFieldInput({
   className,
   ...props
 }: ArabicFieldInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [input, setInput] = useState<HTMLInputElement | null>(null);
 
   return (
     <div className="relative">
       <ArabicKeyboardToggleButton
-        targetRef={inputRef}
+        target={input}
         className="absolute left-1.5 top-1/2 -translate-y-1/2 z-10"
       />
       <input
-        ref={inputRef}
+        ref={setInput}
         type="text"
         dir="rtl"
         lang="ar"
@@ -683,16 +685,16 @@ export function ArabicFieldTextarea({
   className,
   ...props
 }: ArabicFieldTextareaProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [textarea, setTextarea] = useState<HTMLTextAreaElement | null>(null);
 
   return (
     <div className="relative">
       <ArabicKeyboardToggleButton
-        targetRef={textareaRef}
+        target={textarea}
         className="absolute left-2 top-2 z-10"
       />
       <textarea
-        ref={textareaRef}
+        ref={setTextarea}
         dir="rtl"
         lang="ar"
         data-arabic="true"
@@ -848,23 +850,18 @@ export function ArabicInputWithKeyboard({
   placeholder,
   inputClassName,
 }: ArabicInputWithKeyboardProps) {
-  const ctx = useArabicKeyboard();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const isCurrentActive =
-    Boolean(ctx?.isOpen) && ctx?.activeElement === inputRef.current;
+  const [input, setInput] = useState<HTMLInputElement | null>(null);
 
   return (
     <div className="relative">
       <ArabicKeyboardToggleButton
-        targetRef={inputRef}
-        className={cn(
-          "absolute left-1.5 top-1/2 -translate-y-1/2 z-10",
-          isCurrentActive && "ring-1 ring-[#2A7B7B]/40"
-        )}
+        target={input}
+        className="absolute left-1.5 top-1/2 -translate-y-1/2 z-10"
+        showActiveRing
       />
 
       <input
-        ref={inputRef}
+        ref={setInput}
         type="text"
         dir="rtl"
         lang="ar"

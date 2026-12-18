@@ -16,7 +16,6 @@ import {
   Plus,
   ShoppingBag,
   Sparkles,
-  Tag,
   Trash2,
   TrendingUp,
   Wallet,

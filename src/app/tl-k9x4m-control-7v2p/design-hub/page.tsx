@@ -79,20 +79,6 @@ const STATUS_BADGES: Record<AssetStatus, { label: string; cls: string }> = {
   },
 };
 
-const DESIGN_SQL = `CREATE TABLE IF NOT EXISTS public.brand_design_assets (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  category_tab TEXT NOT NULL DEFAULT 'packaging_guidebooks' CHECK (category_tab IN ('packaging_guidebooks', 'social_media', 'website_design', 'product_design')),
-  title TEXT NOT NULL,
-  asset_type TEXT NOT NULL DEFAULT 'Canva / Figma',
-  design_url TEXT NOT NULL DEFAULT '',
-  preview_image_url TEXT NOT NULL DEFAULT '',
-  hex_swatches TEXT[] NOT NULL DEFAULT '{}'::text[],
-  design_notes TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'en_cours' CHECK (status IN ('en_cours', 'valide', 'archive')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);`;
-
 export default function AdminDesignHubPage() {
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get("tab");

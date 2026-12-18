@@ -213,15 +213,15 @@ export default function AdminProductsPage() {
     }, 4000);
   };
 
-  function persistAndBroadcastProducts(nextProducts: AdminProduct[]) {
+  const persistAndBroadcastProducts = useCallback((nextProducts: AdminProduct[]) => {
     setProducts(nextProducts);
     try {
       localStorage.setItem("teflook_admin_products_v2", JSON.stringify(nextProducts));
       window.dispatchEvent(new Event("teflook:products-updated"));
     } catch {}
-  }
+  }, []);
 
-  async function syncProductsFromServer() {
+  const syncProductsFromServer = useCallback(async () => {
     try {
       const res = await fetch("/api/products?includeInactive=true", { cache: "no-store" });
       if (!res.ok) return;
@@ -232,7 +232,7 @@ export default function AdminProductsPage() {
     } catch (err) {
       console.warn("syncProductsFromServer error:", err);
     }
-  }
+  }, [persistAndBroadcastProducts]);
 
   function mapAdminCategoryList(
     cats: {
@@ -295,7 +295,7 @@ export default function AdminProductsPage() {
         setCategories(mapAdminCategoryList(cats));
       }
     });
-  }, []);
+  }, [syncProductsFromServer]);
 
   function handleExportProductsCsv() {
     if (products.length === 0) {

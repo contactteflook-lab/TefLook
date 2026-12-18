@@ -1,7 +1,7 @@
 "use client";
 
 import { adminFetch } from "@/lib/admin-offline";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BadgeCheck,
@@ -73,8 +73,7 @@ export default function AdminReviewsPage() {
   };
 
   // Load reviews (including hidden for admin) & products
-  async function loadData() {
-    setIsLoading(true);
+  const loadData = useCallback(async () => {
     try {
       const [reviewsRes, productsRes] = await Promise.all([
         fetch("/api/reviews?includeInactive=true", { cache: "no-store" }),
@@ -92,8 +91,8 @@ export default function AdminReviewsPage() {
         const prodData = await productsRes.json();
         if (Array.isArray(prodData)) {
           setProducts(prodData);
-          if (prodData.length > 0 && !formData.productId) {
-            setFormData((prev) => ({ ...prev, productId: prodData[0].id }));
+          if (prodData.length > 0) {
+            setFormData((prev) => prev.productId ? prev : { ...prev, productId: prodData[0].id });
           }
         }
       }
@@ -102,11 +101,11 @@ export default function AdminReviewsPage() {
     } finally {
       setIsLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void loadData();
-  }, []);
+  }, [loadData]);
 
   function handleExportReviewsCsv() {
     if (filtered.length === 0) {
@@ -1051,6 +1050,7 @@ export default function AdminReviewsPage() {
         onClose={() => setImportModalOpen(false)}
         lockedEntity="reviews"
         onImported={(summary) => {
+          setIsLoading(true);
           void loadData();
           showToast(
             `Avis : ${summary.insertedCount} ajouté(s), ${summary.updatedCount} mis à jour.`
