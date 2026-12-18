@@ -163,7 +163,7 @@ export default function PricingPage() {
         <ArrowLeft size={15} aria-hidden="true" /> Trésorerie & Revenus COD
       </Link>
       <h1>Pricing & Simulateur COD</h1>
-      <p className="text-sm text-muted-foreground">Coût d’importation et rentabilité au Maroc pour les produits TefLook sans écran, 5–15 ans.</p>
+      <p className="text-sm text-muted-foreground">Coût d’importation et rentabilité au Maroc pour les produits TefLook sans écran, 3–14 ans.</p>
     </header>
 
     <div role="tablist" aria-label="Outils de pricing" className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted p-1 sm:w-fit">

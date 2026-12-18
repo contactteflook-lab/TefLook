@@ -1,5 +1,6 @@
 "use client";
 
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -442,9 +443,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     <span className="rounded-full bg-white/95 backdrop-blur-xs border border-[#4B9393]/20 px-3 py-1 font-sans text-xs font-bold text-[#1A3C34] shadow-2xs">
                       {ageBrackets.length > 0
                         ? formatAgeBracketLabel(ageBrackets[0], locale)
-                        : locale === "ar"
-                        ? "5 إلى 15 سنة"
-                        : "5–15 ans"}
+                        : TEFLOOK_TARGET_AGE[locale]}
                     </span>
                   </div>
 
@@ -886,7 +885,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               <div className="flex flex-col items-center gap-1">
                 <Sparkles className="h-4 w-4 text-[#FCC846]" />
                 <span className="text-[11px] font-bold leading-tight text-[#1A3C34]">
-                  {locale === "ar" ? "بدون شاشات · 5-15 سنة" : "Sans écran · 5–15 ans"}
+                  {locale === "ar" ? `بدون شاشات · ${TEFLOOK_TARGET_AGE.ar}` : `Sans écran · ${TEFLOOK_TARGET_AGE.fr}`}
                 </span>
               </div>
               <div className="flex flex-col items-center gap-1 border-x border-[#1A3C34]/10 px-1">
@@ -980,8 +979,8 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     </h3>
                     <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/75">
                       {locale === "ar"
-                        ? "يساعد طفلك من 5 إلى 15 سنة على التركيز والاستقلالية بعيداً عن الهواتف."
-                        : "Conçu pour les enfants de 5 à 15 ans afin de développer autonomie, calme et concentration loin des écrans."}
+                        ? "أدوات وأنشطة تساعد الأطفال واليافعين من 3–14 سنة على التركيز والاستقلالية بعيدًا عن الشاشات."
+                        : "Des outils et activités pour accompagner les 3–14 ans et encourager l’autonomie et la concentration loin des écrans."}
                     </p>
                   </div>
 
@@ -1174,7 +1173,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     key={`${dup}-${idx}`}
                     className="inline-flex items-center gap-3 text-xs font-extrabold uppercase tracking-[0.18em] whitespace-nowrap"
                   >
-                    <span>{chip}</span>
+                    <span>{locale === "ar" && chip === "ÂGE 3–14 ANS" ? `العمر ${TEFLOOK_TARGET_AGE.ar}` : chip}</span>
                     <span className="h-1.5 w-1.5 rounded-full bg-[#FCC846]" aria-hidden="true" />
                   </span>
                 ))}
@@ -1264,7 +1263,9 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     <IconComp className="h-5 w-5" />
                   </div>
                   <p className="text-xs sm:text-sm font-bold leading-snug text-[#1A3C34]">
-                    {g.label}
+                    {locale === "ar" && g.label === "100% sans écran • Outils pour les 3–14 ans"
+                      ? `بدون شاشات • أدوات للأعمار ${TEFLOOK_TARGET_AGE.ar}`
+                      : g.label}
                   </p>
                 </div>
               );

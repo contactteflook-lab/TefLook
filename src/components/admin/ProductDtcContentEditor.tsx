@@ -398,7 +398,7 @@ export function ProductDtcContentEditor({
                 />
               </label>
               <label className="space-y-1 text-xs text-muted-foreground">
-                <span>Idéal pour (ex: Enfants 5–12 ans en quête d&apos;autonomie)</span>
+                <span>Idéal pour (ex: Jeunes de 9–14 ans qui souhaitent mieux s’organiser)</span>
                 <input
                   type="text"
                   disabled={disabled}

@@ -40,13 +40,18 @@ export interface InstagramProfileConfig {
 const DEFAULT_PROFILE: InstagramProfileConfig = {
   handle: "teflook",
   display_name: "Maison TefLook 🇲🇦",
-  bio: "Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚",
+  bio: "Outils et activités sans écran · 3–14 ans\nLivraison Cash on Delivery partout au Maroc 🚚",
   bio_link: "teflook.com",
   avatar_url: null,
   posts_count: "12",
   followers_count: "14,2 K",
   following_count: "48",
 };
+
+function profileBio(bio: string | null | undefined): string {
+  const oldDefault = "Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚";
+  return bio == null || bio === oldDefault ? DEFAULT_PROFILE.bio : bio;
+}
 
 function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -341,7 +346,7 @@ export async function GET(req: NextRequest) {
       profile = {
         handle: profileRow.handle || DEFAULT_PROFILE.handle,
         display_name: profileRow.display_name ?? DEFAULT_PROFILE.display_name,
-        bio: profileRow.bio ?? DEFAULT_PROFILE.bio,
+        bio: profileBio(profileRow.bio),
         bio_link: profileRow.bio_link ?? DEFAULT_PROFILE.bio_link,
         avatar_url: profileRow.avatar_url || null,
         posts_count: profileRow.posts_count ?? DEFAULT_PROFILE.posts_count,
@@ -361,7 +366,7 @@ export async function GET(req: NextRequest) {
           ...DEFAULT_PROFILE,
           handle: fallbackProfile.handle || DEFAULT_PROFILE.handle,
           display_name: fallbackProfile.display_name ?? DEFAULT_PROFILE.display_name,
-          bio: fallbackProfile.bio ?? DEFAULT_PROFILE.bio,
+          bio: profileBio(fallbackProfile.bio),
           bio_link: fallbackProfile.bio_link ?? DEFAULT_PROFILE.bio_link,
           avatar_url: fallbackProfile.avatar_url || null,
         };

@@ -1,11 +1,3 @@
-export const AGE_BRACKETS = [
-  "5 - 6 ans",
-  "7 - 10 ans",
-  "11 - 12 ans",
-  "13 - 15 ans",
-] as const;
-
-export type AgeBracket = (typeof AGE_BRACKETS)[number];
 
 export interface CategoryItem {
   id: string;
@@ -37,7 +29,7 @@ export interface ProductItem {
   nameAr?: string;
   categorySlug: string;
   categoryName: string;
-  ageBracket: AgeBracket;
+  ageBracket: string;
   priceMad: number;
   priceEur: number;
   oldPriceMad?: number;
@@ -304,7 +296,7 @@ export const PRODUCTS: ProductItem[] = [
     name: "Boîte Anti-Distraction & Coffre d'Autodiscipline Numérique",
     categorySlug: "discipline-maitrise-de-soi",
     categoryName: "Discipline et maîtrise de soi",
-    ageBracket: "13 - 15 ans",
+    ageBracket: "13–14 ans",
     priceMad: 299,
     priceEur: 29.99,
     oldPriceMad: 390,
@@ -432,7 +424,7 @@ export const PRODUCTS: ProductItem[] = [
     name: "Coffret Maîtrise du Stress & Cartes Décodage Relationnel",
     categorySlug: "intelligence-emotionnelle",
     categoryName: "Intelligence émotionnelle",
-    ageBracket: "13 - 15 ans",
+    ageBracket: "13–14 ans",
     priceMad: 239,
     priceEur: 23.99,
     oldPriceMad: 310,
@@ -560,7 +552,7 @@ export const PRODUCTS: ProductItem[] = [
     name: "Jeu de Stratégie Budgétaire & Éducation Financière 'Capitole'",
     categorySlug: "autonomie-competences-de-vie",
     categoryName: "Autonomie et compétences de vie",
-    ageBracket: "13 - 15 ans",
+    ageBracket: "13–14 ans",
     priceMad: 269,
     priceEur: 26.99,
     oldPriceMad: 340,
@@ -688,7 +680,7 @@ export const PRODUCTS: ProductItem[] = [
     name: "Jeu de Négociation & Résolution de Conflits 'Tribunal des Idées'",
     categorySlug: "confiance-en-soi-competences-sociales",
     categoryName: "Confiance en soi et compétences sociales",
-    ageBracket: "13 - 15 ans",
+    ageBracket: "13–14 ans",
     priceMad: 279,
     priceEur: 27.99,
     oldPriceMad: 360,
@@ -816,7 +808,7 @@ export const PRODUCTS: ProductItem[] = [
     name: "Carnet de Design Graphique & Calligraphie Artistique Deluxe",
     categorySlug: "creativite-imagination",
     categoryName: "Créativité et imagination",
-    ageBracket: "13 - 15 ans",
+    ageBracket: "13–14 ans",
     priceMad: 229,
     priceEur: 22.99,
     oldPriceMad: 299,
@@ -944,7 +936,7 @@ export const PRODUCTS: ProductItem[] = [
     name: "Laboratoire d'Enquête Scientifique & Détection de Fausses Nouvelles",
     categorySlug: "esprit-critique-resolution-problemes",
     categoryName: "Esprit critique et résolution de problèmes",
-    ageBracket: "13 - 15 ans",
+    ageBracket: "13–14 ans",
     priceMad: 339,
     priceEur: 33.99,
     oldPriceMad: 440,

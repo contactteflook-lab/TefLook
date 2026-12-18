@@ -1,5 +1,6 @@
 "use client";
 
+import { TEFLOOK_STAGE_SUMMARY } from "@/lib/teflook-age-matrix";
 import React, { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Header } from "@/components/layout/Header";
@@ -14,7 +15,7 @@ const ABOUT_COPY = {
   fr: {
     title: "À propos de TefLook",
     introOne:
-      "Chez TefLook, nous sommes convaincus que chaque enfant de 5 à 15 ans mérite des outils pensés pour cultiver la discipline, l'intelligence émotionnelle, l'autonomie, la confiance en soi et la créativité — loin des écrans.",
+      "Chez TefLook, nous sommes convaincus que chaque enfant et jeune adolescent de 3–14 ans mérite des outils pensés pour cultiver la discipline, l'intelligence émotionnelle, l'autonomie, la confiance en soi, la créativité et la pensée critique, loin des écrans.",
     introTwo:
       "Notre mission est simple : « Grandir, ensemble. » Donner aux enfants les moyens de s'épanouir tout en accompagnant les parents avec bienveillance à chaque étape de leur développement.",
     pedagogyHeading: "La pédagogie au cœur de chaque création",
@@ -25,12 +26,12 @@ const ABOUT_COPY = {
       "Renforcer la confiance en soi et la gestion des émotions",
       "Créer des moments complices entre parents et enfants",
     ],
-    stagesHeading: "Des outils pensés pour chaque étape (5 à 15 ans)",
+    stagesHeading: "Des outils pensés pour chaque étape (3–14 ans)",
     stagesIntro:
-      "Parce qu'un enfant de 5 ans n'a pas les mêmes repères qu'un adolescent de 14 ans, chaque création TefLook répond aux besoins précis de quatre tranches d'âge clés (5–6 ans, 7–10 ans, 11–12 ans et 13–15 ans) pour :",
+      `Les six piliers s’appliquent à tous les âges. Pour chacun, les outils, les activités et les défis s’adaptent à trois étapes : ${TEFLOOK_STAGE_SUMMARY.fr}.`,
     stagesBullets: [
       {
-        lead: "Discipliner",
+        lead: "Structurer la routine",
         rest: "avec bienveillance et autonomie",
       },
       {
@@ -48,19 +49,19 @@ const ABOUT_COPY = {
     ],
     qualityHeading: "Qualité, sécurité et engagement",
     qualityChecks: [
-      "Conçu pour les enfants de 5 à 15 ans",
+      "Des outils pour les enfants et les jeunes adolescents de 3–14 ans",
       "Matériaux sûrs, durables et adaptés à chaque âge",
       "100 % sans écran et orienté compétences de vie",
       "Paiement à la livraison et service client 7j/7 au Maroc",
     ],
     promiseHeading: "Plus qu'une boutique, une promesse",
     promiseBody:
-      "TefLook, c'est bien plus qu'une boutique de jeux éducatifs. C'est une philosophie de confiance, de partage et d'évolution, pour accompagner chaque enfant et chaque famille au quotidien. À vos côtés, à chaque étape.",
+      "TefLook, c'est bien plus qu'une boutique d’outils et d’activités sans écran. C'est une philosophie de confiance, de partage et d'évolution, pour accompagner chaque enfant et chaque famille au quotidien. À vos côtés, à chaque étape.",
   },
   ar: {
     title: "حول تيفلوك (TefLook)",
     introOne:
-      "في تيفلوك، نؤمن بأن كل طفل ويافع من عمر 5 إلى 15 سنة يستحق أدوات تعليمية وتطويرية تنمي لديه الانضباط، والذكاء العاطفي، والاستقلالية، والثقة بالنفس، والإبداع — بعيداً عن الشاشات.",
+      "في تيفلوك، نؤمن بأن كل طفل ويافع من عمر 3–14 سنة يستحق أدوات تعليمية وتطويرية تنمي لديه الانضباط، والذكاء العاطفي، والاستقلالية، والثقة بالنفس، والإبداع، والتفكير النقدي بعيدًا عن الشاشات.",
     introTwo:
       "مهمتنا واضحة وبسيطة: «نكبر، معاً.» تمكين الأطفال من اكتشاف قدراتهم ومرافقة الآباء والأمهات برفق ووعي في كل مرحلة من مراحل نموهم.",
     pedagogyHeading: "التربية والمنهج التعليمي في صلب كل إبداع",
@@ -71,9 +72,9 @@ const ABOUT_COPY = {
       "تعزيز الثقة بالنفس وإدارة المشاعر بوعي",
       "خلق لحظات تواصل دافئة ومثمرة بين الآباء والأبناء",
     ],
-    stagesHeading: "أدوات مصممة بعناية لكل مرحلة عمرية (من 5 إلى 15 سنة)",
+    stagesHeading: "أدوات مصممة بعناية لكل مرحلة عمرية (3–14 سنة)",
     stagesIntro:
-      "لأن احتياجات طفل في الخامسة تختلف عن احتياجات يافع في الرابعة عشرة، يراعي كل منتج من تيفلوك المعالم النمائية لأربع مراحل عمرية أساسية (5–6 سنوات، 7–10 سنوات، 11–12 سنة، و13–15 سنة) من أجل:",
+      `تنطبق الركائز الست على جميع الأعمار. ولكل ركيزة أدوات وأنشطة وتحديات تناسب ثلاث مراحل: ${TEFLOOK_STAGE_SUMMARY.ar}.`,
     stagesBullets: [
       {
         lead: "تعزيز الانضباط الإيجابي",
@@ -94,14 +95,14 @@ const ABOUT_COPY = {
     ],
     qualityHeading: "الجودة والأمان والالتزام تجاه عائلتكم",
     qualityChecks: [
-      "مصمم خصيصاً للأطفال واليافعين من 5 إلى 15 سنة",
+      "أدوات للأطفال واليافعين من 3–14 سنة",
       "مواد آمنة ومتينة وملائمة لكل فئة عمرية",
       "خالية 100% من الشاشات وموجهة لاكتساب مهارات الحياة",
       "الدفع عند الاستلام وخدمة عملاء متوفرة طيلة أيام الأسبوع في المغرب",
     ],
     promiseHeading: "أكثر من مجرد متجر، إنه التزام ووعد",
     promiseBody:
-      "تيفلوك ليست مجرد متجر للألعاب التعليمية، بل هي فلسفة تقوم على الثقة والمشاركة والتطور المستمر لمرافقة كل طفل وكل أسرة في حياتهم اليومية. بجانبكم، في كل خطوة.",
+      "تيفلوك ليست مجرد متجر للأدوات والأنشطة بعيدًا عن الشاشات، بل هي فلسفة تقوم على الثقة والمشاركة والتطور المستمر لمرافقة كل طفل وكل أسرة في حياتهم اليومية. بجانبكم، في كل خطوة.",
   },
 } as const;
 
@@ -188,7 +189,7 @@ export function AboutPageView() {
             </ul>
           </section>
 
-          {/* Section 2: Developmental Stages (5 to 15 years) */}
+          {/* Section 2: Developmental stages */}
           <section className="mt-10">
             <h2
               className={cn(

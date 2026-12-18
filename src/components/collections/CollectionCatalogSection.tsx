@@ -1,5 +1,6 @@
 "use client";
 
+import { TEFLOOK_AGE_STAGES } from "@/lib/teflook-age-matrix";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, ShoppingBag } from "lucide-react";
@@ -13,7 +14,6 @@ import {
 } from "@/components/product/ProductFilterSortBar";
 import {
   DEFAULT_PILLAR_CATEGORIES,
-  PRODUCT_AGE_BRACKETS,
   formatAgeBracketLabel,
   matchesProductAgeFilter,
   type AdminCategory,
@@ -319,7 +319,7 @@ export function CollectionCatalogSection({
           >
             {isAr ? "جميع الأعمار" : "Tous les âges"}
           </button>
-          {PRODUCT_AGE_BRACKETS.filter((b) => b !== "Tous âges").map((bracket) => {
+          {TEFLOOK_AGE_STAGES.map(({ fr: bracket }) => {
             const isSelected = activeAge === bracket;
             return (
               <button

@@ -1,3 +1,4 @@
+import { TEFLOOK_AGE_STAGES, TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import type {
   ProductResearchEntry,
   ResearchEntryStatus,
@@ -16,13 +17,10 @@ export const TEFLOOK_PILLAR_OPTIONS = [
 ] as const;
 
 export const RESEARCH_AGE_GROUPS = [
-  "3 - 5 ans",
-  "5 - 6 ans",
-  "7 - 10 ans",
-  "11 - 12 ans",
-  "13 - 15 ans",
+  ...TEFLOOK_AGE_STAGES.map(({ fr }) => fr),
+  TEFLOOK_TARGET_AGE.fr,
   "Tous âges",
-] as const;
+];
 
 export const RESEARCH_STATUSES: ResearchEntryStatus[] = [
   "Idée",
@@ -194,7 +192,7 @@ export function downloadResearchCsvTemplate() {
       product_name: "Tableau Routine Magnétique Enfant",
       target_market: "MA & FR",
       pillar_category: "Autonomie & Confiance",
-      age_group: "5 - 6 ans",
+      age_group: TEFLOOK_AGE_STAGES[0].fr,
       status: "Idée",
       opportunity_score: 8,
       thumbnail_url: "",

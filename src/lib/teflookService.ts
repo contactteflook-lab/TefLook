@@ -1,3 +1,4 @@
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { supabaseClient } from "./supabaseClient";
 import {
   CATEGORIES,
@@ -65,7 +66,7 @@ export async function getProducts(categorySlug?: string): Promise<ProductItem[]>
       nameAr: p.name_ar,
       categorySlug: p.category_slug || p.category || "discipline-maitrise-de-soi",
       categoryName: (p.category_name || p.category_slug || p.category || "discipline").replace("-", " "),
-      ageBracket: (p.age_bracket || "7 - 10 ans") as any,
+      ageBracket: p.age_bracket || p.age_range || TEFLOOK_TARGET_AGE.fr,
       priceMad: Number(p.price_mad ?? p.price ?? 0),
       priceEur: Number(p.price_eur || 0),
       description: p.description || "",

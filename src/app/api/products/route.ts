@@ -1,3 +1,4 @@
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
@@ -163,8 +164,8 @@ function mapRowToAdminProduct(row: any): AdminProduct {
   const categoryName =
     row.category_name || row.categoryName || categorySlug.replace(/-/g, " ");
   const rawAgeRanges = normalizeProductAgeRanges(row);
-  const ageRanges = rawAgeRanges.length > 0 ? rawAgeRanges : ["7 - 10 ans"];
-  const primaryAgeBracket = ageRanges[0] || "7 - 10 ans";
+  const ageRanges = rawAgeRanges.length > 0 ? rawAgeRanges : [TEFLOOK_TARGET_AGE.fr];
+  const primaryAgeBracket = ageRanges[0] || TEFLOOK_TARGET_AGE.fr;
 
   return {
     id,
@@ -571,8 +572,8 @@ export async function POST(req: NextRequest) {
     const imagesList = storageResult.urls;
     const primaryImage = imagesList[0] || "";
     const parsedAgeRanges = normalizeProductAgeRanges(body);
-    const ageRangesList = parsedAgeRanges.length > 0 ? parsedAgeRanges : ["7 - 10 ans"];
-    const primaryAgeBracket = ageRangesList[0] || "7 - 10 ans";
+    const ageRangesList = parsedAgeRanges.length > 0 ? parsedAgeRanges : [TEFLOOK_TARGET_AGE.fr];
+    const primaryAgeBracket = ageRangesList[0] || TEFLOOK_TARGET_AGE.fr;
     const skillsArray = parseStringArray(body.skills);
     const featuresArray = parseStringArray(body.features);
     const skuClean =

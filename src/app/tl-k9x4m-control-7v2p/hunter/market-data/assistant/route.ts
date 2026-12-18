@@ -1,3 +1,4 @@
+import { TEFLOOK_MATRIX_PROMPT } from "@/lib/teflook-age-matrix";
 import type { NextRequest } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
@@ -29,7 +30,7 @@ const estimate = ideas.extend({ demand, rationale: z.string().max(600) });
 const verdicts = z.object({
   results: z.array(z.object({ index: z.number().int().nonnegative(), verdict: z.enum(["strong", "doubtful", "off-topic"]) })).max(filterBatchSize),
 });
-const teflook = "TefLook: physical or printable screen-free products for children aged 5–15. Target mothers in Morocco who speak French and/or Arabic. Six child development pillars: Discipline, Intelligence émotionnelle, Autonomie, Confiance, Créativité, Pensée critique.";
+const teflook = `Physical or printable products for Moroccan mothers who speak French and/or Arabic. ${TEFLOOK_MATRIX_PROMPT}`;
 const mixed = "Mix E-commerce: physical products and niches with plausible consumer demand, a practical use, gift, or purchasing intent. Consider adjacent product opportunities.";
 const alternatives = { type: "array", maxItems: 15, items: { type: "string" } };
 const ideasJson = { keywords: alternatives, questions: alternatives };
@@ -40,8 +41,8 @@ const teflookSeeds = [
   ["jeux confiance en soi enfant", "ألعاب تعزيز الثقة بالنفس للأطفال"],
   ["kit activités créatives enfant", "أنشطة إبداعية للأطفال"],
   ["jeux de logique et réflexion enfant", "ألعاب التفكير والمنطق للأطفال"],
-  ["activités sans écran enfant 5 ans", "أنشطة بدون شاشة للأطفال 5 سنوات"],
-  ["jeux sans écran ado 12 15 ans", "أنشطة بدون هاتف للمراهقين 12 15 سنة"],
+  ["activités sans écran enfant 3 à 5 ans", "أنشطة بدون شاشة للأطفال 3 إلى 5 سنوات"],
+  ["défis sans écran ados 12 à 14 ans", "تحديات بدون هاتف لليافعين 12 إلى 14 سنة"],
   ["parentalité positive Maroc enfants", "تربية الأطفال بلا شاشة المغرب"],
 ] as const;
 

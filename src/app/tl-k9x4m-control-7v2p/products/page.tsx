@@ -1,5 +1,6 @@
 "use client";
 
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -166,7 +167,7 @@ export default function AdminProductsPage() {
     oldPriceMad: "",
     costPrice: "0",
     categorySlugs: ["discipline-gestion-de-soi"] as string[],
-    ageRanges: ["7 - 10 ans"] as string[],
+    ageRanges: [TEFLOOK_TARGET_AGE.fr] as string[],
     ageRange: "",
     skills: "",
     features: "",
@@ -345,7 +346,7 @@ export default function AdminProductsPage() {
       oldPriceMad: "",
       costPrice: String(draft?.cost ?? 0),
       categorySlugs: draft ? [] : [categorySlug],
-      ageRanges: draft ? [] : ["7 - 10 ans"],
+      ageRanges: draft ? [] : [TEFLOOK_TARGET_AGE.fr],
       ageRange: "",
       skills: "",
       features: "",
@@ -426,7 +427,7 @@ export default function AdminProductsPage() {
         resolvedSlugs.length > 0
           ? resolvedSlugs
           : [categories[0]?.slug || "discipline-gestion-de-soi"],
-      ageRanges: existingAgeRanges.length > 0 ? existingAgeRanges : ["7 - 10 ans"],
+      ageRanges: existingAgeRanges.length > 0 ? existingAgeRanges : [TEFLOOK_TARGET_AGE.fr],
       ageRange: prod.ageRange || existingAgeRanges.join(", "),
       skills: Array.isArray(prod.skills) ? prod.skills.join(", ") : "",
       features: Array.isArray(prod.features) ? prod.features.join(", ") : "",
@@ -474,13 +475,13 @@ export default function AdminProductsPage() {
     setAgeError(null);
     setFormData((prev) => {
       const exists = prev.ageRanges.includes(bracket);
-      if (bracket === "Tous âges") {
+      if (bracket === TEFLOOK_TARGET_AGE.fr || bracket === "Tous âges") {
         return {
           ...prev,
-          ageRanges: exists ? [] : ["Tous âges"],
+          ageRanges: exists ? [] : [bracket],
         };
       }
-      const withoutAll = prev.ageRanges.filter((a) => a !== "Tous âges");
+      const withoutAll = prev.ageRanges.filter((a) => a !== TEFLOOK_TARGET_AGE.fr && a !== "Tous âges");
       const next = exists
         ? withoutAll.filter((a) => a !== bracket)
         : [...withoutAll, bracket];
@@ -684,7 +685,7 @@ export default function AdminProductsPage() {
     });
 
     const selectedAgeRanges = formData.ageRanges;
-    const primaryAgeBracket = selectedAgeRanges[0] || "7 - 10 ans";
+    const primaryAgeBracket = selectedAgeRanges[0] || TEFLOOK_TARGET_AGE.fr;
     const productId = editingProduct?.id || `prod-custom-${Date.now()}`;
 
     const productPayload = {
@@ -1554,7 +1555,7 @@ export default function AdminProductsPage() {
                       aria-label="Tranches d'âge"
                       className="flex flex-wrap gap-2"
                     >
-                      {PRODUCT_AGE_BRACKETS.map((bracket) => {
+                      {Array.from(new Set([...PRODUCT_AGE_BRACKETS, ...formData.ageRanges])).map((bracket) => {
                         const isSelected = formData.ageRanges.includes(bracket);
                         return (
                           <button
@@ -1592,7 +1593,7 @@ export default function AdminProductsPage() {
                         type="text"
                         value={formData.ageRange}
                         onChange={(e) => setFormData({ ...formData, ageRange: e.target.value })}
-                        placeholder="Ex: 6 à 9 ans, 9 ans et +"
+                        placeholder="Ex. 9–11 ans ou 12–14 ans"
                         className={productInputClass + " h-11"}
                       />
                       <span className="mt-1 block text-xs text-muted-foreground">Affiché dans l’onglet Détails</span>

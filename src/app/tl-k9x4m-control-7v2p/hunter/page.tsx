@@ -1206,7 +1206,7 @@ function LegacyHunter() {
                     className="h-[38px] w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-teal-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-200"
                   >
                     <option value="mixed">Mixte (TefLook + Winning COD)</option>
-                    <option value="teflook">TefLook (Éveil / Montessori)</option>
+                    <option value="teflook">TefLook (3–14 ans)</option>
                     <option value="winning_ecom">E-commerce COD Général</option>
                   </select>
                 </div>
@@ -1233,7 +1233,7 @@ function LegacyHunter() {
                       type="button"
                       onClick={() =>
                         setSeedKeywords(
-                          "tableau routine enfant, jouet montessori bois, jeu éducatif sans écran"
+                          "routine sans écran 3 à 5 ans, défis autonomie 6 à 8 ans, projets concentration 9 à 14 ans"
                         )
                       }
                       className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-300"

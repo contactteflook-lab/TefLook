@@ -33,7 +33,7 @@ export interface ProductPageContent {
 
 export const TEFLOOK_DEFAULT_MARQUEE: string[] = [
   "SANS ÉCRAN",
-  "ÂGE 5–15 ANS",
+  "ÂGE 3–14 ANS",
   "AUTONOMIE",
   "CONFIANCE EN SOI",
   "LIVRAISON MAROC",
@@ -43,7 +43,7 @@ export const TEFLOOK_DEFAULT_MARQUEE: string[] = [
 export const TEFLOOK_DEFAULT_GUARANTEES: ProductGuaranteeItem[] = [
   { icon: "truck", label: "Livraison Express 24–48h partout au Maroc" },
   { icon: "shield", label: "Paiement en espèces à la livraison (COD)" },
-  { icon: "sparkles", label: "100% sans écran • Matériaux sûrs 5–15 ans" },
+  { icon: "sparkles", label: "100% sans écran • Outils pour les 3–14 ans" },
   { icon: "rotate", label: "Échange & support WhatsApp 7j/7" },
 ];
 
@@ -140,7 +140,7 @@ export function normalizeProductPageContent(raw: unknown): ProductPageContent {
   });
 
   const marqueeRaw = cleanStringList(obj.marquee_items, 12).map((s) =>
-    s.toUpperCase()
+    (/^ÂGE 5\s*[-–]\s*15 ANS$/i.test(s) ? "ÂGE 3–14 ANS" : s.toUpperCase())
   );
 
   const rawGuarantees = Array.isArray(obj.guarantees) ? obj.guarantees : [];
@@ -153,7 +153,9 @@ export function normalizeProductPageContent(raw: unknown): ProductPageContent {
       const iconRaw = String(rec.icon || "check") as ProductGuaranteeItem["icon"];
       return {
         icon: VALID_GUARANTEE_ICONS.has(iconRaw) ? iconRaw : "check",
-        label,
+        label: /^100% sans écran • Matériaux sûrs 5\s*[-–]\s*15 ans$/i.test(label)
+          ? "100% sans écran • Outils pour les 3–14 ans"
+          : label,
       };
     })
     .filter((g): g is ProductGuaranteeItem => Boolean(g))

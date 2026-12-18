@@ -63,8 +63,8 @@ function CollectionsContent({
           )}
         >
           {isAr
-            ? "أدوات تعليمية وتطويرية خالية من الشاشات، صُممت بعناية لكل مرحلة من مراحل نمو الطفل."
-            : "Des outils d'apprentissage sans écran pensés pour chaque étape de l'enfant."}
+            ? "أدوات وأنشطة بعيدًا عن الشاشات للأعمار 3–14 سنة. تنطبق الركائز الست على كل مرحلة."
+            : "Des outils et activités sans écran pour les 3–14 ans. Les six piliers s’appliquent à chaque étape."}
         </p>
       </div>
 

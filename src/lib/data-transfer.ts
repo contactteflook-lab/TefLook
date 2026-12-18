@@ -1,3 +1,5 @@
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
+
 export type TransferEntity =
   | "orders"
   | "products"
@@ -393,7 +395,7 @@ export function validateImportDataset(
             .split(/[;,]/)
             .map((s) => s.trim())
             .filter(Boolean)
-        : ["7 - 10 ans"];
+        : [TEFLOOK_TARGET_AGE.fr];
       const description = String(pickField(lk, ["description", "desc"]) || "").trim();
       const inStock = parseBoolField(pickField(lk, ["in_stock", "instock", "en_stock"]), stockQuantity > 0);
       const isActive = parseBoolField(pickField(lk, ["is_active", "isactive", "actif"]), true);
@@ -689,7 +691,7 @@ export function downloadCsvTemplate(entity: TransferEntity): void {
           cost_price: 65,
           stock_quantity: 40,
           category_slugs: "discipline-gestion-de-soi; autonomie-competences-de-vie",
-          age_ranges: "4 - 6 ans; 7 - 10 ans",
+          age_ranges: "3–5 ans; 6–8 ans",
           sku: "TFL-101",
           description: "Coffret éducatif sans écran pour la maison.",
           is_active: "true",

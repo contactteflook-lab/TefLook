@@ -1,3 +1,4 @@
+import { TEFLOOK_MATRIX_PROMPT } from "@/lib/teflook-age-matrix";
 import { GoogleGenAI } from "@google/genai";
 import {
   buildAlibabaSearchUrl,
@@ -450,7 +451,7 @@ export async function runProductHunterScan(params: {
 
   const nicheInstruction =
     nicheMode === "teflook"
-      ? "Pour les étapes 6 à 8, priorise les produits/concurrents TefLook (jouets éducatifs Montessori, kits sans écran, routines enfant), tout en acceptant d'autres opportunités e-commerce rentables si pertinentes (taguées 'Autres Niches E-commerce')."
+      ? "Pour les étapes 6 à 8, priorise les produits et concurrents adaptés à la matrice TefLook, tout en acceptant d'autres opportunités e-commerce rentables si pertinentes (taguées 'Autres Niches E-commerce')."
       : nicheMode === "winning_ecom"
       ? "Pour les étapes 6 à 8, priorise les produits gagnants e-commerce COD généralistes (beauté, maison, gadgets, fitness) en les taguant 'Autres Niches E-commerce', et inclus TefLook s'il y a match."
       : "Pour les étapes 6 à 8, extrais TOUS les produits e-commerce et concurrents viables : ceux liés à TefLook (tag 'TefLook') ET ceux d'autres niches rentables (tag 'Autres Niches E-commerce').";
@@ -465,6 +466,7 @@ export async function runProductHunterScan(params: {
         "- ÉTAPES 1 à 5 (trends, cities, semrush, tiktok_ads, facebook_ads) : AUCUN FILTRAGE PAR NICHE. Conserve et enrichis TOUS les mots-clés fournis ou auto-découverts sur Google Trends tels quels (même généralistes), avec leurs tendances, villes, questions, volumes et publicités.",
         "- ÉTAPES 6 à 8 (competitors, sourcing, filtrage) : C'est ICI que commence l'intelligence et le filtrage E-commerce. Extrais tous les concurrents et produits e-commerce viables, en taguant chaque entrée avec niche_category = \"TefLook\" OU \"Autres Niches E-commerce\".",
         nicheInstruction,
+        `Applique ce contexte aux produits et concurrents TefLook uniquement (étapes 6 à 8). ${TEFLOOK_MATRIX_PROMPT}`,
         discoveredTrends.length > 0
           ? `Mots-clés / tendances Google Trends détectés (à traiter sans filtre en étapes 1-5) : ${JSON.stringify(
               discoveredTrends.map((d) => d.keyword)
@@ -588,7 +590,7 @@ export async function runProductHunterScan(params: {
       "product_name": "Nom produit candidat",
       "product_cost_estimation": 42,
       "four_angles_validation": "Douleur écrans / Autonomie / Cadeau / Gain temps parents",
-      "niche_validation": "Forte demande parentale 3-10 ans",
+      "niche_validation": "Exemple de demande parentale pour une tranche pertinente des 3–14 ans",
       "benefit_of_product": "Bénéfice clé mesurable",
       "market_analysis": "Analyse concurrence & demande locale",
       "occasion": "Rentrée / Anniversaires / Vacances",
@@ -757,7 +759,7 @@ export async function runProductHunterScan(params: {
   if (discoveredTrends.length === 0) {
     const fallbackSeeds =
       nicheMode === "teflook"
-        ? ["tableau routine enfant", "jouet montessori bois", "jeu calme sans écran"]
+        ? ["routine sans écran 3 à 5 ans", "défis autonomie 6 à 8 ans", "projets concentration 9 à 14 ans"]
         : nicheMode === "winning_ecom"
         ? ["mini imprimante thermique", "correcteur posture dos", "organiseur bureau magnétique"]
         : ["tableau routine enfant", "jouet montessori bois", "correcteur posture enfant"];

@@ -82,7 +82,7 @@ interface InstagramProfileConfig {
 const DEFAULT_PROFILE: InstagramProfileConfig = {
   handle: "teflook",
   display_name: "Maison TefLook 🇲🇦",
-  bio: "Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc 🚚",
+  bio: "Outils et activités sans écran · 3–14 ans\nLivraison Cash on Delivery partout au Maroc 🚚",
   bio_link: "teflook.com",
   avatar_url: null,
   posts_count: "12",
@@ -1237,7 +1237,7 @@ export default function AdminInstagramPreviewPage() {
                 onChange={(e) =>
                   setProfile((prev) => ({ ...prev, bio: e.target.value }))
                 }
-                placeholder={"Éveil Montessori & Jouets en Bois Durable\nLivraison Cash on Delivery partout au Maroc"}
+                placeholder={"Outils et activités sans écran · 3–14 ans\nLivraison Cash on Delivery partout au Maroc"}
                 className={cn(settingsField, "resize-y p-3")}
               />
             </div>

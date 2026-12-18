@@ -49,7 +49,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(STOREFRONT_ORIGIN),
   title: "TefLook | Développement, Éveil & Protection de l'Enfant",
   description:
-    "Maison TefLook : Favoriser le développement et la connexion de l'enfant. Kits de sécurité domestique certifiés, jouets d'éveil sensoriel Montessori et jeux de connexion parent-enfant.",
+    "Maison TefLook, boutique marocaine d’outils et d’activités sans écran pour les 3–14 ans. Accompagnez votre enfant, structurez la routine et renforcez la confiance à chaque étape.",
   keywords: [
     "TefLook",
     "Protection Enfant",
@@ -67,7 +67,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "TefLook — Développement, Éveil & Protection de l'Enfant",
-    description: "Favoriser le développement & la connexion de l'enfant. Sécurité domestique, jouets d'éveil et moments complices.",
+    description: "Des outils et activités sans écran pour les 3–14 ans, adaptés à chaque étape du développement.",
     siteName: "TefLook",
     locale: "fr_FR",
     type: "website",

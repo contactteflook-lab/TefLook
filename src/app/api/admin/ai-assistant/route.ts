@@ -1,3 +1,4 @@
+import { TEFLOOK_MATRIX_PROMPT } from "@/lib/teflook-age-matrix";
 import { GoogleGenAI, type Content } from "@google/genai";
 import { NextRequest } from "next/server";
 import {
@@ -494,7 +495,8 @@ export async function POST(req: NextRequest) {
         : auth.email.split("@")[0];
 
     const systemInstruction = [
-      "You are TefLook AI, an expert, ultra-concise internal assistant for TefLook Morocco (Montessori toys, developmental products, and child safety, Cash on Delivery).",
+      "You are TefLook AI, an expert, ultra-concise internal assistant for TefLook Morocco (Cash on Delivery).",
+      TEFLOOK_MATRIX_PROMPT,
       `Authenticated User Name: ${userName} (${auth.email}) | Role: ${
         auth.isSuperAdmin ? "Super Admin" : auth.role
       }.`,

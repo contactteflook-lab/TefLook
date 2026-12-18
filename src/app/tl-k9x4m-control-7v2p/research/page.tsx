@@ -1,5 +1,6 @@
 "use client";
 
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -130,7 +131,7 @@ export default function AdminResearchPage() {
     product_name: "",
     target_market: "MA & FR" as ResearchTargetMarket,
     pillar_category: TEFLOOK_PILLAR_OPTIONS[0] as string,
-    age_group: "7 - 10 ans",
+    age_group: TEFLOOK_TARGET_AGE.fr as string,
     status: "Idée" as ResearchEntryStatus,
     opportunity_score: "8",
     estimated_cogs_mad: "45",
@@ -472,7 +473,7 @@ export default function AdminResearchPage() {
             pillar_category: String(
               r.pillar_category || r["Pilier TefLook"] || TEFLOOK_PILLAR_OPTIONS[0]
             ).trim(),
-            age_group: String(r.age_group || r["Âge"] || "7 - 10 ans").trim(),
+            age_group: String(r.age_group || r["Âge"] || TEFLOOK_TARGET_AGE.fr).trim(),
             status,
             opportunity_score:
               Math.min(

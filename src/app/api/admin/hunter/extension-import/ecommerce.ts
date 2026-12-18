@@ -1,3 +1,4 @@
+import { TEFLOOK_MATRIX_PROMPT } from "@/lib/teflook-age-matrix";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { webUrl } from "@/app/tl-k9x4m-control-7v2p/hunter/market-ad-model";
@@ -8,7 +9,7 @@ export async function ecommerceDecisions(payload: AdPayload, signal: AbortSignal
   if (!apiKey) throw new Error("Gemini API key missing");
 
   const topic = payload.topic === "teflook"
-    ? "TefLook: physical, screen-free products for children aged 5–15, such as activity kits, printed cards, books, toys and learning games."
+    ? `Physical products such as activity kits, printed cards, books and challenge journals. ${TEFLOOK_MATRIX_PROMPT}`
     : "Mix E-commerce: consumer-facing stores or ads selling physical products, including online orders and cash-on-delivery shops.";
   const ads = payload.items.map((item) => {
     const url = webUrl(("productLink" in item && item.productLink) || item.evidence?.landingUrl || "");

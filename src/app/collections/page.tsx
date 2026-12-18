@@ -5,7 +5,7 @@ import { STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 export const revalidate = 300;
 
 const title = "Nos Collections — TefLook";
-const description = "Des outils d'apprentissage sans écran pensés pour chaque étape de l'enfant : discipline, intelligence émotionnelle, autonomie, confiance, créativité et esprit critique.";
+const description = "Des outils et activités sans écran pour accompagner les 3–14 ans à chaque étape. Les six piliers : discipline, intelligence émotionnelle, autonomie, confiance, créativité et esprit critique.";
 const url = "/collections";
 const images = [STOREFRONT_SHARE_IMAGE];
 

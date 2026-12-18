@@ -32,7 +32,7 @@ function notesHtml(evidence: RadarEvidence, analysis: RadarAnalysis | null, topi
     ? `<ul>${lines.map((line) => `<li dir="auto">${escapeHtml(line)}</li>`).join("")}</ul>`
     : paragraph(fallback);
   return [
-    paragraph(`Maroc · ${topic.language} · 5–15 ans · Sans écran · ${new Date(evidence.collectedAt).toLocaleString("fr-MA")}`),
+    paragraph(`Maroc · ${topic.language} · 3–14 ans · Sans écran · ${new Date(evidence.collectedAt).toLocaleString("fr-MA")}`),
     analysis ? `<h2>${solutionsTitle}</h2>${list(analysis.solutions, "")}
       <h2>${gapsTitle}</h2>${list(analysis.gaps, "")}
       <h2>${ideasTitle}</h2>${analysis.ideas.map((idea) =>
@@ -129,7 +129,7 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
         product_name: `Radar Maroc · ${topic.keyword.trim() || pillar}`,
         pillar_category: pillar || "Radar Maroc",
         target_market: "MA",
-        age_group: "5 - 15 ans",
+        age_group: "3–14 ans",
         status: "En analyse",
         rich_notes_html: notesHtml(evidence, analysis, topic),
       });
@@ -146,7 +146,7 @@ export function DemandRadar({ onSaved }: { onSaved: () => void }) {
     <div className="space-y-4">
       <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <h2 className="flex items-center gap-2 text-xl font-bold"><Radar size={22} className="text-brand-teal" /> Radar de demande</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Maroc · Parents d’enfants de 5 à 15 ans · Jeux et activités sans écran</p>
+        <p className="mt-1 text-sm text-muted-foreground">Maroc · Parents d’enfants de 3–14 ans · Outils et activités sans écran</p>
         <form onSubmit={collect} className="mt-5">
           <fieldset disabled={Boolean(pending)} className="space-y-4">
             <legend className="mb-2 text-sm font-semibold">Pilier de développement</legend>

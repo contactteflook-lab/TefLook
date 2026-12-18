@@ -1,3 +1,4 @@
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { PRODUCTS, type ProductItem } from "@/data/teflookData";
 import {
   normalizeProductAgeRanges,
@@ -137,8 +138,8 @@ export function mapItemToShopifyProduct(item: any): ShopifyProduct {
   const description = item.description || "";
   const normalizedAgeRanges = normalizeProductAgeRanges(item);
   const ageRanges =
-    normalizedAgeRanges.length > 0 ? normalizedAgeRanges : ["Tous âges"];
-  const ageBracket = ageRanges[0] || "Tous âges";
+    normalizedAgeRanges.length > 0 ? normalizedAgeRanges : [TEFLOOK_TARGET_AGE.fr];
+  const ageBracket = ageRanges[0];
   const ageRange = item.ageRange || item.age_range || ageRanges.join(", ");
   const skills = Array.isArray(item.skills)
     ? item.skills
@@ -356,10 +357,10 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
                 ? Number(row.old_price)
                 : undefined,
             inStock: row.in_stock ?? true,
-            ageBracket: row.age_bracket || "7 - 10 ans",
+            ageBracket: row.age_bracket || TEFLOOK_TARGET_AGE.fr,
             ageRanges: normalizeProductAgeRanges(row),
             age_ranges: row.age_ranges,
-            ageRange: row.age_range || row.ageRange || row.age_bracket || "7 - 10 ans",
+            ageRange: row.age_range || row.ageRange || row.age_bracket || TEFLOOK_TARGET_AGE.fr,
             skills: Array.isArray(row.skills) ? row.skills : typeof row.skills === "string" ? row.skills.split(",").map((s: string) => s.trim()).filter(Boolean) : undefined,
             sku: row.sku || row.reference || rowId,
             reference: row.reference || row.sku,

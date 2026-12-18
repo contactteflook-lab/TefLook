@@ -1,3 +1,4 @@
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import {
@@ -278,7 +279,7 @@ export async function POST(req: NextRequest) {
           category: catSlugs[0],
           category_slug: catSlugs[0],
           category_slugs: catSlugs,
-          age_ranges: Array.isArray(r.ageRanges) ? r.ageRanges : ["7 - 10 ans"],
+          age_ranges: Array.isArray(r.ageRanges) ? r.ageRanges : [TEFLOOK_TARGET_AGE.fr],
           sku: r.sku || resolvedId,
           description: r.description || "",
           updated_at: new Date().toISOString(),

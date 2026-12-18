@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { getSupabaseAdmin } from "@/lib/review-server";
+import { isTefLookAgeFaq, TEFLOOK_AGE_FAQ } from "@/lib/teflook-age-matrix";
 import {
   CACHE_TAGS,
   PUBLIC_CACHE_HEADERS,
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
         }
       }
       return NextResponse.json(
-        { faqs: cached, needsMigration: false },
+        { faqs: cached.map(withCurrentSeededAgeAnswer), needsMigration: false },
         { headers: PUBLIC_CACHE_HEADERS }
       );
     }
@@ -92,7 +93,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { faqs: data || [], needsMigration: false },
+      { faqs: (data || []).map(withCurrentSeededAgeAnswer), needsMigration: false },
       { headers: NO_STORE_HEADERS }
     );
   } catch (err) {
@@ -102,6 +103,17 @@ export async function GET(req: NextRequest) {
       { status: 500, headers: NO_STORE_HEADERS }
     );
   }
+}
+
+function withCurrentSeededAgeAnswer<T extends Record<string, unknown>>(row: T): T {
+  if (
+    row.scope !== "home" ||
+    !isTefLookAgeFaq(String(row.question_fr || ""), String(row.question_ar || "")) ||
+    !/\b(?:5\s*(?:[-–—]|à|إلى)\s*15|13\s*[-–—]\s*15)\b/i.test(`${row.answer_fr} ${row.answer_ar}`)
+  ) {
+    return row;
+  }
+  return { ...row, answer_fr: TEFLOOK_AGE_FAQ.answerFr, answer_ar: TEFLOOK_AGE_FAQ.answerAr };
 }
 
 export async function POST(req: NextRequest) {

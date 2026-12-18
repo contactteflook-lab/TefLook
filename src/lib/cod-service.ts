@@ -1,3 +1,4 @@
+import { TEFLOOK_AGE_STAGES, TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { PRODUCTS, CATEGORIES, REVIEWS } from "@/data/teflookData";
 import { supabase } from "@/lib/supabase";
 import { isLegacyBundleLine } from "@/lib/legacy-order-items";
@@ -59,11 +60,10 @@ export interface CODOrder {
 export const MAX_PRODUCT_IMAGES = 6;
 
 export const PRODUCT_AGE_BRACKETS = [
-  "5 - 6 ans",
-  "7 - 10 ans",
-  "11 - 12 ans",
-  "13 - 15 ans",
-  "Tous âges",
+  ...TEFLOOK_AGE_STAGES.map(({ fr }) => fr),
+  "9–11 ans",
+  "12–14 ans",
+  TEFLOOK_TARGET_AGE.fr,
 ] as const;
 
 export type ProductAgeBracketOption = (typeof PRODUCT_AGE_BRACKETS)[number];
@@ -136,17 +136,32 @@ export function formatAgeBracketLabel(
   locale: "fr" | "ar" | string
 ): string {
   const trimmed = bracket.trim();
-  if (locale !== "ar") return trimmed;
+  if (isAllAges(trimmed)) return TEFLOOK_TARGET_AGE[locale === "ar" ? "ar" : "fr"];
+  const span = parseAgeSpan(trimmed);
+  if (!span) return trimmed;
+  const [min, max] = span;
+  const ages = max === Infinity ? `${min}+` : min === max ? String(min) : `${min}–${max}`;
+  const unit = locale === "ar" ? (max >= 3 && max <= 10 ? "سنوات" : "سنة") : "ans";
+  return `${ages} ${unit}`;
+}
 
-  const arMap: Record<string, string> = {
-    "5 - 6 ans": "5 - 6 سنوات",
-    "7 - 10 ans": "7 - 10 سنوات",
-    "11 - 12 ans": "11 - 12 سنة",
-    "13 - 15 ans": "13 - 15 سنة",
-    "Tous âges": "جميع الأعمار",
-    "Tous ages": "جميع الأعمار",
-  };
-  return arMap[trimmed] || trimmed;
+function isAllAges(age: string): boolean {
+  return /^(?:tous (?:les )?[âa]ges|جميع الأعمار)$/i.test(age.trim());
+}
+
+function parseAgeSpan(age: string): [number, number] | null {
+  const normalized = age.trim().replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf));
+  const unit = "(?:ans?|years?|سنة|سنوات|عام)";
+  const range = normalized.match(new RegExp(`^(?:(?:de|من)\\s+)?(\\d{1,2})\\s*(?:[-–—]|à|to|إلى)\\s*(\\d{1,2})(?:\\s*${unit})?$`, "i"));
+  if (range) {
+    const min = Number(range[1]);
+    const max = Number(range[2]);
+    return min <= max ? [min, max] : null;
+  }
+  const single = normalized.match(new RegExp(`^(\\d{1,2})(?:\\s*${unit})?(?:\\s*(?:et\\s*)?(\\+)(?:\\s*${unit})?)?$`, "i"));
+  if (!single) return null;
+  const min = Number(single[1]);
+  return [min, single[2] ? Infinity : min];
 }
 
 export function matchesProductAgeFilter(
@@ -170,13 +185,11 @@ export function matchesProductAgeFilter(
   if (ranges.length === 0) return false;
 
   const normalizedSelected = selectedAge.trim().toLowerCase();
+  const selectedSpan = parseAgeSpan(normalizedSelected);
   return ranges.some((r) => {
-    const lower = r.trim().toLowerCase();
-    return (
-      lower === normalizedSelected ||
-      lower === "tous âges" ||
-      lower === "tous ages"
-    );
+    if (r.toLowerCase() === normalizedSelected || isAllAges(r)) return true;
+    const span = parseAgeSpan(r);
+    return Boolean(span && selectedSpan && span[0] <= selectedSpan[1] && selectedSpan[0] <= span[1]);
   });
 }
 
@@ -605,12 +618,12 @@ export function getAdminProducts(): AdminProduct[] {
       const ageRanges =
         normalizedAgeRanges.length > 0
           ? normalizedAgeRanges
-          : [item.ageBracket || "7 - 10 ans"];
+          : [item.ageBracket || TEFLOOK_TARGET_AGE.fr];
       return {
         ...item,
         images: normalizeProductImages(item),
         ageRanges,
-        ageBracket: ageRanges[0] || item.ageBracket || "7 - 10 ans",
+        ageBracket: ageRanges[0] || item.ageBracket || TEFLOOK_TARGET_AGE.fr,
       };
     });
   } catch {
@@ -640,8 +653,8 @@ export function saveAdminProduct(product: Omit<AdminProduct, "id" | "handle"> & 
   const normalizedImages = normalizeProductImages(product);
   const primaryImage = normalizedImages[0] || "";
   const normalizedAges = normalizeProductAgeRanges(product);
-  const ageRanges = normalizedAges.length > 0 ? normalizedAges : ["7 - 10 ans"];
-  const primaryAge = ageRanges[0] || "7 - 10 ans";
+  const ageRanges = normalizedAges.length > 0 ? normalizedAges : [TEFLOOK_TARGET_AGE.fr];
+  const primaryAge = ageRanges[0] || TEFLOOK_TARGET_AGE.fr;
 
   const newProduct: AdminProduct = {
     ...product,

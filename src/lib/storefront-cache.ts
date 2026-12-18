@@ -1,3 +1,4 @@
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { unstable_cache, revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_PILLAR_CATEGORIES, normalizeProductAgeRanges, normalizeProductCategoryIds, normalizeProductCategorySlugs, normalizeProductImages, type AdminCategory, type AdminProduct } from "@/lib/cod-service";
@@ -120,7 +121,7 @@ function mapLeanRowToAdminProduct(row: Record<string, any>): AdminProduct {
   const categoryName =
     row.category_name || categorySlug.replace(/-/g, " ");
   const rawAgeRanges = normalizeProductAgeRanges(row);
-  const ageRanges = rawAgeRanges.length > 0 ? rawAgeRanges : ["7 - 10 ans"];
+  const ageRanges = rawAgeRanges.length > 0 ? rawAgeRanges : [TEFLOOK_TARGET_AGE.fr];
 
   return {
     id,
@@ -143,7 +144,7 @@ function mapLeanRowToAdminProduct(row: Record<string, any>): AdminProduct {
         ? 0
         : 25,
     variants: Array.isArray(row.variants) ? row.variants : [],
-    ageBracket: ageRanges[0] || "7 - 10 ans",
+    ageBracket: ageRanges[0] || TEFLOOK_TARGET_AGE.fr,
     ageRanges,
     age_ranges: ageRanges,
     ageRange: row.age_range || ageRanges.join(", "),

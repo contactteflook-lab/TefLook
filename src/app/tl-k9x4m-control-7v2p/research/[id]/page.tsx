@@ -1,5 +1,6 @@
 "use client";
 
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { adminFetch } from "@/lib/admin-offline";
 import { researchAssetIdFromUrl } from "@/lib/research-asset-id";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -67,7 +68,7 @@ export default function AdminResearchDossierPage() {
   const [pillarCategory, setPillarCategory] = useState<string>(
     TEFLOOK_PILLAR_OPTIONS[0]
   );
-  const [ageGroup, setAgeGroup] = useState("7 - 10 ans");
+  const [ageGroup, setAgeGroup] = useState<string>(TEFLOOK_TARGET_AGE.fr);
   const [status, setStatus] = useState<ResearchEntryStatus>("Idée");
   const [opportunityScore, setOpportunityScore] = useState("8");
   const [cogsMad, setCogsMad] = useState("0");
@@ -132,7 +133,7 @@ export default function AdminResearchDossierPage() {
       setProductName(loaded.product_name || "");
       setTargetMarket(loaded.target_market || "MA & FR");
       setPillarCategory(loaded.pillar_category || TEFLOOK_PILLAR_OPTIONS[0]);
-      setAgeGroup(loaded.age_group || "7 - 10 ans");
+      setAgeGroup(loaded.age_group || TEFLOOK_TARGET_AGE.fr);
       setStatus(loaded.status || "Idée");
       setOpportunityScore(String(loaded.opportunity_score ?? 7));
       setCogsMad(String(loaded.estimated_cogs_mad ?? 0));

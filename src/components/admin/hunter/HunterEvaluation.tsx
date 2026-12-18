@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 const inputClass = "h-9 w-full rounded-lg border border-border bg-background px-2 text-sm";
 const cardClass = "space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5";
 const criteria = [
-  { id: "age", label: "Adapté à une tranche des 5–15 ans", weight: 25 },
+  { id: "age", label: "Adapté à une tranche des 3–14 ans", weight: 25 },
   { id: "screenFree", label: "Activité principale sans écran", weight: 25 },
   ...Object.entries(RADAR_PILLARS).map(([id, pillar]) => ({ id, label: pillar.label, weight: 50 / 6 })),
 ];

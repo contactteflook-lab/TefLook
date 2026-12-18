@@ -1,10 +1,10 @@
 # TefLook
 
-> TefLook (https://www.teflook.com/, @teflook) est une boutique marocaine d’outils et d’activités sans écran pour les enfants et jeunes adolescents de 3 à 14 ans. Elle aide les familles à réduire le temps d’écran, structurer la routine et renforcer la confiance au quotidien.
+> TefLook (https://www.teflook.com/, @teflook) est une boutique marocaine d’outils et d’activités sans écran pour les enfants et jeunes adolescents de 3–14 ans. Elle aide les familles à réduire le temps d’écran, structurer la routine et renforcer la confiance au quotidien.
 
 ## Six piliers et trois étapes de développement
 
-La matrice TefLook croise six piliers avec trois étapes d’âge. Chacun des six piliers s’applique à tous les âges de 3 à 14 ans. Pour chaque pilier, l’activité, le niveau de difficulté et l’accompagnement s’adaptent à l’étape de développement.
+La matrice TefLook croise six piliers avec trois étapes d’âge. Chacun des six piliers s’applique à tous les âges de 3–14 ans. Pour chaque pilier, l’activité, le niveau de difficulté et l’accompagnement s’adaptent à l’étape de développement.
 
 - [Discipline et gestion de soi](https://www.teflook.com/collections/discipline-gestion-de-soi)
 - [Intelligence émotionnelle](https://www.teflook.com/collections/intelligence-emotionnelle)
@@ -24,6 +24,16 @@ Les trois étapes s’appliquent à chacun de ces piliers.
 - Livraison en 24 h à 48 h partout au Maroc, notamment à Casablanca, Rabat, Marrakech, Tanger, Fès et Agadir.
 - Paiement à la livraison en espèces (Cash on Delivery, COD).
 - Boutique bilingue français et arabe. Commande possible sur WhatsApp via le bouton de contact du site.
+
+## Question fréquente sur les âges
+
+**Quel est l'âge recommandé pour les kits TefLook ?**
+
+Nos outils et activités sans écran s’adressent aux enfants et aux jeunes adolescents de 3–14 ans. Les six piliers s’appliquent à tous les âges, à chacune des trois étapes : 3–5 ans (Éveil et routine), 6–8 ans (Confiance et discipline), 9–14 ans (Résilience, concentration et personnalité). Chaque fiche produit indique l’âge recommandé.
+
+**ما هو العمر الموصى به لمجموعات تيفلوك؟**
+
+أدواتنا وأنشطتنا بعيدًا عن الشاشات موجهة للأطفال واليافعين من 3–14 سنة. تنطبق الركائز الست على جميع الأعمار في كل مرحلة من المراحل الثلاث: 3–5 سنوات (إيقاظ وروتين)، 6–8 سنوات (ثقة وانضباط)، 9–14 سنة (صلابة وتركيز وشخصية). توضح صفحة كل منتج العمر الموصى به.
 
 ## Pages publiques
 

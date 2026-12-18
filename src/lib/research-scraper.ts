@@ -1,3 +1,5 @@
+import { TEFLOOK_AGE_STAGES, TEFLOOK_MATRIX_PROMPT } from "@/lib/teflook-age-matrix";
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { GoogleGenAI } from "@google/genai";
 import type {
   ResearchEntryStatus,
@@ -288,7 +290,8 @@ export async function runMarketResearchScan(params: {
     try {
       const ai = new GoogleGenAI({ apiKey: geminiKey });
       const prompt = [
-        "Tu es un directeur R&D et expert e-commerce COD pour TefLook (marque marocaine de jouets éducatifs Montessori et outils sans écran pour enfants de 3 à 15 ans).",
+        "Tu es un directeur R&D et expert e-commerce COD pour TefLook.",
+        TEFLOOK_MATRIX_PROMPT,
         `Effectue une recherche marché LIVE pour ces mots-clés (max 5) sur la cible géographique "${params.market}" et la période "${params.dateRange}" :`,
         JSON.stringify(cleanKeywords),
         "",
@@ -306,7 +309,7 @@ export async function runMarketResearchScan(params: {
               "product_name": "Nom clair et vendeur du concept produit",
               "pillar_category": "Un des 6 piliers TefLook",
               "target_market": "MA" | "FR" | "MA & FR",
-              "age_group": "5 - 6 ans" | "7 - 10 ans" | "11 - 12 ans" | "13 - 15 ans",
+              "age_group": ${TEFLOOK_AGE_STAGES.map(({ fr }) => JSON.stringify(fr)).join(" | ")},
               "opportunity_score": 8,
               "estimated_cogs_mad": 45,
               "target_selling_price_mad": 199,
@@ -488,7 +491,7 @@ export async function runMarketResearchScan(params: {
               raw.pillar_category || TEFLOOK_PILLAR_OPTIONS[0]
             ),
             target_market: resolvedMarket,
-            age_group: String(raw.age_group || "7 - 10 ans"),
+            age_group: String(raw.age_group || TEFLOOK_TARGET_AGE.fr),
             status: "Idée",
             opportunity_score: Math.min(
               10,
@@ -554,7 +557,7 @@ export async function runMarketResearchScan(params: {
         product_name: kw.charAt(0).toUpperCase() + kw.slice(1),
         pillar_category: TEFLOOK_PILLAR_OPTIONS[0],
         target_market: params.market,
-        age_group: "7 - 10 ans",
+        age_group: TEFLOOK_TARGET_AGE.fr,
         status: "Idée",
         opportunity_score:
           ctx.trendsAvg && ctx.trendsAvg >= 50 ? 8 : 6,

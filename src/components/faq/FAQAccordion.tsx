@@ -5,6 +5,8 @@ import { ChevronDown, MessageCircle } from "lucide-react";
 import type { ShopifyProduct } from "@/lib/shopify-storefront";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { getLocalizedProduct } from "@/lib/product-localization";
+import { formatAgeBracketLabel, normalizeProductAgeRanges } from "@/lib/cod-service";
+import { isTefLookAgeFaq, TEFLOOK_AGE_FAQ } from "@/lib/teflook-age-matrix";
 import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
 import { serializeJsonLd, STOREFRONT_ORIGIN } from "@/lib/storefront-seo";
 import { cn } from "@/lib/utils";
@@ -66,7 +68,10 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
   const isAr = currentLocale === "ar";
 
   const localizedProduct = product ? getLocalizedProduct(product, currentLocale) : null;
-  const ageText = product?.ageRange || product?.ageBracket || "";
+  const productAges = normalizeProductAgeRanges(product);
+  const ageTextFr = productAges.map((age) => formatAgeBracketLabel(age, "fr")).join(", ");
+  const ageTextAr = productAges.map((age) => formatAgeBracketLabel(age, "ar")).join("، ");
+  const homeAgeFaq = { id: "recommended-age", ...TEFLOOK_AGE_FAQ };
   const skillsText =
     product?.skills && product.skills.length > 0 ? product.skills.join(", ") : "";
 
@@ -80,21 +85,17 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
       answerAr:
         "في تيفلوك، تطلبون بكل أمان واطمئنان عبر خدمة الدفع عند الاستلام. لا حاجة لاستخدام البطاقة البنكية عبر الإنترنت: تدفعون نقداً مباشرة للموزع بعد استلام ومعاينة طلبيتكم. التوصيل سريع خلال 24 إلى 48 ساعة إلى جميع مدن المغرب (الدار البيضاء، الرباط، مراكش، طنجة، فاس، أكادير وكافة المدن).",
     },
-    {
+    product ? {
       id: "recommended-age",
-      questionFr: product
-        ? "Quel est l'âge recommandé pour ce kit ?"
-        : "Quel est l'âge recommandé pour les kits TefLook ?",
-      questionAr: product
-        ? "ما هو العمر الموصى به لهذه المجموعة؟"
-        : "ما هو العمر الموصى به لمجموعات تيفلوك؟",
-      answerFr: product
-        ? `Ce kit (${localizedProduct?.title}) est spécialement conçu pour les enfants de ${ageText || "5 à 12 ans"}. Ses dimensions, ses matériaux non toxiques et son niveau de difficulté sont adaptés pour stimuler l'enfant sans frustration, seul ou accompagné d'un parent.`
-        : "Nos jeux et outils pédagogiques couvrent chaque étape clé de l'enfance et de l'adolescence, répartis en 4 tranches d'âge : 5 - 6 ans, 7 - 10 ans, 11 - 12 ans et 13 - 15 ans. Chaque fiche produit indique précisément l'âge conseillé.",
-      answerAr: product
-        ? `تم تصميم هذه المجموعة (${localizedProduct?.title}) خصيصاً للأطفال في الفئة العمرية ${ageText || "من 5 إلى 12 سنة"}. جميع المكونات والمواد غير السامة ومستوى التحدي مدروسة لتحفيز الطفل بلطف، سواء للعب الفردي أو التشاركي مع الوالدين.`
-        : "تغطي ألعابنا وأدواتنا التربوية مختلف مراحل نمو الطفل والمراهق عبر 4 فئات عمرية مدروسة: 5 - 6 سنوات، 7 - 10 سنوات، 11 - 12 سنة، و13 - 15 سنة. يوضح كل منتج الفئة العمرية الأنسب له.",
-    },
+      questionFr: "Quel est l'âge recommandé pour ce kit ?",
+      questionAr: "ما هو العمر الموصى به لهذه المجموعة؟",
+      answerFr: ageTextFr
+        ? `Âge recommandé pour « ${localizedProduct?.title} » : ${ageTextFr}.`
+        : "Consultez la fiche produit pour connaître l’âge recommandé et choisir une activité adaptée.",
+      answerAr: ageTextAr
+        ? `العمر الموصى به لـ«${localizedProduct?.title}»: ${ageTextAr}.`
+        : "راجعوا صفحة المنتج لمعرفة العمر الموصى به واختيار نشاط مناسب.",
+    } : homeAgeFaq,
     {
       id: "child-benefits",
       questionFr: "Quels sont les bénéfices pour le développement de mon enfant ?",
@@ -105,14 +106,14 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
               ? skillsText
               : "la motricité fine, la concentration, l'autonomie et la créativité"
           }. Conçu sans écran, il aide votre enfant à canaliser son énergie, renforcer sa confiance en soi et partager des moments complices en famille.`
-        : "Chaque création TefLook cible des compétences essentielles : motricité fine, concentration, gestion des émotions, autonomie quotidienne, confiance sociale, créativité et pensée logique. Des jeux sans écran pensés pour faire grandir l'enfant tout en renforçant le lien parent-enfant.",
+        : "Les activités TefLook accompagnent votre enfant au quotidien : concentration, gestion des émotions, autonomie, confiance, créativité et pensée logique. Les activités sans écran offrent des occasions de partager du temps en famille.",
       answerAr: product
         ? `ينتمي هذا المنتج إلى قسم « ${localizedProduct?.categoryName} »، ويساهم بفعالية في تنمية ${
             skillsText
               ? skillsText
               : "المهارات الحركية الدقيقة، التركيز العميق، الاستقلالية والإبداع"
           }. صُمم بعيداً عن الشاشات لمساعدة طفلك على تعزيز ثقته بنفسه وقضاء أوقات أسرية ممتعة ومفيدة.`
-        : "تستهدف منتجات تيفلوك مهارات أساسية في شخصية الطفل: المهارات الحركية الدقيقة، التركيز، الذكاء العاطفي، الاستقلالية اليومية، الثقة بالنفس، الإبداع والتفكير المنطقي، وذلك عبر اللعب التفاعلي بعيداً عن الشاشات.",
+        : "تساعد أنشطة تيفلوك طفلكم على تنمية التركيز وفهم المشاعر والاستقلالية والثقة بالنفس والإبداع والتفكير المنطقي. وتتيح الأنشطة بعيدًا عن الشاشات فرصًا لقضاء وقت معًا كعائلة.",
     },
     {
       id: "order-support",
@@ -126,15 +127,21 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
     },
   ];
 
-  const faqItems: FAQItem[] =
-    dynamicFaqs && dynamicFaqs.length > 0 ? dynamicFaqs : defaultFaqItems;
+  const faqItems = dynamicFaqs?.length ? [...dynamicFaqs] : defaultFaqItems;
+  if (!product && dynamicFaqs?.length) {
+    const ageIndex = faqItems.findIndex(({ questionFr, questionAr }) => isTefLookAgeFaq(questionFr, questionAr));
+    if (ageIndex === -1) {
+      faqItems.splice(1, 0, homeAgeFaq);
+    } else {
+      faqItems[ageIndex] = { ...faqItems[ageIndex], ...TEFLOOK_AGE_FAQ };
+    }
+  }
 
   const faqEntities = includeFaqSchema
     ? faqItems.flatMap((item) => {
         const name = isAr ? item.questionAr : item.questionFr;
         const text = isAr ? item.answerAr : item.answerFr;
-        // The default and seeded age answer still lists a 13–15 age bracket.
-        if (!name.trim() || !text.trim() || /\b13\s*[-–]\s*15\b/.test(item.answerFr)) {
+        if (!name.trim() || !text.trim()) {
           return [];
         }
         return [{ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } }];

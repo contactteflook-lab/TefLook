@@ -1,5 +1,6 @@
 "use client";
 
+import { TEFLOOK_AGE_STAGES } from "@/lib/teflook-age-matrix";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -315,8 +316,8 @@ function TefLookStorefront() {
             )}
           >
             {locale === "ar"
-              ? "أدوات تعلم بدون شاشات مصممة لكل مرحلة من مراحل نمو الطفل."
-              : "Des outils d'apprentissage sans écran pensés pour chaque étape de l'enfant."}
+              ? "أدوات وأنشطة بعيدًا عن الشاشات لمرافقة الأطفال واليافعين من 3–14 سنة."
+              : "Des outils et activités sans écran pour accompagner les enfants et les jeunes adolescents de 3–14 ans."}
           </p>
         </div>
 
@@ -388,7 +389,7 @@ function TefLookStorefront() {
             >
               {locale === "ar" ? "جميع الأعمار" : "Tous les âges"}
             </button>
-            {PRODUCT_AGE_BRACKETS.filter((b) => b !== "Tous âges").map((bracket) => {
+            {TEFLOOK_AGE_STAGES.map(({ fr: bracket }) => {
               const isSelected = activeAge === bracket;
               return (
                 <button
