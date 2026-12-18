@@ -332,6 +332,14 @@ export function Footer() {
                     {messages["footer.values"]}
                   </Link>
                 </li>
+                <li>
+                  <Link
+                    href="/guides"
+                    className="inline-block text-[15px] text-white/90 hover:text-white hover:translate-x-0.5 transition-all duration-200"
+                  >
+                    {isAr ? "أدلة" : "Guides"}
+                  </Link>
+                </li>
               </ul>
             </div>
 

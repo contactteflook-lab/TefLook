@@ -3,6 +3,7 @@
 import type React from "react";
 import {
   Activity,
+  BookOpen,
   Camera,
   ClipboardList,
   Crosshair,
@@ -41,6 +42,7 @@ import {
   ADMIN_FAQS_PATH,
   ADMIN_FINANCE_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
+  ADMIN_GUIDES_PATH,
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
@@ -143,6 +145,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         icon: Mail,
         keywords: "newsletter emails subscribers",
         isVisible: (p, sa) => sa || p.newsletter.view,
+      },
+      {
+        label: "Guides SEO",
+        href: ADMIN_GUIDES_PATH,
+        icon: BookOpen,
+        keywords: "seo aeo geo llmo articles guides contenu",
+        isVisible: (p, sa) => canAccessAdminPath(ADMIN_GUIDES_PATH, p, sa),
       },
       {
         label: "Studio Instagram",

@@ -14,6 +14,7 @@ import {
   ADMIN_FAQS_PATH,
   ADMIN_FINANCE_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
+  ADMIN_GUIDES_PATH,
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
   ADMIN_ORDERS_PATH,
@@ -41,6 +42,7 @@ export interface AdminPermissions {
   categories: { view: boolean; edit: boolean; delete: boolean };
   reviews: { view: boolean; edit: boolean; delete: boolean };
   newsletter: { view: boolean; edit: boolean; delete: boolean };
+  guides: { view: boolean; edit: boolean; delete: boolean };
   contact_messages: { view: boolean; edit: boolean; delete: boolean };
   whatsapp_support: { view: boolean; edit: boolean };
   instagram_preview: { view: boolean; edit: boolean; delete: boolean };
@@ -59,6 +61,7 @@ export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
   categories: { view: true, edit: true, delete: true },
   reviews: { view: true, edit: true, delete: true },
   newsletter: { view: true, edit: true, delete: true },
+  guides: { view: true, edit: true, delete: true },
   contact_messages: { view: true, edit: true, delete: true },
   whatsapp_support: { view: true, edit: true },
   instagram_preview: { view: true, edit: true, delete: true },
@@ -75,6 +78,7 @@ export const DEFAULT_MANAGER_PERMISSIONS: AdminPermissions = {
   categories: { view: true, edit: true, delete: false },
   reviews: { view: true, edit: true, delete: false },
   newsletter: { view: true, edit: true, delete: false },
+  guides: { view: true, edit: true, delete: false },
   contact_messages: { view: true, edit: true, delete: false },
   whatsapp_support: { view: true, edit: false },
   instagram_preview: { view: true, edit: true, delete: false },
@@ -91,6 +95,7 @@ export const DEFAULT_VIEWER_PERMISSIONS: AdminPermissions = {
   categories: { view: true, edit: false, delete: false },
   reviews: { view: true, edit: false, delete: false },
   newsletter: { view: true, edit: false, delete: false },
+  guides: { view: false, edit: false, delete: false },
   contact_messages: { view: true, edit: false, delete: false },
   whatsapp_support: { view: true, edit: false },
   instagram_preview: { view: true, edit: false, delete: false },
@@ -179,6 +184,11 @@ export function normalizePermissions(
       edit: pickBool("newsletter", "edit", base.newsletter.edit, "messages"),
       delete: pickBool("newsletter", "delete", base.newsletter.delete, "messages"),
     },
+    guides: {
+      view: pickBool("guides", "view", base.guides.view),
+      edit: pickBool("guides", "edit", base.guides.edit),
+      delete: pickBool("guides", "delete", base.guides.delete),
+    },
     contact_messages: {
       view: pickBool(
         "contact_messages",
@@ -246,6 +256,9 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_NEWSLETTER_PATH)) {
     return permissions.newsletter.view;
+  }
+  if (pathname === ADMIN_GUIDES_PATH || pathname.startsWith(`${ADMIN_GUIDES_PATH}/`)) {
+    return permissions.guides.view;
   }
   if (pathname.startsWith(ADMIN_CONTACT_MESSAGES_PATH)) {
     return permissions.contact_messages.view;
@@ -327,6 +340,7 @@ export function getFirstPermittedAdminPath(
   if (permissions.categories.view) return ADMIN_CATEGORIES_PATH;
   if (permissions.reviews.view) return ADMIN_REVIEWS_PATH;
   if (permissions.newsletter.view) return ADMIN_NEWSLETTER_PATH;
+  if (permissions.guides.view) return ADMIN_GUIDES_PATH;
   if (permissions.contact_messages.view) return ADMIN_CONTACT_MESSAGES_PATH;
   if (permissions.whatsapp_support.view) return ADMIN_WHATSAPP_INBOX_PATH;
   if (permissions.instagram_preview.view) return ADMIN_INSTAGRAM_PREVIEW_PATH;

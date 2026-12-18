@@ -122,6 +122,16 @@ const PERMISSION_MODULES: ModuleConfig[] = [
     ],
   },
   {
+    key: "guides",
+    label: "Guides SEO",
+    description: "Consultation et publication des guides TefLook",
+    actions: [
+      { key: "view", label: "Voir" },
+      { key: "edit", label: "Modifier" },
+      { key: "delete", label: "Supprimer" },
+    ],
+  },
+  {
     key: "contact_messages",
     label: "Messages de Contact",
     description: "Boîte de réception et statut lu/non lu",
