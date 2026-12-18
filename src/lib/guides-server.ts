@@ -5,7 +5,7 @@ import { normalizeProductImages } from "@/lib/cod-service";
 import { guideReadingMinutes } from "@/lib/guide-body";
 import {
   GUIDE_CARD_COLUMNS, GUIDE_PAGE_SIZE, GUIDE_SLUG_PATTERN,
-  type Guide, type GuideAge, type GuideCard,
+  type Guide, type GuideAge, type GuideCard, type GuideSort,
 } from "@/lib/guides";
 
 function account3Client(key: string) {
@@ -30,51 +30,59 @@ function handlePublicError(error: { code: string; message: string }) {
 const CARD_QUERY = `${GUIDE_CARD_COLUMNS},body_fr,body_ar`;
 type CardRow = Omit<GuideCard, "minutesFr" | "minutesAr"> & Pick<Guide, "body_fr" | "body_ar">;
 
-function withReadingTime(row: CardRow) {
+function readingTime({ body_fr, body_ar }: Pick<Guide, "body_fr" | "body_ar">) {
   return {
-    ...row,
-    minutesFr: guideReadingMinutes(row.body_fr),
-    minutesAr: guideReadingMinutes(row.body_ar?.trim() || row.body_fr),
+    minutesFr: guideReadingMinutes(body_fr),
+    minutesAr: guideReadingMinutes(body_ar?.trim() || body_fr),
   };
 }
 
-function guideCard(row: CardRow): GuideCard {
-  const { body_fr, body_ar, ...card } = withReadingTime(row);
-  return card;
+function guideCard({ body_fr, body_ar, ...card }: CardRow): GuideCard {
+  return { ...card, ...readingTime({ body_fr, body_ar }) };
 }
 
-export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, page: number) {
+export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, sort: GuideSort, page: number) {
   const db = publicGuidesClient();
-  if (!db) return { guides: [], hasNext: false };
+  if (!db) return { guides: [], count: 0, hasPublished: false };
 
   const offset = (page - 1) * GUIDE_PAGE_SIZE;
-  let query = db.from("seo_guides").select(CARD_QUERY).eq("status", "published");
+  let query = db.from("seo_guides").select(CARD_QUERY, { count: "exact" }).eq("status", "published");
   if (age) query = query.contains("age_stages", [age]);
   if (pillar) query = query.eq("pillar_slug", pillar);
+  if (sort === "featured") query = query.order("is_recommended", { ascending: false }).order("view_count", { ascending: false });
 
-  const { data, error } = await query
+  const { data, count, error } = await query
     .order("published_at", { ascending: false, nullsFirst: false }).order("id")
-    .range(offset, offset + GUIDE_PAGE_SIZE);
-  if (error) handlePublicError(error);
+    .range(offset, offset + GUIDE_PAGE_SIZE - 1);
+  // PostgREST returns an unsatisfiable range for some out-of-bounds pages.
+  if (error && error.code !== "PGRST103") handlePublicError(error);
 
+  let matching = count ?? 0;
+  if (error?.code === "PGRST103") {
+    let totals = db.from("seo_guides").select("id", { count: "exact", head: true }).eq("status", "published");
+    if (age) totals = totals.contains("age_stages", [age]);
+    if (pillar) totals = totals.eq("pillar_slug", pillar);
+    const result = await totals;
+    if (result.error) handlePublicError(result.error);
+    matching = result.count ?? 0;
+  }
+  let hasPublished = matching > 0;
+  if (!hasPublished && (age || pillar) && (!error || error.code === "PGRST103")) {
+    const result = await db.from("seo_guides").select("id").eq("status", "published").limit(1);
+    if (result.error) handlePublicError(result.error);
+    hasPublished = Boolean(result.data?.length);
+  }
   return {
-    guides: ((data ?? []).slice(0, GUIDE_PAGE_SIZE) as unknown as CardRow[]).map(guideCard),
-    hasNext: (data?.length ?? 0) > GUIDE_PAGE_SIZE,
+    guides: ((data ?? []) as unknown as CardRow[]).map(guideCard),
+    count: matching,
+    hasPublished,
   };
 }
 
-export async function getRecommendedGuideCards(currentSlug?: string) {
+export async function getRecommendedGuideCards(currentSlug: string) {
   const db = publicGuidesClient();
   if (!db) return [];
   const query = () => db.from("seo_guides").select(CARD_QUERY).eq("status", "published");
-  if (!currentSlug) {
-    const { data, error } = await query()
-      .order("is_recommended", { ascending: false }).order("view_count", { ascending: false })
-      .order("published_at", { ascending: false, nullsFirst: false }).order("slug").limit(3);
-    if (error) handlePublicError(error);
-    return ((data ?? []) as unknown as CardRow[]).map(guideCard);
-  }
-
   // Cards with the same pillar and age set receive the same personalization
   // score. Only their three strongest entries can make the final top three.
   const groups = new Map<string, CardRow[]>();
@@ -113,8 +121,8 @@ export async function incrementGuideViews(slug: string) {
   }
 }
 
-const PUBLIC_ARTICLE_COLUMNS = `${CARD_QUERY},quick_answer_fr,quick_answer_ar,faq_items,related_product_handles,updated_at`;
-export type PublishedGuide = GuideCard & Pick<Guide, "quick_answer_fr" | "quick_answer_ar" | "body_fr" | "body_ar" | "faq_items" | "related_product_handles" | "updated_at">;
+const PUBLIC_ARTICLE_COLUMNS = `${CARD_QUERY},quick_answer_fr,quick_answer_ar,faq_items,related_product_handles,updated_at,seo_title,seo_description`;
+export type PublishedGuide = GuideCard & Pick<Guide, "quick_answer_fr" | "quick_answer_ar" | "body_fr" | "body_ar" | "faq_items" | "related_product_handles" | "updated_at" | "seo_title" | "seo_description">;
 
 export const getPublishedGuide = cache(async (slug: string) => {
   if (slug.length > 120 || !GUIDE_SLUG_PATTERN.test(slug)) return null;
@@ -124,7 +132,9 @@ export const getPublishedGuide = cache(async (slug: string) => {
   const { data, error } = await db.from("seo_guides").select(PUBLIC_ARTICLE_COLUMNS)
     .eq("status", "published").eq("slug", slug).maybeSingle();
   if (error) handlePublicError(error);
-  return data ? withReadingTime(data as unknown as Omit<PublishedGuide, "minutesFr" | "minutesAr">) as PublishedGuide : null;
+  if (!data) return null;
+  const guide = data as unknown as Omit<PublishedGuide, "minutesFr" | "minutesAr">;
+  return { ...guide, ...readingTime(guide) };
 });
 
 export async function getPublishedGuideSitemapEntries() {

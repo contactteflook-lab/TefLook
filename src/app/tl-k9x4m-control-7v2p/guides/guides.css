@@ -1,0 +1,211 @@
+.admin-guides {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 76rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+
+  .guide-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem;
+  }
+
+  .guide-section {
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--admin-panel-radius);
+  }
+
+  .guide-panel h2 {
+    font-size: 1.4rem;
+    font-weight: 700;
+  }
+
+  .guide-list, .guide-panel, .guide-fields, .guide-section {
+    display: grid;
+    gap: 1rem;
+    min-inline-size: 0;
+  }
+
+  .guide-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--admin-panel-radius);
+    background: var(--card);
+    padding: clamp(.85rem, 3vw, 1.4rem);
+  }
+
+  .guide-muted, small {
+    color: var(--muted-foreground);
+  }
+
+  small {
+    font-weight: 400;
+  }
+
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+  }
+
+  .guide-fields label {
+    display: grid;
+    gap: .35rem;
+    min-width: 0;
+    font-weight: 600;
+  }
+
+  .guide-fields :is(input:not([type="checkbox"], [type="radio"]), textarea, select) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.65rem;
+    padding: .5rem .7rem;
+    border: 1px solid var(--input);
+    border-radius: var(--admin-control-radius);
+    background: var(--card);
+    color: var(--foreground);
+    font-weight: 400;
+  }
+
+  .guide-fields textarea {
+    resize: vertical;
+  }
+
+  .guide-fields legend {
+    margin-bottom: .45rem;
+    font-weight: 700;
+  }
+
+  .guide-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+  }
+
+  .guide-fields .guide-checkbox {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    font-weight: 500;
+  }
+
+  .guide-checkbox input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--admin-accent);
+  }
+
+  .guide-faqRow, .guide-translation {
+    display: grid;
+    gap: .6rem;
+    padding: .8rem;
+    border: 1px solid var(--border);
+    border-radius: var(--admin-control-radius);
+  }
+
+  .guide-translation summary {
+    cursor: pointer;
+    font-weight: 650;
+  }
+
+  .guide-translation[open] summary {
+    margin-bottom: .75rem;
+  }
+
+  :is(.guide-fields, .guide-actions) button, .guide-actions > a {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    text-decoration: none;
+    padding: .35rem .7rem;
+    border: 1px solid var(--input);
+    border-radius: var(--admin-control-radius);
+    background: var(--card);
+    color: var(--foreground);
+    cursor: pointer;
+    font-size: .875rem;
+    font-weight: 650;
+  }
+
+  :is(.guide-fields, .guide-actions) button:hover:not(:disabled), .guide-actions > a:hover {
+    background: var(--muted);
+  }
+
+  :is(.guide-fields, .guide-actions) button:disabled {
+    cursor: default;
+    opacity: .55;
+  }
+
+  .guide-actions button {
+    gap: .35rem;
+  }
+
+  .guide-actions button[aria-pressed="true"] {
+    background: var(--admin-accent-soft);
+  }
+
+  :is(button, input, textarea, select, a, summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  :is(.guide-fields, .guide-actions) button.guide-primary {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  :is(.guide-fields, .guide-actions) button.guide-primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
+
+  :is(.guide-fields, .guide-actions) button.guide-danger {
+    color: var(--destructive);
+  }
+
+  .guide-error {
+    padding: .7rem .9rem;
+    border-radius: var(--admin-control-radius);
+    color: var(--destructive);
+    background: var(--admin-danger-soft);
+  }
+
+  .guide-published, .guide-draft {
+    border-radius: 999px;
+    padding: .2rem .6rem;
+    font-size: .78rem;
+    font-weight: 700;
+  }
+
+  .guide-published { background: var(--admin-success-soft); color: var(--admin-success); }
+  .guide-draft { background: var(--admin-warning-soft); color: var(--admin-warning); }
+  .guide-productOptions, .guide-selectedProducts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+  }
+
+  .guide-productOptions {
+    max-height: 13rem;
+    overflow: auto;
+    padding: .2rem;
+  }
+
+  .guide-productOptions button {
+    display: grid;
+    text-align: start;
+  }
+
+  .guide-selectedProducts li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    padding: .25rem .4rem .25rem .65rem;
+    border-radius: var(--admin-control-radius);
+    background: var(--admin-accent-soft);
+  }
+}

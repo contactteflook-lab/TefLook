@@ -22,6 +22,7 @@ import {
   applyProductFilterAndSort,
   type ProductFilterState,
 } from "@/components/product/ProductFilterSortBar";
+import { storefrontAgePill } from "@/components/product/storefront-filter-styles";
 import { LazyCODCheckoutModal } from "@/components/cart/LazyCODCheckoutModal";
 import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import { CartDrawerUpsell } from "@/components/upsell/StorefrontUpsells";
@@ -379,13 +380,7 @@ function TefLookStorefront() {
               type="button"
               onClick={() => setActiveAge("all")}
               aria-pressed={activeAge === "all"}
-              className={cn(
-                "whitespace-nowrap shrink-0 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-display font-semibold transition-all cursor-pointer border",
-                activeAge === "all"
-                  ? "bg-[#4B9393] text-white shadow-[0_4px_12px_-2px_rgba(75,147,147,0.4)] border-[#4B9393]"
-                  : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
-                locale === "ar" && "font-sans"
-              )}
+              className={cn("cursor-pointer", storefrontAgePill(activeAge === "all", locale === "ar"))}
             >
               {locale === "ar" ? "جميع الأعمار" : "Tous les âges"}
             </button>
@@ -397,13 +392,7 @@ function TefLookStorefront() {
                   type="button"
                   onClick={() => setActiveAge((cur) => (cur === bracket ? "all" : bracket))}
                   aria-pressed={isSelected}
-                  className={cn(
-                    "whitespace-nowrap shrink-0 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-display font-semibold transition-all cursor-pointer border",
-                    isSelected
-                      ? "bg-[#4B9393] text-white shadow-[0_4px_12px_-2px_rgba(75,147,147,0.4)] border-[#4B9393]"
-                      : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
-                    locale === "ar" && "font-sans"
-                  )}
+                  className={cn("cursor-pointer", storefrontAgePill(isSelected, locale === "ar"))}
                 >
                   {formatAgeBracketLabel(bracket, locale)}
                 </button>

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import sharp from "sharp";
-import { R2_BUCKET_NAME, r2Configured, uploadToR2 } from "@/lib/r2";
+import { r2Configured, uploadToR2 } from "@/lib/r2";
 import { GUIDE_IMAGE_MAX_HEIGHT, GUIDE_IMAGE_UPLOAD_LIMIT, GUIDE_IMAGE_WIDTH } from "@/lib/guide-image-upload";
 import { PublicRequestError, boundedBody } from "@/lib/public-request";
 import { guideAccess, json } from "../access";
@@ -11,8 +11,8 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const auth = await guideAccess(request, "edit");
   if (!auth.authorized) return auth.response;
-  if (!r2Configured || R2_BUCKET_NAME !== "teflook-media") {
-    return json({ error: "Le bucket Cloudflare R2 teflook-media doit être configuré." }, 503);
+  if (!r2Configured) {
+    return json({ error: "Le stockage des images Cloudflare R2 doit être configuré." }, 503);
   }
   if (request.headers.get("content-type") !== "image/webp") {
     return json({ error: "Seules les images WebP sont acceptées." }, 415);

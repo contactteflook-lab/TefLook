@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 type PageProps = { params: Promise<{ slug: string }> };
 
 function metaDescription(guide: PublishedGuide) {
+  if (guide.seo_description) return guide.seo_description;
   const clean = (text: string) => text.replace(/\s+/g, " ").trim();
   let description = clean(guide.excerpt_fr);
   if (description.length < 120) {
@@ -30,11 +31,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const guide = await getPublishedGuide((await params).slug);
   if (!guide) notFound();
 
-  const title = `${guide.title_fr} | TefLook`;
+  const title = guide.seo_title || `${guide.title_fr} | TefLook`;
   const description = metaDescription(guide);
   const url = guidePath(guide.slug);
   const cover = guideImageUrl(guide.cover_image_url);
-  const images = cover ? [{ url: cover, alt: guide.title_fr }] : [STOREFRONT_SHARE_IMAGE];
+  const images = cover ? [{ url: cover, alt: guide.cover_image_alt || guide.title_fr }] : [STOREFRONT_SHARE_IMAGE];
   return {
     title, description,
     alternates: { canonical: url },

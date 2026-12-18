@@ -5,6 +5,7 @@ import { GUIDE_HTML_PREFIX, guideBodyHtml, guideLink } from "@/lib/guide-body";
 import { escapeResearchHtml } from "@/lib/research-html";
 import { guideImageAccept, uploadGuideImage } from "@/lib/guide-image-upload";
 import { guideBodyClass } from "./GuideMarkdown";
+import { GuideCover } from "./GuideContent";
 
 type UploadProps = { onUploadState: (uploading: boolean) => void };
 
@@ -147,24 +148,40 @@ export function GuideEditor({ label, source, onChange, rtl = false, disabled = f
   );
 }
 
-export function GuideCoverUpload({ onUploaded, onUploadState }: UploadProps & { onUploaded: (url: string) => void }) {
+export function GuideCoverUpload({ url, alt, onUploaded, onUploadState, onAltChange, onRemove }: UploadProps & {
+  url: string | null; alt: string | null; onUploaded: (url: string) => void;
+  onAltChange: (alt: string) => void; onRemove: () => void;
+}) {
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<number>();
   const [error, setError] = useState("");
   return (
-    <div>
-      <label>{uploading ? "Envoi de la couverture…" : "Téléverser une couverture"}
+    <div className="grid gap-3">
+      {url && <div className="w-full max-w-sm overflow-hidden rounded-xl"><GuideCover url={url} alt={alt} /></div>}
+      <label>{url ? "Remplacer la couverture" : "Téléverser une couverture"}
         <input type="file" accept={guideImageAccept} disabled={uploading} onChange={async (event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
           if (!file) return;
           setError("");
+          setProgress(undefined);
           setUploading(true);
           onUploadState(true);
-          try { onUploaded(await uploadGuideImage(file)); }
+          try { onUploaded(await uploadGuideImage(file, setProgress)); }
           catch (failure) { setError(failure instanceof Error ? failure.message : "Échec de l’envoi de la couverture."); }
           finally { setUploading(false); onUploadState(false); }
         }} />
       </label>
+      {uploading && <div className="grid gap-1">
+        <p role="status" className="text-sm">{progress === undefined ? "Préparation de l’image…" : progress === 100 ? "Validation et stockage…" : `Envoi de la couverture · ${progress} %`}</p>
+        <progress aria-label="Envoi de la couverture" max={100} value={progress === 100 ? undefined : progress} className="w-full max-w-sm accent-primary" />
+      </div>}
+      {url && <>
+        <label>Texte alternatif de la couverture
+          <input value={alt ?? ""} maxLength={250} disabled={uploading} onChange={(event) => onAltChange(event.target.value)} />
+        </label>
+        <button type="button" disabled={uploading} onClick={() => { onRemove(); setError(""); }}>Retirer la couverture</button>
+      </>}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     </div>
   );

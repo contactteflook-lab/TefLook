@@ -1,7 +1,10 @@
 import Image from "next/image";
+import { BookOpen } from "lucide-react";
 import { guideImageUrl, type Guide } from "@/lib/guides";
 
-export function GuideCover({ url, priority = false, placeholder = false }: { url: string | null; priority?: boolean; placeholder?: boolean }) {
+export function GuideCover({ url, alt, priority = false, placeholder = false }: {
+  url: string | null; alt?: string | null; priority?: boolean; placeholder?: boolean;
+}) {
   const src = guideImageUrl(url);
   if (!src && !placeholder) return null;
   const r2Base = process.env.NEXT_PUBLIC_STOREFRONT_R2_IMAGE_BASE;
@@ -9,12 +12,13 @@ export function GuideCover({ url, priority = false, placeholder = false }: { url
   const loading = priority ? "eager" : "lazy";
   const fetchPriority = priority ? "high" : undefined;
   return (
-    <div className="relative aspect-[16/9] overflow-hidden bg-[#4B9393]/10">
-      {src && (r2Base && src.startsWith(r2Base + "guides/")
-        ? <Image src={src} alt="" fill className="object-cover" decoding="async" sizes={sizes} loading={loading} fetchPriority={fetchPriority} />
+    <div className="relative grid aspect-[16/9] place-items-center overflow-hidden bg-[#4B9393]/10">
+      {src ? (r2Base && src.startsWith(r2Base + "guides/")
+        ? <Image src={src} alt={alt ?? ""} fill className="object-cover" decoding="async" sizes={sizes} loading={loading} fetchPriority={fetchPriority} />
         // Legacy covers can live on hosts outside Next's image allowlist.
         // eslint-disable-next-line @next/next/no-img-element
-        : <img src={src} alt="" className="size-full object-cover" decoding="async" sizes={sizes} loading={loading} fetchPriority={fetchPriority} />)}
+        : <img src={src} alt={alt ?? ""} className="absolute inset-0 size-full object-cover" decoding="async" loading={loading} fetchPriority={fetchPriority} />)
+        : <BookOpen aria-hidden="true" size={38} strokeWidth={1.4} className="text-[#4B9393]" />}
     </div>
   );
 }

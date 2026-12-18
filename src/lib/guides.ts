@@ -1,5 +1,6 @@
 export const GUIDE_AGES = ["3-5", "6-8", "9-14"] as const;
 export type GuideAge = (typeof GUIDE_AGES)[number];
+export type GuideSort = "newest" | "featured";
 export const guideAgeLabel = (age: GuideAge) => `${age.replace("-", "–")} ans`;
 export const GUIDE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -18,6 +19,9 @@ export interface GuideFields {
   quick_answer_ar: string | null;
   body_ar: string | null;
   cover_image_url: string | null;
+  cover_image_alt: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
   target_keyword: string;
   secondary_keywords: string[];
   age_stages: GuideAge[];
@@ -34,8 +38,8 @@ export interface Guide extends GuideFields {
   updated_at: string;
 }
 
-export const GUIDE_CARD_COLUMNS = "slug,title_fr,title_ar,excerpt_fr,excerpt_ar,cover_image_url,age_stages,pillar_slug,published_at,is_recommended,view_count";
-export type GuideCard = Pick<Guide, "slug" | "title_fr" | "title_ar" | "excerpt_fr" | "excerpt_ar" | "cover_image_url" | "age_stages" | "pillar_slug" | "published_at" | "is_recommended" | "view_count"> & {
+export const GUIDE_CARD_COLUMNS = "slug,title_fr,title_ar,excerpt_fr,excerpt_ar,cover_image_url,cover_image_alt,age_stages,pillar_slug,published_at,is_recommended,view_count";
+export type GuideCard = Pick<Guide, "slug" | "title_fr" | "title_ar" | "excerpt_fr" | "excerpt_ar" | "cover_image_url" | "cover_image_alt" | "age_stages" | "pillar_slug" | "published_at" | "is_recommended" | "view_count"> & {
   minutesFr: number;
   minutesAr: number;
 };

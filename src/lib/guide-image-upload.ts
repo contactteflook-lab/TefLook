@@ -4,7 +4,7 @@ export const GUIDE_IMAGE_UPLOAD_LIMIT = 1024 * 1024;
 export const GUIDE_IMAGE_INPUT_LIMIT = 12 * 1024 * 1024;
 export const guideImageAccept = "image/jpeg,image/png,image/webp,image/avif";
 
-export async function uploadGuideImage(file: File) {
+export async function uploadGuideImage(file: File, onProgress?: (percent: number) => void) {
   if (!guideImageAccept.split(",").includes(file.type) || /\.svgz?$/i.test(file.name)) {
     throw new Error("Choisissez une image JPG, PNG, WebP ou AVIF.");
   }
@@ -30,10 +30,25 @@ export async function uploadGuideImage(file: File) {
     bitmap.close();
   }
   if (image.size > GUIDE_IMAGE_UPLOAD_LIMIT) throw new Error("L’image WebP dépasse 1 Mo.");
-  const response = await fetch("/api/admin/guides/images", {
-    method: "POST", headers: { "Content-Type": "image/webp" }, body: image,
+  return new Promise<string>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/admin/guides/images");
+    request.setRequestHeader("Content-Type", "image/webp");
+    request.responseType = "json";
+    request.timeout = 30_000;
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(Math.round(100 * event.loaded / event.total));
+    };
+    request.onload = () => {
+      const result = request.response;
+      if (request.status >= 200 && request.status < 300 && typeof result?.url === "string") {
+        resolve(result.url);
+      } else {
+        reject(new Error(result?.error ?? "Échec de l’envoi de l’image."));
+      }
+    };
+    request.onerror = () => reject(new Error("La connexion a été interrompue pendant l’envoi."));
+    request.ontimeout = () => reject(new Error("Le délai d’envoi de l’image a expiré."));
+    request.send(image);
   });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || typeof result?.url !== "string") throw new Error(result?.error ?? "Échec de l’envoi de l’image.");
-  return result.url as string;
 }

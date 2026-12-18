@@ -48,8 +48,10 @@ export function GuideArticle({ guide, candidates, products, bodyFr, bodyAr }: {
   const isAr = locale === "ar";
   const [interests, setInterests] = useState<ReturnType<typeof readGuideInterests>>({ guides: [], productPillars: [] });
   useEffect(() => {
-    setInterests(readGuideInterests());
+    const snapshot = readGuideInterests();
+    const frame = window.requestAnimationFrame(() => setInterests(snapshot));
     rememberGuide(guide);
+    return () => window.cancelAnimationFrame(frame);
   }, [guide]);
   const recommended = rankGuideCards(candidates, guide, interests);
   const topics = [guidePillar(guide.pillar_slug, isAr), ...guide.age_stages.map((age) => ageLabel(age, isAr))].filter(Boolean);
@@ -62,13 +64,16 @@ export function GuideArticle({ guide, candidates, products, bodyFr, bodyAr }: {
           <Link href="/" className="underline underline-offset-4">{t("nav.home")}</Link><span aria-hidden="true">/</span>
           <Link href="/guides" className="underline underline-offset-4">{t("nav.guides")}</Link>
         </nav>
-        <header className="space-y-3">
-          <p className="text-sm font-semibold">{[...topics, readingLabel(guide, isAr)].join(" · ")}</p>
+        <header className="space-y-4">
+          <ul className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#395851]">
+            {topics.map((topic) => <li key={topic} className="rounded-full bg-[#4B9393]/10 px-3 py-1">{topic}</li>)}
+            <li>{readingLabel(guide, isAr)}</li>
+          </ul>
           <h1 dir="auto" className="font-display text-4xl font-bold wrap-anywhere sm:text-5xl">{guideText(guide.title_fr, guide.title_ar, isAr)}</h1>
-          {guide.excerpt_fr && <p dir="auto" className="text-lg leading-relaxed wrap-anywhere">{guideText(guide.excerpt_fr, guide.excerpt_ar, isAr)}</p>}
+          {guide.excerpt_fr && <p dir="auto" className="text-lg leading-relaxed wrap-anywhere text-[#395851]">{guideText(guide.excerpt_fr, guide.excerpt_ar, isAr)}</p>}
         </header>
+        {guide.cover_image_url && <div className="overflow-hidden rounded-2xl"><GuideCover url={guide.cover_image_url} alt={guide.cover_image_alt} priority /></div>}
         <QuickAnswer answer={guideText(guide.quick_answer_fr, guide.quick_answer_ar, isAr)} isAr={isAr} />
-        {guide.cover_image_url && <div className="overflow-hidden rounded-2xl"><GuideCover url={guide.cover_image_url} priority /></div>}
         <div lang={bodyInArabic ? "ar" : "fr"} dir={bodyInArabic ? "rtl" : "ltr"}>
           {bodyInArabic ? bodyAr : bodyFr}
         </div>

@@ -36,6 +36,9 @@ const fields = z.object({
   cover_image_url: field(2048).nullable()
     .refine((value) => !value || Boolean(guideImageUrl(value)), "URL de couverture invalide.")
     .transform(guideImageUrl),
+  cover_image_alt: optionalText(250),
+  seo_title: optionalText(70),
+  seo_description: optionalText(160),
   target_keyword: field(250),
   secondary_keywords: z.array(field(250, 1)).max(15).transform(unique),
   age_stages: z.array(z.enum(GUIDE_AGES)).max(GUIDE_AGES.length).transform(unique),
@@ -63,7 +66,10 @@ export async function guideAccess(request: NextRequest, action: "view" | "edit" 
 
   if (action !== "view") {
     const origin = request.headers.get("origin");
-    if ((origin && origin !== request.nextUrl.origin) || request.headers.get("sec-fetch-site") === "cross-site") {
+    // Next may use its listener hostname in nextUrl (for example localhost).
+    const host = request.headers.get("host") ?? request.nextUrl.host;
+    const expectedOrigin = `${request.nextUrl.protocol}//${host}`;
+    if ((origin && origin !== expectedOrigin) || request.headers.get("sec-fetch-site") === "cross-site") {
       return { authorized: false as const, response: json({ error: "Origine de la requête invalide." }, 403) };
     }
   }
@@ -133,8 +139,8 @@ export function publicationError(guide: Partial<GuideFields>) {
 
 export function guideDbError(error: { code?: string; message?: string }) {
   if (error.code === "23505") return json({ error: "Cette adresse de guide est déjà utilisée." }, 409);
-  if (["PGRST205", "42P01", "42703"].includes(error.code ?? "")) {
-    return json({ error: "Appliquez la migration seo_guides au compte Supabase 3." }, 503);
+  if (["PGRST204", "PGRST205", "42P01", "42703"].includes(error.code ?? "")) {
+    return json({ error: "Appliquez les migrations des guides au compte Supabase 3." }, 503);
   }
   console.error("Guides database", error);
   return json({ error: "Impossible d’accéder aux guides." }, 503);
