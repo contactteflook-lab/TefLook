@@ -5,7 +5,13 @@ import { mapItemToShopifyProduct, type ShopifyProduct } from "@/lib/shopify-stor
 import { getCachedPublicProductsData } from "@/lib/storefront-cache";
 import { CHILD_STORE_CATEGORIES, matchesProductCategory } from "@/lib/teflook-categories";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
-import { productPath, STOREFRONT_ORIGIN, STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
+import {
+  productPath,
+  serializeJsonLd,
+  storefrontBreadcrumbs,
+  STOREFRONT_ORIGIN,
+  STOREFRONT_SHARE_IMAGE,
+} from "@/lib/storefront-seo";
 
 export const revalidate = 300;
 
@@ -113,7 +119,7 @@ function productMetaDescription(product: ShopifyProduct) {
   }
 
   const delivery = "Paiement à la livraison sur TefLook.";
-  const context = `Jeu éducatif sans écran pour enfants au Maroc. ${delivery}`;
+  const context = `Activité sans écran au Maroc. ${delivery}`;
   const sentence = summary ? metaSentence(summary) : "";
   if (summary) {
     for (const ending of [delivery, `Disponible au Maroc. ${delivery}`, context]) {
@@ -124,7 +130,7 @@ function productMetaDescription(product: ShopifyProduct) {
     }
   }
 
-  const title = metaPlainText(product.title_fr) || metaPlainText(product.title) || "ce jeu";
+  const title = metaPlainText(product.title_fr) || metaPlainText(product.title) || "cette activité";
   const age = metaPlainText(product.ageBracket);
   const pillar = CHILD_STORE_CATEGORIES.find(({ value }) => value === product.category)?.titleFr;
   const label = summary ? title : [title, age, pillar].filter(Boolean).join(" · ");
@@ -133,7 +139,7 @@ function productMetaDescription(product: ShopifyProduct) {
   const fallbackContext = `${details}${context}`;
   const ending = `${metaSentence(intro)} ${fallbackContext}`.length >= MIN_DESCRIPTION_LENGTH
     ? fallbackContext
-    : `${details}Un jeu éducatif sans écran pour enfants, disponible au Maroc. Commandez sur TefLook et payez à la livraison.`;
+    : `${details}Une activité sans écran, disponible au Maroc. Commandez sur TefLook et payez à la livraison.`;
   const introBudget = MAX_DESCRIPTION_LENGTH - ending.length - 2;
   return `${metaSentence(truncateMetaText(intro, introBudget))} ${ending}`;
 }
@@ -158,7 +164,8 @@ export default async function ProductPage({
     notFound();
   }
 
-  const url = `${STOREFRONT_ORIGIN}${productPath(product.handle)}`;
+  const path = productPath(product.handle);
+  const url = `${STOREFRONT_ORIGIN}${path}`;
   const availableVariant = product.variants.edges.find(({ node }) => node.availableForSale)?.node;
   const price = Number((availableVariant ?? product.variants.edges[0]?.node)?.price.amount ?? product.priceRange.minVariantPrice.amount);
   const structuredData = {
@@ -183,7 +190,10 @@ export default async function ProductPage({
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{
-        __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        __html: serializeJsonLd(structuredData),
+      }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{
+        __html: serializeJsonLd(storefrontBreadcrumbs({ name: product.title, path })),
       }} />
       <ProductDetailView product={product} relatedProducts={relatedProducts} />
     </>

@@ -6,6 +6,7 @@ import type { ShopifyProduct } from "@/lib/shopify-storefront";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { getLocalizedProduct } from "@/lib/product-localization";
 import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
+import { serializeJsonLd, STOREFRONT_ORIGIN } from "@/lib/storefront-seo";
 import { cn } from "@/lib/utils";
 
 interface FAQItem {
@@ -20,9 +21,10 @@ interface FAQItem {
 export interface FAQAccordionProps {
   product?: ShopifyProduct;
   className?: string;
+  includeFaqSchema?: boolean;
 }
 
-export function FAQAccordion({ product, className }: FAQAccordionProps) {
+export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccordionProps) {
   const { locale, direction } = useTefLookLanguage();
   const [isMounted, setIsMounted] = useState(false);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -127,6 +129,18 @@ export function FAQAccordion({ product, className }: FAQAccordionProps) {
   const faqItems: FAQItem[] =
     dynamicFaqs && dynamicFaqs.length > 0 ? dynamicFaqs : defaultFaqItems;
 
+  const faqEntities = includeFaqSchema
+    ? faqItems.flatMap((item) => {
+        const name = isAr ? item.questionAr : item.questionFr;
+        const text = isAr ? item.answerAr : item.answerFr;
+        // The default and seeded age answer still lists a 13–15 age bracket.
+        if (!name.trim() || !text.trim() || /\b13\s*[-–]\s*15\b/.test(item.answerFr)) {
+          return [];
+        }
+        return [{ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } }];
+      })
+    : [];
+
   const whatsappHelpUrl = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
     isAr
       ? "مرحباً تيفلوك، لدي استفسار بخصوص طلبيتي أو أحد المنتجات."
@@ -147,6 +161,17 @@ export function FAQAccordion({ product, className }: FAQAccordionProps) {
         className
       )}
     >
+      {faqEntities.length > 0 && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{
+          __html: serializeJsonLd({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "@id": `${STOREFRONT_ORIGIN}/#faq`,
+            inLanguage: currentLocale,
+            mainEntity: faqEntities,
+          }),
+        }} />
+      )}
       {/* Soft Ambient Brand Radial Glows */}
       <div
         aria-hidden="true"

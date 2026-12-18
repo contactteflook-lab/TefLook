@@ -1,0 +1,35 @@
+# TefLook
+
+> TefLook (https://www.teflook.com/, @teflook) est une boutique marocaine d’outils et d’activités sans écran pour les enfants et jeunes adolescents de 3 à 14 ans. Elle aide les familles à réduire le temps d’écran, structurer la routine et renforcer la confiance au quotidien.
+
+## Six piliers et trois étapes de développement
+
+La matrice TefLook croise six piliers avec trois étapes d’âge. Chacun des six piliers s’applique à tous les âges de 3 à 14 ans. Pour chaque pilier, l’activité, le niveau de difficulté et l’accompagnement s’adaptent à l’étape de développement.
+
+- [Discipline et gestion de soi](https://www.teflook.com/collections/discipline-gestion-de-soi)
+- [Intelligence émotionnelle](https://www.teflook.com/collections/intelligence-emotionnelle)
+- [Autonomie et compétences de vie](https://www.teflook.com/collections/autonomie-competences-de-vie)
+- [Confiance et compétences sociales](https://www.teflook.com/collections/confiance-competences-sociales)
+- [Créativité et imagination](https://www.teflook.com/collections/creativite-imagination)
+- [Pensée critique et résolution de problèmes](https://www.teflook.com/collections/pensee-critique-resolution-de-problemes)
+
+Les trois étapes s’appliquent à chacun de ces piliers.
+
+- **3–5 ans — Éveil et routine.** Réduire progressivement le temps d’écran, apprendre à nommer les émotions et installer des habitudes quotidiennes simples.
+- **6–8 ans — Confiance et discipline.** Encourager l’autonomie, apprendre à gérer ses impulsions, renforcer la confiance en soi et structurer les routines.
+- **9–14 ans — Résilience, concentration et personnalité.** Développer la concentration, l’organisation et l’aisance avec les pairs grâce à des défis adaptés. À 9–11 ans, cela peut passer par des projets courts avec des étapes claires. À 12–14 ans, les jeunes peuvent se fixer leurs propres objectifs et planifier des défis plus autonomes.
+
+## Commander au Maroc
+
+- Livraison en 24 h à 48 h partout au Maroc, notamment à Casablanca, Rabat, Marrakech, Tanger, Fès et Agadir.
+- Paiement à la livraison en espèces (Cash on Delivery, COD).
+- Boutique bilingue français et arabe. Commande possible sur WhatsApp via le bouton de contact du site.
+
+## Pages publiques
+
+- [Accueil](https://www.teflook.com/) — Boutique et questions fréquentes.
+- [Collections](https://www.teflook.com/collections) — Accès aux six piliers.
+- [À propos](https://www.teflook.com/about) — Mission et approche de TefLook.
+- [Contact](https://www.teflook.com/contact) — Coordonnées et assistance à la commande.
+- [Politique de confidentialité](https://www.teflook.com/privacy) — Informations sur les données personnelles.
+- [Plan du site](https://www.teflook.com/sitemap.xml) — Liens vers les fiches produit et collections publiques du catalogue.

@@ -12,7 +12,7 @@ import {
   resolveChildStoreCategory,
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
-import { collectionPath } from "@/lib/storefront-seo";
+import { collectionPath, serializeJsonLd, storefrontBreadcrumbs } from "@/lib/storefront-seo";
 
 export const revalidate = 300;
 
@@ -93,11 +93,21 @@ export default async function CollectionSlugPage({
 
   const cachedProducts = await getCachedPublicProductsData();
   const products = cachedProducts.map(mapItemToShopifyProduct);
+  const config = getChildStoreCategoryConfig(resolved.category);
+  const breadcrumbs = storefrontBreadcrumbs({
+    name: resolved.name || config.titleFr,
+    path: collectionPath(resolved.slug || getCollectionSlug(resolved.category)),
+  });
 
   return (
-    <CollectionDetailPageView
-      category={resolved.category}
-      initialProducts={products}
-    />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{
+        __html: serializeJsonLd(breadcrumbs),
+      }} />
+      <CollectionDetailPageView
+        category={resolved.category}
+        initialProducts={products}
+      />
+    </>
   );
 }

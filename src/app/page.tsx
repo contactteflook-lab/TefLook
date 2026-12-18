@@ -46,6 +46,8 @@ import {
   matchesProductAgeFilter,
 } from "@/lib/cod-service";
 import { CHILD_STORE_CATEGORY_MESSAGE_KEYS, useTefLookLanguage } from "@/lib/teflook-language";
+import { DEFAULT_INSTAGRAM_URL } from "@/lib/site-settings";
+import { serializeJsonLd, STOREFRONT_ORIGIN } from "@/lib/storefront-seo";
 import { cn } from "@/lib/utils";
 
 const formatPrice = (
@@ -67,9 +69,21 @@ const queryClient = new QueryClient({
   },
 });
 
+const organizationJsonLd = serializeJsonLd({
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": `${STOREFRONT_ORIGIN}/#organization`,
+  name: "TefLook",
+  url: STOREFRONT_ORIGIN,
+  logo: `${STOREFRONT_ORIGIN}/images/teflook-logo.png`,
+  areaServed: { "@type": "Country", name: "Morocco" },
+  sameAs: [DEFAULT_INSTAGRAM_URL],
+});
+
 export default function Page() {
   return (
     <QueryClientProvider client={queryClient}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organizationJsonLd }} />
       <TefLookStorefront />
     </QueryClientProvider>
   );
@@ -469,7 +483,7 @@ function TefLookStorefront() {
       </section>
 
       {/* 5. Collapsible Storefront FAQ Section */}
-      <FAQAccordion />
+      <FAQAccordion includeFaqSchema />
 
       {/* 8. Multi-column Slanted Teal Footer */}
       <Footer />
