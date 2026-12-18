@@ -332,7 +332,7 @@ export const getCachedPublicCategoriesData = unstable_cache(
 
     return result;
   },
-  ["public-categories-v2"],
+  ["public-categories-v3"],
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.categories, CACHE_TAGS.products],

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Check,
@@ -30,6 +31,7 @@ import {
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
 import type { Locale } from "@/lib/teflook-language";
+import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
 import { cn } from "@/lib/utils";
 
 export interface CollectionCardConfig {
@@ -117,6 +119,7 @@ export function CollectionCardsGrid({
       ? initialCategories
       : DEFAULT_PILLAR_CATEGORIES
   );
+  const [failedCovers, setFailedCovers] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     let isCancelled = false;
@@ -170,6 +173,8 @@ export function CollectionCardsGrid({
         const title = isAr && cat.nameAr ? cat.nameAr : cat.name;
         const theme = resolvePillarColorTheme(cat.badgeColor);
         const hrefSlug = cat.slug || getCollectionSlug(resolvedKey);
+        const cover = cat.imageUrl;
+        const showCover = cover && !failedCovers.has(cover);
 
         const cardClassName = cn(
           "relative rounded-2xl p-6 sm:p-9 transition-all duration-300 flex flex-col items-center justify-center text-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9393] cursor-pointer",
@@ -180,24 +185,39 @@ export function CollectionCardsGrid({
 
         const content = (
           <>
-            {/* Full-Width Pastel Pill Strip with Centered Icon or Custom Badge */}
-            <div
-              className="relative w-full h-7 sm:h-8 rounded-full flex items-center justify-center mx-auto mb-3.5 sm:mb-4 transition-transform duration-300 group-hover:scale-[1.01]"
-              style={{ backgroundColor: theme.stripBgStyle }}
-              aria-hidden="true"
-            >
-              <PillarIconGraphic
-                iconName={cat.iconName}
-                iconUrl={cat.iconUrl}
-                colorHex={cat.badgeColor}
-                className="size-4 sm:size-[18px]"
-              />
-              {isSelected && (
-                <span className="absolute end-1.5 grid size-4 sm:size-5 place-items-center rounded-full bg-[#4B9393] text-white shadow-xs">
-                  <Check size={10} strokeWidth={3} />
-                </span>
-              )}
-            </div>
+            {showCover ? (
+              <div className="relative mb-3.5 aspect-square w-full overflow-hidden rounded-xl bg-[#FCFAF6] sm:mb-4">
+                <Image
+                  src={cover}
+                  alt=""
+                  fill
+                  loading="lazy"
+                  decoding="async"
+                  sizes="(min-width: 1152px) 270px, (min-width: 1024px) 26vw, (min-width: 640px) 40vw, 38vw"
+                  unoptimized={!canOptimizeStorefrontImage(cover)}
+                  className="object-contain"
+                  onError={() => setFailedCovers((previous) => new Set(previous).add(cover))}
+                />
+              </div>
+            ) : (
+              <div
+                className="relative w-full h-7 sm:h-8 rounded-full flex items-center justify-center mx-auto mb-3.5 sm:mb-4 transition-transform duration-300 group-hover:scale-[1.01]"
+                style={{ backgroundColor: theme.stripBgStyle }}
+                aria-hidden="true"
+              >
+                <PillarIconGraphic
+                  iconName={cat.iconName}
+                  iconUrl={cat.iconUrl}
+                  colorHex={cat.badgeColor}
+                  className="size-4 sm:size-[18px]"
+                />
+                {isSelected && (
+                  <span className="absolute end-1.5 grid size-4 sm:size-5 place-items-center rounded-full bg-[#4B9393] text-white shadow-xs">
+                    <Check size={10} strokeWidth={3} />
+                  </span>
+                )}
+              </div>
+            )}
 
             {cat.subtitle && !isAr && (
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#F67D56] mb-1">

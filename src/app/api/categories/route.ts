@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
+import { after, NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import sharp from "sharp";
 import {
   createRouteSupabaseClient,
   createServiceRoleSupabaseClient,
@@ -10,9 +11,11 @@ import { DEFAULT_PILLAR_CATEGORIES, type AdminCategory } from "@/lib/cod-service
 import { mapDbRowToAdminCategory } from "@/lib/categories-service";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { offloadSingleImageToStorage } from "@/lib/storage-images";
+import { COLLECTION_COVER_MAX_DIMENSION, COLLECTION_COVER_UPLOAD_LIMIT } from "@/lib/compress-image";
+import { PublicRequestError, publicBody } from "@/lib/public-request";
+import { deleteFromR2, getR2ObjectKey, R2_BUCKET_NAME, r2Configured, uploadToR2 } from "@/lib/r2";
 import {
   CACHE_TAGS,
-  PUBLIC_CACHE_HEADERS,
   getCachedPublicCategoriesData,
   revalidateAllCatalogPaths,
   revalidateStorefrontTag,
@@ -33,6 +36,36 @@ const supabaseAnonKey =
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COVER_PREFIX = "collections/covers/";
+
+async function readCover(file: File) {
+  if (file.type !== "image/webp" || file.size > COLLECTION_COVER_UPLOAD_LIMIT) return null;
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "RIFF" ||
+      bytes.toString("ascii", 8, 12) !== "WEBP" || bytes.readUInt32LE(4) + 8 !== bytes.length) {
+    return null;
+  }
+  try {
+    const image = sharp(bytes, { limitInputPixels: COLLECTION_COVER_MAX_DIMENSION ** 2, failOn: "warning" });
+    const { format, width, height, pages } = await image.metadata();
+    if (format !== "webp" || !width || !height || width > COLLECTION_COVER_MAX_DIMENSION ||
+        height > COLLECTION_COVER_MAX_DIMENSION || (pages ?? 1) > 1) return null;
+    await image.stats();
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function removeCoverObject(key: string) {
+  after(async () => {
+    try {
+      await deleteFromR2(key);
+    } catch (error) {
+      console.error("[categories] Cloudflare R2 cover cleanup failed:", error);
+    }
+  });
+}
 
 function getCategoriesReadClient() {
   if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
@@ -165,7 +198,7 @@ function buildSeedRowsForDefaults() {
     icon_name: c.iconName || "Target",
     icon_url: c.iconUrl || "",
     badge_color: c.badgeColor || "#4B9393",
-    image_url: c.imageUrl || "",
+    image_url: "",
     sort_order: idx + 1,
     item_count: c.itemCount || 0,
     is_active: true,
@@ -180,16 +213,11 @@ export async function GET(req: NextRequest) {
     // Public catalog requests: serve cached categories from Next.js unstable_cache (5-min ISR)
     if (!syncDefaults && !fresh) {
       const cached = await getCachedPublicCategoriesData();
-      return NextResponse.json(cached, { status: 200, headers: PUBLIC_CACHE_HEADERS });
+      // Cache the rows by tag, so intermediaries cannot outlive a category update.
+      return NextResponse.json(cached, { status: 200, headers: NO_STORE_HEADERS });
     }
 
     const client = getCategoriesReadClient();
-
-    if (syncDefaults && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-      await client
-        .from("categories")
-        .upsert(buildSeedRowsForDefaults(), { onConflict: "slug" });
-    }
 
     const [{ rows, error }, countsMap] = await Promise.all([
       fetchSortedCategories(client),
@@ -210,9 +238,10 @@ export async function GET(req: NextRequest) {
       if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
         const seeded = await client
           .from("categories")
-          .upsert(buildSeedRowsForDefaults(), { onConflict: "slug" })
+          .upsert(buildSeedRowsForDefaults(), { onConflict: "slug", ignoreDuplicates: true })
           .select("*");
         if (!seeded.error && Array.isArray(seeded.data) && seeded.data.length > 0) {
+          revalidateStorefrontCategoryPaths();
           const mappedSeeded = (seeded.data as Record<string, unknown>[])
             .map((r) => mapDbRowToAdminCategory(r, countsMap))
             .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
@@ -253,11 +282,30 @@ async function handleUpsertCategory(req: NextRequest) {
     );
   }
 
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("host") ?? req.nextUrl.host;
+  if ((origin && origin !== `${req.nextUrl.protocol}//${host}`) || req.headers.get("sec-fetch-site") === "cross-site") {
+    return NextResponse.json({ error: "Origine de la requête invalide." }, { status: 403 });
+  }
+
   try {
-    const body = await req.json();
+    let body;
+    let cover: FormDataEntryValue | null = null;
+    if (req.headers.get("content-type")?.startsWith("multipart/form-data;")) {
+      const form = await publicBody(req, COLLECTION_COVER_UPLOAD_LIMIT + 64 * 1024, (request) => request.formData());
+      const category = form.get("category");
+      try {
+        body = typeof category === "string" ? JSON.parse(category) : null;
+      } catch {
+        return NextResponse.json({ error: "Données de la collection invalides." }, { status: 400 });
+      }
+      cover = form.get("cover");
+    } else {
+      body = await req.json();
+    }
 
     // Support one-click sync/reset to the 6 official pillars from Admin UI
-    if (body?.action === "sync_official_pillars") {
+    if (!cover && body?.action === "sync_official_pillars") {
       const writeClient = getCategoriesWriteClient(req);
       const { data, error } = await writeClient
         .from("categories")
@@ -306,7 +354,19 @@ async function handleUpsertCategory(req: NextRequest) {
       slug;
 
     const rawIconUrl = String(body?.iconUrl || "").trim();
-    const rawImageUrl = String(body?.imageUrl || "").trim();
+    const removeCover = body?.removeCover === true || body?.imageUrl === "";
+    const changingCover = cover !== null || removeCover;
+    let coverBytes: Buffer | undefined;
+    if (cover !== null) {
+      const bytes = cover instanceof File && !removeCover ? await readCover(cover) : null;
+      if (!bytes) {
+        return NextResponse.json({ error: "L’image doit être un WebP fixe de 700 × 700 pixels maximum et de moins de 1 Mo." }, { status: 400 });
+      }
+      if (!r2Configured || R2_BUCKET_NAME !== "teflook-media") {
+        return NextResponse.json({ error: "Le stockage Cloudflare R2 (teflook-media) doit être configuré." }, { status: 503 });
+      }
+      coverBytes = bytes;
+    }
 
     const safeIconRes = rawIconUrl
       ? await offloadSingleImageToStorage(rawIconUrl, {
@@ -314,24 +374,16 @@ async function handleUpsertCategory(req: NextRequest) {
           folder: "categories",
         })
       : { url: "" };
-    const safeImageRes = rawImageUrl
-      ? await offloadSingleImageToStorage(rawImageUrl, {
-          fileNameHint: `cat-${slug}`,
-          folder: "categories",
-        })
-      : { url: "" };
-
     const dbPayload: Record<string, unknown> = {
       pillar_key: resolvedPillarKey,
       slug,
       name,
-      name_ar: typeof body?.nameAr === "string" ? body.nameAr.trim() : null,
+      ...(typeof body?.nameAr === "string" ? { name_ar: body.nameAr.trim() || null } : {}),
       subtitle: String(body?.subtitle || "Développement").trim(),
       description: String(body?.description || "").trim(),
       icon_name: String(body?.iconName || "Target").trim(),
       icon_url: safeIconRes.url,
       badge_color: String(body?.badgeColor || "#4B9393").trim(),
-      image_url: safeImageRes.url,
       sort_order: Number.isFinite(Number(body?.sortOrder))
         ? Math.max(1, Math.round(Number(body.sortOrder)))
         : 99,
@@ -365,20 +417,48 @@ async function handleUpsertCategory(req: NextRequest) {
       }
     }
 
-    const result = targetRowId
-      ? await writeClient
-          .from("categories")
-          .update(dbPayload)
-          .eq("id", targetRowId)
-          .select("*")
-          .single()
-      : await writeClient
-          .from("categories")
-          .insert(dbPayload)
-          .select("*")
-          .single();
+    let previousCover: string | null = null;
+    if (targetRowId && changingCover) {
+      const { data, error } = await writeClient.from("categories").select("image_url").eq("id", targetRowId).single();
+      if (error) {
+        return NextResponse.json({ error: "Impossible de lire l’image actuelle de la collection." }, { status: 409 });
+      }
+      previousCover = data.image_url;
+    }
+
+    if (removeCover) dbPayload.image_url = "";
+    const coverKey = coverBytes && `${COVER_PREFIX}${randomUUID()}.webp`;
+    if (coverBytes && coverKey) {
+      try {
+        dbPayload.image_url = await uploadToR2({
+          buffer: coverBytes,
+          key: coverKey,
+          contentType: "image/webp",
+          signal: AbortSignal.timeout(15_000),
+        });
+      } catch (error) {
+        console.error("[categories] Cloudflare R2 cover upload failed:", error);
+        return NextResponse.json({ error: "Impossible d’envoyer l’image vers Cloudflare R2." }, { status: 502 });
+      }
+    }
+
+    let write = targetRowId
+      ? writeClient.from("categories").update(dbPayload).eq("id", targetRowId)
+      : writeClient.from("categories").insert(dbPayload);
+    if (targetRowId && changingCover) {
+      // Only remove the old object if this request actually replaced that version.
+      write = previousCover === null ? write.is("image_url", null) : write.eq("image_url", previousCover);
+    }
+    const result = await write.select("*").maybeSingle();
+
+    if (!result.error && !result.data) {
+      if (coverKey) removeCoverObject(coverKey);
+      return NextResponse.json({ error: "La collection a changé. Actualisez la page et réessayez." }, { status: 409 });
+    }
 
     if (result.error) {
+      // A transport failure can occur after commit. Clean up only confirmed rejections.
+      if (coverKey && /^[0-9A-Z]{5}$/.test(result.error.code)) removeCoverObject(coverKey);
       console.error("[POST /api/categories] Supabase save error:", result.error);
       if (result.error.code === "23505") {
         return NextResponse.json(
@@ -402,6 +482,10 @@ async function handleUpsertCategory(req: NextRequest) {
     }
 
     revalidateStorefrontCategoryPaths();
+    const previousKey = previousCover && getR2ObjectKey(previousCover, "collections");
+    if (previousKey && previousKey.startsWith(COVER_PREFIX) && R2_BUCKET_NAME === "teflook-media") {
+      removeCoverObject(previousKey);
+    }
     const countsMap = await computeProductCountsByPillar(writeClient);
     const savedCategory: AdminCategory = mapDbRowToAdminCategory(
       result.data as Record<string, unknown>,
@@ -413,6 +497,9 @@ async function handleUpsertCategory(req: NextRequest) {
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (err) {
+    if (err instanceof PublicRequestError) {
+      return NextResponse.json({ error: err.fr }, { status: err.status });
+    }
     console.error("[POST /api/categories] Unexpected error:", err);
     return NextResponse.json(
       {

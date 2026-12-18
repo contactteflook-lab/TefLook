@@ -29,6 +29,7 @@ import {
   resolvePillarColorTheme,
 } from "@/lib/pillar-icons";
 import { compressImage } from "@/utils/compressImage";
+import { COLLECTION_COVER_ACCEPT, compressCollectionCover } from "@/lib/compress-image";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
@@ -61,6 +62,9 @@ export default function AdminCategoriesPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isSyncingDefaults, setIsSyncingDefaults] = useState(false);
   const [isUploadingIcon, setIsUploadingIcon] = useState(false);
+  const [isPreparingCover, setIsPreparingCover] = useState(false);
+  const [coverFile, setCoverFile] = useState<Blob | null>(null);
+  const [coverPreview, setCoverPreview] = useState("");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<AdminCategory | null>(null);
@@ -71,6 +75,7 @@ export default function AdminCategoriesPage() {
   );
 
   const iconFileInputRef = useRef<HTMLInputElement>(null);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -119,7 +124,26 @@ export default function AdminCategoriesPage() {
     void loadCategories();
   }, [loadCategories]);
 
+  useEffect(() => {
+    if (!coverFile) return;
+    const url = URL.createObjectURL(coverFile);
+    setCoverPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [coverFile]);
+
+  function clearPendingCover() {
+    setCoverFile(null);
+    setCoverPreview("");
+  }
+
+  function closeModal() {
+    if (isSaving || isPreparingCover || isUploadingIcon) return;
+    clearPendingCover();
+    setModalOpen(false);
+  }
+
   function openCreateModal() {
+    clearPendingCover();
     setEditingCategory(null);
     setModalError(null);
     setIconMode("preset");
@@ -132,8 +156,7 @@ export default function AdminCategoriesPage() {
       iconName: "Target",
       iconUrl: "",
       badgeColor: "#4B9393",
-      imageUrl:
-        "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=600&auto=format&fit=crop",
+      imageUrl: "",
       itemCount: 0,
       sortOrder: categories.length + 1,
     });
@@ -141,6 +164,7 @@ export default function AdminCategoriesPage() {
   }
 
   function openEditModal(cat: AdminCategory) {
+    clearPendingCover();
     setEditingCategory(cat);
     setModalError(null);
     const hasCustomIcon = Boolean(cat.iconUrl && cat.iconUrl.trim().length > 0);
@@ -159,6 +183,24 @@ export default function AdminCategoriesPage() {
       sortOrder: cat.sortOrder || 1,
     });
     setModalOpen(true);
+  }
+
+  async function handleCoverUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setIsPreparingCover(true);
+    setModalError(null);
+    try {
+      setCoverFile(await compressCollectionCover(file));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Impossible de préparer l’image de couverture.";
+      setModalError(message);
+      showToast(message, "error");
+    } finally {
+      setIsPreparingCover(false);
+    }
   }
 
   async function handleCustomIconUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -207,7 +249,7 @@ export default function AdminCategoriesPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!formData.name.trim() || isSaving) return;
+    if (!formData.name.trim() || isSaving || isPreparingCover || isUploadingIcon) return;
 
     setIsSaving(true);
     setModalError(null);
@@ -218,23 +260,29 @@ export default function AdminCategoriesPage() {
       originalSlug: editingCategory?.slug,
       pillarKey: editingCategory?.pillarKey,
       name: formData.name.trim(),
-      nameAr: formData.nameAr.trim() || undefined,
+      nameAr: formData.nameAr.trim(),
       subtitle: formData.subtitle.trim() || "Développement",
       slug: cleanSlug,
       description: formData.description.trim(),
       iconName: formData.iconName || "Target",
       iconUrl: iconMode === "custom" ? formData.iconUrl.trim() : "",
       badgeColor: formData.badgeColor || "#4B9393",
-      imageUrl: formData.imageUrl.trim(),
+      removeCover: !coverFile && !formData.imageUrl && Boolean(editingCategory?.imageUrl),
       itemCount: formData.itemCount,
       sortOrder: formData.sortOrder,
     };
 
     try {
+      const category = JSON.stringify(payload);
+      const upload = coverFile ? new FormData() : null;
+      if (upload && coverFile) {
+        upload.append("category", category);
+        upload.append("cover", coverFile, "couverture.webp");
+      }
       const res = await adminFetch("/api/categories", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        headers: upload ? undefined : { "Content-Type": "application/json" },
+        body: upload ?? category,
       });
       const json = await res.json().catch(() => ({}));
 
@@ -254,6 +302,7 @@ export default function AdminCategoriesPage() {
         : [...categories, savedCat];
 
       persistAndBroadcast(next);
+      clearPendingCover();
       setModalOpen(false);
       showToast(
         editingCategory
@@ -332,6 +381,8 @@ export default function AdminCategoriesPage() {
   }
 
   const previewTheme = resolvePillarColorTheme(formData.badgeColor);
+  const coverSrc = coverPreview || formData.imageUrl;
+  const modalBusy = isSaving || isPreparingCover || isUploadingIcon;
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -469,7 +520,7 @@ export default function AdminCategoriesPage() {
         >
           <div
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setModalOpen(false)}
+            onClick={closeModal}
           />
           <div className="relative z-10 w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-border px-5 py-4 bg-[#F9F8F6] shrink-0">
@@ -478,7 +529,9 @@ export default function AdminCategoriesPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
+                disabled={modalBusy}
+                aria-label="Fermer"
                 className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
               >
                 <X size={18} />
@@ -490,7 +543,7 @@ export default function AdminCategoriesPage() {
               className="p-5 space-y-4 text-xs overflow-y-auto flex-1"
             >
               {modalError && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700 font-medium">
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700 font-medium">
                   <AlertCircle size={15} className="shrink-0 mt-0.5" />
                   <span>{modalError}</span>
                 </div>
@@ -502,17 +555,22 @@ export default function AdminCategoriesPage() {
                   Aperçu sur teflook.com
                 </span>
                 <div className="mx-auto max-w-[260px] rounded-2xl bg-white border border-slate-200/80 p-5 flex flex-col items-center text-center shadow-xs">
-                  <div
-                    className="w-full h-7 rounded-full flex items-center justify-center mb-3"
-                    style={{ backgroundColor: previewTheme.stripBgStyle }}
-                  >
-                    <PillarIconGraphic
-                      iconName={formData.iconName}
-                      iconUrl={iconMode === "custom" ? formData.iconUrl : ""}
-                      colorHex={formData.badgeColor}
-                      className="size-4"
-                    />
-                  </div>
+                  {coverSrc ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- Includes local blob previews.
+                    <img src={coverSrc} alt="" decoding="async" className="mb-3 aspect-square w-full rounded-lg object-contain" />
+                  ) : (
+                    <div
+                      className="w-full h-7 rounded-full flex items-center justify-center mb-3"
+                      style={{ backgroundColor: previewTheme.stripBgStyle }}
+                    >
+                      <PillarIconGraphic
+                        iconName={formData.iconName}
+                        iconUrl={iconMode === "custom" ? formData.iconUrl : ""}
+                        colorHex={formData.badgeColor}
+                        className="size-4"
+                      />
+                    </div>
+                  )}
                   <span className="text-[10px] font-bold uppercase tracking-wider text-brand-orange">
                     {formData.subtitle.trim() || "Badge orange"}
                   </span>
@@ -522,11 +580,39 @@ export default function AdminCategoriesPage() {
                 </div>
               </div>
 
+              <fieldset disabled={modalBusy} className="space-y-2">
+                <legend className="font-bold text-foreground">Image de couverture</legend>
+                <input
+                  ref={coverFileInputRef}
+                  type="file"
+                  accept={COLLECTION_COVER_ACCEPT}
+                  onChange={handleCoverUpload}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={() => coverFileInputRef.current?.click()} className="gap-2">
+                    {isPreparingCover ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
+                    {isPreparingCover ? "Optimisation de l’image…" : coverSrc ? "Remplacer l’image" : "Téléverser une image"}
+                  </Button>
+                  {coverSrc && (
+                    <Button type="button" variant="outline" onClick={() => {
+                      clearPendingCover();
+                      setFormData((previous) => ({ ...previous, imageUrl: "" }));
+                      setModalError(null);
+                    }} className="gap-2">
+                      <Trash2 size={15} /> Retirer l’image
+                    </Button>
+                  )}
+                </div>
+                <p className="text-muted-foreground">JPG, PNG ou WebP, 10 Mo maximum. L’image est envoyée à l’enregistrement.</p>
+              </fieldset>
+
               <div>
-                <label className="block font-bold text-foreground mb-1">
-                  Nom du pilier *
+                <label htmlFor="collection-title-fr" className="block font-bold text-foreground mb-1">
+                  Titre de la collection (FR) *
                 </label>
                 <input
+                  id="collection-title-fr"
                   type="text"
                   required
                   value={formData.name}
@@ -537,10 +623,11 @@ export default function AdminCategoriesPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-foreground mb-1">
-                  Nom du pilier (Arabe)
+                <label htmlFor="collection-title-ar" className="block font-bold text-foreground mb-1">
+                  Titre de la collection (AR)
                 </label>
                 <ArabicFieldInput
+                  id="collection-title-ar"
                   value={formData.nameAr}
                   onChange={(nextVal) =>
                     setFormData({ ...formData, nameAr: nextVal })
@@ -742,19 +829,19 @@ export default function AdminCategoriesPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setModalOpen(false)}
-                  disabled={isSaving}
+                  onClick={closeModal}
+                  disabled={modalBusy}
                   className="cursor-pointer"
                 >
                   Annuler
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isSaving || isUploadingIcon}
+                  disabled={modalBusy}
                   className="bg-brand-teal text-white hover:bg-brand-teal/90 font-bold gap-2 cursor-pointer"
                 >
                   {isSaving && <LoaderCircle size={14} className="animate-spin" />}
-                  {isSaving ? "Enregistrement..." : "Enregistrer"}
+                  {isSaving ? (coverFile ? "Envoi et enregistrement…" : "Enregistrement…") : "Enregistrer"}
                 </Button>
               </div>
             </form>

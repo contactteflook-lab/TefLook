@@ -747,7 +747,7 @@ const SEEDED_CATEGORIES: AdminCategory[] = CATEGORIES.map((c, idx) => ({
   iconName: c.iconName || "Target",
   iconUrl: c.iconUrl || "",
   badgeColor: c.color || "#4B9393",
-  imageUrl: c.imageUrl,
+  imageUrl: "",
   itemCount: c.itemCount,
   sortOrder: idx + 1,
 }));

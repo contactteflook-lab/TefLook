@@ -2,6 +2,9 @@ const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_INPUT_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_DIMENSION_PX = 1000;
 const COMPRESSION_QUALITY = 0.78;
+export const COLLECTION_COVER_ACCEPT = "image/jpeg,image/png,image/webp";
+export const COLLECTION_COVER_MAX_DIMENSION = 700;
+export const COLLECTION_COVER_UPLOAD_LIMIT = 1024 * 1024;
 
 async function decodeImageSource(file: File): Promise<{
   source: CanvasImageSource;
@@ -42,6 +45,9 @@ async function decodeImageSource(file: File): Promise<{
     element.onload = () => resolve(element);
     element.onerror = () => reject(new Error("Impossible de lire le fichier image."));
     element.src = objectUrl;
+  }).catch((error) => {
+    URL.revokeObjectURL(objectUrl);
+    throw error;
   });
 
   return {
@@ -60,6 +66,45 @@ function canvasToBlob(
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), mimeType, quality);
   });
+}
+
+export async function compressCollectionCover(file: File): Promise<Blob> {
+  if (!ALLOWED_MIME_TYPES.has(file.type) || /\.svgz?$/i.test(file.name)) {
+    throw new Error("Choisissez une image JPG, PNG ou WebP.");
+  }
+  if (file.size > MAX_INPUT_FILE_SIZE_BYTES) {
+    throw new Error("L’image dépasse la limite de 10 Mo.");
+  }
+
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const isPng = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => header[index] === byte);
+  const isJpeg = header[0] === 255 && header[1] === 216 && header[2] === 255;
+  const isWebp = String.fromCharCode(...header.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...header.slice(8, 12)) === "WEBP";
+  if (!isPng && !isJpeg && !isWebp) throw new Error("Choisissez une image JPG, PNG ou WebP valide.");
+
+  const decoded = await decodeImageSource(file);
+  try {
+    const { source, width, height } = decoded;
+    if (!width || !height) throw new Error("Dimensions d’image invalides.");
+
+    const scale = Math.min(1, COLLECTION_COVER_MAX_DIMENSION / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+
+    const context = canvas.getContext("2d", { alpha: true });
+    if (!context) throw new Error("La compression d’image est indisponible.");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+
+    const webp = await canvasToBlob(canvas, "image/webp", 0.82);
+    if (webp?.type !== "image/webp") throw new Error("L’encodage WebP est indisponible.");
+    if (webp.size > COLLECTION_COVER_UPLOAD_LIMIT) throw new Error("L’image WebP dépasse 1 Mo.");
+    return webp;
+  } finally {
+    decoded.cleanup();
+  }
 }
 
 /**

@@ -80,11 +80,11 @@ export function mapDbRowToAdminCategory(
         ? row.badgeColor
         : fallback?.badgeColor || "#4B9393",
     imageUrl:
-      typeof row.image_url === "string" && row.image_url.trim()
-        ? row.image_url
-        : typeof row.imageUrl === "string" && row.imageUrl.trim()
-        ? row.imageUrl
-        : fallback?.imageUrl || "",
+      typeof row.image_url === "string"
+        ? row.image_url.trim()
+        : typeof row.imageUrl === "string"
+        ? row.imageUrl.trim()
+        : "",
     itemCount:
       liveCount !== undefined
         ? liveCount
@@ -114,7 +114,7 @@ export async function fetchStorefrontCategories(
   }
   try {
     const url = options?.fresh ? "/api/categories?fresh=true" : "/api/categories";
-    const res = await fetch(url, options?.fresh ? { cache: "no-store" } : undefined);
+    const res = await fetch(url, { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
