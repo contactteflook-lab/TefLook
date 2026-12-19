@@ -14,7 +14,7 @@ const PUBLIC_READS = new Set([
 const ADMIN_READS = new Set([
   SESSION_PATH, "/api/admin/ai-assistant/conversations", "/api/admin/customer-persona",
   "/api/admin/customer-persona/whatsapp", "/api/admin/design-hub", "/api/admin/finance",
-  "/api/admin/instagram-preview", "/api/admin/staff", "/api/admin/whatsapp-inbox",
+  "/api/admin/instagram-preview", "/api/admin/notifications/summary", "/api/admin/staff", "/api/admin/whatsapp-inbox",
   "/api/admin/whatsapp-notifications", "/api/analytics/funnel", "/api/categories",
   "/api/contact", "/api/coupons", "/api/hunter", "/api/hunter/draft", "/api/newsletter",
   "/api/orders", "/api/research", "/api/research/settings", "/api/upsells",

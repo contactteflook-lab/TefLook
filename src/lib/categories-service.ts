@@ -135,7 +135,7 @@ export async function fetchStorefrontCategories(
   }
   try {
     const url = options?.fresh ? "/api/categories?fresh=true" : "/api/categories";
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, options?.fresh ? { cache: "no-store" } : undefined);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {

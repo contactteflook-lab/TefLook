@@ -10,6 +10,7 @@ import { ADMIN_UPSELLS_PATH } from "@/lib/admin-config";
 import { normalizeProductImages } from "@/lib/cod-service";
 import {
   computeUpsellPricing,
+  type StorefrontUpsellOffer,
   type UpsellDiscountType,
   type UpsellOffer,
   type UpsellOfferedProductSummary,
@@ -113,24 +114,12 @@ function mapProductSummary(row: Record<string, any>): UpsellOfferedProductSummar
   };
 }
 
-function mapRowToUpsellOffer(
+function mapStorefrontUpsellOffer(
   row: Record<string, any>,
   productsById: Map<string, UpsellOfferedProductSummary>
-): UpsellOffer {
+): StorefrontUpsellOffer {
   const offeredId = String(row.offered_product_id || "");
   const productSummary = productsById.get(offeredId) || null;
-  const conversions = Math.max(0, Number(row.conversions_count) || 0);
-  const pricing = computeUpsellPricing(
-    productSummary?.priceMad || 0,
-    normalizeDiscountType(row.discount_type),
-    Number(row.discount_value) || 0
-  );
-  const storedRevenue = Number(row.revenue_generated_mad);
-  const revenueGenerated =
-    Number.isFinite(storedRevenue) && storedRevenue > 0
-      ? storedRevenue
-      : Math.round(conversions * pricing.finalPriceMad * 100) / 100;
-
   return {
     id: String(row.id),
     title: String(row.title || ""),
@@ -149,10 +138,29 @@ function mapRowToUpsellOffer(
     badge_text: typeof row.badge_text === "string" ? row.badge_text : "",
     priority: Math.max(1, Math.round(Number(row.priority) || 1)),
     is_active: row.is_active !== false,
-    conversions_count: conversions,
-    revenue_generated_mad: revenueGenerated,
-    created_at: String(row.created_at || new Date().toISOString()),
     offered_product: productSummary,
+  };
+}
+
+function mapRowToUpsellOffer(
+  row: Record<string, any>,
+  productsById: Map<string, UpsellOfferedProductSummary>,
+): UpsellOffer {
+  const offer = mapStorefrontUpsellOffer(row, productsById);
+  const conversions = Math.max(0, Number(row.conversions_count) || 0);
+  const pricing = computeUpsellPricing(
+    offer.offered_product?.priceMad || 0,
+    offer.discount_type,
+    Number(row.discount_value) || 0,
+  );
+  const storedRevenue = Number(row.revenue_generated_mad);
+  return {
+    ...offer,
+    conversions_count: conversions,
+    revenue_generated_mad: Number.isFinite(storedRevenue) && storedRevenue > 0
+      ? storedRevenue
+      : Math.round(conversions * pricing.finalPriceMad * 100) / 100,
+    created_at: String(row.created_at || new Date().toISOString()),
   };
 }
 
@@ -164,11 +172,12 @@ function revalidateUpsellPaths() {
   } catch {}
 }
 
-const LEAN_UPSELL_PRODUCT_COLUMNS =
-  "id, handle, slug, title, name, title_ar, price, price_mad, old_price_mad, compare_at_price, old_price, images, image, image_url, sku, in_stock, is_active, stock_quantity";
+const PUBLIC_UPSELL_PRODUCT_COLUMNS =
+  "id, handle, slug, title, name, title_ar, price, price_mad, old_price_mad, compare_at_price, old_price, images, image, image_url, in_stock, is_active, stock_quantity";
+const LEAN_UPSELL_PRODUCT_COLUMNS = `${PUBLIC_UPSELL_PRODUCT_COLUMNS}, sku`;
 
 const getCachedPublicUpsells = unstable_cache(
-  async (): Promise<{ offers: UpsellOffer[]; needsMigration: boolean }> => {
+  async (): Promise<{ offers: StorefrontUpsellOffer[]; needsMigration: boolean }> => {
     const client = createClient(
       supabaseUrl,
       process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || supabaseAnonKey,
@@ -178,11 +187,11 @@ const getCachedPublicUpsells = unstable_cache(
     const [offersRes, productsRes] = await Promise.all([
       client
         .from("upsell_offers")
-        .select("*")
+        .select("id,title,title_ar,subtitle,subtitle_ar,offer_type,trigger_mode,trigger_product_ids,min_cart_amount,offered_product_id,discount_type,discount_value,badge_text,priority,is_active")
         .eq("is_active", true)
         .order("priority", { ascending: true })
         .order("created_at", { ascending: false }),
-      client.from("products").select(LEAN_UPSELL_PRODUCT_COLUMNS),
+      client.from("products").select(PUBLIC_UPSELL_PRODUCT_COLUMNS).eq("is_active", true),
     ]);
 
     if (offersRes.error) {
@@ -202,11 +211,12 @@ const getCachedPublicUpsells = unstable_cache(
 
     const mapped = (offersRes.data || [])
       .filter((row) => row.is_active !== false)
-      .map((row) => mapRowToUpsellOffer(row as Record<string, any>, productsById));
+      .map((row) => mapStorefrontUpsellOffer(row, productsById))
+      .filter((offer) => offer.offered_product);
 
     return { offers: mapped, needsMigration: false };
   },
-  ["public-upsells-v1"],
+  ["public-upsells-v2"],
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.upsells, CACHE_TAGS.products],
@@ -219,13 +229,13 @@ export async function GET(req: NextRequest) {
     const includeInactive = url.searchParams.get("includeInactive") === "true";
     const offerType = url.searchParams.get("offerType")?.trim() || "";
 
-    let allowInactive = false;
-    if (includeInactive) {
+    const adminRead = url.searchParams.has("includeInactive");
+    if (adminRead) {
       const auth = await requireAdminApiAuth(req);
-      allowInactive = auth.authorized;
+      if (!auth.authorized) return auth.response;
     }
 
-    if (!allowInactive) {
+    if (!adminRead) {
       const cached = await getCachedPublicUpsells();
       const filteredOffers =
         offerType === "product_bundle" ||
@@ -246,9 +256,7 @@ export async function GET(req: NextRequest) {
       .order("priority", { ascending: true })
       .order("created_at", { ascending: false });
 
-    if (!allowInactive) {
-      query = query.eq("is_active", true);
-    }
+    if (!includeInactive) query = query.eq("is_active", true);
     if (
       offerType === "product_bundle" ||
       offerType === "cart_cross_sell" ||
@@ -284,7 +292,6 @@ export async function GET(req: NextRequest) {
     }
 
     const mapped = (offersRes.data || [])
-      .filter((row) => allowInactive || row.is_active !== false)
       .map((row) => mapRowToUpsellOffer(row as Record<string, any>, productsById));
 
     return NextResponse.json(

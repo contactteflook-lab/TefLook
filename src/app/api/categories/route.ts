@@ -243,15 +243,22 @@ function buildSeedRowsForDefaults() {
 }
 
 export async function GET(req: NextRequest) {
-  try {
-    const syncDefaults = req.nextUrl.searchParams.get("syncDefaults") === "true";
-    const fresh = req.nextUrl.searchParams.get("fresh") === "true";
+  const params = req.nextUrl.searchParams;
+  const adminRead = params.has("syncDefaults") || params.has("fresh");
+  if (adminRead) {
+    const auth = await requireAdminApiAuth(req);
+    if (!auth.authorized) return auth.response;
+  }
 
-    // Public catalog requests: serve cached categories from Next.js unstable_cache (5-min ISR)
-    if (!syncDefaults && !fresh) {
+  try {
+    const liveRead = [params.get("fresh"), params.get("syncDefaults")].some((value) => value === "true" || value === "1");
+    if (!liveRead) {
       const cached = await getCachedPublicCategoriesData();
-      // Cache the rows by tag, so intermediaries cannot outlive a category update.
-      return NextResponse.json(cached, { status: 200, headers: NO_STORE_HEADERS });
+      return NextResponse.json(cached, {
+        headers: adminRead ? NO_STORE_HEADERS : {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        },
+      });
     }
 
     const client = getCategoriesReadClient();

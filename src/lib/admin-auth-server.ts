@@ -146,7 +146,7 @@ export function isValidAdminRedirectPath(
 /**
  * Returns true ONLY for public storefront endpoints.
  */
-export function isPublicApiRequest(pathname: string, method: string): boolean {
+export function isPublicApiRequest(pathname: string, method: string, params: URLSearchParams): boolean {
   const upperMethod = method.toUpperCase();
 
   // These integration endpoints validate their own signatures or bearer token.
@@ -157,6 +157,12 @@ export function isPublicApiRequest(pathname: string, method: string): boolean {
   // Public storefront catalog read
   if (pathname === "/api/products" && upperMethod === "GET") {
     return true;
+  }
+  if (pathname === "/api/categories" && upperMethod === "GET") {
+    return !params.has("fresh") && !params.has("syncDefaults");
+  }
+  if (pathname === "/api/upsells" && upperMethod === "GET") {
+    return !params.has("includeInactive");
   }
 
   // COD confirmation verifies the signed checkout session in its handler.

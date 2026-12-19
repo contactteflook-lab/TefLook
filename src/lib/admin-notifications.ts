@@ -1,5 +1,5 @@
 import { ADMIN_ORDERS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
-import { fetchSyncedCODOrders, type CODOrder } from "@/lib/cod-service";
+import type { CODOrder } from "@/lib/cod-service";
 import type { ProductReview } from "@/lib/reviews-service";
 
 export type AdminNotificationType = "order" | "review" | "whatsapp";
@@ -13,6 +13,20 @@ export interface AdminNotificationItem {
   createdAt: string;
   href: string;
   isRead: boolean;
+}
+
+export interface AdminNotificationSummary {
+  orders: {
+    id: string;
+    order_ref: string;
+    customer_name: string;
+    total_amount: number;
+    status: string;
+    created_at: string;
+  }[];
+  reviews: { id: string; author_name: string; rating: number; created_at: string }[];
+  whatsapp: { items: AdminNotificationItem[]; unread: number };
+  pendingOrders: number;
 }
 
 const READ_NOTIFICATIONS_STORAGE_KEY = "teflook_admin_read_notifications_v1";
@@ -64,11 +78,11 @@ export function markAllNotificationsRead(ids: string[]): string[] {
 }
 
 export function mapOrderToNotification(
-  raw: Partial<CODOrder> & Record<string, any>,
+  raw: Partial<Pick<CODOrder, "id" | "totalMad" | "customerCity" | "customerName" | "createdAt">> & Record<string, unknown>,
   readIds: Set<string>
 ): AdminNotificationItem {
   const orderId = String(raw.id || "");
-  const totalMad = Number(raw.totalMad ?? raw.total_mad ?? 0);
+  const totalMad = Number(raw.totalMad ?? raw.total_amount ?? raw.total_mad ?? 0);
   const city = String(raw.customerCity ?? raw.customer_city ?? "").trim();
   const customerName = String(
     raw.customerName ?? raw.customer_name ?? ""
@@ -116,28 +130,6 @@ export function mapReviewToNotification(
     createdAt,
     href: ADMIN_REVIEWS_PATH,
     isRead: readIds.has(notifId),
-  };
-}
-
-export async function fetchRecentAdminNotifications(signal: AbortSignal) {
-  const [ordersResult, reviewsResult] = await Promise.allSettled([
-    fetchSyncedCODOrders({ signal, throwOnFailure: true }),
-    fetch("/api/reviews?notificationFeed=true", { cache: "no-store", signal }).then(async (res): Promise<ProductReview[]> => {
-      if (!res.ok || res.headers.has("X-Teflook-Admin-Offline")) throw new Error("Reviews unavailable");
-      const reviews = await res.json();
-      if (!Array.isArray(reviews)) throw new Error("Invalid reviews response");
-      return reviews;
-    }),
-  ]);
-
-  const readIds = new Set(getReadNotificationIds());
-  return {
-    order: ordersResult.status === "fulfilled"
-      ? ordersResult.value.slice(0, 12).filter((order) => order?.id).map((order) => mapOrderToNotification(order, readIds))
-      : null,
-    review: reviewsResult.status === "fulfilled"
-      ? reviewsResult.value.slice(0, 8).filter((review) => review?.id).map((review) => mapReviewToNotification(review, readIds))
-      : null,
   };
 }
 

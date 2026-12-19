@@ -108,6 +108,23 @@ async function readReactions(db: ReturnType<typeof whatsappDb>, id: string, mess
   return (data ?? []) as { message_id: string; reactions: WhatsAppMessageReaction[] }[];
 }
 
+async function readMemberships(db: ReturnType<typeof whatsappDb>, ids: string[], hasLists: boolean) {
+  const memberships: Record<string, string[]> = Object.fromEntries(ids.map((id) => [id, []]));
+  if (!ids.length || !hasLists) return memberships;
+
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await db.from("whatsapp_conversation_lists")
+      .select("conversation_id,list_id")
+      .in("conversation_id", ids)
+      .order("conversation_id").order("list_id")
+      .range(offset, offset + pageSize - 1);
+    checkDb(error);
+    for (const { conversation_id, list_id } of data ?? []) memberships[conversation_id].push(list_id);
+    if (!data || data.length < pageSize) return memberships;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
@@ -195,15 +212,22 @@ export async function GET(req: NextRequest) {
           if (key.success) chipColors[key.data] = color;
         }
       }
+      const rows = threads.data ?? [];
+      const memberships = await readMemberships(db, rows.map(({ id }) => id), customLists.length > 0)
+        .catch((error) => {
+          console.error("WhatsApp inbox list memberships read failed", error);
+          return null;
+        });
       return NextResponse.json({
-        threads: (threads.data ?? []).map(({ latest_message, ...thread }) => ({
+        threads: rows.map(({ latest_message, ...thread }) => ({
           ...thread,
           ...formatThreadPreview(thread, latest_message?.[0]),
         })),
         personaTypes: personaTypes.data,
         customLists,
         chipColors,
-      });
+        memberships,
+      }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
     const buildMessagesQuery = (withReactions: boolean, withAudioMetadata = true) => {

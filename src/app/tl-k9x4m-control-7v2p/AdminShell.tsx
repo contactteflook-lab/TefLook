@@ -337,30 +337,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   // Fetch live pending COD orders count badge for Commandes COD nav link
   useEffect(() => {
-    if (!sessionState.authenticated || isLoginRoute) return;
-    let active = true;
-    const fetchPending = async () => {
-      try {
-        const res = await fetch("/api/orders", { cache: "no-store" });
-        if (!res.ok) return;
-        const orders = await res.json();
-        if (active && Array.isArray(orders)) {
-          const pending = orders.filter(
-            (o: { status?: string }) => (o.status || "pending") === "pending"
-          ).length;
-          setPendingOrdersCount(pending);
-        }
-      } catch {}
-    };
-    void fetchPending();
-    window.addEventListener("teflook:cod-order-created", fetchPending);
-    return () => {
-      active = false;
-      window.removeEventListener("teflook:cod-order-created", fetchPending);
-    };
-  }, [sessionState.authenticated, isLoginRoute]);
-
-  useEffect(() => {
     if (isLoginRoute || !sessionState.authenticated) return;
 
     const bridge = connectAdminFcmBridge((url) => router.push(url));
@@ -553,7 +529,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                       <option value="dark">Dark</option>
                     </select>
                   </label>
-                  <AdminNotificationsBell />
+                  <AdminNotificationsBell onPendingOrdersChange={setPendingOrdersCount} />
                   {canUseModeSwitcher && (
                     <div ref={modeMenuRef} className="relative">
                       <button type="button" className="admin-icon-button inline-flex admin-mode-button"

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
-import { ADMIN_ORDERS_PATH, ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
+import { readWhatsAppNotifications } from "@/lib/admin-whatsapp-notifications";
 import { checkDb, whatsappDb } from "@/lib/whatsapp-server";
 
 export async function GET(req: NextRequest) {
@@ -9,28 +9,9 @@ export async function GET(req: NextRequest) {
   if (!auth.authorized) return auth.response;
   const orders = auth.isSuperAdmin || auth.permissions.orders.view;
   const inbox = auth.isSuperAdmin || auth.permissions.whatsapp_support.view;
-  if (!orders && !inbox) return NextResponse.json({ items: [], unread: 0 });
   try {
-    const db = whatsappDb();
-    const list = db.from("admin_notifications").select("*")
-      .order("is_read").order("created_at", { ascending: false }).limit(18);
-    const count = db.from("admin_notifications").select("id", { count: "exact", head: true }).eq("is_read", false);
-    const [result, unread] = await Promise.all(orders && inbox ? [list, count]
-      : inbox ? [list.eq("type", "whatsapp_handoff"), count.eq("type", "whatsapp_handoff")]
-      : [list.neq("type", "whatsapp_handoff"), count.neq("type", "whatsapp_handoff")]);
-    checkDb(result.error);
-    checkDb(unread.error);
-    return NextResponse.json({
-      items: result.data?.map((row) => ({
-        id: `whatsapp:${row.id}`, type: "whatsapp",
-        summary: row.title, meta: [row.phone, row.order_id && `#${row.order_id}`, row.message].filter(Boolean).join(" · "),
-        preview: [row.message || row.title, row.phone].filter(Boolean).join(" · "),
-        createdAt: row.created_at, isRead: row.is_read,
-        href: row.conversation_id
-          ? `${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${encodeURIComponent(row.conversation_id)}`
-          : row.order_id ? `${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(row.order_id)}` : ADMIN_ORDERS_PATH,
-      })) ?? [],
-      unread: unread.count ?? 0,
+    return NextResponse.json(await readWhatsAppNotifications(orders, inbox), {
+      headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
     console.error("WhatsApp notifications read failed", error);

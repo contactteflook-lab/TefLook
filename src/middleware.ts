@@ -36,7 +36,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  if (isApiRoute && isPublicApiRequest(pathname, req.method)) {
+  if (isApiRoute && isPublicApiRequest(pathname, req.method, req.nextUrl.searchParams)) {
     return NextResponse.next();
   }
 

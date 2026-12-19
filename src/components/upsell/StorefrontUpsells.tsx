@@ -8,14 +8,14 @@ import {
   buildUpsellCartLineItem,
   computeUpsellPricing,
   doesUpsellMatchContext,
-  type UpsellOffer,
+  type StorefrontUpsellOffer,
 } from "@/lib/upsells";
 import { cn } from "@/lib/utils";
 
 interface UpsellCacheState {
-  offers: UpsellOffer[];
+  offers: StorefrontUpsellOffer[];
   fetchedAt: number;
-  inFlight: Promise<UpsellOffer[]> | null;
+  inFlight: Promise<StorefrontUpsellOffer[]> | null;
 }
 
 const upsellCache: UpsellCacheState = {
@@ -24,7 +24,7 @@ const upsellCache: UpsellCacheState = {
   inFlight: null,
 };
 
-async function fetchActiveUpsellOffers(): Promise<UpsellOffer[]> {
+async function fetchActiveUpsellOffers(): Promise<StorefrontUpsellOffer[]> {
   const now = Date.now();
   if (upsellCache.offers.length > 0 && now - upsellCache.fetchedAt < 20_000) {
     return upsellCache.offers;
@@ -39,7 +39,7 @@ async function fetchActiveUpsellOffers(): Promise<UpsellOffer[]> {
       if (!res.ok) return upsellCache.offers;
       const data = await res.json();
       const offers = Array.isArray(data?.offers)
-        ? (data.offers as UpsellOffer[])
+        ? (data.offers as StorefrontUpsellOffer[])
         : [];
       upsellCache.offers = offers;
       upsellCache.fetchedAt = Date.now();
@@ -55,7 +55,7 @@ async function fetchActiveUpsellOffers(): Promise<UpsellOffer[]> {
 }
 
 function useActiveUpsells() {
-  const [offers, setOffers] = useState<UpsellOffer[]>(() => upsellCache.offers);
+  const [offers, setOffers] = useState<StorefrontUpsellOffer[]>(() => upsellCache.offers);
 
   useEffect(() => {
     let active = true;
@@ -131,7 +131,7 @@ export function ProductPageUpsellCards({
 
   if (matchingOffers.length === 0) return null;
 
-  const handleAddOffer = async (offer: UpsellOffer) => {
+  const handleAddOffer = async (offer: StorefrontUpsellOffer) => {
     const lineItem = buildUpsellCartLineItem(offer, 1);
     if (!lineItem) return;
     setAddingId(offer.id);
@@ -306,7 +306,7 @@ export function CartDrawerUpsell({ isAr = false }: CartDrawerUpsellProps) {
 
   if (cartItems.length === 0 || matchingOffers.length === 0) return null;
 
-  const handleAddCrossSell = async (offer: UpsellOffer) => {
+  const handleAddCrossSell = async (offer: StorefrontUpsellOffer) => {
     const lineItem = buildUpsellCartLineItem(offer, 1);
     if (!lineItem) return;
     setAddingId(offer.id);
@@ -464,7 +464,7 @@ export function PostPurchaseCodUpsellCard({
     return null;
   }
 
-  const handleOneClickAdd = async (offer: UpsellOffer) => {
+  const handleOneClickAdd = async (offer: StorefrontUpsellOffer) => {
     if (submittingId) return;
     setSubmittingId(offer.id);
     setErrorMsg("");

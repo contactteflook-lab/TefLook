@@ -1,11 +1,12 @@
 "use client";
 
 import { adminFetch } from "@/lib/admin-offline";
+import { startVisiblePolling } from "@/lib/visible-polling";
+import { useAdminPermissions } from "./AdminPermissionsContext";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, MessageCircle, ShoppingBag, Star, X } from "lucide-react";
 import {
-  fetchRecentAdminNotifications,
   formatRelativeTimeFr,
   getReadNotificationIds,
   mapOrderToNotification,
@@ -15,6 +16,7 @@ import {
   playNotificationChime,
   unlockNotificationAudio,
   type AdminNotificationItem,
+  type AdminNotificationSummary,
 } from "@/lib/admin-notifications";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { cn } from "@/lib/utils";
@@ -45,8 +47,11 @@ function rememberIds(knownIds: Set<string>, items: AdminNotificationItem[]) {
   }
 }
 
-export function AdminNotificationsBell() {
+export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrdersChange: (count: number) => void }) {
   const router = useRouter();
+  const { permissions, isSuperAdmin } = useAdminPermissions();
+  const canReadOrders = isSuperAdmin || permissions.orders.view;
+  const canReadReviews = isSuperAdmin || permissions.reviews.view;
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
@@ -60,8 +65,8 @@ export function AdminNotificationsBell() {
   const listRef = useRef<HTMLDivElement>(null);
   const knownIdsRef = useRef<Set<string>>(new Set());
   const isInitializedRef = useRef(false);
-  const isMountedRef = useRef(false);
-  const syncRequestRef = useRef<{ controller: AbortController; arrivals: Set<string> } | null>(null);
+  const syncRequestRef = useRef<{ arrivals: Set<string> } | null>(null);
+  const refreshNotifications = useRef<(() => void) | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showLiveAlert = useCallback((item: AdminNotificationItem) => {
@@ -93,51 +98,36 @@ export function AdminNotificationsBell() {
     [showLiveAlert]
   );
 
-  const syncNotifications = useCallback(async (replacePending = false) => {
-    if (!isMountedRef.current) return;
-    if (!navigator.onLine) {
-      setIsStale(true);
-      return;
-    }
-    if (syncRequestRef.current && !replacePending) return;
-    syncRequestRef.current?.controller.abort();
-    const controller = new AbortController();
-    const request = { controller, arrivals: new Set<string>() };
+  const syncNotifications = useCallback(async (signal: AbortSignal) => {
+    const request = { arrivals: new Set<string>() };
     syncRequestRef.current = request;
-    const { signal } = controller;
     try {
-      const [local, whatsapp] = await Promise.all([
-        fetchRecentAdminNotifications(signal),
-        fetch("/api/admin/whatsapp-notifications", { cache: "no-store", signal })
-          .then(async (res) => {
-            if (!res.ok || res.headers.has("X-Teflook-Admin-Offline")) return null;
-            const data: { items: AdminNotificationItem[]; unread: number } = await res.json();
-            return Array.isArray(data.items) && Number.isSafeInteger(data.unread) && data.unread >= 0 ? data : null;
-          })
-          .catch(() => null),
-      ]);
+      const response = await fetch("/api/admin/notifications/summary", { cache: "no-store", signal });
+      if (!response.ok || response.headers.has("X-Teflook-Admin-Offline")) throw new Error("Notification summary unavailable");
+      const { orders, reviews, whatsapp, pendingOrders }: AdminNotificationSummary = await response.json();
       if (signal.aborted) return;
-      const order = local.order;
-      const review = local.review;
-      setIsStale(!order || !review || !whatsapp);
-      if (whatsapp) setWhatsappUnread(whatsapp.unread);
+      const readIds = new Set(getReadNotificationIds());
+      setIsStale(!navigator.onLine);
+      setWhatsappUnread(whatsapp.unread);
+      onPendingOrdersChange(pendingOrders);
 
       const newestFirst = (a: AdminNotificationItem, b: AdminNotificationItem) =>
         Date.parse(b.createdAt) - Date.parse(a.createdAt);
-      const latest = [...(order ?? []), ...(review ?? [])].sort(newestFirst).slice(0, 18)
-        .concat(whatsapp?.items ?? [])
+      const latest = [
+        ...orders.map((order) => mapOrderToNotification(order, readIds)),
+        ...reviews.map((review) => mapReviewToNotification(review, readIds)),
+        ...whatsapp.items,
+      ]
         .sort((a, b) => Number(a.isRead) - Number(b.isRead) || newestFirst(a, b));
       const firstNewUnread = isInitializedRef.current
         ? latest.find((item) => !knownIdsRef.current.has(item.id) && !item.isRead)
         : undefined;
 
       rememberIds(knownIdsRef.current, latest);
-      if (order || review || whatsapp) isInitializedRef.current = true;
+      isInitializedRef.current = true;
       const latestIds = new Set(latest.map(({ id }) => id));
       setNotifications((previous) => {
-        const failedSource = { order: !order, review: !review, whatsapp: !whatsapp };
-        const retained = previous.filter(({ id, type }) => !latestIds.has(id) &&
-          (failedSource[type] || request.arrivals.has(id)));
+        const retained = previous.filter(({ id }) => !latestIds.has(id) && request.arrivals.has(id));
         return [...latest, ...retained]
           .sort((a, b) => Number(a.isRead) - Number(b.isRead) || newestFirst(a, b));
       });
@@ -145,37 +135,29 @@ export function AdminNotificationsBell() {
       if (firstNewUnread) {
         showLiveAlert(firstNewUnread);
       }
-    } catch {
+    } catch (error) {
       if (!signal.aborted) setIsStale(true);
+      throw error;
     } finally {
       if (syncRequestRef.current === request) syncRequestRef.current = null;
     }
-  }, [showLiveAlert]);
+  }, [onPendingOrdersChange, showLiveAlert]);
 
   useEffect(() => {
-    isMountedRef.current = true;
-    const initialSync = setTimeout(() => void syncNotifications(), 0);
+    const poll = startVisiblePolling(syncNotifications, {
+      delay: 120_000,
+      failureDelays: [120_000, 240_000, 600_000],
+      initialOfflineRead: true,
+    });
+    refreshNotifications.current = poll.refresh;
+    if (!navigator.onLine) setIsStale(true);
 
     // Keep relative timestamps fresh every minute while mounted
     const tickInterval = setInterval(() => {
       setNowMs(Date.now());
     }, 60_000);
 
-    // Lightweight fallback poll so events from other devices still arrive even if Supabase Realtime publication is disabled
-    const pollInterval = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void syncNotifications();
-      }
-    }, 25_000);
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void syncNotifications();
-      }
-    };
     const handleOffline = () => {
-      syncRequestRef.current?.controller.abort();
-      syncRequestRef.current = null;
       setIsStale(true);
     };
 
@@ -187,10 +169,12 @@ export function AdminNotificationsBell() {
     };
 
     const handleCustomOrder = (e: Event) => {
+      if (!canReadOrders) return;
       const order = (e as CustomEvent).detail;
       if (order?.id) {
         const readSet = new Set(getReadNotificationIds());
         pushIncomingNotification(mapOrderToNotification(order, readSet));
+        poll.refresh();
       }
     };
 
@@ -203,15 +187,13 @@ export function AdminNotificationsBell() {
     window.addEventListener("teflook:cod-order-created", handleCustomOrder);
     window.addEventListener("teflook:notifications-read-updated", syncReadFromStorage);
     window.addEventListener("storage", syncReadFromStorage);
-    window.addEventListener("online", handleVisibility);
     window.addEventListener("offline", handleOffline);
-    document.addEventListener("visibilitychange", handleVisibility);
 
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel("teflook_sync");
       channel.onmessage = (event) => {
-        if (event.data?.type === "cod-order-created" && event.data.order?.id) {
+        if (canReadOrders && event.data?.type === "cod-order-created" && event.data.order?.id) {
           const readSet = new Set(getReadNotificationIds());
           pushIncomingNotification(
             mapOrderToNotification(event.data.order, readSet)
@@ -224,39 +206,39 @@ export function AdminNotificationsBell() {
 
     // Supabase Realtime subscription on orders & product_reviews INSERT events
     const supabase = getSupabaseBrowserClient();
-    const realtimeChannel = supabase
-      ? supabase
-          .channel("teflook-admin-notifications")
-          .on(
-            "postgres_changes",
-            { event: "INSERT", schema: "public", table: "orders" },
-            (payload) => {
-              const row = payload.new as Record<string, unknown> | undefined;
-              if (!row?.id) return;
-              const readSet = new Set(getReadNotificationIds());
-              pushIncomingNotification(mapOrderToNotification(row, readSet));
-            }
-          )
-          .on(
-            "postgres_changes",
-            { event: "INSERT", schema: "public", table: "product_reviews" },
-            (payload) => {
-              const row = payload.new as Record<string, unknown> | undefined;
-              if (!row?.id) return;
-              const readSet = new Set(getReadNotificationIds());
-              pushIncomingNotification(mapReviewToNotification(row, readSet));
-            }
-          )
-          .subscribe()
-      : null;
+    const realtimeChannel = canReadOrders || canReadReviews
+      ? supabase?.channel("teflook-admin-notifications")
+      : undefined;
+    if (canReadOrders) {
+      realtimeChannel?.on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "orders" },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | undefined;
+          if (!row?.id) return;
+          const readSet = new Set(getReadNotificationIds());
+          pushIncomingNotification(mapOrderToNotification(row, readSet));
+        }
+      );
+    }
+    if (canReadReviews) {
+      realtimeChannel?.on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "product_reviews" },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | undefined;
+          if (!row?.id) return;
+          const readSet = new Set(getReadNotificationIds());
+          pushIncomingNotification(mapReviewToNotification(row, readSet));
+        }
+      );
+    }
+    realtimeChannel?.subscribe();
 
     return () => {
-      isMountedRef.current = false;
-      syncRequestRef.current?.controller.abort();
-      syncRequestRef.current = null;
-      clearTimeout(initialSync);
+      poll.stop();
+      refreshNotifications.current = null;
       clearInterval(tickInterval);
-      clearInterval(pollInterval);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       window.removeEventListener("pointerdown", handleFirstInteraction);
       window.removeEventListener("teflook:cod-order-created", handleCustomOrder);
@@ -265,15 +247,13 @@ export function AdminNotificationsBell() {
         syncReadFromStorage
       );
       window.removeEventListener("storage", syncReadFromStorage);
-      window.removeEventListener("online", handleVisibility);
       window.removeEventListener("offline", handleOffline);
-      document.removeEventListener("visibilitychange", handleVisibility);
       if (channel) channel.close();
       if (supabase && realtimeChannel) {
         void supabase.removeChannel(realtimeChannel);
       }
     };
-  }, [pushIncomingNotification, syncNotifications]);
+  }, [canReadOrders, canReadReviews, pushIncomingNotification, syncNotifications]);
 
   const closePanel = useCallback(() => {
     setIsOpen(false);
@@ -315,7 +295,7 @@ export function AdminNotificationsBell() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(id ? { id: id.slice("whatsapp:".length) } : {}),
-    }).then(() => syncNotifications(true)).catch(() => {});
+    }).then(() => refreshNotifications.current?.()).catch(() => {});
   }
 
   function handleMarkAllRead() {

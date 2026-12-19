@@ -25,7 +25,7 @@ export interface UpsellOfferedProductSummary {
   inStock: boolean;
 }
 
-export interface UpsellOffer {
+export interface StorefrontUpsellOffer {
   id: string;
   title: string;
   title_ar: string;
@@ -41,10 +41,13 @@ export interface UpsellOffer {
   badge_text: string;
   priority: number;
   is_active: boolean;
+  offered_product?: UpsellOfferedProductSummary | null;
+}
+
+export interface UpsellOffer extends StorefrontUpsellOffer {
   conversions_count: number;
   revenue_generated_mad: number;
   created_at: string;
-  offered_product?: UpsellOfferedProductSummary | null;
 }
 
 export interface UpsellPricingResult {
@@ -100,7 +103,7 @@ export function computeUpsellPricing(
 }
 
 export function doesUpsellMatchContext(
-  offer: UpsellOffer,
+  offer: StorefrontUpsellOffer,
   context: {
     productIdsInContext: string[];
     cartSubtotalMad: number;
@@ -135,7 +138,7 @@ export function doesUpsellMatchContext(
 }
 
 export function buildUpsellCartLineItem(
-  offer: UpsellOffer,
+  offer: StorefrontUpsellOffer,
   quantity = 1
 ): CartLineItem | null {
   const prod = offer.offered_product;
