@@ -1,4 +1,3 @@
-import nodemailer from "nodemailer";
 import { getSupabaseAdmin } from "@/lib/review-server";
 
 export interface SendAdminOtpEmailParams {
@@ -9,7 +8,7 @@ export interface SendAdminOtpEmailParams {
 
 export interface SendAdminOtpEmailResult {
   sent: boolean;
-  provider?: "resend" | "sendgrid" | "brevo" | "smtp" | "supabase_function";
+  provider?: "resend" | "sendgrid" | "brevo" | "supabase_function";
   error?: string;
   errorCode?: "NO_MAILER_CONFIGURED" | "DELIVERY_FAILED";
 }
@@ -213,55 +212,7 @@ export async function sendAdminOtpEmail({
     }
   }
 
-  // 4. SMTP via Nodemailer (Gmail App Password or custom SMTP)
-  const smtpUser =
-    process.env.SMTP_USER?.trim() || process.env.GMAIL_USER?.trim() || "";
-  const smtpPass =
-    process.env.SMTP_PASS?.trim() || process.env.GMAIL_APP_PASSWORD?.trim() || "";
-  const smtpHost =
-    process.env.SMTP_HOST?.trim() ||
-    (smtpUser.toLowerCase().endsWith("@gmail.com") ? "smtp.gmail.com" : "");
-
-  if (smtpHost && smtpUser && smtpPass) {
-    const port = Number(process.env.SMTP_PORT || 465) || 465;
-    const secure = process.env.SMTP_SECURE
-      ? process.env.SMTP_SECURE === "true"
-      : port === 465;
-    const fromHeader =
-      process.env.SMTP_FROM?.trim() || `TefLook Admin <${smtpUser}>`;
-
-    try {
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port,
-        secure,
-        auth: {
-          user: smtpUser,
-          pass: smtpPass,
-        },
-      });
-
-      await transporter.sendMail({
-        from: fromHeader,
-        to,
-        subject,
-        text,
-        html,
-      });
-
-      return { sent: true, provider: "smtp" };
-    } catch (err) {
-      console.error("SMTP Nodemailer delivery failed:", err);
-      return {
-        sent: false,
-        provider: "smtp",
-        errorCode: "DELIVERY_FAILED",
-        error: "Échec de l'envoi SMTP. Vérifiez vos identifiants SMTP.",
-      };
-    }
-  }
-
-  // 5. Optional Supabase Edge Function mailer
+  // 4. Optional Supabase Edge Function mailer
   const edgeFnName = process.env.SUPABASE_OTP_EMAIL_FUNCTION?.trim();
   if (edgeFnName) {
     try {
@@ -294,6 +245,6 @@ export async function sendAdminOtpEmail({
     sent: false,
     errorCode: "NO_MAILER_CONFIGURED",
     error:
-      "Aucun service d'envoi d'e-mail configuré côté serveur (RESEND_API_KEY, SMTP_USER/SMTP_PASS, SENDGRID_API_KEY ou BREVO_API_KEY).",
+      "Aucun service d'envoi d'e-mail configuré côté serveur (RESEND_API_KEY, SENDGRID_API_KEY, BREVO_API_KEY ou SUPABASE_OTP_EMAIL_FUNCTION).",
   };
 }

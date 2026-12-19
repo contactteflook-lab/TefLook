@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { PublicRequestError, publicBody } from "@/lib/public-request";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
-import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
+import { IMAGE_UPLOAD_LIMIT, InvalidImageError, extensionFromMime, validateImageForStorage } from "@/lib/image-compress";
 import {
   R2_BUCKET_NAME,
   R2_CACHE_CONTROL,
@@ -46,40 +47,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const formData = await req.formData();
-    const file = formData.get("file") as File | null;
-
-    if (!file) {
+    const formData = await publicBody(req, IMAGE_UPLOAD_LIMIT + 64 * 1024, (body) => body.formData());
+    const file = formData.get("file");
+    if (!(file instanceof File) || !file.size) {
       return NextResponse.json({ error: "Aucun fichier reçu." }, { status: 400 });
     }
-
-    const validTypes = [
-      "image/webp",
-      "image/jpeg",
-      "image/jpg",
-      "image/png",
-      "image/gif",
-      "image/svg+xml",
-      "image/avif",
-    ];
-    if (!validTypes.includes(file.type)) {
-      return NextResponse.json(
-        {
-          error:
-            "Format de fichier non supporté. Veuillez sélectionner une image (WebP, JPG, PNG, GIF, SVG).",
-        },
-        { status: 400 }
-      );
+    if (file.size > IMAGE_UPLOAD_LIMIT) {
+      return NextResponse.json({ error: "L'image dépasse la taille maximale autorisée (5 Mo)." }, { status: 413 });
     }
-
-    const MAX_SIZE = 5 * 1024 * 1024;
-    if (file.size > MAX_SIZE) {
-      return NextResponse.json(
-        { error: "L'image dépasse la taille maximale autorisée (5 Mo)." },
-        { status: 400 }
-      );
-    }
-
     const sourceBuffer = Buffer.from(await file.arrayBuffer());
 
     if (strictR2 || r2Configured || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
@@ -103,10 +78,10 @@ export async function POST(req: NextRequest) {
 
     // Keep local uploads available for development without object storage credentials.
     if (process.env.NODE_ENV !== "production") {
+      const { buffer, contentType } = validateImageForStorage(sourceBuffer, file.type);
       try {
-        const { buffer, contentType } = await compressImageForStorage(sourceBuffer, file.type);
         const rawExt = path.extname(file.name);
-        const ext = extensionFromMime(contentType, rawExt);
+        const ext = extensionFromMime(contentType);
         const cleanBaseName =
           path
             .basename(file.name, rawExt || ext)
@@ -141,6 +116,8 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   } catch (err) {
+    if (err instanceof PublicRequestError) return NextResponse.json({ error: err.fr }, { status: err.status });
+    if (err instanceof InvalidImageError) return NextResponse.json({ error: err.message }, { status: 400 });
     console.error("POST /api/upload error:", err);
     return NextResponse.json(
       {

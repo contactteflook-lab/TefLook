@@ -1,7 +1,7 @@
 import { isOwnedResearchObject, researchStorageObjectPath } from "@/lib/research-asset-id";
 import crypto from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { compressResearchImage, extensionFromMime } from "@/lib/image-compress";
+import { validateImageForStorage, extensionFromMime } from "@/lib/image-compress";
 import { deleteFromR2, getR2ObjectKey, r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const RESEARCH_ASSETS_BUCKET = "research-assets";
@@ -91,7 +91,7 @@ export async function uploadResearchAssetToProject2(params: {
   fileNameHint?: string;
   folder?: string;
 }) {
-  const { buffer, contentType } = await compressResearchImage(
+  const { buffer, contentType } = validateImageForStorage(
     params.buffer,
     params.contentType || "image/webp"
   );

@@ -402,38 +402,6 @@ export const getCachedPublicSettingsData = unstable_cache(
   }
 );
 
-export const getCachedPublicReviewsData = unstable_cache(
-  async (): Promise<Record<string, any>[]> => {
-    const client = getStatelessSupabaseClient();
-    let res = await client
-      .from("product_reviews")
-      .select(
-        "id, product_id, product_handle, author_name, author_role, rating, comment, comment_ar, image_url, images, verified, is_active, created_at"
-      )
-      .neq("is_active", false)
-      .order("created_at", { ascending: false });
-
-    if (res.error && (res.error.code === "42703" || res.error.code === "PGRST204")) {
-      res = (await client
-        .from("product_reviews")
-        .select(
-          "id, product_id, product_handle, author_name, author_role, rating, comment, image_url, images, verified, created_at"
-        )
-        .order("created_at", { ascending: false })) as typeof res;
-    }
-
-    if (res.error || !Array.isArray(res.data)) {
-      return [];
-    }
-    return res.data.filter((r: any) => r.is_active !== false);
-  },
-  ["public-reviews-v1"],
-  {
-    revalidate: STOREFRONT_REVALIDATE_SECONDS,
-    tags: [CACHE_TAGS.reviews],
-  }
-);
-
 export const getCachedTrackingPixelsData = unstable_cache(
   async (): Promise<TrackingPixelsConfig> => {
     const client = getStatelessSupabaseClient();

@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchListPages } from "@/lib/list-pagination";
+
 import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -53,12 +55,11 @@ export default function AdminContactMessagesPage() {
   const loadMessages = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/contact", { cache: "no-store" });
-      if (res.ok) {
-        const json = await res.json();
-        setMessages(Array.isArray(json.messages) ? json.messages : []);
-        setNeedsMigration(Boolean(json.needsMigration));
-      }
+      const { rows, payload } = await fetchListPages<ContactMessageItem, { messages: ContactMessageItem[]; needsMigration?: boolean }>(
+        "/api/contact", (data) => data.messages ?? [], { cache: "no-store" },
+      );
+      setMessages(rows);
+      setNeedsMigration(Boolean(payload.needsMigration));
     } catch (e) {
       console.error("Failed to fetch contact messages:", e);
     } finally {

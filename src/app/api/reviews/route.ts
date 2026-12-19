@@ -1,3 +1,5 @@
+import type { ProductReview } from "@/lib/reviews-service";
+import { listPage, listPagination, quotePostgrest } from "@/lib/list-pagination";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
@@ -5,6 +7,7 @@ import { limitPublicRequests, publicBody, publicError, PublicRequestError, reque
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
 import { getReviewImages } from "@/lib/reviews-service";
 import {
+  withReviewProjection,
   getSupabaseAdmin,
   MAX_REVIEW_IMAGES,
   normalizeUrlList,
@@ -17,7 +20,6 @@ import { ADMIN_PRODUCTS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
 import {
   CACHE_TAGS,
   PUBLIC_CACHE_HEADERS,
-  getCachedPublicReviewsData,
   revalidateAllCatalogPaths,
   revalidateStorefrontTag,
 } from "@/lib/storefront-cache";
@@ -74,95 +76,33 @@ export async function GET(req: NextRequest) {
       allowInactive = auth.authorized;
     }
 
-    if (!allowInactive) {
-      let cachedReviews = await getCachedPublicReviewsData();
+    const pagination = listPagination(searchParams);
+    const { data, error } = await withReviewProjection((columns, hasVisibility) => {
+      let query = supabase.from("product_reviews").select(columns)
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
+        .range(pagination.from, pagination.to);
+      if (!allowInactive && hasVisibility) query = query.neq("is_active", false);
       if (productId && handle) {
-        const pidLower = productId.toLowerCase();
-        const hLower = handle.toLowerCase();
-        cachedReviews = cachedReviews.filter(
-          (r) =>
-            String(r.product_id || "").toLowerCase() === pidLower ||
-            String(r.product_handle || "").toLowerCase() === hLower
-        );
+        query = query.or(`product_id.eq.${quotePostgrest(productId)},product_handle.eq.${quotePostgrest(handle)}`);
       } else if (productId) {
-        const pidLower = productId.toLowerCase();
-        cachedReviews = cachedReviews.filter(
-          (r) =>
-            String(r.product_id || "").toLowerCase() === pidLower ||
-            String(r.product_handle || "").toLowerCase() === pidLower
-        );
+        const value = quotePostgrest(productId);
+        query = query.or(`product_id.eq.${value},product_handle.eq.${value}`);
       } else if (handle) {
-        const hLower = handle.toLowerCase();
-        cachedReviews = cachedReviews.filter(
-          (r) => String(r.product_handle || "").toLowerCase() === hLower
-        );
+        query = query.eq("product_handle", handle);
       }
-
-      const normalized = cachedReviews.map((row) => ({
-        ...row,
-        is_active: row.is_active !== false,
-        created_at: row.created_at ?? "",
-        image_urls: getReviewImages(row),
-      }));
-
-      return NextResponse.json(normalized, { headers: PUBLIC_CACHE_HEADERS });
-    }
-
-    let query = supabase
-      .from("product_reviews")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!allowInactive) {
-      // Only return visible reviews on public storefront endpoints (null treated as true pre-migration)
-      query = query.neq("is_active", false);
-    }
-
-    if (productId && handle) {
-      query = query.or(`product_id.eq.${productId},product_handle.eq.${handle}`);
-    } else if (productId) {
-      query = query.or(`product_id.eq.${productId},product_handle.eq.${productId}`);
-    } else if (handle) {
-      query = query.eq("product_handle", handle);
-    }
-
-    let { data, error } = await query;
-
-    // Fallback if is_active column hasn't been added via SQL migration yet
-    if (error && (error.code === "42703" || error.code === "PGRST204")) {
-      let fallbackQuery = supabase
-        .from("product_reviews")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (productId && handle) {
-        fallbackQuery = fallbackQuery.or(`product_id.eq.${productId},product_handle.eq.${handle}`);
-      } else if (productId) {
-        fallbackQuery = fallbackQuery.or(`product_id.eq.${productId},product_handle.eq.${productId}`);
-      } else if (handle) {
-        fallbackQuery = fallbackQuery.eq("product_handle", handle);
-      }
-
-      const fallbackRes = await fallbackQuery;
-      data = fallbackRes.data;
-      error = fallbackRes.error;
-    }
-
+      return query.overrideTypes<ProductReview[], { merge: false }>();
+    });
     if (error) {
       console.warn("GET /api/reviews Supabase error:", error.message);
       return NextResponse.json([], { headers: NO_STORE_HEADERS });
     }
-
-    const normalized = (data || [])
-      .filter((row) => allowInactive || row.is_active !== false)
-      .map((row) => ({
-        ...row,
-        is_active: row.is_active !== false,
-        created_at: row.created_at ?? "",
-        image_urls: getReviewImages(row),
-      }));
-
-    return NextResponse.json(normalized, { headers: NO_STORE_HEADERS });
+    const { rows, headers } = listPage(data ?? [], pagination, allowInactive ? NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS);
+    return NextResponse.json(rows.map((row) => ({
+      ...row,
+      is_active: row.is_active !== false,
+      created_at: row.created_at ?? "",
+      image_urls: getReviewImages(row),
+    })), { headers });
   } catch (error) {
     console.error("GET /api/reviews error:", error);
     if (forNotifications) {
@@ -300,7 +240,7 @@ export async function POST(req: NextRequest) {
     let { data, error } = await supabase
       .from("product_reviews")
       .insert([payloadWithActive])
-      .select()
+      .select("id,created_at")
       .single();
 
     // If is_active column is missing and visibility defaults to true, allow customer submission gracefully
@@ -317,7 +257,7 @@ export async function POST(req: NextRequest) {
       const retry = await supabase
         .from("product_reviews")
         .insert([basePayload])
-        .select()
+        .select("id,created_at")
         .single();
       data = retry.data;
       error = retry.error;
@@ -334,11 +274,11 @@ export async function POST(req: NextRequest) {
     const editToken = signReviewToken(data.id);
     revalidateReviewPaths(productHandle);
 
-    const reviewExcerpt = String(data.comment || "").trim().slice(0, 100);
+    const reviewExcerpt = String(basePayload.comment || "").trim().slice(0, 100);
     await sendAdminPushNotification({
       eventType: "reviews",
-      title: `Nouveau commentaire • ${data.author_name || "Client"}`,
-      body: `${data.rating}/5 ★ — ${reviewExcerpt || "Nouvel avis produit"}`,
+      title: `Nouveau commentaire • ${basePayload.author_name || "Client"}`,
+      body: `${basePayload.rating}/5 ★ — ${reviewExcerpt || "Nouvel avis produit"}`,
       icon: "https://teflook.com/logo-icon.png",
       badge: "https://teflook.com/logo-icon.png",
       url: "https://teflook.com/tl-k9x4m-control-7v2p/reviews",
@@ -351,10 +291,10 @@ export async function POST(req: NextRequest) {
       success: true,
       editToken,
       review: {
+        ...payloadWithActive,
         ...data,
-        is_active: data.is_active !== false,
         created_at: data.created_at || new Date().toISOString(),
-        image_urls: getReviewImages(data),
+        image_urls: imageUrls,
       },
     });
   } catch (error) {
@@ -458,12 +398,9 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const { data, error } = await supabase
-      .from("product_reviews")
-      .update(updates)
-      .eq("id", id)
-      .select()
-      .single();
+    const { data, error } = await withReviewProjection((columns) => supabase
+      .from("product_reviews").update(updates).eq("id", id)
+      .select(columns).single().overrideTypes<ProductReview, { merge: false }>());
 
     if (error) {
       if (error.code === "42703" || error.code === "PGRST204") {

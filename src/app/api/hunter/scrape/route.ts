@@ -1,3 +1,4 @@
+import { PublicRequestError, publicBody } from "@/lib/public-request";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { runProductHunterScan } from "@/lib/hunter-scraper";
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => null);
+    const body = await publicBody(req, 16 * 1024, (body) => body.json());
     const country = normalizeCountryCode(body?.country || "MA");
     const timeframe: HunterTimeframe =
       body?.timeframe === "24h" || body?.timeframe === "1m"
@@ -241,6 +242,10 @@ export async function POST(req: NextRequest) {
       { headers: NO_STORE_HEADERS }
     );
   } catch (err) {
+    if (err instanceof PublicRequestError) {
+      return NextResponse.json({ success: false, error: err.fr },
+        { status: err.status, headers: NO_STORE_HEADERS });
+    }
     console.error("POST /api/hunter/scrape error:", err);
     return NextResponse.json(
       {

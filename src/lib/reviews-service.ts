@@ -1,3 +1,5 @@
+import { fetchListPages } from "@/lib/list-pagination";
+
 export interface ProductReview {
   id: string;
   product_id: string;
@@ -145,7 +147,6 @@ export interface ProductRatingSummary {
 }
 
 export function calculateRatingSummary(reviews: ProductReview[]): ProductRatingSummary {
-  const total = reviews.length;
   const starCounts: Record<1 | 2 | 3 | 4 | 5, number> = {
     1: 0,
     2: 0,
@@ -154,6 +155,16 @@ export function calculateRatingSummary(reviews: ProductReview[]): ProductRatingS
     5: 0,
   };
 
+  for (const review of reviews) {
+    const star = Math.max(1, Math.min(5, Math.round(review.rating || 5))) as 1 | 2 | 3 | 4 | 5;
+    starCounts[star]++;
+  }
+  return summarizeRatingCounts(starCounts);
+}
+
+export function summarizeRatingCounts(starCounts: ProductRatingSummary["starCounts"]): ProductRatingSummary {
+  const { 1: one, 2: two, 3: three, 4: four, 5: five } = starCounts;
+  const total = one + two + three + four + five;
   if (total === 0) {
     return {
       averageRating: 0,
@@ -163,19 +174,8 @@ export function calculateRatingSummary(reviews: ProductReview[]): ProductRatingS
       recommendPercentage: 100,
     };
   }
-
-  let sum = 0;
-  let positiveCount = 0;
-
-  reviews.forEach((r) => {
-    const star = Math.max(1, Math.min(5, Math.round(r.rating || 5))) as 1 | 2 | 3 | 4 | 5;
-    starCounts[star] += 1;
-    sum += star;
-    if (star >= 4) {
-      positiveCount += 1;
-    }
-  });
-
+  const sum = one + 2 * two + 3 * three + 4 * four + 5 * five;
+  const positiveCount = four + five;
   const average = Number((sum / total).toFixed(1));
   const starPercentages: Record<1 | 2 | 3 | 4 | 5, number> = {
     1: Math.round((starCounts[1] / total) * 100),
@@ -205,14 +205,8 @@ export async function fetchReviewsByProduct(
     if (productId) params.set("productId", productId);
     if (handle) params.set("handle", handle);
 
-    const res = await fetch(`/api/reviews?${params.toString()}`);
-
-    if (!res.ok) {
-      return [];
-    }
-
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
+    const { rows } = await fetchListPages<ProductReview>(`/api/reviews?${params}`, (data) => Array.isArray(data) ? data : []);
+    return rows;
   } catch (error) {
     console.warn("fetchReviewsByProduct error:", error);
     return [];

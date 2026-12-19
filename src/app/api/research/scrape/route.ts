@@ -1,3 +1,4 @@
+import { PublicRequestError, publicBody } from "@/lib/public-request";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import {
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
   if (!auth.authorized) return auth.response;
 
   try {
-    const body = await req.json().catch(() => null);
+    const body = await publicBody(req, 16 * 1024, (body) => body.json());
     const market: ResearchTargetMarket =
       body?.market === "FR" ||
       body?.market === "MA" ||
@@ -65,6 +66,10 @@ export async function POST(req: NextRequest) {
       { headers: NO_STORE_HEADERS }
     );
   } catch (err) {
+    if (err instanceof PublicRequestError) {
+      return NextResponse.json({ success: false, error: err.fr },
+        { status: err.status, headers: NO_STORE_HEADERS });
+    }
     console.error("POST /api/research/scrape error:", err);
     return NextResponse.json(
       {

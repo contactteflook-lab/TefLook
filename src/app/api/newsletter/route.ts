@@ -1,3 +1,4 @@
+import { listPage, listPagination } from "@/lib/list-pagination";
 import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -21,6 +22,8 @@ const NO_STORE_HEADERS = {
   Expires: "0",
 };
 
+const LIST_COLUMNS = "id,email,status,source,created_at";
+
 function normalizeSubscriber(row: Record<string, any>): NewsletterSubscriber {
   return {
     id: String(row.id || row.email),
@@ -37,10 +40,11 @@ export async function GET(req: NextRequest) {
 
   try {
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from("newsletter_subscribers")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const pagination = listPagination(req.nextUrl.searchParams);
+    const read = (columns: string) => supabase.from("newsletter_subscribers").select(columns)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(pagination.from, pagination.to).overrideTypes<Record<string, unknown>[], { merge: false }>();
+    const { data, error } = await read(LIST_COLUMNS);
 
     if (error) {
       if (isSupabaseMissingTableError(error)) {
@@ -56,13 +60,8 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(
-      {
-        subscribers: (data || []).map(normalizeSubscriber),
-        needsMigration: false,
-      },
-      { headers: NO_STORE_HEADERS }
-    );
+    const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
+    return NextResponse.json({ subscribers: rows.map(normalizeSubscriber), needsMigration: false }, { headers });
   } catch (err) {
     console.error("GET /api/newsletter exception:", err);
     return NextResponse.json(
@@ -129,7 +128,7 @@ export async function PATCH(req: NextRequest) {
       .from("newsletter_subscribers")
       .update({ status })
       .eq("id", id)
-      .select("*")
+      .select(LIST_COLUMNS)
       .single();
 
     if (error) {

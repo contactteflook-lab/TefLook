@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canAccessBrandLab } from "@/lib/admin-brand-lab-access";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
-import { InvalidResearchImageError } from "@/lib/image-compress";
+import { IMAGE_UPLOAD_LIMIT, InvalidImageError } from "@/lib/image-compress";
+import { PublicRequestError, publicBody } from "@/lib/public-request";
 import { isResearchAssetId, isResearchRecordId, researchAssetIdFromUrl } from "@/lib/research-asset-id";
 
 type AssetStore = {
@@ -17,8 +18,8 @@ type AssetStore = {
   remove: (urls: string[], recordId: string) => Promise<string[]>;
 };
 
-const maxBytes = 5 * 1024 * 1024;
-const rasterTypes = new Set(["image/webp", "image/jpeg", "image/jpg", "image/png", "image/gif", "image/avif"]);
+const maxBytes = IMAGE_UPLOAD_LIMIT;
+const rasterTypes = new Set(["image/webp", "image/jpeg", "image/jpg", "image/png"]);
 
 function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -52,7 +53,7 @@ export function researchAssetHandlers(store: AssetStore) {
       return reply({ error: "L'image dépasse 5 Mo." }, 413);
     }
     try {
-      const form = await req.formData().catch(() => null);
+      const form = await publicBody(req, maxBytes + 64 * 1024, (body) => body.formData());
       const file = form?.get("file");
       const id = form?.get("researchId") ?? form?.get("entryId");
       if (!isResearchRecordId(id) || !(file instanceof File) || !file.size) {
@@ -60,7 +61,7 @@ export function researchAssetHandlers(store: AssetStore) {
       }
       if (file.size > maxBytes) return reply({ error: "L'image dépasse 5 Mo." }, 413);
       if (!rasterTypes.has(file.type)) {
-        return reply({ error: "Format non supporté. Utilisez WebP, JPG, PNG, GIF ou AVIF." }, 415);
+        return reply({ error: "Format non supporté. Utilisez WebP, JPG, PNG." }, 415);
       }
       const db = store.getDb();
       const record = await readRecord(db, id);
@@ -89,7 +90,8 @@ export function researchAssetHandlers(store: AssetStore) {
         throw error;
       }
     } catch (error) {
-      if (error instanceof InvalidResearchImageError) return reply({ error: error.message }, 415);
+      if (error instanceof PublicRequestError) return reply({ error: error.fr }, error.status);
+      if (error instanceof InvalidImageError) return reply({ error: error.message }, 415);
       console.error("Research image upload failed", error);
       return reply({ error: "Erreur lors de l'envoi de l'image." }, 500);
     }

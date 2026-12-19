@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchListPages } from "@/lib/list-pagination";
+
 import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -135,10 +137,11 @@ export default function AdminDesignHubPage() {
   const loadAssets = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/design-hub", { cache: "no-store" });
-      const json = await res.json().catch(() => ({}));
-      setAssets(Array.isArray(json?.assets) ? json.assets : []);
-      setNeedsMigration(Boolean(json?.needsMigration));
+      const { rows, payload } = await fetchListPages<BrandDesignAsset, { assets: BrandDesignAsset[]; needsMigration?: boolean }>(
+        "/api/admin/design-hub", (data) => data.assets ?? [], { cache: "no-store" },
+      );
+      setAssets(rows);
+      setNeedsMigration(Boolean(payload.needsMigration));
     } catch {
       showToast("Erreur lors du chargement Design Hub.", "error");
     } finally {
@@ -165,7 +168,16 @@ export default function AdminDesignHubPage() {
     setModalOpen(true);
   }
 
-  function openEditModal(asset: BrandDesignAsset) {
+  async function openEditModal(asset: BrandDesignAsset) {
+    try {
+      const response = await fetch(`/api/admin/design-hub?id=${encodeURIComponent(asset.id)}`, { cache: "no-store" });
+      const detail = await response.json();
+      if (!response.ok || !detail.asset) throw new Error();
+      asset = detail.asset;
+    } catch {
+      showToast("Impossible de charger les détails de cet élément.", "error");
+      return;
+    }
     setEditingAsset(asset);
     setForm({
       category_tab: asset.category_tab,

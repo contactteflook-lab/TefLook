@@ -1,3 +1,6 @@
+import { quotePostgrest } from "@/lib/list-pagination";
+import { publicBody, PublicRequestError } from "@/lib/public-request";
+import { RESTORE_MAX_BYTES, RESTORE_MAX_ROWS } from "@/lib/data-transfer";
 import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -33,15 +36,146 @@ function getDbClient(req: NextRequest) {
   >;
 }
 
-async function selectImportTable(
-  db: ReturnType<typeof createServiceRoleSupabaseClient>,
-  table: string
+const EXPORT_PAGE_SIZE = 100;
+const LOOKUP_PAGE_SIZE = 500;
+const WRITE_BATCH_SIZE = 25;
+type BackupDb = ReturnType<typeof createServiceRoleSupabaseClient>;
+
+async function* readTable(
+  db: BackupDb, table: string, columns: string, pageSize: number, signal: AbortSignal,
+  filter?: { inIds?: string[]; match?: string },
 ) {
-  const { data, error } = await db.from(table).select("*");
-  if (error || !Array.isArray(data)) {
-    throw new Error(`Impossible de lire la table ${table}.`, { cause: error });
+  let after: string | undefined;
+  for (;;) {
+    signal.throwIfAborted();
+    let query = db.from(table).select(columns).order("id").range(0, pageSize - 1);
+    if (filter?.inIds) query = query.in("id", filter.inIds);
+    if (filter?.match) query = query.or(filter.match);
+    if (after !== undefined) query = query.gt("id", after);
+    const { data, error } = await query.abortSignal(signal);
+    if (error || !Array.isArray(data)) {
+      throw new Error(`Impossible de lire la table ${table}.`, { cause: error });
+    }
+    if (data.length === 0) return;
+    yield data as Record<string, any>[];
+    after = String((data[data.length - 1] as unknown as { id: string }).id);
   }
-  return data;
+}
+
+function importLookup(ids: Set<string>, column: string, values: Set<string>) {
+  const filters = [
+    ...[...ids].filter(Boolean).map((id) => `id.eq.${quotePostgrest(id)}`),
+    ...[...values].filter((value) => value.length > 0 && value.length <= 200)
+      .map((value) => `${column}.ilike.${quotePostgrest(`%${value.replace(/[\\%_*]/g, "\\$&")}%`)}`),
+  ];
+  return filters.length > 0 && filters.join(",").length <= 6_000 ? { match: filters.join(",") } : undefined;
+}
+
+function streamBackup(db: BackupDb, tables: readonly (readonly [string, string, boolean])[], parentSignal: AbortSignal) {
+  const abort = new AbortController();
+  const signal = AbortSignal.any([parentSignal, abort.signal]);
+  async function* snapshot() {
+    const counts: Record<string, number> = {};
+    yield `{"exportedAt":${JSON.stringify(new Date().toISOString())},"version":"1.0","tables":{`;
+    let tableSeparator = "";
+    for (const [key, table] of tables) {
+      yield tableSeparator + JSON.stringify(key) + ":[";
+      tableSeparator = ",";
+      let count = 0;
+      for await (const page of readTable(db, table, "*", EXPORT_PAGE_SIZE, signal)) {
+        for (const row of page) {
+          yield (count ? "," : "") + JSON.stringify(row);
+          count++;
+        }
+      }
+      counts[key] = count;
+      yield "]";
+    }
+    yield '},"counts":' + JSON.stringify(counts) + "}";
+  }
+
+  const chunks = snapshot();
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { value, done } = await chunks.next();
+        if (done) controller.close();
+        else controller.enqueue(encoder.encode(value));
+      } catch (error) {
+        console.error("Admin backup stream failed:", error);
+        controller.error(error);
+      }
+    },
+    async cancel() {
+      abort.abort();
+      await chunks.return(undefined);
+    },
+  });
+}
+
+type QueuedWrite = {
+  row: Record<string, unknown>;
+  line: number;
+  updated: boolean;
+  keys: string[];
+  onSuccess?: () => void;
+  matchId?: string;
+  compatibilityRow?: Record<string, unknown>;
+};
+
+function importWriter(db: BackupDb, signal: AbortSignal, table: string, onResult: (write: QueuedWrite, error?: string) => void) {
+  let pending: QueuedWrite[] = [];
+  let pendingKeys = new Set<string>();
+  let lastSignature = "";
+
+  async function writeBatch(batch: QueuedWrite[], kind: "insert" | "id" | "email" | "patch") {
+    const relation = db.from(table);
+    const payloads = batch.map(({ row }) => row);
+    let result = await (kind === "patch"
+      ? relation.update(payloads[0]).in("id", batch.map((write) => write.matchId!))
+      : kind === "insert" ? relation.insert(payloads, { defaultToNull: false })
+      : relation.upsert(payloads, { onConflict: kind, defaultToNull: false })).abortSignal(signal);
+
+    if (result.error && batch[0].compatibilityRow && ["42703", "PGRST204"].includes(result.error.code)) {
+      const compatible = db.from(table);
+      const rows = batch.map((write) => write.compatibilityRow!);
+      result = await (kind === "insert" ? compatible.insert(rows, { defaultToNull: false })
+        : compatible.upsert(rows, { onConflict: "id", defaultToNull: false })).abortSignal(signal);
+    }
+    if (result.error && batch.length > 1 && [ "22", "23" ].includes(result.error.code.slice(0, 2))) {
+      const middle = Math.floor(batch.length / 2);
+      await writeBatch(batch.slice(0, middle), kind);
+      await writeBatch(batch.slice(middle), kind);
+      return;
+    }
+    for (const write of batch) onResult(write, result.error?.message);
+  }
+
+  let pendingKind: "insert" | "id" | "email" | "patch";
+  async function flush() {
+    if (!pending.length) return;
+    const batch = pending;
+    pending = [];
+    pendingKeys = new Set();
+    await writeBatch(batch, pendingKind);
+  }
+
+  return {
+    flush,
+    async settleMatching(keys: string[]) {
+      if (keys.some((key) => pendingKeys.has(key))) await flush();
+    },
+    async add(kind: "insert" | "id" | "email" | "patch", write: QueuedWrite) {
+      const signature = kind + ":" + (kind === "patch" ? JSON.stringify(write.row) : Object.keys(write.row).sort().join(","));
+      if (lastSignature !== signature || pending.length === WRITE_BATCH_SIZE ||
+          write.keys.some((key) => pendingKeys.has(key))) await flush();
+      pendingKind = kind;
+      lastSignature = signature;
+      pending.push(write);
+      for (const key of write.keys) pendingKeys.add(key);
+    },
+  };
 }
 
 export async function GET(req: NextRequest) {
@@ -80,17 +214,19 @@ export async function GET(req: NextRequest) {
     if (entityOnly && !permitted.length) {
       return NextResponse.json({ error: "Permission insuffisante pour cet export." }, { status: 403, headers: NO_STORE_HEADERS });
     }
-    const results = await Promise.all(permitted
-      .map(async ([key, table]) => ({
-        key, table,
-        result: await (countsOnly
-          ? db.from(table).select("*", { count: "exact", head: true })
-          : db.from(table).select("*")),
-      })));
-    const failures = results.filter(({ result }) => result.error ||
-      (countsOnly ? typeof result.count !== "number" : !Array.isArray(result.data)));
+    if (!countsOnly) {
+      return new Response(streamBackup(db, permitted, req.signal), {
+        headers: { ...NO_STORE_HEADERS, "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
+
+    const results = await Promise.all(permitted.map(async ([key, table]) => ({
+      key, table,
+      result: await db.from(table).select("id", { count: "exact", head: true }).abortSignal(req.signal),
+    })));
+    const failures = results.filter(({ result }) => result.error || typeof result.count !== "number");
     if (failures.length) {
-      console.error("Admin backup table queries failed", failures.map(({ table, result }) => ({
+      console.error("Admin backup count queries failed", failures.map(({ table, result }) => ({
         table, code: result.error?.code,
       })));
       return NextResponse.json({
@@ -98,20 +234,9 @@ export async function GET(req: NextRequest) {
         failedTables: failures.map(({ table }) => table),
       }, { status: 500, headers: NO_STORE_HEADERS });
     }
-    const counts = Object.fromEntries(results.map(({ key, result }) => [
-      key, countsOnly ? result.count : result.data!.length,
-    ]));
-    if (countsOnly) return NextResponse.json({ counts }, { headers: NO_STORE_HEADERS });
-
-    return NextResponse.json(
-      {
-        exportedAt: new Date().toISOString(),
-        version: "1.0",
-        counts,
-        tables: Object.fromEntries(results.map(({ key, result }) => [key, result.data])),
-      },
-      { headers: NO_STORE_HEADERS }
-    );
+    return NextResponse.json({
+      counts: Object.fromEntries(results.map(({ key, result }) => [key, result.count])),
+    }, { headers: NO_STORE_HEADERS });
   } catch (err) {
     console.error("GET /api/admin/data-backup error:", err);
     return NextResponse.json(
@@ -126,19 +251,25 @@ export async function POST(req: NextRequest) {
   if (!auth.authorized) return auth.response;
 
   try {
-    const body = await req.json().catch(() => null);
+    const body = await publicBody(req, RESTORE_MAX_BYTES, (request) => request.json());
     const entity = body?.entity as TransferEntity;
     const mode = (body?.mode === "insert_only" ? "insert_only" : "upsert") as ImportMode;
     const rows: Record<string, any>[] = Array.isArray(body?.rows) ? body.rows : [];
 
     if (
       !["orders", "products", "reviews", "faqs", "newsletter"].includes(entity) ||
-      rows.length === 0
+      rows.length === 0 ||
+      rows.some((row) => !row || typeof row !== "object" || Array.isArray(row))
     ) {
       return NextResponse.json(
         { error: "Entité ou lignes d'importation invalides." },
         { status: 400, headers: NO_STORE_HEADERS }
       );
+    }
+
+    if (rows.length > RESTORE_MAX_ROWS) {
+      return NextResponse.json({ error: `Maximum ${RESTORE_MAX_ROWS} lignes par lot d'importation.` },
+        { status: 400, headers: NO_STORE_HEADERS });
     }
 
     // Enforce granular RBAC permission per imported entity
@@ -166,81 +297,100 @@ export async function POST(req: NextRequest) {
     let skippedCount = 0;
     const errors: string[] = [];
 
+    const signal = req.signal;
+    const writerFor = (table: string) => importWriter(db, signal, table, (write, error) => {
+      if (error) errors.push(`Ligne ${write.line}: ${error}`);
+      else {
+        if (write.updated) updatedCount++;
+        else insertedCount++;
+        write.onSuccess?.();
+      }
+    });
+
     if (entity === "orders") {
-      const existingOrders = await selectImportTable(db, "orders");
-      const existingById = new Map<string, any>();
-      for (const o of existingOrders) {
-        existingById.set(String(o.id), o);
+      const writer = writerFor("orders");
+      const existingIds = new Set<string>();
+      const suffixes = new Set(rows.map((row) => String(row.id || "").trim().toLowerCase())
+        .filter((id) => /^[a-z0-9-]{8}$/.test(id)));
+      const matches = new Map<string, string | null>();
+      const wanted = new Set(rows.map((row) => String(row.id || "").trim()).filter(Boolean));
+      if (wanted.size) {
+        const { data, error } = await db.from("orders").select("id").in("id", [...wanted]).abortSignal(signal);
+        if (error) throw new Error("Impossible de rechercher les commandes à restaurer.", { cause: error });
+        for (const { id } of data ?? []) existingIds.add(String(id));
+      }
+      const pendingSuffixes = [...suffixes].filter((suffix) => !existingIds.has(suffix));
+      if (pendingSuffixes.length) {
+        const patterns = pendingSuffixes.map((suffix) => `id.ilike.*${suffix}`).join(",");
+        let offset = 0;
+        for (;;) {
+          const { data, error } = await db.from("orders").select("id").or(patterns).order("id")
+            .range(offset, offset + LOOKUP_PAGE_SIZE - 1).abortSignal(signal);
+          if (error) throw new Error("Impossible de rechercher les références courtes.", { cause: error });
+          if (!data?.length) break;
+          for (const { id: value } of data) {
+            const id = String(value);
+            const suffix = id.slice(-8).toLowerCase();
+            matches.set(suffix, matches.has(suffix) ? null : id);
+          }
+          offset += data.length;
+        }
       }
 
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
+      for (const [index, r] of rows.entries()) {
         const rawId = String(r.id || "").trim();
-        let matched = rawId ? existingById.get(rawId) : null;
-        if (!matched && rawId) {
-          // Allow matching by last 8 characters (when CSV uses short #ID)
-          const cleanSuffix = rawId.toLowerCase();
-          for (const [k, v] of existingById.entries()) {
-            if (k.toLowerCase().endsWith(cleanSuffix)) {
-              matched = v;
-              break;
-            }
-          }
-        }
-
-        if (matched) {
-          if (mode === "insert_only") {
-            skippedCount += 1;
-            continue;
-          }
+        const suffix = rawId.toLowerCase();
+        const match = matches.get(suffix);
+        const id = existingIds.has(rawId) ? rawId : match ?? rawId;
+        await writer.settleMatching([id]);
+        if (existingIds.has(rawId) || match) {
           const patch: Record<string, unknown> = {};
           if (r.status) patch.status = r.status;
           if (r.notes) patch.notes = r.notes;
           if (r.customer_city) patch.customer_city = r.customer_city;
           if (r.customer_address) patch.customer_address = r.customer_address;
-          if (Object.keys(patch).length === 0) {
-            skippedCount += 1;
+          if (mode === "insert_only" || !Object.keys(patch).length) {
+            skippedCount++;
             continue;
           }
-          const { error } = await db
-            .from("orders")
-            .update(patch)
-            .eq("id", matched.id);
-          if (error) errors.push(`Ligne ${i + 1}: ${error.message}`);
-          else updatedCount += 1;
+          await writer.add("patch", { row: patch, line: index + 1, updated: true, keys: [id], matchId: id });
+        } else if (match === null) {
+          errors.push(`Ligne ${index + 1}: référence courte ambiguë.`);
+        } else if (!r.customer_name || !r.customer_phone) {
+          skippedCount++;
         } else {
-          if (!r.customer_name || !r.customer_phone) {
-            skippedCount += 1;
-            continue;
-          }
-          const newId = rawId || `cod-imp-${Date.now()}-${i}`;
-          const { error } = await db.from("orders").insert([
-            {
+          const newId = rawId || `cod-imp-${crypto.randomUUID()}`;
+          await writer.add("insert", {
+            row: {
               id: newId,
-              customer_name: r.customer_name,
-              customer_phone: r.customer_phone,
-              customer_city: r.customer_city || "Maroc",
-              customer_address: r.customer_address || "",
-              total_mad: Number(r.total_mad) || 0,
-              status: r.status || "pending",
-              notes: r.notes || "",
+              customer_name: r.customer_name, customer_phone: r.customer_phone,
+              customer_city: r.customer_city || "Maroc", customer_address: r.customer_address || "",
+              total_mad: Number(r.total_mad) || 0, status: r.status || "pending", notes: r.notes || "",
               items: Array.isArray(r.items) ? r.items : [],
             },
-          ]);
-          if (error) errors.push(`Ligne ${i + 1}: ${error.message}`);
-          else insertedCount += 1;
+            line: index + 1, updated: false, keys: [newId], onSuccess: () => existingIds.add(newId),
+          });
         }
       }
+      await writer.flush();
 
       try {
         revalidatePath(ADMIN_ORDERS_PATH);
       } catch {}
     } else if (entity === "products") {
-      const existingProducts = await selectImportTable(db, "products");
-      const existingIds = new Set(existingProducts.map((p) => String(p.id)));
+      const writer = writerFor("products");
+      const existingIds = new Set<string>();
       const idBySku = new Map<string, string>();
-      for (const p of existingProducts) {
-        if (p.sku) idBySku.set(String(p.sku).trim().toLowerCase(), String(p.id));
+      const wantedIds = new Set(rows.map((row) => String(row.id || "").trim()));
+      const wantedSkus = new Set(rows.map((row) => String(row.sku || "").trim().toLowerCase()).filter(Boolean));
+      const lookup = importLookup(wantedIds, "sku", wantedSkus);
+      for await (const page of readTable(db, "products", "id,sku", LOOKUP_PAGE_SIZE, signal, lookup)) {
+        for (const product of page) {
+          const id = String(product.id);
+          const sku = String(product.sku || "").trim().toLowerCase();
+          if (wantedIds.has(id) || wantedSkus.has(sku)) existingIds.add(id);
+          if (wantedSkus.has(sku)) idBySku.set(sku, id);
+        }
       }
 
       for (let i = 0; i < rows.length; i++) {
@@ -249,7 +399,8 @@ export async function POST(req: NextRequest) {
         const resolvedId =
           (r.id ? String(r.id).trim() : "") ||
           (skuKey && idBySku.get(skuKey)) ||
-          `prod-imp-${Date.now()}-${i}`;
+          `prod-imp-${crypto.randomUUID()}`;
+        await writer.settleMatching([resolvedId, skuKey]);
         const exists = existingIds.has(resolvedId);
 
         if (exists && mode === "insert_only") {
@@ -285,26 +436,16 @@ export async function POST(req: NextRequest) {
           updated_at: new Date().toISOString(),
         };
 
-        let { error } = await db
-          .from("products")
-          .upsert(payload, { onConflict: "id" });
-
-        if (error && (error.code === "42703" || error.code === "PGRST204")) {
-          const { category_slugs: _cs, title_ar: _ta, updated_at: _up, ...compat } = payload;
-          const retry = await db
-            .from("products")
-            .upsert(compat, { onConflict: "id" });
-          error = retry.error;
-        }
-
-        if (error) {
-          errors.push(`Ligne ${i + 1} (${r.title}): ${error.message}`);
-        } else if (exists) {
-          updatedCount += 1;
-        } else {
-          insertedCount += 1;
-        }
+        const { category_slugs: _cs, title_ar: _ta, updated_at: _up, ...compat } = payload;
+        await writer.add(mode === "insert_only" ? "insert" : "id", {
+          row: payload, line: i + 1, updated: exists, keys: [resolvedId, skuKey].filter(Boolean),
+          compatibilityRow: compat, onSuccess: () => {
+            existingIds.add(resolvedId);
+            if (skuKey) idBySku.set(skuKey, resolvedId);
+          },
+        });
       }
+      await writer.flush();
 
       revalidateStorefrontTag(CACHE_TAGS.products);
       revalidateStorefrontTag(CACHE_TAGS.categories);
@@ -313,26 +454,33 @@ export async function POST(req: NextRequest) {
         revalidatePath(ADMIN_PRODUCTS_PATH);
       } catch {}
     } else if (entity === "reviews") {
-      const existingReviews = await selectImportTable(db, "product_reviews");
-      const existingIds = new Set(existingReviews.map((rv) => String(rv.id)));
-      const existingSigSet = new Set(
-        existingReviews.map(
-          (rv) =>
-            `${String(rv.product_id || "").toLowerCase()}::${String(
-              rv.author_name || ""
-            ).toLowerCase()}::${String(rv.comment || "").trim().toLowerCase()}`
-        )
-      );
+      const writer = writerFor("product_reviews");
+      const reviewSignature = (row: Record<string, unknown>) => `${String(row.product_id || "").toLowerCase()}::${String(row.author_name || "").toLowerCase()}::${String(row.comment || "").trim().toLowerCase()}`;
+      const wantedIds = new Set(rows.map((row) => String(row.id || "")).filter(Boolean));
+      const wantedSignatures = new Set(mode === "insert_only" ? rows.map(reviewSignature) : []);
+      const existingIds = new Set<string>();
+      const signatures = new Set<string>();
+      if (wantedIds.size || wantedSignatures.size) {
+        const lookup = wantedSignatures.size ? undefined : { inIds: [...wantedIds] };
+        for await (const page of readTable(db, "product_reviews", "id,product_id,author_name,comment", LOOKUP_PAGE_SIZE, signal, lookup)) {
+          for (const row of page) {
+            const id = String(row.id);
+            if (wantedIds.has(id)) existingIds.add(id);
+            const signature = reviewSignature(row);
+            if (wantedSignatures.has(signature)) signatures.add(signature);
+          }
+        }
+      }
 
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        const sig = `${String(r.product_id || "").toLowerCase()}::${String(
-          r.author_name || ""
-        ).toLowerCase()}::${String(r.comment || "").trim().toLowerCase()}`;
-        const hasIdMatch = Boolean(r.id && existingIds.has(String(r.id)));
-
-        if ((hasIdMatch || existingSigSet.has(sig)) && mode === "insert_only") {
-          skippedCount += 1;
+        const sig = reviewSignature(r);
+        const id = String(r.id || "");
+        const keys = [id, sig].filter(Boolean);
+        await writer.settleMatching(keys);
+        const hasIdMatch = Boolean(id && existingIds.has(id));
+        if (mode === "insert_only" && (hasIdMatch || signatures.has(sig))) {
+          skippedCount++;
           continue;
         }
 
@@ -348,22 +496,15 @@ export async function POST(req: NextRequest) {
           is_active: r.is_active !== false,
         };
 
-        const res = hasIdMatch
-          ? await db
-              .from("product_reviews")
-              .update(payload)
-              .eq("id", String(r.id))
-          : await db.from("product_reviews").insert([payload]);
-
-        if (res.error) {
-          errors.push(`Ligne ${i + 1}: ${res.error.message}`);
-        } else if (hasIdMatch) {
-          updatedCount += 1;
-        } else {
-          insertedCount += 1;
-          existingSigSet.add(sig);
-        }
+        await writer.add(hasIdMatch ? "id" : "insert", {
+          row: payload, line: i + 1, updated: hasIdMatch, keys, matchId: id,
+          onSuccess: () => {
+            if (id) existingIds.add(id);
+            signatures.add(sig);
+          },
+        });
       }
+      await writer.flush();
 
       revalidateStorefrontTag(CACHE_TAGS.reviews);
       revalidateStorefrontTag(CACHE_TAGS.products);
@@ -372,28 +513,33 @@ export async function POST(req: NextRequest) {
         revalidatePath(ADMIN_REVIEWS_PATH);
       } catch {}
     } else if (entity === "faqs") {
-      const existingFaqs = await selectImportTable(db, "faqs");
-      const existingIds = new Set(existingFaqs.map((f) => String(f.id)));
-      const existingQuestions = new Set(
-        existingFaqs.map(
-          (f) =>
-            `${String(f.scope || "home")}::${String(
-              f.product_id || ""
-            )}::${String(f.question_fr || "").trim().toLowerCase()}`
-        )
-      );
+      const writer = writerFor("faqs");
+      const faqSignature = (row: Record<string, unknown>) => `${row.scope || "home"}::${row.product_id || ""}::${String(row.question_fr || "").trim().toLowerCase()}`;
+      const wantedIds = new Set(rows.map((row) => String(row.id || "")).filter(Boolean));
+      const wantedSignatures = new Set(mode === "insert_only" ? rows.map(faqSignature) : []);
+      const existingIds = new Set<string>();
+      const signatures = new Set<string>();
+      if (wantedIds.size || wantedSignatures.size) {
+        const lookup = wantedSignatures.size ? undefined : { inIds: [...wantedIds] };
+        for await (const page of readTable(db, "faqs", "id,scope,product_id,question_fr", LOOKUP_PAGE_SIZE, signal, lookup)) {
+          for (const row of page) {
+            const id = String(row.id);
+            if (wantedIds.has(id)) existingIds.add(id);
+            const signature = faqSignature(row);
+            if (wantedSignatures.has(signature)) signatures.add(signature);
+          }
+        }
+      }
 
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        const qSig = `${r.scope || "home"}::${r.product_id || ""}::${String(
-          r.question_fr || ""
-        )
-          .trim()
-          .toLowerCase()}`;
-        const hasIdMatch = Boolean(r.id && existingIds.has(String(r.id)));
-
-        if ((hasIdMatch || existingQuestions.has(qSig)) && mode === "insert_only") {
-          skippedCount += 1;
+        const qSig = faqSignature(r);
+        const id = String(r.id || "");
+        const keys = [id, qSig].filter(Boolean);
+        await writer.settleMatching(keys);
+        const hasIdMatch = Boolean(id && existingIds.has(id));
+        if (mode === "insert_only" && (hasIdMatch || signatures.has(qSig))) {
+          skippedCount++;
           continue;
         }
 
@@ -411,19 +557,15 @@ export async function POST(req: NextRequest) {
           updated_at: new Date().toISOString(),
         };
 
-        const res = hasIdMatch
-          ? await db.from("faqs").update(payload).eq("id", String(r.id))
-          : await db.from("faqs").insert([payload]);
-
-        if (res.error) {
-          errors.push(`Ligne ${i + 1}: ${res.error.message}`);
-        } else if (hasIdMatch) {
-          updatedCount += 1;
-        } else {
-          insertedCount += 1;
-          existingQuestions.add(qSig);
-        }
+        await writer.add(hasIdMatch ? "id" : "insert", {
+          row: payload, line: i + 1, updated: hasIdMatch, keys, matchId: id,
+          onSuccess: () => {
+            if (id) existingIds.add(id);
+            signatures.add(qSig);
+          },
+        });
       }
+      await writer.flush();
 
       revalidateStorefrontTag(CACHE_TAGS.faqs);
       revalidateAllCatalogPaths();
@@ -431,42 +573,28 @@ export async function POST(req: NextRequest) {
         revalidatePath(ADMIN_FAQS_PATH);
       } catch {}
     } else if (entity === "newsletter") {
-      const existingSubs = await selectImportTable(db, "newsletter_subscribers");
-      const existingEmails = new Set(
-        existingSubs.map((s) => String(s.email || "").trim().toLowerCase())
-      );
-
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        const email = String(r.email || "").trim().toLowerCase();
-        if (!email) {
-          skippedCount += 1;
-          continue;
-        }
+      const writer = writerFor("newsletter_subscribers");
+      const emailOf = (row: Record<string, unknown>) => String(row.email || "").trim().toLowerCase();
+      const emails = [...new Set(rows.map(emailOf).filter(Boolean))];
+      const { data, error } = emails.length
+        ? await db.from("newsletter_subscribers").select("email").in("email", emails).abortSignal(signal)
+        : { data: [], error: null };
+      if (error) throw new Error("Impossible de rechercher les inscrits à restaurer.", { cause: error });
+      const existingEmails = new Set((data ?? []).map(emailOf));
+      for (const [index, r] of rows.entries()) {
+        const email = emailOf(r);
+        await writer.settleMatching([email]);
         const exists = existingEmails.has(email);
-        if (exists && mode === "insert_only") {
-          skippedCount += 1;
+        if (!email || (exists && mode === "insert_only")) {
+          skippedCount++;
           continue;
         }
-
-        const { error } = await db.from("newsletter_subscribers").upsert(
-          {
-            email,
-            source: r.source || "footer",
-            status: r.status === "unsubscribed" ? "unsubscribed" : "active",
-          },
-          { onConflict: "email" }
-        );
-
-        if (error) {
-          errors.push(`Ligne ${i + 1} (${email}): ${error.message}`);
-        } else if (exists) {
-          updatedCount += 1;
-        } else {
-          insertedCount += 1;
-          existingEmails.add(email);
-        }
+        await writer.add(mode === "insert_only" ? "insert" : "email", {
+          row: { email, source: r.source || "footer", status: r.status === "unsubscribed" ? "unsubscribed" : "active" },
+          line: index + 1, updated: exists, keys: [email], onSuccess: () => existingEmails.add(email),
+        });
       }
+      await writer.flush();
 
       try {
         revalidatePath(ADMIN_NEWSLETTER_PATH);
@@ -484,6 +612,10 @@ export async function POST(req: NextRequest) {
       { headers: NO_STORE_HEADERS }
     );
   } catch (err) {
+    if (err instanceof PublicRequestError) {
+      return NextResponse.json({ error: err.status === 413 ? "Lot d'importation trop volumineux (2 Mo maximum)." : err.fr },
+        { status: err.status, headers: NO_STORE_HEADERS });
+    }
     console.error("POST /api/admin/data-backup error:", err);
     return NextResponse.json(
       {

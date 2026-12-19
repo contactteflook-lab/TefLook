@@ -1,3 +1,4 @@
+import { createSerpBudget, MAX_SYNTHESIS_CHARS, MAX_SYNTHESIS_TOKENS, scanKeywords } from "@/lib/research-scan-budget";
 import { TEFLOOK_MATRIX_PROMPT } from "@/lib/teflook-age-matrix";
 import { GoogleGenAI } from "@google/genai";
 import {
@@ -100,28 +101,11 @@ function mapTimeframeToTbs(tf: HunterTimeframe): string {
   }
 }
 
-async function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  label: string
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`${label} : délai dépassé (${Math.round(timeoutMs / 1000)}s)`));
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([promise, timeoutPromise]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 async function fetchSerpApiWithKeyRotation(
   keys: string[],
   startIndex: number,
-  queryParams: Record<string, string>
+  queryParams: Record<string, string>,
+  fetchJson: ReturnType<typeof createSerpBudget>,
 ): Promise<{ data: any | null; nextKeyIndex: number; timedOut?: boolean }> {
   if (keys.length === 0) return { data: null, nextKeyIndex: 0 };
 
@@ -134,20 +118,9 @@ async function fetchSerpApiWithKeyRotation(
       api_key: apiKey,
     });
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
-        signal: controller.signal,
-        cache: "no-store",
-      });
-
-      if (res.status === 401 || res.status === 403 || res.status === 429) {
-        continue;
-      }
-      if (!res.ok) continue;
-
-      const json = await res.json();
+      const json = await fetchJson(`https://serpapi.com/search.json?${params}`, 8_000);
+      if (!json) continue;
       if (json?.error && /quota|rate|invalid|limit/i.test(String(json.error))) {
         continue;
       }
@@ -155,13 +128,11 @@ async function fetchSerpApiWithKeyRotation(
     } catch (err) {
       const isAbort =
         err instanceof Error &&
-        (err.name === "AbortError" || /abort/i.test(err.message));
+        (err.name === "AbortError" || err.name === "TimeoutError" || /abort/i.test(err.message));
       if (attempt === maxAttempts - 1 && isAbort) {
         return { data: null, nextKeyIndex: (idx + 1) % keys.length, timedOut: true };
       }
       continue;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -202,12 +173,11 @@ export async function runProductHunterScan(params: {
       : "7j";
   const nicheMode: HunterNicheMode = params.nicheMode || "mixed";
 
-  const userKeywords = Array.from(
-    new Set((params.keywords || []).map((k) => k.trim()).filter(Boolean))
-  ).slice(0, 5);
+  const userKeywords = scanKeywords(params.keywords || []);
   const autonomousMode = userKeywords.length === 0;
 
   const serpKeys = getSerpApiKeys();
+  const fetchSerpJson = createSerpBudget(28);
   const geminiKey = getGeminiResearchKey();
   const notices: string[] = [];
 
@@ -235,7 +205,7 @@ export async function runProductHunterScan(params: {
         geo: trendsGeo,
         hours: trendingHours,
         hl: "fr",
-      });
+      }, fetchSerpJson);
 
       if (trendingRes.data) {
         serpapiUsed = true;
@@ -243,7 +213,7 @@ export async function runProductHunterScan(params: {
           ? trendingRes.data.trending_searches
           : [];
         for (const item of rawTrending.slice(0, 5)) {
-          const kw = String(item?.query || "").trim();
+          const kw = String(item?.query || "").trim().slice(0, 160);
           if (!kw) continue;
           if (!discoveredTrends.some((d) => d.keyword.toLowerCase() === kw.toLowerCase())) {
             discoveredTrends.push({
@@ -311,28 +281,28 @@ export async function runProductHunterScan(params: {
                 hl: "fr",
                 tbs: googleTbs,
                 num: "6",
-              }),
+              }, fetchSerpJson),
               fetchSerpApiWithKeyRotation(serpKeys, baseKeyIdx + 1, {
                 engine: "google_trends",
                 q: kw,
                 geo: trendsGeo,
                 date: trendsDate,
                 data_type: "TIMESERIES",
-              }),
+              }, fetchSerpJson),
               fetchSerpApiWithKeyRotation(serpKeys, baseKeyIdx, {
                 engine: "google_trends",
                 q: kw,
                 geo: trendsGeo,
                 date: trendsDate,
                 data_type: "GEO_MAP_DATA",
-              }),
+              }, fetchSerpJson),
               fetchSerpApiWithKeyRotation(serpKeys, baseKeyIdx + 1, {
                 engine: "google_trends",
                 q: kw,
                 geo: trendsGeo,
                 date: trendsDate,
                 data_type: "RELATED_QUERIES",
-              }),
+              }, fetchSerpJson),
             ]);
 
           const organic: Array<{ title: string; url: string; snippet: string }> = [];
@@ -349,7 +319,7 @@ export async function runProductHunterScan(params: {
                   organic.push({
                     title: String(r.title || r.displayed_link || kw),
                     url: String(r.link),
-                    snippet: String(r.snippet || ""),
+                    snippet: String(r.snippet || "").slice(0, 500),
                   });
                 }
               }
@@ -363,7 +333,7 @@ export async function runProductHunterScan(params: {
             const timeline = td?.interest_over_time?.timeline_data;
             if (Array.isArray(timeline) && timeline.length > 0) {
               serpapiUsed = true;
-              const vals = timeline
+              const vals = timeline.slice(0, 600)
                 .map((pt: any) => Number(pt?.values?.[0]?.extracted_value ?? 0))
                 .filter((n: number) => Number.isFinite(n));
               if (vals.length > 0) trendsPeak = Math.max(...vals);
@@ -621,6 +591,7 @@ export async function runProductHunterScan(params: {
         )
       );
 
+      const geminiDeadline = AbortSignal.timeout(25_000);
       let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
         null;
       let lastErr: unknown = null;
@@ -628,20 +599,17 @@ export async function runProductHunterScan(params: {
       let usedGrounding = false;
 
       // Attempt 1: Google Search Grounding (auto-fallback across models on 503/429/404/timeout)
-      for (const modelName of modelCandidates) {
+      for (const modelName of modelCandidates.slice(0, 3)) {
+        if (geminiDeadline.aborted) break;
         try {
-          response = await withTimeout(
-            ai.models.generateContent({
-              model: modelName,
-              contents: prompt,
-              config: {
-                tools: [{ googleSearch: {} }],
-                temperature: 0.35,
-              },
-            }),
-            8000,
-            `Gemini Grounding (${modelName})`
-          );
+          response = await ai.models.generateContent({
+            model: modelName, contents: prompt,
+            config: {
+              tools: [{ googleSearch: {} }], temperature: 0.35,
+              maxOutputTokens: MAX_SYNTHESIS_TOKENS,
+              abortSignal: AbortSignal.any([geminiDeadline, AbortSignal.timeout(8_000)]),
+            },
+          });
           usedModelLabel = modelName;
           usedGrounding = true;
           break;
@@ -665,17 +633,17 @@ export async function runProductHunterScan(params: {
 
       // Attempt 2: Non-tool synthesis fallback across models (handles 503/429/404 gracefully)
       if (!response) {
-        for (const modelName of modelCandidates) {
+        for (const modelName of modelCandidates.slice(0, 3)) {
+          if (geminiDeadline.aborted) break;
           try {
-            response = await withTimeout(
-              ai.models.generateContent({
-                model: modelName,
-                contents: prompt,
-                config: { temperature: 0.35 },
-              }),
-              8000,
-              `Gemini Synthèse (${modelName})`
-            );
+            response = await ai.models.generateContent({
+              model: modelName, contents: prompt,
+              config: {
+                temperature: 0.35,
+                maxOutputTokens: MAX_SYNTHESIS_TOKENS,
+                abortSignal: AbortSignal.any([geminiDeadline, AbortSignal.timeout(8_000)]),
+              },
+            });
             usedModelLabel = modelName;
             notices.push(
               `Synthèse Product Hunter générée via ${modelName} (Google Search Grounding indisponible/quota 429 — appui sur SerpApi + connaissances marché).`
@@ -699,7 +667,7 @@ export async function runProductHunterScan(params: {
         const candidate = response.candidates?.[0] as Record<string, any> | undefined;
         const chunks = candidate?.groundingMetadata?.groundingChunks;
         if (Array.isArray(chunks)) {
-          for (const ch of chunks) {
+          for (const ch of chunks.slice(0, 30)) {
             const uri = ch?.web?.uri;
             const title = ch?.web?.title;
             if (typeof uri === "string" && uri.startsWith("http")) {
@@ -711,7 +679,8 @@ export async function runProductHunterScan(params: {
           }
         }
 
-        aiData = extractJsonBlock(response.text || "");
+        const text = response.text || "";
+        aiData = text.length <= MAX_SYNTHESIS_CHARS ? extractJsonBlock(text) : null;
         geminiUsed = Boolean(aiData);
         geminiStatus = geminiUsed
           ? `OK (${usedModelLabel}${usedGrounding ? " + Search Grounding" : " sans Grounding"})`
@@ -729,7 +698,7 @@ export async function runProductHunterScan(params: {
 
   // Merge any auto-discovered trends from Gemini Search Grounding
   if (aiData && Array.isArray(aiData.discovered_trends)) {
-    for (const item of aiData.discovered_trends) {
+    for (const item of aiData.discovered_trends.slice(0, 30)) {
       const kw = String(item?.keyword || "").trim();
       if (!kw) continue;
       if (!discoveredTrends.some((d) => d.keyword.toLowerCase() === kw.toLowerCase())) {
@@ -742,7 +711,7 @@ export async function runProductHunterScan(params: {
     }
   }
   if (aiData && Array.isArray(aiData.trends)) {
-    for (const item of aiData.trends) {
+    for (const item of aiData.trends.slice(0, 30)) {
       const kw = String(item?.keyword_official || "").trim();
       if (!kw) continue;
       if (!discoveredTrends.some((d) => d.keyword.toLowerCase() === kw.toLowerCase())) {
@@ -851,7 +820,7 @@ export async function runProductHunterScan(params: {
   const filtrageRows: Array<Record<string, any>> = [];
 
   if (aiData && Array.isArray(aiData.trends)) {
-    for (const item of aiData.trends) {
+    for (const item of aiData.trends.slice(0, 30)) {
       const kw = String(item?.keyword_official || activeKeywords[0]).trim();
       if (!kw) continue;
       trendsRows.push(
@@ -887,7 +856,7 @@ export async function runProductHunterScan(params: {
   }
 
   if (aiData && Array.isArray(aiData.cities)) {
-    for (const item of aiData.cities) {
+    for (const item of aiData.cities.slice(0, 30)) {
       const kw = String(item?.keyword_official || activeKeywords[0]).trim();
       const city = String(item?.city || defaultCities[0]).trim();
       if (!kw || !city) continue;
@@ -932,7 +901,7 @@ export async function runProductHunterScan(params: {
   }
 
   if (aiData && Array.isArray(aiData.semrush)) {
-    for (const item of aiData.semrush) {
+    for (const item of aiData.semrush.slice(0, 30)) {
       const kw = String(item?.keyword_official || activeKeywords[0]).trim();
       if (!kw) continue;
       semrushRows.push(
@@ -980,7 +949,7 @@ export async function runProductHunterScan(params: {
   }
 
   if (aiData && Array.isArray(aiData.tiktok_ads)) {
-    for (const item of aiData.tiktok_ads) {
+    for (const item of aiData.tiktok_ads.slice(0, 30)) {
       const kw = String(item?.keyword || activeKeywords[0]).trim();
       const platform =
         item?.platform === "TikTok Product" || item?.platform === "TikTok Keyword"
@@ -1044,7 +1013,7 @@ export async function runProductHunterScan(params: {
   }
 
   if (aiData && Array.isArray(aiData.facebook_ads)) {
-    for (const item of aiData.facebook_ads) {
+    for (const item of aiData.facebook_ads.slice(0, 30)) {
       const kw = String(item?.keyword || activeKeywords[0]).trim();
       const platform =
         item?.platform === "4 Win Countries" ? "4 Win Countries" : "Facebook Library";
@@ -1091,7 +1060,7 @@ export async function runProductHunterScan(params: {
   }
 
   if (aiData && Array.isArray(aiData.competitors)) {
-    for (const item of aiData.competitors) {
+    for (const item of aiData.competitors.slice(0, 30)) {
       const kw = activeKeywords[0];
       const orgUrl = serpContextByKw[kw]?.organic[0]?.url || "";
       const prodName = String(item?.product_name || kw).trim();
@@ -1131,7 +1100,7 @@ export async function runProductHunterScan(params: {
   }
 
   if (aiData && Array.isArray(aiData.sourcing)) {
-    for (const item of aiData.sourcing) {
+    for (const item of aiData.sourcing.slice(0, 30)) {
       const name = String(item?.noted_product || activeKeywords[0]).trim();
       const srcLabel = String(item?.source_of_product || "Scan IA / SerpApi").trim();
       const nicheCat = normalizeHunterNicheCategory(
@@ -1165,7 +1134,7 @@ export async function runProductHunterScan(params: {
   }
 
   if (aiData && Array.isArray(aiData.filtrage)) {
-    for (const item of aiData.filtrage) {
+    for (const item of aiData.filtrage.slice(0, 30)) {
       const name = String(item?.product_name || activeKeywords[0]).trim();
       const nicheVal = String(item?.niche_validation || "").trim();
       const nicheCat = normalizeHunterNicheCategory(

@@ -1,7 +1,9 @@
+import type { ProductReview } from "@/lib/reviews-service";
+import { quotePostgrest } from "@/lib/list-pagination";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import {
-  calculateRatingSummary,
+  summarizeRatingCounts,
   getReviewImages,
   REVIEW_EDIT_WINDOW_MS,
 } from "@/lib/reviews-service";
@@ -12,6 +14,7 @@ import {
   uploadReviewImage,
   validReviewContent,
   verifyReviewToken,
+  withReviewProjection,
 } from "@/lib/review-server";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
 import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
@@ -172,12 +175,9 @@ async function handleUpdateReview(
       image_url: mergedUrls[0] ?? null,
     };
 
-    const { data: updatedReview, error: updateError } = await supabase
-      .from("product_reviews")
-      .update(updatePayload)
-      .eq("id", id)
-      .select()
-      .single();
+    const { data: updatedReview, error: updateError } = await withReviewProjection((columns) => supabase
+      .from("product_reviews").update(updatePayload).eq("id", id)
+      .select(columns).single().overrideTypes<ProductReview, { merge: false }>());
 
     if (updateError || !updatedReview) {
       console.error("PATCH /api/reviews/[id] update error:", updateError?.message);
@@ -187,23 +187,27 @@ async function handleUpdateReview(
       );
     }
 
-    // Recalculate updated product average rating & summary
-    let summaryQuery = supabase.from("product_reviews").select("*");
-    if (existingReview.product_id && existingReview.product_handle) {
-      summaryQuery = summaryQuery.or(
-        `product_id.eq.${existingReview.product_id},product_handle.eq.${existingReview.product_handle}`
-      );
-    } else if (existingReview.product_id) {
-      summaryQuery = summaryQuery.eq("product_id", existingReview.product_id);
-    } else if (existingReview.product_handle) {
-      summaryQuery = summaryQuery.eq("product_handle", existingReview.product_handle);
+    const stars = [1, 2, 3, 4, 5] as const;
+    const starCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    const { product_id: productId, product_handle: productHandle } = existingReview;
+    if (productId || productHandle) {
+      const countStar = (rating: number, activeColumn = true) => {
+        let query = supabase.from("product_reviews").select("id", { count: "exact", head: true }).eq("rating", rating);
+        if (activeColumn) query = query.not("is_active", "is", false);
+        if (productId && productHandle) {
+          return query.or(`product_id.eq.${quotePostgrest(productId)},product_handle.eq.${quotePostgrest(productHandle)}`);
+        }
+        return productId ? query.eq("product_id", productId) : query.eq("product_handle", productHandle);
+      };
+      let counts = await Promise.all(stars.map((rating) => countStar(rating)));
+      if (counts.some(({ error }) => error && ["42703", "PGRST204"].includes(error.code) && /is_active/i.test(error.message))) {
+        counts = await Promise.all(stars.map((rating) => countStar(rating, false)));
+      }
+      for (const [index, rating] of stars.entries()) {
+        starCounts[rating] = counts[index].count ?? 0;
+      }
     }
-
-    const { data: allProductReviews } = await summaryQuery;
-    const activeReviews = Array.isArray(allProductReviews)
-      ? allProductReviews.filter((r) => r.is_active !== false)
-      : [];
-    const summary = calculateRatingSummary(activeReviews);
+    const summary = summarizeRatingCounts(starCounts);
 
     try {
       revalidateStorefrontTag(CACHE_TAGS.reviews);

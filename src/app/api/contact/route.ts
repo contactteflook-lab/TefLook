@@ -1,3 +1,4 @@
+import { listPage, listPagination } from "@/lib/list-pagination";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
@@ -24,6 +25,8 @@ const NO_STORE_HEADERS = {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const LIST_COLUMNS = "id,name,email,phone,message,status,created_at";
+
 function normalizeContactMessage(row: Record<string, any>): ContactMessageItem {
   return {
     id: String(row.id),
@@ -42,10 +45,14 @@ export async function GET(req: NextRequest) {
 
   try {
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from("contact_messages")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const pagination = listPagination(req.nextUrl.searchParams);
+    const read = (columns: string) => supabase.from("contact_messages").select(columns)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(pagination.from, pagination.to).overrideTypes<Record<string, unknown>[], { merge: false }>();
+    let { data, error } = await read(LIST_COLUMNS);
+    if (isSupabaseMissingColumnError(error, "phone")) {
+      ({ data, error } = await read(LIST_COLUMNS.replace(",phone", "")));
+    }
 
     if (error) {
       if (isSupabaseMissingTableError(error)) {
@@ -61,13 +68,8 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(
-      {
-        messages: (data || []).map(normalizeContactMessage),
-        needsMigration: false,
-      },
-      { headers: NO_STORE_HEADERS }
-    );
+    const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
+    return NextResponse.json({ messages: rows.map(normalizeContactMessage), needsMigration: false }, { headers });
   } catch (err) {
     console.error("GET /api/contact exception:", err);
     return NextResponse.json(
@@ -208,7 +210,7 @@ export async function PATCH(req: NextRequest) {
       .from("contact_messages")
       .update({ status })
       .eq("id", id)
-      .select("*")
+      .select(LIST_COLUMNS)
       .single();
 
     if (error) {

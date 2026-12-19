@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
 import { mapRowToCODOrder } from "@/lib/cod-service";
 import { ORDER_CONFIRMATION_COOKIE, readOrderConfirmationSession } from "@/lib/order-confirmation-session";
+import { createOrderProjection } from "@/app/api/admin/order-projection";
 import { OrderReceipt } from "./order-receipt";
 import { ReceiptUnavailable } from "./receipt-unavailable";
 
@@ -12,8 +13,15 @@ export const metadata: Metadata = {
 };
 
 async function lookupReceipt(session: NonNullable<ReturnType<typeof readOrderConfirmationSession>>) {
-  const { data, error } = await createServiceRoleSupabaseClient().from("orders").select("*")
-    .eq("id", session.orderId).eq("created_at", session.createdAt).maybeSingle();
+  const db = createServiceRoleSupabaseClient();
+  const readReceipt = createOrderProjection([
+    "id", "created_at", "customer_name", "customer_phone", "customer_city", "items",
+    "total_mad", "shipping_fee", "checkout_locale", "status", "confirmation_status", "custom_fields_summary",
+  ]);
+  const { data, error } = await readReceipt((columns) =>
+    db.from("orders").select(columns)
+      .eq("id", session.orderId).eq("created_at", session.createdAt)
+      .maybeSingle<Record<string, unknown>>());
   if (error) throw error;
   if (!data) return null;
 

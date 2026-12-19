@@ -1,5 +1,7 @@
 "use client";
 
+import { RESTORE_MAX_BYTES, RESTORE_MAX_ROWS } from "@/lib/data-transfer";
+
 import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
@@ -174,32 +176,56 @@ export function DataImportPanel({
         .filter((r) => r.valid)
         .map((r) => r.normalized);
 
-      const res = await adminFetch("/api/admin/data-backup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entity,
-          mode,
-          rows: validRows,
-        }),
+      const encoder = new TextEncoder();
+      const prefix = JSON.stringify({ entity, mode }).slice(0, -1) + ',"rows":[';
+      const overhead = encoder.encode(prefix + "]}").length;
+      const serialized = validRows.map((row) => {
+        const json = JSON.stringify(row);
+        const size = encoder.encode(json).length;
+        if (size + overhead > RESTORE_MAX_BYTES) {
+          throw new Error("Une ligne dépasse la taille maximale d’envoi (2 Mo).");
+        }
+        return { json, size };
       });
+      const summary: ImportResultSummary = { entity, insertedCount: 0, updatedCount: 0, skippedCount: 0, errors: [] };
+      for (let offset = 0; offset < serialized.length;) {
+        const first = offset;
+        const batch: string[] = [];
+        let byteLength = overhead;
+        for (; offset < serialized.length && batch.length < RESTORE_MAX_ROWS; offset++) {
+          const { json, size } = serialized[offset];
+          const extra = size + (batch.length ? 1 : 0);
+          if (byteLength + extra > RESTORE_MAX_BYTES) break;
+          byteLength += extra;
+          batch.push(json);
+        }
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setSubmitError(
-          data.error || "Une erreur est survenue lors de l'importation."
-        );
-        setConfirmReady(false);
-        return;
+        let data;
+        try {
+          const res = await adminFetch("/api/admin/data-backup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: prefix + batch.join(",") + "]}",
+          });
+          data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || "Une erreur est survenue lors de l'importation.");
+          }
+        } catch (error) {
+          if (first === 0) throw error;
+          const message = error instanceof Error ? error.message : "Erreur réseau.";
+          summary.errors?.push(`Import interrompu à la ligne ${first + 1} : ${message}`);
+          break;
+        }
+        summary.insertedCount += Number(data.insertedCount || 0);
+        summary.updatedCount += Number(data.updatedCount || 0);
+        summary.skippedCount += Number(data.skippedCount || 0);
+        if (Array.isArray(data.errors)) {
+          for (const error of data.errors) {
+            summary.errors?.push(String(error).replace(/^Ligne (\d+)/, (_, line) => `Ligne ${first + Number(line)}`));
+          }
+        }
       }
-
-      const summary: ImportResultSummary = {
-        entity,
-        insertedCount: Number(data.insertedCount || 0),
-        updatedCount: Number(data.updatedCount || 0),
-        skippedCount: Number(data.skippedCount || 0),
-        errors: Array.isArray(data.errors) ? data.errors : undefined,
-      };
       setSubmitResult(summary);
       setConfirmReady(false);
       onImported?.(summary);

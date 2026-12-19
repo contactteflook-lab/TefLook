@@ -1,5 +1,7 @@
 "use client";
 
+import { MAX_BULK_ORDER_IDS } from "@/lib/list-pagination";
+
 import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -649,18 +651,18 @@ function AdminOrdersPage() {
     setIsBulkProcessing(true);
     const idsToUpdate = [...selectedOrderIds];
     try {
-      const res = await adminFetch("/api/orders/bulk", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderIds: idsToUpdate, status: newStatus }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json?.success) {
-        showToast(
-          json?.error || "Erreur lors de la mise à jour en lot des commandes.",
-          "error"
-        );
-        return;
+      let affected = 0;
+      for (let start = 0; start < idsToUpdate.length; start += MAX_BULK_ORDER_IDS) {
+        const orderIds = idsToUpdate.slice(start, start + MAX_BULK_ORDER_IDS);
+        const res = await adminFetch("/api/orders/bulk", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderIds, status: newStatus }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json?.success) throw new Error(json?.error || "Erreur lors de la mise à jour en lot.");
+        affected += json.updatedCount ?? orderIds.length;
+        setSelectedOrderIds((selected) => selected.filter((id) => !orderIds.includes(id)));
       }
 
       const statusLabel =
@@ -673,11 +675,12 @@ function AdminOrdersPage() {
       setSelectedOrderIds([]);
       setBulkStatusValue("");
       showToast(
-        `${json.updatedCount ?? idsToUpdate.length} commande(s) mise(s) à jour vers "${statusLabel}".`
+        `${affected} commande(s) mise(s) à jour vers "${statusLabel}".`
       );
       await loadOrders();
-    } catch {
-      showToast("Erreur réseau lors de la mise à jour en lot.", "error");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Erreur réseau lors de la mise à jour en lot.", "error");
+      await loadOrders();
     } finally {
       setIsBulkProcessing(false);
     }
@@ -689,18 +692,18 @@ function AdminOrdersPage() {
     setIsBulkProcessing(true);
     const idsToDelete = [...selectedOrderIds];
     try {
-      const res = await adminFetch("/api/orders/bulk", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderIds: idsToDelete }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json?.success) {
-        showToast(
-          json?.error || "Erreur lors de la suppression en lot.",
-          "error"
-        );
-        return;
+      let affected = 0;
+      for (let start = 0; start < idsToDelete.length; start += MAX_BULK_ORDER_IDS) {
+        const orderIds = idsToDelete.slice(start, start + MAX_BULK_ORDER_IDS);
+        const res = await adminFetch("/api/orders/bulk", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderIds }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json?.success) throw new Error(json?.error || "Erreur lors de la suppression en lot.");
+        affected += json.deletedCount ?? orderIds.length;
+        setSelectedOrderIds((selected) => selected.filter((id) => !orderIds.includes(id)));
       }
 
       setOrders((prev) => prev.filter((o) => !idsToDelete.includes(o.id)));
@@ -709,9 +712,10 @@ function AdminOrdersPage() {
       if (selectedOrder && idsToDelete.includes(selectedOrder.id)) {
         setSelectedOrder(null);
       }
-      showToast(`${json.deletedCount ?? idsToDelete.length} commande(s) supprimée(s).`);
-    } catch {
-      showToast("Erreur réseau lors de la suppression en lot.", "error");
+      showToast(`${affected} commande(s) supprimée(s).`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Erreur réseau lors de la suppression en lot.", "error");
+      await loadOrders();
     } finally {
       setIsBulkProcessing(false);
     }

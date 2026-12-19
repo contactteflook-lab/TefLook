@@ -1,12 +1,35 @@
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
-import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
+import { IMAGE_UPLOAD_LIMIT, InvalidImageError, extensionFromMime, validateImageForStorage } from "@/lib/image-compress";
 import { r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const REVIEW_IMAGES_BUCKET = "review-images";
 export const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-export const MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024;
+export const MAX_UPLOAD_SIZE_BYTES = IMAGE_UPLOAD_LIMIT;
 export const MAX_REVIEW_IMAGES = 3;
+
+const reviewColumns = [
+  "id", "product_id", "product_handle", "author_name", "author_role", "rating", "comment", "comment_ar",
+  "image_url", "image_urls", "images", "is_verified", "verified", "is_active", "created_at",
+];
+const optionalReviewColumns = new Set(["comment_ar", "image_url", "image_urls", "images", "is_verified", "verified", "is_active"]);
+const missingReviewColumns = new Set<string>();
+
+export async function withReviewProjection<T extends { error: { code?: string; message: string } | null }>(
+  read: (columns: string, hasVisibilityColumn: boolean) => PromiseLike<T>,
+) {
+  const columns = reviewColumns.filter((column) => !missingReviewColumns.has(column));
+  for (;;) {
+    const result = await read(columns.join(","), columns.includes("is_active"));
+    const error = result.error;
+    if (error?.code !== "42703" && error?.code !== "PGRST204") return result;
+    const missing = /column (?:product_reviews\.)?"?(\w+)"? does not exist/i.exec(error.message)?.[1] ??
+      /the '(\w+)' column of 'product_reviews'/i.exec(error.message)?.[1];
+    if (!missing || !optionalReviewColumns.has(missing) || !columns.includes(missing)) return result;
+    if (missing !== "is_active") missingReviewColumns.add(missing);
+    columns.splice(columns.indexOf(missing), 1);
+  }
+}
 
 export function getSupabaseAdmin() {
   const supabaseUrl =
@@ -98,10 +121,15 @@ export async function uploadReviewImage(
     return { error: "Une image compressée dépasse la limite autorisée (5 Mo)." };
   }
 
-  const { buffer, contentType } = await compressImageForStorage(
-    Buffer.from(await file.arrayBuffer()),
-    file.type
-  );
+  const bytes = Buffer.from(await file.arrayBuffer());
+  let image: ReturnType<typeof validateImageForStorage>;
+  try {
+    image = validateImageForStorage(bytes, file.type);
+  } catch (error) {
+    if (error instanceof InvalidImageError) return { error: error.message };
+    throw error;
+  }
+  const { buffer, contentType } = image;
   const ext = extensionFromMime(contentType);
   const safeHandle = productHandle.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "product";
   const storagePath = `${safeHandle}/${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}${ext}`;

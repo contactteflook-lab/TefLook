@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchListPages } from "@/lib/list-pagination";
+
 import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -75,17 +77,12 @@ export default function AdminReviewsPage() {
   // Load reviews (including hidden for admin) & products
   const loadData = useCallback(async () => {
     try {
-      const [reviewsRes, productsRes] = await Promise.all([
-        fetch("/api/reviews?includeInactive=true", { cache: "no-store" }),
+      const [reviewsPage, productsRes] = await Promise.all([
+        fetchListPages<ProductReview>("/api/reviews?includeInactive=true", (data) => Array.isArray(data) ? data : [], { cache: "no-store" }),
         fetch("/api/products?includeInactive=true", { cache: "no-store" }),
       ]);
 
-      if (reviewsRes.ok) {
-        const revData = await reviewsRes.json();
-        if (Array.isArray(revData)) {
-          setReviews(revData);
-        }
-      }
+      setReviews(reviewsPage.rows);
 
       if (productsRes.ok) {
         const prodData = await productsRes.json();

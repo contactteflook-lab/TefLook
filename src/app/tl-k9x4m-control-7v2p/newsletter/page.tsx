@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchListPages } from "@/lib/list-pagination";
+
 import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -89,12 +91,11 @@ export default function AdminNewsletterPage() {
   const loadSubscribers = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/newsletter", { cache: "no-store" });
-      if (res.ok) {
-        const json = await res.json();
-        setSubscribers(Array.isArray(json.subscribers) ? json.subscribers : []);
-        setNeedsMigration(Boolean(json.needsMigration));
-      }
+      const { rows, payload } = await fetchListPages<NewsletterSubscriber, { subscribers: NewsletterSubscriber[]; needsMigration?: boolean }>(
+        "/api/newsletter", (data) => data.subscribers ?? [], { cache: "no-store" },
+      );
+      setSubscribers(rows);
+      setNeedsMigration(Boolean(payload.needsMigration));
     } catch (e) {
       console.error("Failed to fetch subscribers:", e);
     } finally {

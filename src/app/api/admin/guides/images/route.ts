@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
-import sharp from "sharp";
+import { rasterImageInfo } from "@/lib/image-compress";
 import { r2Configured, uploadToR2 } from "@/lib/r2";
 import { GUIDE_IMAGE_MAX_HEIGHT, GUIDE_IMAGE_UPLOAD_LIMIT, GUIDE_IMAGE_WIDTH } from "@/lib/guide-image-upload";
 import { PublicRequestError, boundedBody } from "@/lib/public-request";
@@ -21,17 +21,11 @@ export async function POST(request: NextRequest) {
   let buffer: Buffer;
   try {
     buffer = Buffer.from(await (await boundedBody(request, GUIDE_IMAGE_UPLOAD_LIMIT)).arrayBuffer());
-    if (buffer.length < 20 || buffer.toString("ascii", 0, 4) !== "RIFF" ||
-        buffer.toString("ascii", 8, 12) !== "WEBP" || buffer.readUInt32LE(4) + 8 !== buffer.length) {
-      return json({ error: "Image WebP invalide." }, 400);
-    }
-    const image = sharp(buffer, { limitInputPixels: GUIDE_IMAGE_WIDTH * GUIDE_IMAGE_MAX_HEIGHT, failOn: "warning" });
-    const { format, width, height, pages } = await image.metadata();
-    if (format !== "webp" || !width || !height || width > GUIDE_IMAGE_WIDTH ||
-        height > GUIDE_IMAGE_MAX_HEIGHT || (pages ?? 1) > 1) {
+    const image = rasterImageInfo(buffer, "image/webp");
+    if (!image) return json({ error: "Image WebP invalide." }, 400);
+    if (image.animated || image.width > GUIDE_IMAGE_WIDTH || image.height > GUIDE_IMAGE_MAX_HEIGHT) {
       return json({ error: "L’image doit être un WebP fixe de 1 200 × 1 600 pixels maximum." }, 400);
     }
-    await image.stats();
   } catch (error) {
     if (error instanceof PublicRequestError) return json({ error: error.fr }, error.status);
     return json({ error: "Image WebP invalide." }, 400);

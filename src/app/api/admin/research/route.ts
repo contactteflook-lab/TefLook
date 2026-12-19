@@ -1,3 +1,4 @@
+import { listPage, listPagination } from "@/lib/list-pagination";
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
 import { canAccessBrandLab } from "@/lib/admin-brand-lab-access";
@@ -193,10 +194,11 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    let query = db
-      .from("brand_research_items")
-      .select("*")
-      .order("updated_at", { ascending: false });
+    const pagination = listPagination(sp);
+    let query = db.from("brand_research_items")
+      .select("id,tab_type,title,category_tag,pipeline_stage,priority,target_cogs_mad,target_price_mad,source_url,created_at,updated_at")
+      .order("updated_at", { ascending: false }).order("id")
+      .range(pagination.from, pagination.to);
 
     if (VALID_TABS.has(tab)) {
       query = query.eq("tab_type", tab);
@@ -216,20 +218,16 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const rows = Array.isArray(data) ? data : [];
-    const needsColumnsMigration =
-      rows.length > 0 &&
-      (!Object.prototype.hasOwnProperty.call(rows[0], "content_html") ||
-        !Object.prototype.hasOwnProperty.call(rows[0], "image_urls"));
-
-    return NextResponse.json(
-      {
-        items: rows.map(normalizeResearchRow),
-        needsMigration: false,
-        needsColumnsMigration,
-      },
-      { headers: NO_STORE_HEADERS }
-    );
+    const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
+    const ids = rows.map((row) => row.id);
+    const cover = ids.length ? await db.from("brand_research_items").select("id,cover_image_url").in("id", ids)
+      .or("cover_image_url.like.http*,cover_image_url.like./*") : { data: [], error: null };
+    const urls = new Map((cover.data ?? []).map((item) => [item.id, item.cover_image_url]));
+    return NextResponse.json({
+      items: rows.map((row) => ({ ...row, cover_image_url: urls.get(row.id) ?? "" })),
+      needsMigration: false,
+      needsColumnsMigration: cover.error?.code === "42703" || cover.error?.code === "PGRST204",
+    }, { headers });
   } catch (err) {
     console.error("GET /api/admin/research error:", err);
     return NextResponse.json(

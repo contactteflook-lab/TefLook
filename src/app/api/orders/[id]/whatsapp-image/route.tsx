@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
-import sharp from "sharp";
+import { rasterImageInfo } from "@/lib/image-compress";
 import { mapRowToCODOrder, normalizeProductImages } from "@/lib/cod-service";
 import { imageToken, sameSecret, storeOrigin } from "@/lib/whatsapp-cloud";
 import { checkDb, findWhatsAppOrder, whatsappDb } from "@/lib/whatsapp-server";
@@ -8,7 +8,9 @@ import { checkDb, findWhatsAppOrder, whatsappDb } from "@/lib/whatsapp-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const BACKGROUND = "#FAF8F5";
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_IMAGE_PIXELS = 4_000_000;
+const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" };
 
 function imageUrl(value: string) {
   if (!value.trim()) return null;
@@ -40,23 +42,33 @@ async function loadImage(url: URL, hosts: Set<string>) {
   if (!isPublicAssetHost(url, hosts)) return null;
   try {
     const result = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(6_000) });
-    if (!result.ok || !result.body || Number(result.headers.get("content-length")) > MAX_IMAGE_BYTES) return null;
+    if (!result.body) return null;
+    if (!result.ok || Number(result.headers.get("content-length")) > MAX_IMAGE_BYTES) {
+      await result.body.cancel().catch(() => {});
+      return null;
+    }
     const reader = result.body.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_IMAGE_BYTES) {
-        await reader.cancel();
-        return null;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_IMAGE_BYTES) return null;
+        chunks.push(value);
       }
-      chunks.push(value);
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
-    const { data, info } = await sharp(Buffer.concat(chunks), { limitInputPixels: 20_000_000 })
-      .rotate().resize(560, 560, { fit: "inside", withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });
-    return { src: `data:image/png;base64,${data.toString("base64")}`, width: info.width, height: info.height };
+    const buffer = Buffer.concat(chunks, size);
+    const type = result.headers.get("content-type") || "";
+    const image = rasterImageInfo(buffer, type);
+    // The default collage renderer draws PNG and JPEG, but leaves WebP tiles blank.
+    if (!image || image.contentType === "image/webp" || image.animated ||
+        image.width * image.height > MAX_IMAGE_PIXELS) return null;
+    return "data:" + image.contentType + ";base64," + buffer.toString("base64");
   } catch {
     return null;
   }
@@ -84,7 +96,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     checkDb(catalog.error);
     const byId = new Map(catalog.data?.map((product) => [String(product.id), normalizeProductImages(product)]));
     const hosts = publicAssetHosts();
-    const logo = new URL("/logo-icon.png", storeOrigin());
+    const logo = new URL("/logo-icon.jpg", storeOrigin());
     const urls = products.map((item) => {
       const originals = byId.get(item.productId) ?? [];
       const original = item.imageUrl || "";
@@ -92,9 +104,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return saved && (originals.includes(original) || isPublicAssetHost(saved, hosts))
         ? saved : imageUrl(originals[0] || "") ?? logo;
     });
-    if (urls.length <= 1) return Response.redirect(urls[0] ?? logo);
+    const redirectImage = (url: URL) => new Response(null, {
+      status: 302, headers: { ...PRIVATE_HEADERS, Location: url.href },
+    });
+    if (urls.length <= 1) return redirectImage(urls[0] ?? logo);
+    const fallback = () => redirectImage(urls.find((url) => isPublicAssetHost(url, hosts)) ?? logo);
 
     const images = await Promise.all(urls.map((url) => loadImage(url, hosts)));
+    if (images.some((image) => !image)) return fallback();
     const cols = 2;
     const rows = images.length === 2 ? 1 : 2;
     const width = rows === 1 ? 1200 : 1000;
@@ -102,20 +119,25 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const tileWidth = width / cols;
     const tileHeight = height / rows;
 
-    return new ImageResponse(
+    const rendered = new ImageResponse(
       <div style={{ display: "flex", flexWrap: "wrap", width, height, background: BACKGROUND }}>
         {images.map((photo, index) => (
           <div key={index} style={{ display: "flex", width: tileWidth, height: tileHeight, alignItems: "center", justifyContent: "center" }}>
             {photo && (
               // ImageResponse renders the native img element.
               // eslint-disable-next-line @next/next/no-img-element
-              <img alt="" src={photo.src} width={tileWidth - 44} height={tileHeight - 44} style={{ objectFit: "contain" }} />
+              <img alt="" src={photo} width={tileWidth - 44} height={tileHeight - 44} style={{ objectFit: "contain" }} />
             )}
           </div>
         ))}
       </div>,
-      { width, height, headers: { "Cache-Control": "private, no-store" } },
+      { width, height, headers: PRIVATE_HEADERS },
     );
+    try {
+      return new Response(await rendered.arrayBuffer(), { headers: rendered.headers });
+    } catch {
+      return fallback();
+    }
   } catch (error) {
     console.error("WhatsApp product image failed", id, error);
     return new Response("Image unavailable", { status: 502 });

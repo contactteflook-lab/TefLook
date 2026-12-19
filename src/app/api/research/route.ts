@@ -1,3 +1,4 @@
+import { listPage, listPagination, quotePostgrest } from "@/lib/list-pagination";
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_RESEARCH_PATH } from "@/lib/admin-config";
 import { canAccessBrandLab } from "@/lib/admin-brand-lab-access";
@@ -163,7 +164,7 @@ export async function GET(req: NextRequest) {
     const market = sp.get("market")?.trim() || "";
     const pillar = sp.get("pillar")?.trim() || "";
     const status = sp.get("status")?.trim() || "";
-    const q = sp.get("q")?.trim().toLowerCase() || "";
+    const q = sp.get("q")?.trim().slice(0, 160) || "";
 
     const db = getSupabaseResearchClient();
 
@@ -198,11 +199,11 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    let query = db
-      .from("product_research_entries")
-      .select("*")
-      .order("updated_at", { ascending: false })
-      .order("opportunity_score", { ascending: false });
+    const pagination = listPagination(sp);
+    let query = db.from("product_research_entries")
+      .select("id, product_name, pillar_category, target_market, age_group, status, opportunity_score, estimated_cogs_mad, target_selling_price_mad, winning_hooks, customer_pain_points, supplier_links, competitor_links, ad_library_links, created_at, updated_at")
+      .order("updated_at", { ascending: false }).order("opportunity_score", { ascending: false }).order("id")
+      .range(pagination.from, pagination.to);
 
     if (VALID_MARKETS.has(market as ResearchTargetMarket)) {
       query = query.eq("target_market", market);
@@ -214,6 +215,11 @@ export async function GET(req: NextRequest) {
       query = query.eq("status", status);
     }
 
+    if (q) {
+      const pattern = quotePostgrest(`%${q.replace(/[\\%_*]/g, "\\$&")}%`);
+      query = query.or(["product_name", "pillar_category", "winning_hooks", "customer_pain_points", "rich_notes_html"]
+        .map((column) => `${column}.ilike.${pattern}`).join(","));
+    }
     const { data, error } = await query;
     if (error) {
       if (isMissingProject2Table(error)) {
@@ -228,22 +234,24 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    let entries = Array.isArray(data) ? data : [];
-    if (q) {
-      entries = entries.filter(
-        (e) =>
-          String(e.product_name || "").toLowerCase().includes(q) ||
-          String(e.pillar_category || "").toLowerCase().includes(q) ||
-          String(e.winning_hooks || "").toLowerCase().includes(q) ||
-          String(e.customer_pain_points || "").toLowerCase().includes(q) ||
-          String(e.rich_notes_html || "").toLowerCase().includes(q)
-      );
+    const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
+    const previews = new Map<string, string>();
+    const ids = rows.map((row) => row.id);
+    if (ids.length) {
+      const thumbs = await db.from("product_research_entries").select("id,thumbnail_url").in("id", ids)
+        .or("thumbnail_url.like.http*,thumbnail_url.like./*");
+      for (const item of thumbs.data ?? []) previews.set(item.id, item.thumbnail_url);
+      const missing = ids.filter((id) => !previews.has(id));
+      if (missing.length) {
+        const images = await db.from("product_research_entries").select("id,preview:image_urls->>0").in("id", missing)
+          .or("image_urls->>0.like.http*,image_urls->>0.like./*");
+        for (const item of images.data ?? []) if (typeof item.preview === "string") previews.set(item.id, item.preview);
+      }
     }
-
-    return NextResponse.json(
-      { entries, needsMigration: false },
-      { headers: NO_STORE_HEADERS }
-    );
+    return NextResponse.json({
+      entries: rows.map((row) => ({ ...row, thumbnail_url: previews.get(row.id) ?? "" })),
+      needsMigration: false,
+    }, { headers });
   } catch (err) {
     console.error("GET /api/research error:", err);
     return NextResponse.json(

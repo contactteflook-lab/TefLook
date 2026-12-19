@@ -1,3 +1,4 @@
+import { createSerpBudget, MAX_SYNTHESIS_CHARS, MAX_SYNTHESIS_TOKENS, scanKeywords } from "@/lib/research-scan-budget";
 import { TEFLOOK_AGE_STAGES, TEFLOOK_MATRIX_PROMPT } from "@/lib/teflook-age-matrix";
 import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { GoogleGenAI } from "@google/genai";
@@ -97,11 +98,12 @@ function mapDateRangeToGoogleTbs(range: ScraperDateRange): string {
 async function fetchSerpApiWithKeyRotation(
   keys: string[],
   startIndex: number,
-  queryParams: Record<string, string>
+  queryParams: Record<string, string>,
+  fetchJson: ReturnType<typeof createSerpBudget>,
 ): Promise<{ data: any | null; nextKeyIndex: number }> {
   if (keys.length === 0) return { data: null, nextKeyIndex: 0 };
 
-  for (let attempt = 0; attempt < keys.length; attempt++) {
+  for (let attempt = 0; attempt < Math.min(keys.length, 2); attempt++) {
     const idx = (startIndex + attempt) % keys.length;
     const apiKey = keys[idx];
     const params = new URLSearchParams({
@@ -110,19 +112,8 @@ async function fetchSerpApiWithKeyRotation(
     });
 
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 9000);
-      const res = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (res.status === 401 || res.status === 403 || res.status === 429) {
-        continue; // Rotate to next SerpApi key
-      }
-      if (!res.ok) continue;
-
-      const json = await res.json();
+      const json = await fetchJson(`https://serpapi.com/search.json?${params}`, 9_000);
+      if (!json) continue;
       if (json?.error && /quota|rate|invalid|limit/i.test(String(json.error))) {
         continue;
       }
@@ -180,15 +171,13 @@ export async function runMarketResearchScan(params: {
   dateRange: ScraperDateRange;
   keywords: string[];
 }): Promise<MarketScanOutput> {
-  const cleanKeywords = Array.from(
-    new Set(params.keywords.map((k) => k.trim()).filter(Boolean))
-  ).slice(0, 5); // Batch max 5 keywords per request to prevent timeouts
-
+  const cleanKeywords = scanKeywords(params.keywords);
   if (cleanKeywords.length === 0) {
     throw new Error("Ajoutez au moins un mot-clé à analyser (max 5 par scan).");
   }
 
   const serpKeys = getSerpApiKeys();
+  const fetchSerpJson = createSerpBudget(20);
   const geminiKey = getGeminiResearchKey();
   const notices: string[] = [];
 
@@ -229,7 +218,7 @@ export async function runMarketResearchScan(params: {
         hl: "fr",
         tbs: googleTbs,
         num: "6",
-      });
+      }, fetchSerpJson);
       serpKeyIdx = searchRes.nextKeyIndex;
 
       const organic: Array<{ label: string; url: string; snippet: string }> = [];
@@ -241,9 +230,9 @@ export async function runMarketResearchScan(params: {
         for (const r of results.slice(0, 5)) {
           if (r?.link) {
             organic.push({
-              label: String(r.title || r.displayed_link || kw),
-              url: String(r.link),
-              snippet: String(r.snippet || ""),
+              label: String(r.title || r.displayed_link || kw).slice(0, 200),
+              url: String(r.link).slice(0, 2_000),
+              snippet: String(r.snippet || "").slice(0, 500),
             });
           }
         }
@@ -255,7 +244,7 @@ export async function runMarketResearchScan(params: {
         geo: trendsGeo,
         date: trendsDate,
         data_type: "TIMESERIES",
-      });
+      }, fetchSerpJson);
       serpKeyIdx = trendsRes.nextKeyIndex;
 
       let trendsPeak: number | undefined;
@@ -263,7 +252,7 @@ export async function runMarketResearchScan(params: {
       const timeline = trendsRes.data?.interest_over_time?.timeline_data;
       if (Array.isArray(timeline) && timeline.length > 0) {
         serpapiUsed = true;
-        const vals = timeline
+        const vals = timeline.slice(0, 600)
           .map((pt: any) => Number(pt?.values?.[0]?.extracted_value ?? 0))
           .filter((n: number) => Number.isFinite(n));
         if (vals.length > 0) {
@@ -339,12 +328,14 @@ export async function runMarketResearchScan(params: {
         )
       );
 
+      const geminiDeadline = AbortSignal.timeout(25_000);
       let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
         null;
       let lastGeminiErr: unknown = null;
 
       // Attempt 1: With Google Search Grounding enabled
-      for (const modelName of modelCandidates) {
+      for (const modelName of modelCandidates.slice(0, 3)) {
+        if (geminiDeadline.aborted) break;
         try {
           response = await ai.models.generateContent({
             model: modelName,
@@ -352,6 +343,8 @@ export async function runMarketResearchScan(params: {
             config: {
               tools: [{ googleSearch: {} }],
               temperature: 0.35,
+              maxOutputTokens: MAX_SYNTHESIS_TOKENS,
+              abortSignal: AbortSignal.any([geminiDeadline, AbortSignal.timeout(8_000)]),
             },
           });
           break;
@@ -375,13 +368,16 @@ export async function runMarketResearchScan(params: {
 
       // Attempt 2: If Search Grounding tool hit quota (429), synthesize using live SerpApi data without tool
       if (!response) {
-        for (const modelName of modelCandidates) {
+        for (const modelName of modelCandidates.slice(0, 3)) {
+          if (geminiDeadline.aborted) break;
           try {
             response = await ai.models.generateContent({
               model: modelName,
               contents: prompt,
               config: {
                 temperature: 0.35,
+                maxOutputTokens: MAX_SYNTHESIS_TOKENS,
+                abortSignal: AbortSignal.any([geminiDeadline, AbortSignal.timeout(8_000)]),
               },
             });
             notices.push(
@@ -404,7 +400,7 @@ export async function runMarketResearchScan(params: {
       const candidate = response.candidates?.[0] as Record<string, any> | undefined;
       const chunks = candidate?.groundingMetadata?.groundingChunks;
       if (Array.isArray(chunks)) {
-        for (const ch of chunks) {
+        for (const ch of chunks.slice(0, 30)) {
           const uri = ch?.web?.uri;
           const title = ch?.web?.title;
           if (typeof uri === "string" && uri.startsWith("http")) {
@@ -417,7 +413,7 @@ export async function runMarketResearchScan(params: {
       }
 
       const rawText = response.text || "";
-      const parsed = extractJsonBlock(rawText);
+      const parsed = rawText.length <= MAX_SYNTHESIS_CHARS ? extractJsonBlock(rawText) : null;
       const list = Array.isArray(parsed)
         ? parsed
         : Array.isArray(parsed?.opportunities)
@@ -426,7 +422,7 @@ export async function runMarketResearchScan(params: {
 
       if (list.length > 0) {
         geminiUsed = true;
-        synthesizedItems = list.map((raw: Record<string, any>, idx: number) => {
+        synthesizedItems = list.slice(0, 15).map((raw: Record<string, any>, idx: number) => {
           const kw = String(raw.keyword || cleanKeywords[idx % cleanKeywords.length] || "");
           const serpCtx = serpSnippetsByKeyword[kw];
           const compLinks = Array.isArray(raw.competitor_links)

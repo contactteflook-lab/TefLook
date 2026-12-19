@@ -1,3 +1,4 @@
+import { listPage, listPagination } from "@/lib/list-pagination";
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_DESIGN_HUB_PATH } from "@/lib/admin-config";
 import { canAccessBrandLab } from "@/lib/admin-brand-lab-access";
@@ -70,12 +71,22 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const tab = new URL(req.url).searchParams.get("tab")?.trim() || "";
+    const params = req.nextUrl.searchParams;
+    const tab = params.get("tab")?.trim() || "";
+    const id = params.get("id")?.trim();
     const db = getDbClient(req);
-    let query = db
-      .from("brand_design_assets")
-      .select("*")
-      .order("created_at", { ascending: false });
+    if (id) {
+      const { data, error } = await db.from("brand_design_assets").select("*").eq("id", id).maybeSingle();
+      if (error || !data) return NextResponse.json({ error: "Élément de design introuvable." },
+        { status: error ? 500 : 404, headers: NO_STORE_HEADERS });
+      return NextResponse.json({ asset: data }, { headers: NO_STORE_HEADERS });
+    }
+
+    const pagination = listPagination(params);
+    let query = db.from("brand_design_assets")
+      .select("id,category_tab,title,asset_type,design_url,hex_swatches,design_notes,status,created_at,updated_at")
+      .order("created_at", { ascending: false }).order("id")
+      .range(pagination.from, pagination.to);
 
     if (VALID_TABS.has(tab)) {
       query = query.eq("category_tab", tab);
@@ -95,10 +106,15 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(
-      { assets: Array.isArray(data) ? data : [], needsMigration: false },
-      { headers: NO_STORE_HEADERS }
-    );
+    const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
+    const ids = rows.map((row) => row.id);
+    const previews = ids.length ? await db.from("brand_design_assets").select("id,preview_image_url").in("id", ids)
+      .or("preview_image_url.like.http*,preview_image_url.like./*") : { data: [] };
+    const urls = new Map((previews.data ?? []).map((item) => [item.id, item.preview_image_url]));
+    return NextResponse.json({
+      assets: rows.map((row) => ({ ...row, preview_image_url: urls.get(row.id) ?? "" })),
+      needsMigration: false,
+    }, { headers });
   } catch (err) {
     console.error("GET /api/admin/design-hub error:", err);
     return NextResponse.json(

@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchListPages } from "@/lib/list-pagination";
+
 import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { adminFetch, requireAdminConnection } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -172,16 +174,16 @@ export default function AdminResearchPage() {
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
     try {
-      const [entriesRes, settingsRes] = await Promise.all([
-        fetch("/api/research", { cache: "no-store" }),
+      const [entriesPage, settingsRes] = await Promise.all([
+        fetchListPages<ProductResearchEntry, { entries: ProductResearchEntry[]; needsMigration?: boolean }>(
+          "/api/research", (data) => data.entries ?? [], { cache: "no-store" },
+        ),
         fetch("/api/research/settings", { cache: "no-store" }),
       ]);
-      const entriesJson = await entriesRes.json().catch(() => ({}));
+      const entriesJson = entriesPage.payload;
       const settingsJson = await settingsRes.json().catch(() => ({}));
 
-      setEntries(
-        Array.isArray(entriesJson?.entries) ? entriesJson.entries : []
-      );
+      setEntries(entriesPage.rows);
       setNeedsMigration(
         Boolean(entriesJson?.needsMigration || settingsJson?.needsMigration)
       );
@@ -207,6 +209,26 @@ export default function AdminResearchPage() {
     void loadWorkspace();
   }, [loadWorkspace]);
 
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [noteMatches, setNoteMatches] = useState<{ term: string; ids: Set<string> }>();
+  useEffect(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ q: term });
+      fetchListPages<ProductResearchEntry, { entries: ProductResearchEntry[] }>(
+        `/api/research?${params}`, (data) => data.entries ?? [], { cache: "no-store", signal: controller.signal },
+      ).then(({ rows }) => {
+        if (!controller.signal.aborted) setNoteMatches({ term, ids: new Set(rows.map((row) => row.id)) });
+      }).catch(() => {});
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchTerm, entries]);
+
   const filteredEntries = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return entries.filter((e) => {
@@ -226,10 +248,34 @@ export default function AdminResearchPage() {
         e.pillar_category.toLowerCase().includes(q) ||
         e.winning_hooks.toLowerCase().includes(q) ||
         e.customer_pain_points.toLowerCase().includes(q) ||
-        plain.includes(q)
+        plain.includes(q) ||
+        (noteMatches?.term === q && noteMatches.ids.has(e.id))
       );
     });
-  }, [entries, marketFilter, pillarFilter, statusFilter, searchTerm]);
+  }, [entries, marketFilter, pillarFilter, statusFilter, searchTerm, noteMatches]);
+
+  async function handleExportCsv() {
+    if (!filteredEntries.length || exportingCsv) return;
+    setExportingCsv(true);
+    try {
+      const exportRows: ProductResearchEntry[] = [];
+      for (let offset = 0; offset < filteredEntries.length; offset += 4) {
+        const details = await Promise.all(filteredEntries.slice(offset, offset + 4).map(async (entry) => {
+          const response = await fetch(`/api/research?id=${encodeURIComponent(entry.id)}`, { cache: "no-store" });
+          const data = await response.json();
+          if (!response.ok || !data.entry) throw new Error("Impossible de lire une fiche pour l’export.");
+          return { ...entry, rich_notes_html: stripHtmlToPlainExcerpt(data.entry.rich_notes_html) };
+        }));
+        exportRows.push(...details);
+      }
+      exportResearchEntriesCsv(exportRows);
+      showToast(`${exportRows.length} fiche(s) exportée(s) en CSV UTF-8.`);
+    } catch {
+      showToast("Impossible d’exporter les fiches de recherche.", "error");
+    } finally {
+      setExportingCsv(false);
+    }
+  }
 
   async function handleToggleNightCron() {
     if (togglingNightCron) return;
@@ -591,11 +637,8 @@ export default function AdminResearchPage() {
             type="button"
             variant="outline"
             size="sm"
-            disabled={filteredEntries.length === 0}
-            onClick={() => {
-              exportResearchEntriesCsv(filteredEntries);
-              showToast(`${filteredEntries.length} fiche(s) exportée(s) en CSV UTF-8.`);
-            }}
+            disabled={filteredEntries.length === 0 || exportingCsv}
+            onClick={() => void handleExportCsv()}
             className="h-9 rounded-xl text-xs gap-1.5 cursor-pointer"
           >
             <Download size={14} />

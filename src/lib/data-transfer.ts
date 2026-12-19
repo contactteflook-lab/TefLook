@@ -1,3 +1,6 @@
+export const RESTORE_MAX_ROWS = 50;
+export const RESTORE_MAX_BYTES = 2 * 1024 * 1024;
+
 import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 
 export type TransferEntity =

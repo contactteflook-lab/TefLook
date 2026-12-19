@@ -1,3 +1,4 @@
+import { fetchListPages, ListRequestError } from "@/lib/list-pagination";
 import { TEFLOOK_AGE_STAGES, TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { PRODUCTS, CATEGORIES, REVIEWS } from "@/data/teflookData";
 import { supabase } from "@/lib/supabase";
@@ -502,45 +503,50 @@ export function mapRowToCODOrder(row: Record<string, any>): CODOrder {
   };
 }
 
+export const COD_ORDER_LIST_COLUMNS = [
+  "id", "created_at", "customer_name", "customer_phone", "customer_city", "customer_address",
+  "notes", "custom_fields", "custom_fields_summary", "items", "total_mad", "shipping_fee",
+  "discount_mad", "coupon_code", "checkout_locale", "whatsapp_status", "was_modified_by_customer",
+  "modified_fields_json", "status", "risk_level", "confirmation_status",
+] as const;
+
 export async function fetchSyncedCODOrders(
   { signal, throwOnFailure = false }: { signal?: AbortSignal; throwOnFailure?: boolean } = {},
 ): Promise<CODOrder[]> {
   if (typeof window !== "undefined") {
-    const res = await fetch("/api/orders", { cache: "no-store", signal }).catch(() => null);
-    signal?.throwIfAborted();
-    if (res?.status === 401 || res?.status === 403) {
-      if (throwOnFailure) throw new Error("Orders session unavailable");
-      return [];
-    }
-    if (res?.headers.has("X-Teflook-Admin-Offline") && !throwOnFailure) return [];
-    if (res?.ok && !res.headers.has("X-Teflook-Admin-Offline")) {
-      const serverOrders = await res.json().catch(() => null);
+    try {
+      const { rows } = await fetchListPages<CODOrder>("/api/orders", (payload) => {
+        if (!Array.isArray(payload)) throw new Error("Invalid orders response");
+        return payload;
+      }, { cache: "no-store", signal });
+      return rows;
+    } catch (error) {
       signal?.throwIfAborted();
-      if (Array.isArray(serverOrders)) {
-        return serverOrders.sort(
-          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
-        );
-      }
+      if (throwOnFailure) throw error;
+      if (error instanceof ListRequestError && (error.offline || error.status === 401 || error.status === 403)) return [];
     }
-    if (throwOnFailure) throw new Error("Orders unavailable");
   }
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     if (throwOnFailure) throw new Error("Orders unavailable offline");
     return [];
   }
-  const query = supabase
-    .from("orders")
-    .select("*")
-    .order("created_at", { ascending: false });
-  const { data, error } = await (signal ? query.abortSignal(signal) : query);
-
-  if (error || !Array.isArray(data)) {
-    if (throwOnFailure) throw error ?? new Error("Invalid orders response");
-    return [];
+  const orders: CODOrder[] = [];
+  const fallbackPageSize = 100;
+  for (let offset = 0; ; offset += fallbackPageSize) {
+    const query = supabase.from("orders").select(COD_ORDER_LIST_COLUMNS.join(","))
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(offset, offset + fallbackPageSize - 1);
+    const read = signal ? query.abortSignal(signal) : query;
+    const { data, error } = await read.overrideTypes<Record<string, unknown>[], { merge: false }>();
+    signal?.throwIfAborted();
+    if (error || !Array.isArray(data)) {
+      if (throwOnFailure) throw error ?? new Error("Invalid orders response");
+      return [];
+    }
+    for (const row of data) orders.push(mapRowToCODOrder(row));
+    if (data.length < fallbackPageSize || typeof window === "undefined") return orders;
   }
-
-  return data.map(mapRowToCODOrder);
 }
 
 export async function updateCODOrderStatus(

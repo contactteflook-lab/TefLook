@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
-import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
+import { IMAGE_UPLOAD_LIMIT, InvalidImageError, extensionFromMime, validateImageForStorage } from "@/lib/image-compress";
 import { r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const PRODUCT_IMAGES_BUCKET = "product-images";
@@ -18,7 +18,7 @@ export async function uploadBufferToProductImagesStorage(params: {
   fileNameHint?: string;
   folder?: "products" | "categories" | "catalog";
 }) {
-  const { buffer, contentType } = await compressImageForStorage(
+  const { buffer, contentType } = validateImageForStorage(
     params.buffer,
     params.contentType || "image/webp"
   );
@@ -105,6 +105,7 @@ export async function offloadSingleImageToStorage(
 
   const contentType = match[1].toLowerCase();
   const base64Body = match[2].replace(/\s+/g, "");
+  if (base64Body.length > Math.ceil(IMAGE_UPLOAD_LIMIT / 3) * 4) throw new InvalidImageError("Image trop volumineuse.");
   const buffer = Buffer.from(base64Body, "base64");
 
   const { url } = await uploadBufferToProductImagesStorage({

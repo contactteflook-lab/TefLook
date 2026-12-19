@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import sharp from "sharp";
+import { rasterImageInfo } from "@/lib/image-compress";
 import {
   createRouteSupabaseClient,
   createServiceRoleSupabaseClient,
@@ -78,20 +78,10 @@ function describeCoverUploadError(error: unknown): { message: string; status: nu
 async function readCover(file: File) {
   if (file.type !== "image/webp" || file.size > COLLECTION_COVER_UPLOAD_LIMIT) return null;
   const bytes = Buffer.from(await file.arrayBuffer());
-  if (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "RIFF" ||
-      bytes.toString("ascii", 8, 12) !== "WEBP" || bytes.readUInt32LE(4) + 8 !== bytes.length) {
-    return null;
-  }
-  try {
-    const image = sharp(bytes, { limitInputPixels: COLLECTION_COVER_MAX_DIMENSION ** 2, failOn: "warning" });
-    const { format, width, height, pages } = await image.metadata();
-    if (format !== "webp" || !width || !height || width > COLLECTION_COVER_MAX_DIMENSION ||
-        height > COLLECTION_COVER_MAX_DIMENSION || (pages ?? 1) > 1) return null;
-    await image.stats();
-    return bytes;
-  } catch {
-    return null;
-  }
+  const image = rasterImageInfo(bytes, file.type);
+  if (!image || image.animated || image.width > COLLECTION_COVER_MAX_DIMENSION ||
+      image.height > COLLECTION_COVER_MAX_DIMENSION) return null;
+  return bytes;
 }
 
 function removeCoverObject(key: string) {

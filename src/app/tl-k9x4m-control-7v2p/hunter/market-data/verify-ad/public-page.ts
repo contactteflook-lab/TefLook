@@ -1,14 +1,15 @@
 import { Resolver } from "node:dns/promises";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { webUrl } from "../../market-ad-model";
 
 const nonPublic = new BlockList();
 for (const [network, prefix] of [
   ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
-  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
+  ["168.63.129.16", 32], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
   ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24],
   ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) nonPublic.addSubnet(network, prefix);
@@ -26,6 +27,16 @@ function publicAddress(address: string) {
   if (family === 6 && globalIPv6.check(address, "ipv6") && !nonPublic.check(address, "ipv6")) return { address, family };
 }
 
+function publicHost(url: URL) {
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.port) return;
+  const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  if (isIP(host)) return publicAddress(host) ? host : undefined;
+  if (host.length > 253 || !/\.[a-z][a-z\d-]*$/.test(host) ||
+      /(?:^|\.)(?:localhost|local|internal|lan|home\.arpa|localdomain|test|invalid|example|onion)$/.test(host) ||
+      host.split(".").some((label) => !/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/.test(label))) return;
+  return host;
+}
+
 async function resolvePublic(host: string, signal: AbortSignal) {
   if (isIP(host)) return publicAddress(host);
   const resolver = new Resolver({ timeout: 2000, tries: 1 });
@@ -33,83 +44,113 @@ async function resolvePublic(host: string, signal: AbortSignal) {
   signal.addEventListener("abort", cancel, { once: true });
   try {
     const records = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
-    for (const result of records) {
-      if (result.status !== "fulfilled") continue;
-      for (const address of result.value) {
-        const target = publicAddress(address);
-        if (target) return target;
-      }
-    }
+    signal.throwIfAborted();
+    const addresses = records.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+    const targets = addresses.map(publicAddress);
+    if (targets.some((target) => !target)) return;
+    return targets[0];
   } finally {
     signal.removeEventListener("abort", cancel);
   }
+}
+
+async function requestPinned(
+  url: URL, host: string, address: string, signal: AbortSignal, headers: Record<string, string>,
+) {
+  const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    // On Node, connect to the validated IP while preserving the original Host and TLS identity.
+    const request = send({
+      hostname: address,
+      servername: isIP(host) ? "" : host,
+      path: url.pathname + url.search,
+      signal,
+      agent: false,
+      headers: { ...headers, Host: url.host },
+    }, resolve);
+    request.on("error", reject);
+    request.end();
+  });
+  const responseHeaders = new Headers();
+  for (const name of ["location", "content-type", "content-length"]) {
+    const value = response.headers[name];
+    if (typeof value === "string") responseHeaders.set(name, value);
+  }
+  const status = response.statusCode ?? 502;
+  if (status !== 200) {
+    response.destroy();
+    return { status, headers: responseHeaders, body: null };
+  }
+  const encoding = response.headers["content-encoding"];
+  const decoder = encoding === "gzip" ? createGunzip() : encoding === "br" ? createBrotliDecompress()
+    : encoding === "deflate" ? createInflate() : undefined;
+  if (decoder) {
+    response.on("error", (error) => decoder.destroy(error));
+    decoder.once("close", () => response.destroy());
+    response.pipe(decoder);
+  }
+  const body = Readable.toWeb(decoder ?? response, { strategy: { highWaterMark: 1 } }) as ReadableStream<Uint8Array>;
+  return { status, headers: responseHeaders, body };
 }
 
 export async function readPublicPage(initial: URL, allowed: (url: URL) => boolean = () => true,
   parentSignal?: AbortSignal, image = false) {
   const timeout = AbortSignal.timeout(8_000);
   const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout;
+  const workers = globalThis.navigator?.userAgent === "Cloudflare-Workers";
+  const headers = {
+    Accept: image ? "image/*" : "text/html,application/xhtml+xml",
+    "User-Agent": "TefLook-Hunter/1.0",
+    ...(image && { Range: "bytes=0-511" }),
+  };
   let url = initial;
   for (let hop = 0; hop < 5; hop++) {
     signal.throwIfAborted();
-    // Resolve each destination once and pin the connection to that address, including redirects.
-    const host = url.hostname.replace(/^\[|\]$|\.$/g, "");
-    if (!allowed(url) || url.port || (!isIP(host) && !host.includes(".")) || /\.(?:localhost|local|internal|lan|home\.arpa)$/i.test(host)) break;
+    const host = publicHost(url);
+    if (!host || !allowed(url)) break;
     const target = await resolvePublic(host, signal);
     signal.throwIfAborted();
     if (!target) break;
 
-    const send = url.protocol === "https:" ? httpsRequest : httpRequest;
-    const response = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
-      const request = send(url, {
-        signal, agent: false, family: target.family,
-        lookup: (_host, _options, callback) => callback(null, target.address, target.family),
-        headers: { Accept: image ? "image/*" : "text/html,application/xhtml+xml", "User-Agent": "TefLook-Hunter/1.0",
-          ...(image && { Range: "bytes=0-511" }) },
-      }, resolve);
-      request.on("error", reject);
-      request.end();
-    });
-    const status = response.statusCode ?? 0;
-    const type = response.headers["content-type"] ?? "";
+    // Global fetch on deployed Workers also blocks private destinations at connection time.
+    const response = workers
+      ? await fetch(url, { headers, signal, redirect: "manual", cache: "no-store" })
+      : await requestPinned(url, host, target.address, signal, headers);
+    const { status, body } = response;
+    const type = response.headers.get("content-type") ?? "";
     if ([301, 302, 303, 307, 308].includes(status)) {
-      const next = response.headers.location && webUrl(response.headers.location, url);
-      response.destroy();
+      await body?.cancel().catch(() => {});
+      const location = response.headers.get("location");
+      const next = location && webUrl(location, url);
       if (!next || (url.protocol === "https:" && next.protocol !== "https:")) break;
       url = next;
       continue;
     }
-    if (image) {
-      response.destroy();
-      return { status, url, html: "", isImage: (status === 200 || status === 206) && /^image\//i.test(type) };
+    if (image || status !== 200 || (type && !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(type)) ||
+        Number(response.headers.get("content-length")) > maxBytes) {
+      await body?.cancel().catch(() => {});
+      return { status, url, html: "", ...(image && { isImage: (status === 200 || status === 206) && /^image\//i.test(type) }) };
     }
-    if (status !== 200 || (type && !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(type))) {
-      response.destroy();
-      return { status, url, html: "" };
-    }
+    if (!body) return { status, url, html: "" };
 
-    const encoding = response.headers["content-encoding"];
-    const decoder = encoding === "gzip" ? createGunzip() : encoding === "br" ? createBrotliDecompress()
-      : encoding === "deflate" ? createInflate() : undefined;
-    const chunks: Buffer[] = [];
-    let length = 0;
-    try {
-      const stream = decoder ? response.pipe(decoder) : response;
-      if (decoder) response.on("error", (error) => decoder.destroy(error));
-      for await (const chunk of stream) {
-        const bytes = Buffer.from(chunk);
-        chunks.push(bytes.subarray(0, maxBytes - length));
-        length += bytes.length;
-        if (length >= maxBytes) break;
-      }
-    } finally {
-      response.destroy();
-      decoder?.destroy();
-    }
     const charset = /charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1] ?? "utf-8";
-    let decoderText: TextDecoder;
-    try { decoderText = new TextDecoder(charset); } catch { decoderText = new TextDecoder(); }
-    return { status, url, html: decoderText.decode(Buffer.concat(chunks)) };
+    let decoder: TextDecoder;
+    try { decoder = new TextDecoder(charset); } catch { decoder = new TextDecoder(); }
+    const reader = body.getReader();
+    let html = "";
+    let remaining = maxBytes;
+    try {
+      while (remaining > 0) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        html += decoder.decode(value.subarray(0, remaining), { stream: true });
+        remaining -= value.byteLength;
+      }
+      return { status, url, html: html + decoder.decode() };
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
   }
   throw new Error("Destination unavailable");
 }

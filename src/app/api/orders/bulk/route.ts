@@ -1,3 +1,5 @@
+import { PublicRequestError, publicBody } from "@/lib/public-request";
+import { MAX_BULK_ORDER_IDS } from "@/lib/list-pagination";
 import { after, NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import {
@@ -52,8 +54,12 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => null);
+    const body = await publicBody(req, 64 * 1024, (body) => body.json());
     const rawIds: unknown[] = Array.isArray(body?.orderIds) ? body.orderIds : [];
+    if (rawIds.length > MAX_BULK_ORDER_IDS) {
+      return NextResponse.json({ success: false, error: `Maximum ${MAX_BULK_ORDER_IDS} commandes par requête.` },
+        { status: 400, headers: NO_STORE_HEADERS });
+    }
     const orderIds = Array.from(
       new Set(rawIds.map((id) => String(id).trim()).filter(Boolean))
     );
@@ -170,6 +176,9 @@ export async function PATCH(req: NextRequest) {
       { headers: NO_STORE_HEADERS }
     );
   } catch (err) {
+    if (err instanceof PublicRequestError) {
+      return NextResponse.json({ success: false, error: err.fr }, { status: err.status, headers: NO_STORE_HEADERS });
+    }
     console.error("PATCH /api/orders/bulk exception:", err);
     return NextResponse.json(
       { success: false, error: "Erreur serveur lors de la mise à jour en lot." },
@@ -190,8 +199,12 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => null);
+    const body = await publicBody(req, 64 * 1024, (body) => body.json());
     const rawIds: unknown[] = Array.isArray(body?.orderIds) ? body.orderIds : [];
+    if (rawIds.length > MAX_BULK_ORDER_IDS) {
+      return NextResponse.json({ success: false, error: `Maximum ${MAX_BULK_ORDER_IDS} commandes par requête.` },
+        { status: 400, headers: NO_STORE_HEADERS });
+    }
     const orderIds = Array.from(
       new Set(rawIds.map((id) => String(id).trim()).filter(Boolean))
     );
@@ -223,6 +236,9 @@ export async function DELETE(req: NextRequest) {
       { headers: NO_STORE_HEADERS }
     );
   } catch (err) {
+    if (err instanceof PublicRequestError) {
+      return NextResponse.json({ success: false, error: err.fr }, { status: err.status, headers: NO_STORE_HEADERS });
+    }
     console.error("DELETE /api/orders/bulk exception:", err);
     return NextResponse.json(
       { success: false, error: "Erreur serveur lors de la suppression en lot." },

@@ -1,3 +1,5 @@
+import { listPage, listPagination } from "@/lib/list-pagination";
+import { createOrderProjection } from "@/app/api/admin/order-projection";
 import { createHash, randomBytes } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth, createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
@@ -9,7 +11,7 @@ import { applyOrderStockAdjustment } from "@/lib/order-stock";
 import { sendShippingNotifications } from "@/lib/whatsapp-server";
 import { createOrderConfirmationSession, ORDER_CONFIRMATION_COOKIE, ORDER_CONFIRMATION_MAX_AGE } from "@/lib/order-confirmation-session";
 import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "@/lib/storefront-cache";
-import { mapRowToCODOrder } from "@/lib/cod-service";
+import { COD_ORDER_LIST_COLUMNS, mapRowToCODOrder } from "@/lib/cod-service";
 import { cents, changedQuote, invalidCheckout, invalidCoupon, orderInput, priceCoupon, pricePublicCart, readCheckoutDetails, unavailable } from "@/lib/public-checkout";
 import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 
@@ -29,10 +31,11 @@ export async function GET(req: NextRequest) {
 
   try {
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const pagination = listPagination(req.nextUrl.searchParams);
+    const project = createOrderProjection(COD_ORDER_LIST_COLUMNS);
+    const { data, error } = await project((columns) => supabase.from("orders").select(columns)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(pagination.from, pagination.to));
 
     if (error) {
       console.error("GET /api/orders Supabase error:", error.message);
@@ -42,9 +45,8 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json((data || []).map(mapRowToCODOrder), {
-      headers: NO_STORE_HEADERS,
-    });
+    const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
+    return NextResponse.json(rows.map(mapRowToCODOrder), { headers });
   } catch (err) {
     console.error("GET /api/orders exception:", err);
     return NextResponse.json(

@@ -1,7 +1,7 @@
 import { isOwnedResearchObject, researchStorageObjectPath } from "@/lib/research-asset-id";
 import crypto from "crypto";
 import { createServiceRoleSupabaseClient, SUPABASE_URL } from "@/lib/admin-auth-server";
-import { compressResearchImage, extensionFromMime } from "@/lib/image-compress";
+import { validateImageForStorage, extensionFromMime } from "@/lib/image-compress";
 import { ONE_YEAR_CACHE_CONTROL } from "@/lib/storage-images";
 import { deleteFromR2, getR2ObjectKey, r2Configured, uploadToR2 } from "@/lib/r2";
 
@@ -43,7 +43,7 @@ export async function uploadBufferToResearchAssetsStorage(params: {
   fileNameHint?: string;
   folder?: string;
 }) {
-  const { buffer, contentType } = await compressResearchImage(
+  const { buffer, contentType } = validateImageForStorage(
     params.buffer,
     params.contentType || "image/webp"
   );

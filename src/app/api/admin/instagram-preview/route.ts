@@ -5,7 +5,8 @@ import {
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
 import { deleteFromR2, r2Configured, uploadToR2 } from "@/lib/r2";
-import { compressImageForStorage, extensionFromMime } from "@/lib/image-compress";
+import { PublicRequestError, publicBody } from "@/lib/public-request";
+import { InvalidImageError, extensionFromMime, validateImageForStorage } from "@/lib/image-compress";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -118,10 +119,13 @@ function studioSupabase() {
   return createServiceRoleSupabaseClient();
 }
 
+const studioImageLimit = 10 * 1024 * 1024;
+
 async function readFormData(req: NextRequest) {
   try {
-    return await req.formData();
-  } catch {
+    return await publicBody(req, studioImageLimit + 64 * 1024, (body) => body.formData());
+  } catch (error) {
+    if (error instanceof PublicRequestError && error.status === 413) throw new StudioRequestError(error.fr, 413);
     throw new StudioRequestError("Formulaire illisible. Renvoyez le formulaire multipart depuis le Studio Instagram.", 400);
   }
 }
@@ -211,10 +215,15 @@ async function uploadImageToStorage(
   file: File,
   folder: string
 ): Promise<{ imageUrl: string; storagePath: string; byteLength: number }> {
-  const { buffer, contentType } = await compressImageForStorage(
-    Buffer.from(await file.arrayBuffer()),
-    file.type
-  );
+  const bytes = Buffer.from(await file.arrayBuffer());
+  let image: ReturnType<typeof validateImageForStorage>;
+  try {
+    image = validateImageForStorage(bytes, file.type, studioImageLimit);
+  } catch (error) {
+    if (error instanceof InvalidImageError) throw new StudioRequestError(error.message, 400);
+    throw error;
+  }
+  const { buffer, contentType } = image;
   const ext = extensionFromMime(contentType);
   const storagePath = `${folder}/${randomUUID()}${ext}`;
 
@@ -254,13 +263,12 @@ function validateImageFile(file: File): string | null {
     "image/jpeg",
     "image/png",
     "image/webp",
-    "image/avif",
   ]);
   if (!validTypes.has(file.type)) {
-    return "Format non supporté. Utilisez JPG, PNG, WebP ou AVIF.";
+    return "Format non supporté. Utilisez JPG, PNG ou WebP.";
   }
   if (file.size === 0) return "Le fichier image est vide.";
-  if (file.size > 10 * 1024 * 1024) {
+  if (file.size > studioImageLimit) {
     return "L'image dépasse 10 Mo.";
   }
   return null;
