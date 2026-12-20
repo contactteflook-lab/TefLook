@@ -14,6 +14,8 @@ import { CACHE_TAGS, revalidateAllCatalogPaths, revalidateStorefrontTag } from "
 import { COD_ORDER_LIST_COLUMNS, mapRowToCODOrder } from "@/lib/cod-service";
 import { cents, changedQuote, invalidCheckout, invalidCoupon, orderInput, priceCoupon, pricePublicCart, readCheckoutDetails, unavailable } from "@/lib/public-checkout";
 import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
+import { checkoutDevice, clientCountry } from "@/lib/checkout-security";
+import { normalizeSecurityIp } from "@/lib/security-identifiers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,14 +30,16 @@ const NO_STORE_HEADERS = {
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
-
   try {
     const supabase = getSupabaseAdmin();
     const pagination = listPagination(req.nextUrl.searchParams);
-    const project = createOrderProjection(COD_ORDER_LIST_COLUMNS);
+    const canViewRisk = auth.isSuperAdmin || auth.permissions.orders.view;
+    const project = createOrderProjection(canViewRisk
+      ? [...COD_ORDER_LIST_COLUMNS, "client_ip", "client_device_id", "risk_flag", "risk_reason"]
+      : COD_ORDER_LIST_COLUMNS);
     const { data, error } = await project((columns) => supabase.from("orders").select(columns)
       .order("created_at", { ascending: false }).order("id", { ascending: false })
-      .range(pagination.from, pagination.to));
+      .range(pagination.from, pagination.to).overrideTypes<Record<string, unknown>[], { merge: false }>());
 
     if (error) {
       console.error("GET /api/orders Supabase error:", error.message);
@@ -46,7 +50,17 @@ export async function GET(req: NextRequest) {
     }
 
     const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
-    return NextResponse.json(rows.map(mapRowToCODOrder), { headers });
+    return NextResponse.json(rows.map((row) => {
+      const order = mapRowToCODOrder(row);
+      if (!canViewRisk) return order;
+      return {
+        ...order,
+        riskFlag: typeof row.risk_flag === "string" ? row.risk_flag : null,
+        riskReason: typeof row.risk_reason === "string" ? row.risk_reason : null,
+        hasClientIp: Boolean(row.client_ip),
+        hasClientDevice: Boolean(row.client_device_id),
+      };
+    }), { headers });
   } catch (err) {
     console.error("GET /api/orders exception:", err);
     return NextResponse.json(
@@ -69,11 +83,16 @@ function checkoutReceipt(id: string, createdAt: string) {
 }
 
 export async function POST(req: NextRequest) {
-  const limited = limitPublicRequests(req, "orders", 20);
-  if (limited) return limited;
+  const device = checkoutDevice(req);
+  const ip = normalizeSecurityIp(req.headers.get("cf-connecting-ip"));
+  const limited = limitPublicRequests(req, "orders", 20, ip);
+  if (limited) return device.setCookie(limited);
   let locale = requestLocale(req);
   try {
-    const parsed = orderInput.safeParse(await publicBody(req, 64 * 1024, (body) => body.json()));
+    const body = await publicBody(req, 64 * 1024, (body) => body.json());
+    const trap = body?.honeypot;
+    if (trap != null && (typeof trap !== "string" || trap.trim())) throw invalidCheckout;
+    const parsed = orderInput.safeParse(body);
     const key = req.headers.get("idempotency-key") ?? "";
     if (!parsed.success || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) {
       throw invalidCheckout;
@@ -92,7 +111,7 @@ export async function POST(req: NextRequest) {
     if (existing.error) throw existing.error;
     if (existing.data) {
       if (existing.data.checkout_request_hash !== hash) throw changedQuote;
-      return checkoutReceipt(existing.data.id, existing.data.created_at);
+      return device.setCookie(checkoutReceipt(existing.data.id, existing.data.created_at));
     }
 
     let saved;
@@ -108,7 +127,7 @@ export async function POST(req: NextRequest) {
 
       const id = `CMD-${randomBytes(8).toString("hex").toUpperCase()}`;
       createOrderConfirmationSession(id, new Date().toISOString());
-      const { data, error } = await db.rpc("create_public_cod_order", {
+      const { data, error } = await db.rpc("create_protected_cod_order", {
         p_key: key,
         p_hash: hash,
         p_order: {
@@ -120,7 +139,22 @@ export async function POST(req: NextRequest) {
         p_reservations: cart.reservations,
         p_coupon: coupon,
         p_shipping_settings: orderDetails.shippingSettings,
+        p_ip: ip,
+        p_device: device.id,
+        p_country: clientCountry(req),
       });
+      if (error?.message === "checkout_phone_invalid") throw new PublicRequestError(400,
+        "Veuillez saisir un numéro de mobile marocain valide.",
+        "يرجى إدخال رقم هاتف محمول مغربي صالح.",
+      );
+      if (error?.message === "checkout_refused") throw new PublicRequestError(403,
+        "Votre commande n’a pas pu être enregistrée. Veuillez contacter notre assistance.",
+        "تعذّر تسجيل طلبك. يرجى التواصل مع خدمة العملاء.",
+      );
+      if (error?.message === "checkout_rate_limited") throw new PublicRequestError(429,
+        "Veuillez patienter avant de passer une nouvelle commande.",
+        "يرجى الانتظار قبل تقديم طلب جديد.",
+      );
       if (error?.message === "checkout_coupon_changed") throw invalidCoupon;
       if (error?.message === "checkout_first_coupon_used") throw new PublicRequestError(409,
         "Ce code est réservé à la première commande et a déjà été utilisé avec ce numéro ou cette adresse e-mail.",
@@ -134,7 +168,7 @@ export async function POST(req: NextRequest) {
       // An identical in-flight request can commit between the first lookup and pricing.
       if (error instanceof PublicRequestError) {
         const { data: replay } = await readAttempt();
-        if (replay?.checkout_request_hash === hash) return checkoutReceipt(replay.id, replay.created_at);
+        if (replay?.checkout_request_hash === hash) return device.setCookie(checkoutReceipt(replay.id, replay.created_at));
       }
       throw error;
     }
@@ -164,14 +198,14 @@ export async function POST(req: NextRequest) {
         ]);
       });
     }
-    return checkoutReceipt(saved.id, saved.createdAt);
+    return device.setCookie(checkoutReceipt(saved.id, saved.createdAt));
   } catch (error) {
-    if (error instanceof PublicRequestError) return publicError(error, locale);
+    if (error instanceof PublicRequestError) return device.setCookie(publicError(error, locale));
     console.error("POST /api/orders failed", error);
-    return publicError(new PublicRequestError(500,
+    return device.setCookie(publicError(new PublicRequestError(500,
       "Erreur serveur lors de l'enregistrement de la commande.",
       "???? ????? ?????. ???? ????? ????????.",
-    ), locale);
+    ), locale));
   }
 }
 

@@ -11,6 +11,7 @@ import {
   isPublicApiRequest,
   verifyAdminRequestSession,
 } from "@/lib/admin-auth-server";
+import { checkoutDevice, enforceCountry } from "@/lib/checkout-security";
 
 async function markAdminRead(
   response: NextResponse,
@@ -27,8 +28,14 @@ async function markAdminRead(
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const isApiRoute = pathname.startsWith("/api/");
-  const isAdminPage = pathname.startsWith(ADMIN_BASE_PATH);
+  const isAdminPage = pathname === ADMIN_BASE_PATH || pathname.startsWith(`${ADMIN_BASE_PATH}/`);
   const isLoginPage = pathname === ADMIN_LOGIN_PATH;
+  const publicApi = isApiRoute && isPublicApiRequest(pathname, req.method, req.nextUrl.searchParams);
+  const checkoutFields = pathname === "/api/checkout-fields" && req.method === "GET";
+  const checkoutPost = req.method === "POST" && ["/api/orders", "/api/coupons/validate"].includes(pathname);
+
+  const restricted = await enforceCountry(req, publicApi);
+  if (restricted) return checkoutPost || checkoutFields ? checkoutDevice(req).setCookie(restricted) : restricted;
 
   // These handlers validate their own credentials.
   if (pathname === "/api/ai-bridge/snapshot" || pathname === "/api/admin/hunter/extension-import" ||
@@ -36,8 +43,12 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  if (isApiRoute && isPublicApiRequest(pathname, req.method, req.nextUrl.searchParams)) {
-    return NextResponse.next();
+  if (publicApi) {
+    const response = NextResponse.next();
+    if (checkoutFields || (pathname === "/api/coupons/validate" && checkoutPost)) {
+      return checkoutDevice(req).setCookie(response);
+    }
+    return response;
   }
 
   if (!isApiRoute && !isAdminPage) {
@@ -152,8 +163,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/tl-k9x4m-control-7v2p",
-    "/tl-k9x4m-control-7v2p/:path*",
-    "/api/:path*",
+    "/((?!_next/|images/|uploads/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$).*)",
   ],
 };

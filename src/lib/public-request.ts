@@ -26,9 +26,9 @@ export function publicError(error: PublicRequestError, locale: RequestLocale) {
   );
 }
 
-export function limitPublicRequests(req: Request, route: string, max: number) {
+export function limitPublicRequests(req: Request, route: string, max: number, edgeIp?: string | null) {
   // Vercel supplies the edge address. Other proxies must overwrite X-Real-IP.
-  const ip = (req.headers.get("x-vercel-forwarded-for") ??
+  const ip = (edgeIp ?? req.headers.get("x-vercel-forwarded-for") ??
     req.headers.get("x-real-ip") ?? "unknown").slice(0, 80);
   const key = `${route}:${ip}`;
   const now = Date.now();

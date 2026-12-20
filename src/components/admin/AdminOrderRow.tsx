@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Circle, ImageIcon } from "lucide-react";
 import type { CODOrder, OrderStatus } from "@/lib/cod-service";
 
@@ -50,12 +51,12 @@ function OrderStatusDot({ status }: { status: readonly [string, string] }) {
   );
 }
 
-type AdminOrderRowProps = { order: CODOrder } & (
+type AdminOrderRowProps = { order: CODOrder; statusBadge?: ReactNode } & (
   | { href: string; onOpen?: never }
   | { href?: never; onOpen: () => void }
 );
 
-export function AdminOrderRow({ order, href, onOpen }: AdminOrderRowProps) {
+export function AdminOrderRow({ order, href, onOpen, statusBadge }: AdminOrderRowProps) {
   const imageUrl = order.items[0]?.imageUrl;
   const customer = [order.customerName, order.customerCity].filter(Boolean).join(" / ");
   const createdAt = new Date(order.createdAt);
@@ -95,6 +96,7 @@ export function AdminOrderRow({ order, href, onOpen }: AdminOrderRowProps) {
         <span className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-4 text-muted-foreground">
           <OrderStatusDot status={CONFIRMATION[getConfirmationStatus(order)]} />
           <OrderStatusDot status={FULFILLMENT[order.status] ?? FULFILLMENT.pending} />
+          {statusBadge}
         </span>
       </span>
     </>

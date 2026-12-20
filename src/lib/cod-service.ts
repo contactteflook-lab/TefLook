@@ -38,6 +38,10 @@ export interface CODOrder {
   createdAt: string;
   customerName: string;
   customerPhone: string;
+  riskFlag?: string | null;
+  riskReason?: string | null;
+  hasClientIp?: boolean;
+  hasClientDevice?: boolean;
   customerCity: string;
   customerAddress: string;
   notes?: string;

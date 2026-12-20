@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Calculator, ChevronDown, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Store, Wallet, X } from "lucide-react";
-import { ADMIN_BASE_PATH, ADMIN_FINANCE_PATH, ADMIN_ORDERS_PATH, ADMIN_SETTINGS_PATH, ADMIN_WHATSAPP_SETTINGS_HREF } from "@/lib/admin-config";
+import { Calculator, ChevronDown, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Shield, Store, Wallet, X } from "lucide-react";
+import { ADMIN_BASE_PATH, ADMIN_FINANCE_PATH, ADMIN_ORDERS_PATH, ADMIN_SECURITY_PATH, ADMIN_SETTINGS_PATH, ADMIN_WHATSAPP_SETTINGS_HREF } from "@/lib/admin-config";
 import { canAccessAdminPath, type AdminPermissions } from "@/lib/admin-rbac";
 import { isHrefAllowedInMode, type WorkspaceMode } from "@/lib/csuite-modes";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -35,7 +35,18 @@ const sidebarGroups = ADMIN_SIDEBAR_GROUPS.map((group): AdminNavGroup =>
           },
         ],
       }
-    : group
+    : group.id === "settings"
+      ? {
+          ...group,
+          items: [...group.items, {
+            label: "Sécurité & Anti-fraude",
+            href: ADMIN_SECURITY_PATH,
+            icon: Shield,
+            keywords: "sécurité anti-fraude blocage restriction pays",
+            isVisible: (_permissions, isSuperAdmin) => isSuperAdmin,
+          }],
+        }
+      : group
 );
 
 function isHrefActive(
@@ -118,7 +129,7 @@ export function AdminSidebar({
       .filter(
         (item) =>
           item.isVisible(permissions, isSuperAdmin) &&
-          isHrefAllowedInMode(item.href, workspaceMode)
+          isHrefAllowedInMode(item.href === ADMIN_SECURITY_PATH ? ADMIN_SETTINGS_PATH : item.href, workspaceMode)
       );
     if (visibleItems.length === 0) return null;
 

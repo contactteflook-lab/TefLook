@@ -24,6 +24,7 @@ import {
   ADMIN_HUNTER_PATH,
   ADMIN_RESEARCH_PATH,
   ADMIN_REVIEWS_PATH,
+  ADMIN_SECURITY_PATH,
   ADMIN_SETTINGS_PATH,
   ADMIN_SHIPPING_PATH,
   ADMIN_TEAM_PATH,
@@ -262,6 +263,9 @@ export function canAccessAdminPath(
   }
   if (pathname.startsWith(ADMIN_CONTACT_MESSAGES_PATH)) {
     return permissions.contact_messages.view;
+  }
+  if (pathname === ADMIN_SECURITY_PATH || pathname.startsWith(`${ADMIN_SECURITY_PATH}/`)) {
+    return false;
   }
   if (pathname.startsWith(ADMIN_SETTINGS_PATH)) {
     return permissions.whatsapp_support.view;

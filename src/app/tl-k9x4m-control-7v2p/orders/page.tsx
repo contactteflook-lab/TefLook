@@ -130,6 +130,16 @@ function callRequired(order: CODOrder) {
   return order.status === "pending" && (order.whatsappStatus === "no_whatsapp" || order.whatsappStatus === "needs_call");
 }
 
+function OrderSecurityBadge({ order }: { order: CODOrder }) {
+  if (!order.riskFlag) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900" title={order.riskReason ?? undefined}>
+      <AlertTriangle aria-hidden="true" size={12} />
+      À vérifier
+    </span>
+  );
+}
+
 function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }) {
   const status = order.whatsappStatus && WHATSAPP_BADGES[order.whatsappStatus];
   const badgeClass = "rounded-full px-2 py-0.5 text-[10px] font-bold";
@@ -144,7 +154,9 @@ function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }
     : ["À vérifier", "bg-amber-100 text-amber-900"];
   return (
     <div className="mt-1.5 flex flex-wrap gap-1">
-      <span className={`${badgeClass} ${riskBadge[1]}`}>{riskBadge[0]}</span>
+      {(!order.riskFlag || order.riskLevel === "low" || order.riskLevel === "high") &&
+        <span className={`${badgeClass} ${riskBadge[1]}`}>{riskBadge[0]}</span>}
+      <OrderSecurityBadge order={order} />
       <span className={`${badgeClass} ${confirmationBadge[1]}`}>{confirmationBadge[0]}</span>
       {status && <span className={`${badgeClass} ${status[1]}`}>{status[0]}</span>}
       {order.wasModifiedByCustomer && <span className={`${badgeClass} bg-violet-100 text-violet-900`}>Modifiée par le client</span>}
@@ -154,6 +166,58 @@ function OrderWhatsAppBadges({ order, risk }: { order: CODOrder; risk: boolean }
           Risque Retour
         </span>
       )}
+    </div>
+  );
+}
+
+function OrderBlockActions({ order }: { order: CODOrder }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState<string[]>([]);
+  const actions = [
+    { type: "phone", label: "Bloquer téléphone", available: Boolean(order.customerPhone) },
+    { type: "ip", label: "Bloquer IP", available: order.hasClientIp },
+    { type: "device", label: "Bloquer appareil", available: order.hasClientDevice },
+  ].filter(({ available }) => available);
+  if (actions.length === 0) return null;
+
+  async function block(type: string) {
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      const response = await fetch("/api/admin/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: order.id, type }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Impossible de bloquer cette entrée.");
+      setBlocked((current) => [...current, type]);
+      setNotice("Entrée bloquée.");
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {actions.map(({ type, label }) => (
+          <button
+            key={type} type="button" disabled={busy || blocked.includes(type)}
+            onClick={() => void block(type)}
+            className="min-h-10 rounded-lg border border-border px-3 py-2 font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {notice && <p role="status" className="text-muted-foreground">{notice}</p>}
+      {error && <p role="alert" className="text-red-700 dark:text-red-400">{error}</p>}
     </div>
   );
 }
@@ -1277,7 +1341,7 @@ function AdminOrdersPage() {
                           />
                         </label>
                       )}
-                      <AdminOrderRow order={order} onOpen={() => setSelectedOrder(order)} />
+                      <AdminOrderRow order={order} statusBadge={<OrderSecurityBadge order={order} />} onOpen={() => setSelectedOrder(order)} />
                     </li>
                   );
                 })}
@@ -1509,10 +1573,14 @@ function AdminOrdersPage() {
 
             <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-4 text-xs md:max-h-[75vh] md:p-6">
               <OrderWhatsAppBadges order={selectedOrder} risk={hasReturnRisk(selectedOrder)} />
+              {selectedOrder.riskFlag && selectedOrder.riskReason && (
+                <p className="text-muted-foreground">{selectedOrder.riskReason}</p>
+              )}
               {hasReturnRisk(selectedOrder) && (
                 <p className="text-muted-foreground">Une commande précédente liée à ce numéro a été annulée ou retournée.</p>
               )}
               <OrderWhatsAppAction order={selectedOrder} />
+              {canEditOrders && <OrderBlockActions key={selectedOrder.id} order={selectedOrder} />}
               {selectedOrder.wasModifiedByCustomer && Object.keys(selectedOrder.modifiedFields ?? {}).length > 0 && (
                 <section className="space-y-2 rounded-xl border border-violet-200 p-4">
                   <h4 className="text-sm font-bold">Modifications WhatsApp</h4>
