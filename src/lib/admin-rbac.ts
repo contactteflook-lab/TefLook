@@ -22,6 +22,7 @@ import {
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
   ADMIN_HUNTER_PATH,
+  ADMIN_MARKET_LAB_PATH,
   ADMIN_RESEARCH_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SECURITY_PATH,
@@ -298,6 +299,7 @@ export function canAccessAdminPath(
   }
   if (
     pathname.startsWith(ADMIN_RESEARCH_PATH) ||
+    pathname === ADMIN_MARKET_LAB_PATH ||
     pathname.startsWith(ADMIN_HUNTER_PATH) ||
     pathname.startsWith(ADMIN_DESIGN_HUB_PATH) ||
     pathname === ADMIN_CUSTOMER_PERSONA_PATH

@@ -51,6 +51,7 @@ import {
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
   ADMIN_HUNTER_PATH,
+  ADMIN_MARKET_LAB_PATH,
   ADMIN_RESEARCH_PATH,
   ADMIN_REVIEWS_PATH,
   ADMIN_SETTINGS_PATH,
@@ -245,6 +246,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         keywords:
           "research market concurrents parents developpement prototype packaging cogs",
         isVisible: (p, sa) => sa || p.products.view || p.categories.view || p.overview.view,
+      },
+      {
+        label: "Market Research Module 2",
+        href: ADMIN_MARKET_LAB_PATH,
+        icon: FlaskConical,
+        keywords: "market lab china temu trafic persona sourcing benchmark",
+        isVisible: (p, sa) => canAccessAdminPath(ADMIN_MARKET_LAB_PATH, p, sa),
       },
       {
         label: "Customer Persona",
