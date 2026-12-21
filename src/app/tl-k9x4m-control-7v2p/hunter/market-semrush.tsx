@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Sparkles, X } from "lucide-react";
 import { Action, Editor, Outbound, ReadList, StepHeading, useMarketPage, type AutoFillProps, type MarketNotice, type UpdateMarket } from "./market-fields";
+import { MarketTable, noMarketMatches, useMarketSearch, type MarketColumn } from "./market-grid";
 import { filterRows, keyOf, lines, semrushLabels, upsertKeyword, type Market, type MarketScope, type Metrics } from "./market-model";
 import type { AssistantResult, RunAssistant } from "./market-keywords";
 import type { RequestAssistant } from "./market-pipeline";
@@ -48,8 +49,20 @@ export function SemrushStep({ market, scope, update, notify, runAssistant, reque
   for (const { keyword } of market.semrush) {
     if (!keywords.has(keyOf(keyword))) rows.push({ keyword, cities: [], questions: [], products: [] });
   }
-  const page = useMarketPage(rows);
   const metricsByKeyword = new Map(market.semrush.map((row) => [keyOf(row.keyword), row]));
+  const tableRows = rows.map(({ keyword }) => ({ keyword, entry: metricsByKeyword.get(keyOf(keyword)) }));
+  const headers: MarketColumn<typeof tableRows[number]>[] = [
+    { label: "Keyword Overview", value: (row) => row.keyword },
+    { label: "Country", value: () => scope.country },
+    { label: "Actions" },
+    ...columns.map(([key, label]): MarketColumn<typeof tableRows[number]> => ({ label, value: (row) => row.entry?.metrics[key] })),
+    { label: "Estimation qualitative IA / Google", value: ({ entry }) => entry?.estimate ? [entry.estimate.demand, entry.estimate.rationale] : undefined },
+    { label: "Variations proposées", value: ({ entry }) => entry?.estimate?.keywords },
+    { label: "Questions proposées", value: ({ entry }) => entry?.estimate?.questions },
+  ];
+  const search = useMarketSearch(headers);
+  const visible = tableRows.filter(search.matches);
+  const page = useMarketPage(visible);
   function patch(keyword: string, change: (row: Market["semrush"][number]) => Market["semrush"][number]) {
     update((current) => ({
       ...current,
@@ -58,14 +71,13 @@ export function SemrushStep({ market, scope, update, notify, runAssistant, reque
   }
   return <section className="market-panel">
     <StepHeading title={`Semrush - ${scope.track}`} {...heading} />
-    {rows.length === 0 && <p className="market-muted">Les mots-clés de FILTRE apparaîtront ici.</p>}
-    {page.controls}
-    {page.rows.map(({ keyword }) => {
-      const row = metricsByKeyword.get(keyOf(keyword));
-      return <article className="market-record market-flow" key={keyOf(keyword)}>
-        <div className="market-heading">
-          <div><p className="market-caption">Keyword Overview</p><h3>{keyword}</h3><p className="market-muted">Country · {scope.country}</p></div>
-          <div className="market-actions">
+    {search.controls(page.reset)}
+    <MarketTable title="Semrush" columns={headers}
+      empty={!rows.length ? "Les mots-clés de FILTRE apparaîtront ici." : !visible.length ? noMarketMatches : undefined}>
+      <tbody>{page.rows.map(({ keyword, entry }) => <tr key={keyOf(keyword)}>
+        <th scope="row">{keyword}</th>
+        <td>{scope.country}</td>
+        <td><div className="market-flow">
             <Outbound href={`https://www.semrush.com/analytics/keywordoverview/?q=${encodeURIComponent(keyword)}&db=${scope.country.toLowerCase()}`}>Ouvrir Semrush</Outbound>
             <Action onClick={() => setPasting(keyword)}><ClipboardPaste size={15} /> Coller depuis Semrush</Action>
             <Action disabled={assistantBusy} onClick={() => runAssistant(async () => {
@@ -75,24 +87,17 @@ export function SemrushStep({ market, scope, update, notify, runAssistant, reque
               } }));
               notify(result.notice || "Estimation qualitative ajoutée.");
             })}><Sparkles size={15} /> AI + Google Estimate</Action>
-          </div>
-        </div>
-        <div className="market-metrics">
-          {columns.map(([key, label]) => <Editor key={key} label={label} value={row?.metrics[key] ?? ""}
-            compact={key !== "keywords" && key !== "questionKeywords"}
-            placeholder={key === "variations" ? "84.7K / Total: 162.1K" : key === "questions" ? "3.0K / Total: 1.7K" : undefined}
-            onChange={(value) => patch(keyword, (current) => ({ ...current, metrics: { ...current.metrics, [key]: value } }))} />)}
-        </div>
-        {row?.estimate && <div className="market-city market-flow">
-          <h4>Estimation qualitative IA / Google · {row.estimate.demand}</h4>
-          <p>{row.estimate.rationale}</p>
-          <div className="market-two">
-            <div><p className="market-caption">Variations proposées · {row.estimate.keywords.length}</p><ReadList items={row.estimate.keywords} /></div>
-            <div><p className="market-caption">Questions proposées · {row.estimate.questions.length}</p><ReadList items={row.estimate.questions} /></div>
-          </div>
-        </div>}
-      </article>;
-    })}
+        </div></td>
+        {columns.map(([key, label]) => <td key={key}><Editor label={label} value={entry?.metrics[key] ?? ""}
+          compact={key !== "keywords" && key !== "questionKeywords"}
+          placeholder={key === "variations" ? "84.7K / Total: 162.1K" : key === "questions" ? "3.0K / Total: 1.7K" : undefined}
+          onChange={(value) => patch(keyword, (current) => ({ ...current, metrics: { ...current.metrics, [key]: value } }))} /></td>)}
+        <td>{entry?.estimate && <><strong>{entry.estimate.demand}</strong><p>{entry.estimate.rationale}</p></>}</td>
+        <td>{entry?.estimate && <><span className="market-muted">{entry.estimate.keywords.length}</span><ReadList items={entry.estimate.keywords} /></>}</td>
+        <td>{entry?.estimate && <><span className="market-muted">{entry.estimate.questions.length}</span><ReadList items={entry.estimate.questions} /></>}</td>
+      </tr>)}</tbody>
+    </MarketTable>
+    {page.controls}
     {pasting && <SemrushPaste keyword={pasting} onClose={() => setPasting(undefined)} onApply={(metrics) => {
       patch(pasting, (current) => ({ ...current, metrics: { ...current.metrics, ...metrics } }));
       setPasting(undefined);

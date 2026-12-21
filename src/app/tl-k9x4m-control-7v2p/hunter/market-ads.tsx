@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ClipboardPaste, Link2, Plus, X } from "lucide-react";
 import { adDays, adDetailUrl, adFormats, adObjectives, adSearchUrl, imageUrl, likeRanges, likesRange, webUrl,
   type AdPlatform, type AdVerification, type FacebookAd, type LinkStatus, type TikTokAd } from "./market-ad-model";
 import { parseFacebookPaste, parseTikTokPaste } from "./market-ad-paste";
 import { adScopeLabels, type AdScopeChoice, type AdTargetScope } from "./market-ad-targets";
 import { Action, Editor, Outbound, StepHeading, useMarketPage, type UpdateMarket } from "./market-fields";
+import { MarketTable, noMarketMatches, useMarketSearch, type MarketColumn } from "./market-grid";
 import { filterRows, keyOf, upsertKeyword, type Market, type MarketScope } from "./market-model";
 import { marketEndpoint, marketRequest } from "./use-market-workspace";
 
@@ -18,6 +19,30 @@ type FormatFilter = "All" | typeof adFormats[number];
 type Days = typeof adDays[number];
 type UpdateAd<T> = (change: (ad: T) => T) => void;
 type PasteTarget = { keyword: string; days: Days };
+type AdSearchRow = { keyword: string; ad?: TikTokAd | FacebookAd };
+type AdRowContext = { keyword: string; country: string };
+
+const tiktokColumns: MarketColumn<AdSearchRow>[] = [
+  { label: "Ad Format", value: ({ ad }) => ad && "brandName" in ad ? ad.format ?? "Format non renseigné" : undefined },
+  { label: "Objective", value: ({ ad }) => ad && "brandName" in ad ? ad.objective : undefined },
+  { label: "Days", value: ({ ad }) => ad && "brandName" in ad && ad.days ? dayLabels[ad.days] : undefined },
+  { label: "Likes", value: ({ ad }) => ad && "brandName" in ad ? ad.likes : undefined },
+  { label: "Likes · Nombre exact", value: ({ ad }) => ad && "brandName" in ad ? ad.exactLikes : undefined },
+  { label: "Brand Name", value: ({ ad }) => ad && "brandName" in ad ? ad.brandName : undefined },
+  { label: "Store Name", value: ({ ad }) => ad?.storeName },
+  { label: "Product Name", value: ({ ad }) => ad?.productName },
+  { label: "Link AD", value: ({ ad }) => ad?.adLink },
+];
+
+const facebookColumns: MarketColumn<AdSearchRow>[] = [
+  { label: "Store Name", value: ({ ad }) => ad?.storeName },
+  { label: "Product page Link", value: ({ ad }) => ad && "productLink" in ad ? ad.productLink : undefined },
+  { label: "Product Name", value: ({ ad }) => ad?.productName },
+  { label: "Product Imgbb · 1 à 3 URL", value: ({ ad }) => ad && "productLink" in ad ? ad.images : undefined },
+  { label: "Link AD", value: ({ ad }) => ad?.adLink },
+  { label: "Visuel de l’annonce", value: ({ ad }) => ad && "productLink" in ad ? ad.thumbnail : undefined },
+  { label: "Duplications", value: ({ ad }) => ad && "productLink" in ad ? ad.duplicationCount : undefined },
+];
 
 function Dialog({ title, children, onClose, onArrow, wide = false }: {
   title: string; children: ReactNode; onClose: () => void; onArrow?: (direction: number) => void; wide?: boolean;
@@ -182,33 +207,21 @@ function SelectField<T extends string>({ label, options, value, change, labels, 
   </label>;
 }
 
-function TikTokEntry({ ad, change, remove, canEdit }: { ad: TikTokAd; change: UpdateAd<TikTokAd>; remove: () => void; canEdit: boolean }) {
+function AdFieldCell({ canEdit, children }: { canEdit: boolean; children: ReactNode }) {
+  return <td><fieldset className="market-stage market-ad-fields market-cell-field" disabled={!canEdit}>{children}</fieldset></td>;
+}
+
+function TikTokEntry({ ad, change, remove, canEdit, keyword, country }: AdRowContext & {
+  ad: TikTokAd; change: UpdateAd<TikTokAd>; remove: () => void; canEdit: boolean;
+}) {
   const verification = useAdVerification("tiktok", ad.adLink);
   const detail = adDetailUrl("tiktok", ad.adLink);
   const status = ad.adLink.trim() && !detail ? "invalid" : verification.adStatus;
   const patch = (fields: Partial<TikTokAd>) => change((current) => ({ ...current, ...fields }));
-  return <article className="market-city market-flow">
-    <fieldset className="market-stage market-ad-fields market-metrics" disabled={!canEdit}>
-      <SelectField label="Ad Format" options={adFormats} value={ad.format} change={(format) => patch({ format })} optional />
-      <SelectField label="Objective" options={adObjectives} value={ad.objective} change={(objective) => patch({ objective })} optional />
-      <SelectField label="Days" options={adDays} labels={dayLabels} value={ad.days} change={(days) => patch({ days })} optional />
-      <SelectField label="Likes" options={likeRanges} value={ad.likes} change={(likes) => patch({ likes })} optional />
-      <label className="market-field">
-        <span>Likes · Nombre exact</span>
-        <input inputMode="numeric" value={ad.exactLikes ?? ""} onChange={(event) => {
-          const value = event.target.value;
-          if (!value) patch({ exactLikes: undefined });
-          else if (/^\d+$/.test(value) && Number.isSafeInteger(Number(value))) {
-            patch({ exactLikes: Number(value), likes: likesRange(Number(value)) });
-          }
-        }} />
-      </label>
-      <Editor label="Brand Name" compact maxLength={500} value={ad.brandName} onChange={(brandName) => patch({ brandName })} />
-      <Editor label="Store Name" compact maxLength={500} value={ad.storeName} onChange={(storeName) => patch({ storeName })} />
-      <Editor label="Product Name" compact maxLength={500} value={ad.productName} onChange={(productName) => patch({ productName })} />
-      <Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink, discovery: undefined })} />
-    </fieldset>
-    <div className="market-actions">
+  return <tr>
+    <th scope="row">{keyword}</th>
+    <td>{country}</td>
+    <td><div className="market-actions">
       <Action disabled={!canEdit || !detail || verification.pending} onClick={() => void verification.verify(({ adStatus }) =>
         change((current) => current.adLink === ad.adLink
           ? { ...current, discovery: adStatus === "verified" ? "verified" : undefined } : current))}>
@@ -217,27 +230,39 @@ function TikTokEntry({ ad, change, remove, canEdit }: { ad: TikTokAd; change: Up
       <Action disabled={!canEdit} onClick={remove}>Supprimer la pub</Action>
       <span className="market-actions" aria-live="polite"><AdLink discovery={ad.discovery} href={ad.adLink} status={status} /></span>
     </div>
-    {verification.failure && <p className="market-alert" role="alert">{verification.failure}</p>}
-  </article>;
+    {verification.failure && <p className="market-alert" role="alert">{verification.failure}</p>}</td>
+    <AdFieldCell canEdit={canEdit}><SelectField label="Ad Format" options={adFormats} value={ad.format} change={(format) => patch({ format })} optional /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><SelectField label="Objective" options={adObjectives} value={ad.objective} change={(objective) => patch({ objective })} optional /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><SelectField label="Days" options={adDays} labels={dayLabels} value={ad.days} change={(days) => patch({ days })} optional /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><SelectField label="Likes" options={likeRanges} value={ad.likes} change={(likes) => patch({ likes })} optional /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><label className="market-field">
+      <span>Likes · Nombre exact</span>
+      <input inputMode="numeric" value={ad.exactLikes ?? ""} onChange={(event) => {
+        const value = event.target.value;
+        if (!value) patch({ exactLikes: undefined });
+        else if (/^\d+$/.test(value) && Number.isSafeInteger(Number(value))) {
+          patch({ exactLikes: Number(value), likes: likesRange(Number(value)) });
+        }
+      }} />
+    </label></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><Editor label="Brand Name" compact maxLength={500} value={ad.brandName} onChange={(brandName) => patch({ brandName })} /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><Editor label="Store Name" compact maxLength={500} value={ad.storeName} onChange={(storeName) => patch({ storeName })} /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><Editor label="Product Name" compact maxLength={500} value={ad.productName} onChange={(productName) => patch({ productName })} /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink, discovery: undefined })} /></AdFieldCell>
+  </tr>;
 }
 
-function FacebookEntry({ ad, change, remove, canEdit }: { ad: FacebookAd; change: UpdateAd<FacebookAd>; remove: () => void; canEdit: boolean }) {
+function FacebookEntry({ ad, change, remove, canEdit, keyword, country }: AdRowContext & {
+  ad: FacebookAd; change: UpdateAd<FacebookAd>; remove: () => void; canEdit: boolean;
+}) {
   const verification = useAdVerification("facebook", ad.adLink, ad.productLink);
   const detail = adDetailUrl("facebook", ad.adLink);
   const status = ad.adLink.trim() && !detail ? "invalid" : verification.adStatus;
   const patch = (fields: Partial<FacebookAd>) => change((current) => ({ ...current, ...fields }));
-  return <article className="market-city market-flow">
-    <fieldset className="market-stage market-ad-fields market-metrics" disabled={!canEdit}>
-      <Editor label="Store Name" compact maxLength={500} value={ad.storeName} onChange={(storeName) => patch({ storeName })} />
-      <Editor label="Product page Link" compact maxLength={4096} value={ad.productLink} onChange={(productLink) => patch({ productLink, productVerified: undefined })} />
-      <Editor label="Product Name" compact maxLength={500} value={ad.productName} onChange={(productName) => patch({ productName })} />
-      <ImageLinks images={ad.images} onChange={(images) => patch({ images })} />
-      <Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink, discovery: undefined })} />
-    </fieldset>
-    <ProductImages images={ad.images} product={ad.productName} />
-    {ad.thumbnail && <Outbound href={ad.thumbnail}>Visuel de l’annonce</Outbound>}
-    {ad.duplicationCount !== undefined && <p className="market-muted">{ad.duplicationCount} annonces utilisent ce visuel ou ce texte</p>}
-    <div className="market-actions">
+  return <tr>
+    <th scope="row">{keyword}</th>
+    <td>{country}</td>
+    <td><div className="market-actions">
       <Action disabled={!canEdit || !(ad.productLink.trim() || detail) || verification.pending}
         onClick={() => void verification.verify((result) => change((current) => {
           const discovery = current.adLink === ad.adLink && detail && result.adStatus
@@ -262,12 +287,24 @@ function FacebookEntry({ ad, change, remove, canEdit }: { ad: FacebookAd; change
         <AdLink discovery={ad.discovery} href={ad.adLink} status={status} />
       </div>
     </div>
-    {verification.failure && <p className="market-alert" role="alert">{verification.failure}</p>}
-  </article>;
+    {verification.failure && <p className="market-alert" role="alert">{verification.failure}</p>}</td>
+    <AdFieldCell canEdit={canEdit}><Editor label="Store Name" compact maxLength={500} value={ad.storeName} onChange={(storeName) => patch({ storeName })} /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><Editor label="Product page Link" compact maxLength={4096} value={ad.productLink} onChange={(productLink) => patch({ productLink, productVerified: undefined })} /></AdFieldCell>
+    <AdFieldCell canEdit={canEdit}><Editor label="Product Name" compact maxLength={500} value={ad.productName} onChange={(productName) => patch({ productName })} /></AdFieldCell>
+    <td><div className="market-flow">
+      <fieldset className="market-stage market-ad-fields market-cell-field" disabled={!canEdit}>
+        <ImageLinks images={ad.images} onChange={(images) => patch({ images })} />
+      </fieldset>
+      <ProductImages images={ad.images} product={ad.productName} />
+    </div></td>
+    <AdFieldCell canEdit={canEdit}><Editor label="Link AD" compact maxLength={4096} value={ad.adLink} onChange={(adLink) => patch({ adLink, discovery: undefined })} /></AdFieldCell>
+    <td>{ad.thumbnail && <Outbound href={ad.thumbnail}>Visuel de l’annonce</Outbound>}</td>
+    <td>{ad.duplicationCount !== undefined && <p className="market-muted">{ad.duplicationCount} annonces utilisent ce visuel ou ce texte</p>}</td>
+  </tr>;
 }
 
-function KeywordAds({ platform, keyword, country, canEdit, onPaste, onAdd, children }: {
-  platform: AdPlatform; keyword: string; country: string; canEdit: boolean; children: ReactNode;
+function KeywordAds({ platform, keyword, country, canEdit, onPaste, onAdd, children, columns }: AdRowContext & {
+  platform: AdPlatform; canEdit: boolean; children: ReactNode; columns: number;
   onPaste: (days: Days) => void; onAdd: (days: Days) => void;
 }) {
   const [days, setDays] = useState<Days>("7");
@@ -280,27 +317,30 @@ function KeywordAds({ platform, keyword, country, canEdit, onPaste, onAdd, child
       setClipboard("Copiez le mot-clé affiché pour le rechercher dans TikTok.");
     }
   }
-  return <article className="market-record">
-    <div className="market-heading">
-      <div><p className="market-caption">Keyword</p><h3>{keyword}</h3><p className="market-muted">Region · {country}</p></div>
-      <Outbound href={adSearchUrl(platform, keyword, country, days)} onClick={platform === "tiktok" ? () => void copyKeyword() : undefined}>
-        {platform === "tiktok" ? "Ouvrir TikTok Top Ads" : "Ouvrir Meta Ads Library"}
-      </Outbound>
-    </div>
-    {platform === "tiktok" && <div className="market-actions" role="group" aria-label="Période de recherche TikTok">
-      {adDays.map((period) => <Action key={period} aria-pressed={days === period} onClick={() => setDays(period)}>
-        Last {period}d
-      </Action>)}
-      <span className="market-muted">{fallbackLabels[days]}</span>
-      <Action onClick={() => void copyKeyword()}><ClipboardPaste size={15} aria-hidden /> Copier le mot-clé</Action>
-      {clipboard && <span className="market-muted" role="status">{clipboard}</span>}
-    </div>}
-    <div className="market-actions">
-      <Action disabled={!canEdit} onClick={() => onPaste(days)}><ClipboardPaste size={16} aria-hidden /> {pasteLabels[platform]}</Action>
-      <Action disabled={!canEdit} onClick={() => onAdd(days)}><Plus size={16} aria-hidden /> Ajouter une pub</Action>
-    </div>
+  return <tbody>
+    <tr className="market-grid-group">
+      <th scope="rowgroup">{keyword}</th>
+      <td>{country}</td>
+      <td colSpan={columns - 2}><div className="market-flow">
+        <Outbound href={adSearchUrl(platform, keyword, country, days)} onClick={platform === "tiktok" ? () => void copyKeyword() : undefined}>
+          {platform === "tiktok" ? "Ouvrir TikTok Top Ads" : "Ouvrir Meta Ads Library"}
+        </Outbound>
+        {platform === "tiktok" && <div className="market-actions" role="group" aria-label="Période de recherche TikTok">
+          {adDays.map((period) => <Action key={period} aria-pressed={days === period} onClick={() => setDays(period)}>
+            Last {period}d
+          </Action>)}
+          <span className="market-muted">{fallbackLabels[days]}</span>
+          <Action onClick={() => void copyKeyword()}><ClipboardPaste size={15} aria-hidden /> Copier le mot-clé</Action>
+          {clipboard && <span className="market-muted" role="status">{clipboard}</span>}
+        </div>}
+        <div className="market-actions">
+          <Action disabled={!canEdit} onClick={() => onPaste(days)}><ClipboardPaste size={16} aria-hidden /> {pasteLabels[platform]}</Action>
+          <Action disabled={!canEdit} onClick={() => onAdd(days)}><Plus size={16} aria-hidden /> Ajouter une pub</Action>
+        </div>
+      </div></td>
+    </tr>
     {children}
-  </article>;
+  </tbody>;
 }
 
 function changeAds<T>(rows: { keyword: string; ads: T[] }[] | undefined, keyword: string, change: (ads: T[]) => T[]) {
@@ -338,6 +378,28 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFi
     ? tiktokByKeyword.get(keyOf(keyword))?.some((ad) => ad.discovery === "verified" && formats.includes(ad.format))
     : facebookByKeyword.get(keyOf(keyword))?.some(verifiedProductAd));
   const page = useMarketPage(visibleRows);
+  const columns: MarketColumn<AdSearchRow>[] = [
+    { label: "Keyword", value: (row) => row.keyword },
+    { label: "Region", value: () => scope.country },
+    { label: "Actions" },
+    ...(platform === "tiktok" ? tiktokColumns : facebookColumns),
+  ];
+  const search = useMarketSearch(columns);
+
+  function matchingTikTokAds(keyword: string) {
+    return (tiktokByKeyword.get(keyOf(keyword)) ?? []).filter((ad) =>
+      (!foundOnly || ad.discovery === "verified") && formats.includes(ad.format) && search.matches({ keyword, ad }));
+  }
+
+  function matchingFacebookAds(keyword: string) {
+    return (facebookByKeyword.get(keyOf(keyword)) ?? []).filter((ad) =>
+      (!foundOnly || verifiedProductAd(ad)) && search.matches({ keyword, ad }));
+  }
+
+  const searchRows = search.active ? visibleRows.filter(({ keyword }) => search.matches({ keyword }) ||
+    (platform === "tiktok" ? matchingTikTokAds(keyword).length : matchingFacebookAds(keyword).length) > 0) : [];
+  const searchPage = useMarketPage(searchRows, "mots-clés trouvés");
+  const displayedPage = search.active ? searchPage : page;
 
   function updateTikTok(keyword: string, change: (ads: TikTokAd[]) => TikTokAd[]) {
     update((current) => {
@@ -372,6 +434,7 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFi
         {(["All", ...adFormats] as const).map((format) => <Action key={format} aria-pressed={filter === format} onClick={() => {
           setFilter(format);
           page.reset();
+          searchPage.reset();
         }}>
           {format}
         </Action>)}
@@ -379,6 +442,7 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFi
       <Action aria-pressed={foundOnly} onClick={() => {
         setFoundOnly(!foundOnly);
         page.reset();
+        searchPage.reset();
       }}>Avec pubs trouvées uniquement</Action>
       <label className="market-field">
         <select aria-label="Mots-clés à rechercher" value={adScope} disabled={autoFillDisabled}
@@ -387,32 +451,41 @@ export function MarketAdsStep({ market, scope, update, platform, canEdit, autoFi
         </select>
       </label>
     </StepHeading>
-    {rows.length === 0 && <p className="market-muted">Les mots-clés de FILTRE {scope.track === "24h" ? "24H" : "7j"} apparaîtront ici.</p>}
-    {foundOnly && rows.length > 0 && visibleRows.length === 0 && <p className="market-muted">Aucune annonce vérifiée avec ces filtres.</p>}
-    {page.controls}
-    {page.rows.map(({ keyword }) => {
-      const key = keyOf(keyword);
-      const tiktokAds = (tiktokByKeyword.get(key) ?? []).filter((ad) => !foundOnly || ad.discovery === "verified");
-      return <KeywordAds key={key} platform={platform} keyword={keyword} country={scope.country} canEdit={canEdit}
-        onPaste={(days) => setPasting({ keyword, days })} onAdd={(days) => add(keyword, days)}>
-        {platform === "tiktok" ? formats.map((format) => {
-          const ads = tiktokAds.filter((ad) => ad.format === format);
-          if (!format && !ads.length) return null;
-          const label = format ?? "Format non renseigné";
-          return <section key={label} className="market-flow market-ad-group" aria-label={label}>
-            <h4>{label} · {ads.length}</h4>
-            {ads.map((ad) => <TikTokEntry key={ad.id} ad={ad} canEdit={canEdit}
-              change={(change) => updateTikTok(keyword, (current) => current.map((item) => item.id === ad.id ? change(item) : item))}
-              remove={() => updateTikTok(keyword, (current) => current.filter((item) => item.id !== ad.id))} />)}
-          </section>;
-        }) : (facebookByKeyword.get(key) ?? []).filter((ad) => !foundOnly || verifiedProductAd(ad)).map((ad) => <FacebookEntry key={ad.id} ad={ad} canEdit={canEdit}
-          change={(change) => updateFacebook(keyword, (current) => {
-            const next = current.map((item) => item.id === ad.id ? change(item) : item);
-            return next.some((item, index) => item !== current[index]) ? next : current;
-          })}
-          remove={() => updateFacebook(keyword, (current) => current.filter((item) => item.id !== ad.id))} />)}
-      </KeywordAds>;
-    })}
+    {search.controls(searchPage.reset)}
+    {search.active && adScope === "page" && <>
+      <p className="market-muted">Périmètre de l’auto-remplissage · {page.rows.length} mot(s)-clé(s) de la page avant recherche</p>
+      {page.controls}
+    </>}
+    <MarketTable title={titles[platform]} columns={columns} empty={
+      !rows.length ? `Les mots-clés de FILTRE ${scope.track === "24h" ? "24H" : "7j"} apparaîtront ici.` :
+        !visibleRows.length ? "Aucune annonce vérifiée avec ces filtres." :
+          search.active && !searchRows.length ? noMarketMatches : undefined
+    }>
+      {displayedPage.rows.map(({ keyword }) => {
+        const key = keyOf(keyword);
+        const tiktokAds = platform === "tiktok" ? matchingTikTokAds(keyword) : [];
+        return <KeywordAds key={key} platform={platform} keyword={keyword} country={scope.country} canEdit={canEdit} columns={columns.length}
+          onPaste={(days) => setPasting({ keyword, days })} onAdd={(days) => add(keyword, days)}>
+          {platform === "tiktok" ? formats.map((format) => {
+            const ads = tiktokAds.filter((ad) => ad.format === format);
+            if (!ads.length && (!format || search.active)) return null;
+            const label = format ?? "Format non renseigné";
+            return <Fragment key={label}>
+              <tr><td colSpan={columns.length}><strong>{label} · {ads.length}</strong></td></tr>
+              {ads.map((ad) => <TikTokEntry key={ad.id} ad={ad} canEdit={canEdit} keyword={keyword} country={scope.country}
+                change={(change) => updateTikTok(keyword, (current) => current.map((item) => item.id === ad.id ? change(item) : item))}
+                remove={() => updateTikTok(keyword, (current) => current.filter((item) => item.id !== ad.id))} />)}
+            </Fragment>;
+          }) : matchingFacebookAds(keyword).map((ad) => <FacebookEntry key={ad.id} ad={ad} canEdit={canEdit} keyword={keyword} country={scope.country}
+            change={(change) => updateFacebook(keyword, (current) => {
+              const next = current.map((item) => item.id === ad.id ? change(item) : item);
+              return next.some((item, index) => item !== current[index]) ? next : current;
+            })}
+            remove={() => updateFacebook(keyword, (current) => current.filter((item) => item.id !== ad.id))} />)}
+        </KeywordAds>;
+      })}
+    </MarketTable>
+    {displayedPage.controls}
     {pasting && canEdit && <SmartPaste platform={platform} keyword={pasting.keyword} onClose={() => setPasting(undefined)} onApply={(value) => {
       add(pasting.keyword, pasting.days, value);
       setPasting(undefined);

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, RefreshCw, Sparkles, Upload } from "lucide-react";
 import { Action, Editor, Outbound, ReadList, StepHeading, useMarketPage, type AutoFillProps, type MarketNotice, type UpdateMarket } from "./market-fields";
+import { MarketTable, noMarketMatches, useMarketSearch, type MarketColumn } from "./market-grid";
 import {
   activeTrends, extractedTerms, keyOf, lines, monthlyRows, parseKeywordImport, trackDate,
   trendsLink, unique, upsertKeyword, type Market, type MarketScope, type Monthly, type Trend,
@@ -20,6 +21,12 @@ type AIProps = {
 
 const verdictLabels = { strong: "Correspondance forte", doubtful: "À explorer", "off-topic": "Hors sujet" };
 const mergeLines = (value: string, additions: string[]) => unique([...lines(value), ...additions]).join("\n");
+const monthlyColumns: MarketColumn<Monthly>[] = [
+  { label: "Keyword 1m research", value: (row) => row.keyword },
+  { label: "FINALY Keyword 1m", value: (row) => row.final },
+  { label: "Questions", value: (row) => row.questions },
+  { label: "Actions" },
+];
 
 export function TrendsStep({
   market, scope, update, notify, runAssistant, requestAssistant, assistantBusy, intake, ...heading
@@ -31,8 +38,22 @@ export function TrendsStep({
   const [newName, setNewName] = useState("");
   const rows = activeTrends(market);
   const excluded = market.trends.filter((row) => row.verdict === "off-topic");
-  const page = useMarketPage(rows);
-  const excludedPage = useMarketPage(excluded);
+  const columns: MarketColumn<Trend>[] = [
+    { label: `Keyword (Trends ${scope.track})`, value: (row) => row.keyword },
+    { label: "Statut et source", value: (row) => [row.verdict ? verdictLabels[row.verdict] : "", row.origin ? "Piste IA / Google à vérifier" : ""] },
+    { label: "Search volume", value: (row) => row.intake?.volume },
+    { label: "Started", value: (row) => row.intake?.started },
+    { label: "Breakdown", value: (row) => row.intake?.breakdown },
+    { label: "Keyword After Research (Last 30 days)", value: (row) => row.rising },
+    { label: "Suggestions IA + Google", value: (row) => row.suggestions },
+    { label: "Questions", value: (row) => row.questions },
+    { label: "Actions" },
+  ];
+  const search = useMarketSearch(columns);
+  const visible = rows.filter(search.matches);
+  const visibleExcluded = excluded.filter(search.matches);
+  const page = useMarketPage(visible);
+  const excludedPage = useMarketPage(visibleExcluded);
   const [deep, setDeep] = useState(false);
 
   function append(keywords: string[], origin?: "ai") {
@@ -111,30 +132,29 @@ export function TrendsStep({
           </div>
         </div>
       </div>
-      {excluded.length > 0 && <div className="market-flow">
-        <Action aria-expanded={showExcluded} onClick={() => setShowExcluded(!showExcluded)}>Hors sujet ({excluded.length})</Action>
-        {showExcluded && excludedPage.controls}
-        {showExcluded && excludedPage.rows.map((row) => <div key={row.id} className="market-actions">
-          <span>{row.keyword}</span><Action onClick={() => patch(row.id, (item) => ({ ...item, verdict: "doubtful" }))}>Rétablir</Action>
-        </div>)}
-      </div>}
-      {rows.length === 0 && <p className="market-muted">Lancez le scan automatique ou ajoutez des mots-clés à analyser.</p>}
-      <div className="market-flow">
-        {page.controls}
-        {page.rows.map((row) => (
-          <article className="market-record market-record-trend" key={row.id}>
-            <div className="market-flow">
-              <div>
-                <p className="market-caption">Keyword (Trends {scope.track})</p>
-                <h3>{row.keyword}</h3>
-                {row.verdict && <p className="market-muted">{verdictLabels[row.verdict]}</p>}
-                {row.origin && <p className="market-muted">Piste IA / Google à vérifier</p>}
-                {row.intake?.volume && <p className="market-muted">Search volume · {row.intake.volume}</p>}
-                {row.intake?.started && <p className="market-muted">Started · {row.intake.started}</p>}
-                {!!row.intake?.breakdown?.length && <details>
-                  <summary>Breakdown</summary><ReadList items={row.intake.breakdown} />
-                </details>}
-              </div>
+      {search.controls(() => { page.reset(); excludedPage.reset(); })}
+      <MarketTable title="Google Trends Keyword" columns={columns}
+        empty={!rows.length ? "Lancez le scan automatique ou ajoutez des mots-clés à analyser." : !visible.length ? noMarketMatches : undefined}>
+        <tbody>{page.rows.map((row) => (
+          <tr key={row.id}>
+            <th scope="row">{row.keyword}</th>
+            <td>
+              {row.verdict && <p className="market-muted">{verdictLabels[row.verdict]}</p>}
+              {row.origin && <p className="market-muted">Piste IA / Google à vérifier</p>}
+            </td>
+            <td>{row.intake?.volume}</td>
+            <td>{row.intake?.started}</td>
+            <td><ReadList items={row.intake?.breakdown ?? []} /></td>
+            <td><Editor label="Keyword After Research (Last 30 days)" value={row.rising} placeholder="mot-clé lié | +120 % (une ligne par mot-clé)" onChange={(rising) => patch(row.id, (item) => ({ ...item, rising }))} /></td>
+            <td>{row.suggestions && <div className="market-flow">
+              <ReadList items={lines(row.suggestions)} />
+              <Action onClick={() => patch(row.id, (item) => {
+                const existing = new Set(extractedTerms(item.rising).map(keyOf));
+                return { ...item, rising: mergeLines(item.rising, lines(item.suggestions).filter((term) => !existing.has(keyOf(term)))) };
+              })}>Ajouter aux mots-clés de recherche</Action>
+            </div>}</td>
+            <td><Editor label="Questions" value={row.questions} onChange={(questions) => patch(row.id, (item) => ({ ...item, questions }))} /></td>
+            <td><div className="market-flow">
               {editing === row.id
                 ? <form className="market-flow" onSubmit={(event) => {
                   event.preventDefault();
@@ -154,22 +174,22 @@ export function TrendsStep({
                 <Outbound href={trendsLink(scope.country, row.keyword, "today 1-m")}>Trends · 30 jours</Outbound>
                 <Action disabled={assistantBusy} onClick={() => expand(row)}><Sparkles size={15} /> Expand via AI + Autocomplete</Action>
               </div>
-            </div>
-            <div className="market-flow">
-              <Editor label="Keyword After Research (Last 30 days)" value={row.rising} placeholder="mot-clé lié | +120 % (une ligne par mot-clé)" onChange={(rising) => patch(row.id, (item) => ({ ...item, rising }))} />
-              {row.suggestions && <details>
-                <summary>Suggestions IA + Google</summary>
-                <ReadList items={lines(row.suggestions)} />
-                <Action onClick={() => patch(row.id, (item) => {
-                  const existing = new Set(extractedTerms(item.rising).map(keyOf));
-                  return { ...item, rising: mergeLines(item.rising, lines(item.suggestions).filter((term) => !existing.has(keyOf(term)))) };
-                })}>Ajouter aux mots-clés de recherche</Action>
-              </details>}
-            </div>
-            <Editor label="Questions" value={row.questions} onChange={(questions) => patch(row.id, (item) => ({ ...item, questions }))} />
-          </article>
-        ))}
-      </div>
+            </div></td>
+          </tr>
+        ))}</tbody>
+      </MarketTable>
+      {page.controls}
+      {excluded.length > 0 && <div className="market-flow">
+        <Action aria-expanded={showExcluded} onClick={() => setShowExcluded(!showExcluded)}>Hors sujet ({excluded.length})</Action>
+        {showExcluded && <MarketTable title="Mots-clés hors sujet" columns={[columns[0], { label: "Actions" }]}
+          empty={!visibleExcluded.length ? noMarketMatches : undefined}>
+          <tbody>{excludedPage.rows.map((row) => <tr key={row.id}>
+            <th scope="row">{row.keyword}</th>
+            <td><Action onClick={() => patch(row.id, (item) => ({ ...item, verdict: "doubtful" }))}>Rétablir</Action></td>
+          </tr>)}</tbody>
+        </MarketTable>}
+        {showExcluded && excludedPage.controls}
+      </div>}
     </section>
   );
 }
@@ -177,7 +197,9 @@ export function TrendsStep({
 export function MonthlyStep({ market, scope, update, notify, ...heading }: Props) {
   const [input, setInput] = useState("");
   const rows = monthlyRows(market);
-  const page = useMarketPage(rows);
+  const search = useMarketSearch(monthlyColumns);
+  const visible = rows.filter(search.matches);
+  const page = useMarketPage(visible);
   function patch(row: Monthly, change: Partial<Monthly>) {
     update((current) => ({ ...current, monthly: upsertKeyword(current.monthly, { ...row, ...change }) }));
   }
@@ -198,15 +220,16 @@ export function MonthlyStep({ market, scope, update, notify, ...heading }: Props
         notify(`${rows.length} mot(s)-clé(s) synchronisé(s).`);
       }}><RefreshCw size={15} /> Synchroniser depuis Trends</Action>
     </form>
-    {rows.length === 0 && <p className="market-muted">Les mots-clés de « Keyword After Research » apparaîtront ici.</p>}
+    {search.controls(page.reset)}
+    <MarketTable title="Keyword 1m" columns={monthlyColumns}
+      empty={!rows.length ? "Les mots-clés de « Keyword After Research » apparaîtront ici." : !visible.length ? noMarketMatches : undefined}>
+      <tbody>{page.rows.map((row) => <tr key={keyOf(row.keyword)}>
+        <th scope="row">{row.keyword}</th>
+        <td><Editor label="FINALY Keyword 1m" value={row.final} onChange={(final) => patch(row, { final })} placeholder="Un mot-clé par ligne" /></td>
+        <td><Editor label="Questions" value={row.questions} onChange={(questions) => patch(row, { questions })} /></td>
+        <td><Outbound href={trendsLink(scope.country, row.keyword, trackDate(scope.track))}>Trends · {scope.track}</Outbound></td>
+      </tr>)}</tbody>
+    </MarketTable>
     {page.controls}
-    {page.rows.map((row) => <article className="market-record market-record-trend" key={keyOf(row.keyword)}>
-      <div className="market-flow">
-        <div><p className="market-caption">Keyword 1m research</p><h3>{row.keyword}</h3></div>
-        <Outbound href={trendsLink(scope.country, row.keyword, trackDate(scope.track))}>Trends · {scope.track}</Outbound>
-      </div>
-      <Editor label="FINALY Keyword 1m" value={row.final} onChange={(final) => patch(row, { final })} placeholder="Un mot-clé par ligne" />
-      <Editor label="Questions" value={row.questions} onChange={(questions) => patch(row, { questions })} />
-    </article>)}
   </section>;
 }
