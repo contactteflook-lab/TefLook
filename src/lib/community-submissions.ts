@@ -1,9 +1,10 @@
 export type NewsletterStatus = "active" | "unsubscribed";
-export type NewsletterSource = "footer" | "checkout" | "contact";
+export type NewsletterSource = "footer" | "guide" | "checkout" | "contact";
 
 export function normalizeNewsletterSource(raw: unknown): NewsletterSource {
   if (typeof raw !== "string") return "footer";
   const normalized = raw.trim().toLowerCase();
+  if (normalized === "guide") return "guide";
   if (normalized === "checkout" || normalized === "order" || normalized === "commande") {
     return "checkout";
   }
@@ -11,6 +12,21 @@ export function normalizeNewsletterSource(raw: unknown): NewsletterSource {
     return "contact";
   }
   return "footer";
+}
+
+export function notifyNewsletterSubscribed() {
+  window.dispatchEvent(new Event("teflook:newsletter-subscribed"));
+  try {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("teflook_sync");
+    try {
+      channel.postMessage({ type: "newsletter-subscribed" });
+    } finally {
+      channel.close();
+    }
+  } catch {
+    // The subscription is already saved if cross-tab messaging is unavailable.
+  }
 }
 
 export interface NewsletterSubscriber {

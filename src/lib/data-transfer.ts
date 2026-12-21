@@ -568,7 +568,7 @@ export function validateImportDataset(
     const sourceRaw = String(pickField(lk, ["source", "origine"]) || "footer")
       .trim()
       .toLowerCase();
-    const source = ["footer", "checkout", "contact", "import"].includes(sourceRaw)
+    const source = ["footer", "guide", "checkout", "contact", "import"].includes(sourceRaw)
       ? sourceRaw
       : "footer";
     const statusRaw = String(pickField(lk, ["status", "statut"]) || "active")

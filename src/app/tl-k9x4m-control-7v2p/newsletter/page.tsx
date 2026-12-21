@@ -3,8 +3,9 @@
 import { fetchListPages } from "@/lib/list-pagination";
 
 import { adminFetch } from "@/lib/admin-offline";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
   Calendar,
   CheckCircle2,
   Copy,
@@ -26,7 +27,7 @@ import {
   type NewsletterStatus,
   type NewsletterSubscriber,
 } from "@/lib/community-submissions";
-import { supabase } from "@/lib/supabase";
+import { supabaseClient } from "@/lib/supabaseClient";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
@@ -49,6 +50,11 @@ const SOURCE_META: Record<
     badgeClass: "bg-[#4B9393]/12 border-[#4B9393]/30 text-[#4B9393]",
     Icon: Mail,
   },
+  guide: {
+    label: "Guide",
+    badgeClass: "bg-teal-50 border-teal-200 text-teal-800",
+    Icon: BookOpen,
+  },
   contact: {
     label: "Contact Us",
     badgeClass: "bg-[#F67D56]/12 border-[#F67D56]/30 text-[#F67D56]",
@@ -63,7 +69,8 @@ export default function AdminNewsletterPage() {
 
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [needsMigration, setNeedsMigration] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const listRequest = useRef<AbortController | null>(null);
   const [copiedEmails, setCopiedEmails] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
@@ -88,25 +95,34 @@ export default function AdminNewsletterPage() {
     []
   );
 
-  const loadSubscribers = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const { rows, payload } = await fetchListPages<NewsletterSubscriber, { subscribers: NewsletterSubscriber[]; needsMigration?: boolean }>(
-        "/api/newsletter", (data) => data.subscribers ?? [], { cache: "no-store" },
-      );
-      setSubscribers(rows);
-      setNeedsMigration(Boolean(payload.needsMigration));
-    } catch (e) {
-      console.error("Failed to fetch subscribers:", e);
-    } finally {
-      setIsLoading(false);
-    }
+  const loadSubscribers = useCallback(() => {
+    listRequest.current?.abort();
+    const request = new AbortController();
+    listRequest.current = request;
+    return fetchListPages<NewsletterSubscriber, { subscribers: NewsletterSubscriber[] }>(
+      "/api/newsletter", (data) => data.subscribers, { cache: "no-store", signal: request.signal },
+    ).then(({ rows }) => {
+      if (!request.signal.aborted) {
+        setSubscribers(rows);
+        setLoadError(false);
+      }
+    }).catch((error) => {
+      if (!request.signal.aborted) {
+        console.error("Failed to fetch subscribers:", error);
+        setLoadError(true);
+      }
+    }).finally(() => {
+      if (!request.signal.aborted) {
+        listRequest.current = null;
+        setIsLoading(false);
+      }
+    });
   }, []);
 
   useEffect(() => {
     void loadSubscribers();
 
-    const channel = supabase
+    const channel = supabaseClient
       .channel("teflook-admin-newsletter")
       .on(
         "postgres_changes",
@@ -121,6 +137,10 @@ export default function AdminNewsletterPage() {
       void loadSubscribers();
     };
     window.addEventListener("teflook:newsletter-subscribed", handleSync);
+    window.addEventListener("focus", handleSync);
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !listRequest.current) handleSync();
+    }, 60_000);
 
     let bc: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
@@ -134,8 +154,11 @@ export default function AdminNewsletterPage() {
 
     return () => {
       window.removeEventListener("teflook:newsletter-subscribed", handleSync);
+      window.removeEventListener("focus", handleSync);
+      window.clearInterval(refreshTimer);
+      listRequest.current?.abort();
       if (bc) bc.close();
-      void supabase.removeChannel(channel);
+      void supabaseClient.removeChannel(channel);
     };
   }, [loadSubscribers]);
 
@@ -306,6 +329,7 @@ export default function AdminNewsletterPage() {
   ).length;
   const checkoutCount = subscribers.filter((s) => s.source === "checkout").length;
   const footerCount = subscribers.filter((s) => (s.source || "footer") === "footer").length;
+  const guideCount = subscribers.filter((s) => s.source === "guide").length;
   const contactCount = subscribers.filter((s) => s.source === "contact").length;
 
   return (
@@ -341,7 +365,10 @@ export default function AdminNewsletterPage() {
             type="button"
             variant="outline"
             disabled={isLoading}
-            onClick={() => void loadSubscribers()}
+            onClick={() => {
+              setIsLoading(true);
+              void loadSubscribers();
+            }}
             className="rounded-2xl border-[#4B9393]/25 bg-white text-[#1A3C34] hover:bg-[#F3EFE6] text-xs font-semibold cursor-pointer"
           >
             {isLoading ? (
@@ -386,9 +413,9 @@ export default function AdminNewsletterPage() {
 
       {!canEditNewsletter && <AdminReadOnlyBanner />}
 
-      {needsMigration && (
+      {loadError && (
         <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
-          La gestion des abonnés est indisponible. Actualisez la page ou contactez l’assistance si le problème persiste.
+          Impossible de charger la liste des inscrits. Cliquez sur Actualiser pour réessayer.
         </p>
       )}
 
@@ -527,6 +554,7 @@ export default function AdminNewsletterPage() {
                   { id: "all", label: `Tous les types (${subscribers.length})` },
                   { id: "checkout", label: `Checkout (Commandes) (${checkoutCount})` },
                   { id: "footer", label: `Footer (Newsletter) (${footerCount})` },
+                  { id: "guide", label: `Guide (${guideCount})` },
                   { id: "contact", label: `Contact Us (${contactCount})` },
                 ] as const
               ).map((src) => (

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from "react";
+import { notifyNewsletterSubscribed } from "@/lib/community-submissions";
 
 const dismissedKey = "teflook-guide-newsletter-dismissed";
 const subscribedKey = "teflook-guide-newsletter-subscribed";
@@ -12,6 +13,18 @@ function readPreference(key: string) {
 
 function savePreference(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch {}
+}
+
+function subscribeToPreference(onChange: () => void) {
+  function onStorage(event: StorageEvent) {
+    if (event.key === subscribedKey || event.key === null) onChange();
+  }
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+function readSubscription() {
+  return Boolean(readPreference(subscribedKey));
 }
 
 function SignupForm({ isAr, onSubscribed, compact }: { isAr: boolean; onSubscribed: () => void; compact?: boolean }) {
@@ -30,13 +43,16 @@ function SignupForm({ isAr, onSubscribed, compact }: { isAr: boolean; onSubscrib
       const response = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-teflook-locale": isAr ? "ar" : "fr" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, source: "guide" }),
       });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || failure);
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.success !== true) {
+        setError(typeof result?.error === "string" && result.error ? result.error : failure);
+        return;
+      }
       onSubscribed();
-    } catch (cause) {
-      setError(cause instanceof Error && cause.message && !(cause instanceof TypeError || cause instanceof SyntaxError) ? cause.message : failure);
+    } catch {
+      setError(failure);
     } finally {
       setPending(false);
     }
@@ -64,9 +80,10 @@ function SignupForm({ isAr, onSubscribed, compact }: { isAr: boolean; onSubscrib
 
 export function GuideNewsletter({ isAr, inline = false }: { isAr: boolean; inline?: boolean }) {
   const [opened, setOpened] = useState(false);
-  const [subscribed, setSubscribed] = useState(false);
   const [signedUpHere, setSignedUpHere] = useState(false);
   const [signedUpInSlide, setSignedUpInSlide] = useState(false);
+  const savedSubscription = useSyncExternalStore(subscribeToPreference, readSubscription, () => false);
+  const subscribed = signedUpHere || savedSubscription;
 
   function dismiss() {
     setOpened(false);
@@ -74,18 +91,15 @@ export function GuideNewsletter({ isAr, inline = false }: { isAr: boolean; inlin
   }
 
   function onSubscribed(fromSlide = false) {
-    setSubscribed(true);
     setSignedUpHere(true);
     setSignedUpInSlide(fromSlide);
     if (!fromSlide) setOpened(false);
     savePreference(subscribedKey, "yes");
+    notifyNewsletterSubscribed();
   }
 
   useEffect(() => {
-    if (readPreference(subscribedKey)) {
-      setSubscribed(true);
-      return;
-    }
+    if (subscribed) return;
     if (Date.now() - Number(readPreference(dismissedKey) ?? 0) < cooldown) return;
     function show() {
       clearTimeout(timer);
@@ -98,20 +112,12 @@ export function GuideNewsletter({ isAr, inline = false }: { isAr: boolean; inlin
       if (page && distance > 0 && page.scrollTop / distance >= 0.55) show();
     }
     const timer = window.setTimeout(show, 30_000);
-    function syncSubscription(event: StorageEvent) {
-      if (event.key === subscribedKey && event.newValue) {
-        setSubscribed(true);
-        setOpened(false);
-      }
-    }
     window.addEventListener("scroll", checkDepth, { passive: true });
-    window.addEventListener("storage", syncSubscription);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("scroll", checkDepth);
-      window.removeEventListener("storage", syncSubscription);
     };
-  }, []);
+  }, [subscribed]);
 
   useEffect(() => {
     if (!opened) return;

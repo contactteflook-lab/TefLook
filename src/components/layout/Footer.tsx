@@ -1,22 +1,24 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, LoaderCircle, X } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { FooterSocialLinks } from "@/components/footer/FooterSocialLinks";
 import { useCookieConsent } from "@/lib/cookies";
+import { notifyNewsletterSubscribed } from "@/lib/community-submissions";
 import { cleanWhatsAppNumber, fetchSiteSettings, type SiteSettings } from "@/lib/site-settings";
 import { translations, useTefLookLanguage } from "@/lib/teflook-language";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const subscribeToHydration = () => () => {};
 
 export function Footer() {
   const { locale, direction } = useTefLookLanguage();
   const { openSettingsModal } = useCookieConsent();
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [email, setEmail] = useState("");
   const [isSubmittingNewsletter, setIsSubmittingNewsletter] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -37,8 +39,6 @@ export function Footer() {
   }
 
   useEffect(() => {
-    setIsMounted(true);
-
     fetchSiteSettings().then((s) => {
       if (s?.whatsapp_phone && s.whatsapp_enabled !== false) {
         const cleaned = cleanWhatsAppNumber(s.whatsapp_phone);
@@ -134,14 +134,7 @@ export function Footer() {
         metadata: { email: trimmed.toLowerCase() },
       });
 
-      try {
-        window.dispatchEvent(new CustomEvent("teflook:newsletter-subscribed"));
-        if (typeof BroadcastChannel !== "undefined") {
-          const bc = new BroadcastChannel("teflook_sync");
-          bc.postMessage({ type: "newsletter-subscribed" });
-          bc.close();
-        }
-      } catch {}
+      notifyNewsletterSubscribed();
 
       const successMsg = isAr
         ? "شكراً لك! تم تسجيل اشتراكك بنجاح."

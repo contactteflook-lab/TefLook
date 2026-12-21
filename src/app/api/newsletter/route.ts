@@ -3,11 +3,9 @@ import { limitPublicRequests, publicBody, publicError, PublicRequestError, reque
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
-import { getSupabaseAdmin } from "@/lib/review-server";
 import { ADMIN_NEWSLETTER_PATH } from "@/lib/admin-config";
 import { isDisposableEmail, normalizeEmail } from "@/lib/email-guard";
 import {
-  isSupabaseMissingTableError,
   normalizeNewsletterSource,
   type NewsletterStatus,
   type NewsletterSubscriber,
@@ -24,44 +22,38 @@ const NO_STORE_HEADERS = {
 
 const LIST_COLUMNS = "id,email,status,source,created_at";
 
-function normalizeSubscriber(row: Record<string, any>): NewsletterSubscriber {
+function normalizeSubscriber(row: Record<string, unknown>): NewsletterSubscriber {
   return {
     id: String(row.id || row.email),
     email: String(row.email || "").trim().toLowerCase(),
     status: row.status === "unsubscribed" ? "unsubscribed" : "active",
     source: normalizeNewsletterSource(row.source),
-    created_at: row.created_at || new Date().toISOString(),
+    created_at: typeof row.created_at === "string" ? row.created_at : new Date().toISOString(),
   };
+}
+
+function newsletterForbidden() {
+  return NextResponse.json(
+    { error: "Accès à la newsletter refusé." },
+    { status: 403, headers: NO_STORE_HEADERS },
+  );
 }
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !auth.permissions.newsletter.view) return newsletterForbidden();
 
   try {
-    const supabase = getSupabaseAdmin();
+    const supabase = createServiceRoleSupabaseClient();
     const pagination = listPagination(req.nextUrl.searchParams);
-    const read = (columns: string) => supabase.from("newsletter_subscribers").select(columns)
+    const { data, error } = await supabase.from("newsletter_subscribers").select(LIST_COLUMNS)
       .order("created_at", { ascending: false }).order("id", { ascending: false })
-      .range(pagination.from, pagination.to).overrideTypes<Record<string, unknown>[], { merge: false }>();
-    const { data, error } = await read(LIST_COLUMNS);
-
-    if (error) {
-      if (isSupabaseMissingTableError(error)) {
-        return NextResponse.json(
-          { subscribers: [], needsMigration: true },
-          { headers: NO_STORE_HEADERS }
-        );
-      }
-      console.error("GET /api/newsletter Supabase error:", error.message);
-      return NextResponse.json(
-        { error: error.message, subscribers: [] },
-        { status: 500, headers: NO_STORE_HEADERS }
-      );
-    }
+      .range(pagination.from, pagination.to);
+    if (error) throw error;
 
     const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
-    return NextResponse.json({ subscribers: rows.map(normalizeSubscriber), needsMigration: false }, { headers });
+    return NextResponse.json({ subscribers: rows.map(normalizeSubscriber) }, { headers });
   } catch (err) {
     console.error("GET /api/newsletter exception:", err);
     return NextResponse.json(
@@ -90,9 +82,16 @@ export async function POST(req: NextRequest) {
       ), locale);
     }
 
+    const source = body?.source ?? "footer";
+    if (source !== "footer" && source !== "guide") {
+      return publicError(new PublicRequestError(400,
+        "Source d’inscription invalide.", "مصدر الاشتراك غير صالح.",
+      ), locale);
+    }
+
     const db = createServiceRoleSupabaseClient();
-    const { error } = await db.rpc("subscribe_newsletter_email", { address: email, signup_source: "footer" });
-    if (error) throw error;
+    const { error } = await db.rpc("subscribe_newsletter_email", { address: email, signup_source: source });
+    if (error) throw new Error(`Newsletter RPC failed (${error.code || "unknown"})`);
     try {
       revalidatePath(ADMIN_NEWSLETTER_PATH);
     } catch {}
@@ -110,6 +109,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !(auth.permissions.newsletter.view && auth.permissions.newsletter.edit)) {
+    return newsletterForbidden();
+  }
 
   try {
     const body = await req.json();
@@ -123,7 +125,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = createServiceRoleSupabaseClient();
     const { data, error } = await supabase
       .from("newsletter_subscribers")
       .update({ status })
@@ -157,6 +159,9 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
+  if (!auth.isSuperAdmin && !(auth.permissions.newsletter.view && auth.permissions.newsletter.delete)) {
+    return newsletterForbidden();
+  }
 
   try {
     const { searchParams } = new URL(req.url);
@@ -168,7 +173,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = createServiceRoleSupabaseClient();
     const { error } = await supabase
       .from("newsletter_subscribers")
       .delete()
