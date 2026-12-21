@@ -89,6 +89,170 @@ export const marketSchema = z.object({
   competitors: z.array(competitorProduct).optional(),
 });
 export type Market = z.infer<typeof marketSchema>;
+
+export const researchObjectives = ["Traffic", "Conversions", "Reach", "Lead Generation", "Product Sales", "Catalog Sales", "Video Views"] as const;
+export const researchObjectiveGroups = {
+  Sales: ["Conversions", "Lead Generation", "Product Sales", "Catalog Sales"],
+  Engagement: ["Reach", "Video Views"],
+  Traffic: ["Traffic"],
+} as const satisfies Record<string, readonly (typeof researchObjectives[number])[]>;
+const keywordTypes = ["Selling Points", "Pain Points", "Products", "Target Audience", "Call-To-Action"] as const;
+
+export type ResearchField = {
+  kind?: "text" | "number" | "notes" | "link" | "image" | "imgbb" | "select" | "country" | "multi";
+  options?: readonly [string, ...string[]];
+};
+const number = { kind: "number" } as const;
+const notes = { kind: "notes" } as const;
+const link = { kind: "link" } as const;
+const image = { kind: "image" } as const;
+const imgbb = { kind: "imgbb" } as const;
+const multi = (options: NonNullable<ResearchField["options"]>) => ({ kind: "multi", options }) as const;
+const select = (options: NonNullable<ResearchField["options"]>) => ({ kind: "select", options }) as const;
+const similarPictures = { similarImgbbA: imgbb, similarImgbbB: imgbb, similarImgbbC: imgbb, similarImgbbD: imgbb };
+
+export const researchColumns = {
+  tiktokTopProduct: {
+    region: {}, objective: multi(researchObjectives), days: number, product: {}, likes: number,
+    shares: number, impressions: number, viewRate6s: number,
+  },
+  tiktokKeyword: {
+    region: {}, trendingKeyword: {}, objective: multi(researchObjectives), keywordType: multi(keywordTypes),
+    days: number, rankPercent: number, ctr: number, cost: number, impressions: number, adText: notes,
+    productNiche: {}, productName: {}, productPictureUrl: imgbb,
+  },
+  winCountriesTracking: {
+    adLink: link, country: { kind: "country", options: ["Indonesia", "Japan", "Korea", "China", ...countries.map(([code]) => code)] }, niche: {},
+    productPictureUrl: image, lpLink: link, duplicationCount: number, fbPage: {},
+  },
+  competitor: {
+    competitor: {}, websiteUrl: link, productCategories: {}, productName: {}, pricing: number,
+    customerReviews: notes, ratings: number, socialMediaPresence: {}, shippingPolicies: notes,
+    promotionalStrategies: notes, hashtag: {}, primaryKeywords: {}, officialKeywords: {}, creativeApproach: notes,
+    salesCountries: {}, campaignGoal: {}, productPictureUrl: image, ...similarPictures, reviewsForUsp: notes,
+  },
+  finaly: {
+    notedProduct: {}, sourceOfProduct: select(["For Similar Products", "Products Ideas", "Competitors Products"]),
+    oldProductName: {}, oldProductPictureUrl: image, ...similarPictures, costA: number, costB: number,
+    costC: number, costD: number, sellingPriceA: number, sellingPriceB: number, sellingPriceC: number,
+    sellingPriceD: number, suppliers: notes, suggestion: notes,
+  },
+  systemFiltering: {
+    productName: {}, productPictureUrl: image, alibabaLink: link, costEstimation: number, anglesValidation: {},
+    nichesValidation: {}, imadValidation: {}, accountManagerValidation: {}, benefit: notes, marketAnalysis: notes,
+    occasion: {}, timeBeforeOccasion: {}, marketplaceRate: number, logistics: notes, buyingPower: {},
+    competitionSaturation: {}, competitorsLinks: notes, audienceVolume: number,
+    result: select(["Large", "Medium", "Small", "Nothing"]), testCase: select(["Not yet", "In Progress", "has Done"]),
+    suggestion: notes,
+  },
+} satisfies Record<string, Record<string, ResearchField>>;
+
+export type ResearchSectionKey = keyof typeof researchColumns;
+export const researchSectionKeys = Object.keys(researchColumns) as ResearchSectionKey[];
+export type ResearchRow = Record<string, string | string[] | undefined> & {
+  source?: "extension" | "manual" | "csv";
+  researchCountry?: string;
+  researchTrack?: MarketScope["track"];
+  researchKeywords?: string[];
+};
+
+export function researchImageUrl(value: string, imgbbOnly: boolean) {
+  const url = imageUrl(value);
+  if (!url || url.protocol !== "https:") return null;
+  if (imgbbOnly && !["i.ibb.co", "ibb.co"].includes(url.hostname)) return null;
+  return url;
+}
+
+export function researchMultiValues(value: string) {
+  return value.split(/\s*[,;|+/\r\n&]\s*/).map((part) => part.trim()).filter(Boolean);
+}
+
+function researchCell({ kind, options }: ResearchField) {
+  if (kind === "multi" && options) {
+    const choices = z.array(z.enum(options)).max(options.length);
+    return z.preprocess((value) => typeof value === "string" ? researchMultiValues(value) : value,
+      choices.transform((values) => [...new Set(values)]));
+  }
+  if (kind === "select" && options) return z.string().trim().pipe(z.union([z.literal(""), z.enum(options)]));
+  if (kind === "country" && options) {
+    return z.string().trim().pipe(z.union([z.literal(""), z.enum(options), scopeSchema.shape.country]));
+  }
+  if (kind === "link") return linkField.trim().refine((value) => !value || Boolean(webUrl(value)), "URL HTTP(S) attendue.");
+  if (kind === "image" || kind === "imgbb") {
+    return linkField.trim().refine((value) => !value || Boolean(researchImageUrl(value, kind === "imgbb")),
+      kind === "imgbb" ? "URL HTTPS ImgBB attendue (i.ibb.co ou ibb.co)." : "URL HTTPS attendue.");
+  }
+  if (kind === "number") return z.union([field, z.number().finite()]).transform(String);
+  return field;
+}
+
+function researchRows(columns: Record<string, ResearchField>) {
+  const shape = Object.fromEntries(Object.entries(columns).map(([key, column]) => [key, researchCell(column).optional()]));
+  return z.array(z.object({
+    ...shape,
+    source: z.enum(["extension", "manual", "csv"]).optional(),
+    researchCountry: scopeSchema.shape.country.optional(),
+    researchTrack: scopeSchema.shape.track.optional(),
+    researchKeywords: z.array(term).max(100).optional(),
+  }).strict().transform((row): ResearchRow => row));
+}
+
+export const researchRowSchemas = {
+  tiktokTopProduct: researchRows(researchColumns.tiktokTopProduct),
+  tiktokKeyword: researchRows(researchColumns.tiktokKeyword),
+  winCountriesTracking: researchRows(researchColumns.winCountriesTracking),
+  competitor: researchRows(researchColumns.competitor),
+  finaly: researchRows(researchColumns.finaly),
+  systemFiltering: researchRows(researchColumns.systemFiltering),
+};
+
+const researchCountryNote = z.string().trim().max(200);
+const legacyResearchSchema = z.object({
+  tiktokTopProduct: z.string().trim().max(500),
+  tiktokKeyword: z.string().trim().max(250),
+  winCountriesTracking: z.object({
+    CN: researchCountryNote,
+    JP: researchCountryNote,
+    KR: researchCountryNote,
+    IN: researchCountryNote,
+    duplicationCount: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  }).partial().strict(),
+  competitor: z.string().trim().max(1000),
+  finaly: z.string().trim().max(1000),
+  systemFiltering: z.object({
+    teflookFit3To14: z.boolean(),
+    codFit: z.boolean(),
+  }).partial().strict(),
+}).partial().strict();
+const legacy = legacyResearchSchema.shape;
+const researchSectionsSchema = z.object({
+  tiktokTopProduct: z.union([researchRowSchemas.tiktokTopProduct, legacy.tiktokTopProduct.unwrap()]),
+  tiktokKeyword: z.union([researchRowSchemas.tiktokKeyword, legacy.tiktokKeyword.unwrap()]),
+  winCountriesTracking: z.union([researchRowSchemas.winCountriesTracking, legacy.winCountriesTracking.unwrap()]),
+  competitor: z.union([researchRowSchemas.competitor, legacy.competitor.unwrap()]),
+  finaly: z.union([researchRowSchemas.finaly, legacy.finaly.unwrap()]),
+  systemFiltering: z.union([researchRowSchemas.systemFiltering, legacy.systemFiltering.unwrap()]),
+}).partial().strict();
+export const researchSectionSchema = researchSectionsSchema.refine((details) => Object.keys(details).length === 1);
+export type ResearchSection = z.infer<typeof researchSectionSchema>;
+export type ResearchDetails = ResearchSection & { legacy?: z.infer<typeof legacyResearchSchema> };
+
+export function mergeResearchSection(previous: ResearchDetails | null | undefined, patch: ResearchSection): ResearchDetails {
+  const next = { ...previous, ...patch };
+  for (const key of researchSectionKeys) {
+    const value = patch[key];
+    const old = previous?.[key];
+    if (Array.isArray(value) && old !== undefined && !Array.isArray(old)) {
+      next.legacy = { ...next.legacy, [key]: old };
+    } else if (value !== undefined && !Array.isArray(value) && Array.isArray(old)) {
+      // An older client can still save notes after the section has become a table.
+      Object.assign(next, { [key]: old });
+      next.legacy = { ...next.legacy, [key]: value };
+    }
+  }
+  return next;
+}
+
 export type Trend = z.infer<typeof trend>;
 export type AutoTrendsResult = {
   entries: IntakeEntry[];
@@ -98,7 +262,7 @@ export type Monthly = z.infer<typeof monthly>;
 export type City = z.infer<typeof city>;
 export type CityResearch = z.infer<typeof cityResearch>;
 export type Estimate = NonNullable<Market["semrush"][number]["estimate"]>;
-export type Snapshot = { revision: number; receipt: string | null; market: Market };
+export type Snapshot = { revision: number; receipt: string | null; market: Market; research_details?: ResearchDetails | null };
 export const emptyMarket: Market = {
   trends: [], monthly: [], cities: { trends: [], monthly: [], final: [] }, curated: [], semrush: [],
 };

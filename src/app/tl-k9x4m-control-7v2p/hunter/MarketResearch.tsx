@@ -8,10 +8,12 @@ import { CitiesStep, FilterStep } from "./market-cities";
 import { MonthlyStep, TrendsStep } from "./market-keywords";
 import { SemrushStep } from "./market-semrush";
 import { MarketAdsStep } from "./market-ads";
+import { MarketResearchDetails } from "./market-research-details";
 import { ExtensionCompetitors, ExtensionSettings } from "./market-extension";
 import { adDiscoveryTimeoutMs } from "./market-ad-model";
 import type { AdTargetScope } from "./market-ad-targets";
-import { activeTrends, countries, keyOf, parseKeywordImport, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
+import { activeTrends, countries, keyOf, parseKeywordImport, researchSectionKeys, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
+import { mapResearchRows, researchContextKeywords, researchImportFile } from "./market-research-import";
 import { classifyKeywords, mergeIntake, requestWithBackoff, runResearchStep, type RequestAssistant, type ResearchStep } from "./market-pipeline";
 import { marketEndpoint, marketRequest, useMarketWorkspace } from "./use-market-workspace";
 import "./market.css";
@@ -24,7 +26,7 @@ const researchSteps = [
   ["semrush", "Semrush", Search],
 ] as const;
 const steps = [...researchSteps, ["tiktok", "TikTok Top Ads", AudioLines], ["facebook", "Facebook Library", Library]] as const;
-const navigation = [...steps, ["competitors", "Produits concurrents", ShoppingBag]] as const;
+const navigation = [...steps, ["competitors", "Produits concurrents", ShoppingBag], ["details", "Détails de recherche", ListTree]] as const;
 type Step = typeof navigation[number][0];
 type Preferences = { scope: MarketScope; userId: string; canEdit: boolean };
 
@@ -74,10 +76,14 @@ function Workspace({ prefs, select, switching, step, setStep }: {
   const [progress, setProgress] = useState("");
   const [retryNotice, setRetryNotice] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [detailsFile, setDetailsFile] = useState<File>();
+  const detailsInput = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const job = useRef<AbortController | null>(null);
-  const locked = switching || Boolean(workspace.draft) || assistantBusy;
+  const locked = switching || refreshing || Boolean(workspace.draft) || assistantBusy;
   const canStart = Boolean(workspace.market && canEdit && !locked && !workspace.conflict && !workspace.failure);
+  const canEditMarket = canEdit && !workspace.conflict && !switching && !refreshing && !assistantBusy && !workspace.draft?.research_details;
   useEffect(() => () => job.current?.abort(), []);
 
   async function runAssistant(task: (signal: AbortSignal) => Promise<void>) {
@@ -139,6 +145,23 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     const initial = workspace.market;
     if (!initial) return;
     runJob(async (signal, request) => {
+      const complete = selected.length === steps.length;
+      let capture;
+      if (complete && detailsFile) {
+        if (detailsFile.size > 1_000_000) throw new Error("Le fichier de détails dépasse 1 Mo.");
+        let raw: unknown;
+        try {
+          raw = JSON.parse((await detailsFile.text()).replace(/^\uFEFF/, ""));
+        } catch {
+          throw new Error("Impossible de lire le fichier de détails. Vérifiez le format JSON.");
+        }
+        const parsed = researchImportFile.safeParse(raw);
+        if (!parsed.success) {
+          const issue = parsed.error.issues[0];
+          throw new Error(`Détails invalides (${issue.path.join(".") || "JSON"}). ${issue.message}`);
+        }
+        capture = parsed.data;
+      }
       let market = initial;
       const warnings = new Set<string>();
       for (const target of selected) {
@@ -150,14 +173,29 @@ function Workspace({ prefs, select, switching, step, setStep }: {
           warn: (warning) => warnings.add(warning),
         });
       }
+      if (capture) {
+        const keywords = capture.keywords ?? researchContextKeywords(market);
+        let added = 0;
+        for (const section of researchSectionKeys) {
+          signal.throwIfAborted();
+          const rows = capture.research_details[section];
+          if (!rows?.length) continue;
+          setProgress(`Import des détails · ${section} · ${added} ligne(s) ajoutée(s)`);
+          added += await workspace.importResearchSection(section, mapResearchRows(section, rows, scope, keywords, "manual"));
+        }
+        warnings.add(`${added} ligne(s) ajoutée(s) aux détails de recherche.`);
+        setDetailsFile(undefined);
+        if (detailsInput.current) detailsInput.current.value = "";
+        setStep("details");
+      }
       signal.throwIfAborted();
-      notify([selected.length === steps.length ? "Recherche complète enregistrée dans Supabase." : "Étape enregistrée dans Supabase.", ...warnings].join(" "));
+      notify([complete ? "Recherche complète enregistrée dans Supabase." : "Étape enregistrée dans Supabase.", ...warnings].join(" "));
     });
   }
 
   const shared = workspace.market && {
     market: workspace.market, scope, update: workspace.update, notify,
-    autoFill: () => { if (step !== "competitors") research([step]); }, autoFillDisabled: !canStart,
+    autoFill: () => { if (step !== "competitors" && step !== "details") research([step]); }, autoFillDisabled: !canStart,
   };
   const ai = { runAssistant, requestAssistant, assistantBusy };
   const candidates = workspace.market ? activeTrends(workspace.market) : [];
@@ -210,7 +248,7 @@ function Workspace({ prefs, select, switching, step, setStep }: {
       <div className="market-heading">
         <h2>Market Research · Phase 1</h2>
         <p className="market-save" role="status"><Database size={15} aria-hidden /> {
-          switching ? "Changement de sélection…" : workspace.conflict ? "Conflit de sauvegarde" :
+          switching ? "Changement de sélection…" : refreshing ? "Actualisation…" : workspace.conflict ? "Conflit de sauvegarde" :
             workspace.failure ? "Sauvegarde indisponible" : workspace.draft ? "Enregistrement…" :
               workspace.market ? "Synchronisé avec Supabase" : "Chargement…"
         }</p>
@@ -239,9 +277,13 @@ function Workspace({ prefs, select, switching, step, setStep }: {
       </div>
       <div className="market-actions">
         {canEdit && <ExtensionSettings scope={scope} />}
-        <Action disabled={locked || !workspace.market || Boolean(workspace.conflict)} onClick={() => void workspace.refresh()
-          .then(() => notify("Données Hunter actualisées."))
-          .catch((error: Error) => notify(error.message))}>Actualiser les données Hunter</Action>
+        <Action disabled={locked || !workspace.market || Boolean(workspace.conflict)} onClick={() => {
+          setRefreshing(true);
+          void workspace.refresh()
+            .then(() => notify("Données Hunter actualisées."))
+            .catch((error: Error) => notify(error.message))
+            .finally(() => setRefreshing(false));
+        }}>Actualiser les données Hunter</Action>
         <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(steps.map(([key]) => key))}>
           <Sparkles size={15} aria-hidden /> Lancer Recherche Complète (Étapes 1 → 7)
         </Action>
@@ -249,6 +291,11 @@ function Workspace({ prefs, select, switching, step, setStep }: {
           <Bot size={15} aria-hidden /> Préfiltrer les mots-clés Trends avec Gemini
         </Action>
       </div>
+      {canEdit && <label className="market-field">
+        <span>Détails à ajouter après les étapes 1 à 7 (JSON facultatif)</span>
+        <input ref={detailsInput} type="file" accept=".json,application/json" disabled={locked}
+          onChange={(event) => setDetailsFile(event.target.files?.[0])} />
+      </label>}
       {!canEdit && <p className="market-muted">Accès en lecture seule.</p>}
     </div>
     {workspace.failure && <div className="market-alert" role="alert">
@@ -258,7 +305,8 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     {workspace.conflict && <div className="market-alert" role="alert">
       Une autre session a enregistré cette recherche. Téléchargez votre brouillon avant de reprendre la version Supabase.
       <div className="market-actions">
-        <Action onClick={() => exportPayloadToJson(`hunter-${scopeKey(scope).replaceAll(":", "-")}-brouillon.json`, workspace.draft?.market)}>Télécharger mon brouillon</Action>
+        <Action onClick={() => exportPayloadToJson(`hunter-${scopeKey(scope).replaceAll(":", "-")}-brouillon.json`,
+          workspace.draft?.research_details ? { research_details: workspace.draft.research_details } : workspace.draft?.market)}>Télécharger mon brouillon</Action>
         <Action onClick={() => {
           if (window.confirm("Remplacer le brouillon local par la version enregistrée dans Supabase ?")) workspace.useServerVersion();
         }}>Reprendre la version Supabase</Action>
@@ -277,8 +325,10 @@ function Workspace({ prefs, select, switching, step, setStep }: {
     </div>}
     {shared && (step === "tiktok" || step === "facebook"
       ? <MarketAdsStep key={step} platform={step} {...shared} autoFill={(adScope) => research([step], adScope)}
-        canEdit={canEdit && !workspace.conflict && !switching && !assistantBusy} />
-      : <fieldset className="market-stage" disabled={!canEdit || Boolean(workspace.conflict) || switching || assistantBusy}>
+        canEdit={canEditMarket} />
+      : step === "details" ? <MarketResearchDetails details={workspace.researchDetails} revision={workspace.researchRevision}
+        canSave={canStart} save={workspace.saveResearchSection} />
+      : <fieldset className="market-stage" disabled={!canEditMarket}>
       {step === "trends" && <TrendsStep {...shared} {...ai} intake={classify} />}
       {step === "monthly" && <MonthlyStep {...shared} />}
       {step === "cities" && <CitiesStep {...shared} />}

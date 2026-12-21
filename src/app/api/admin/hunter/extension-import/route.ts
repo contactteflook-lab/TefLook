@@ -1,5 +1,7 @@
 import { getSupabaseResearchClient } from "@/lib/supabase-research";
-import { emptyMarket, marketSchema } from "@/app/tl-k9x4m-control-7v2p/hunter/market-model";
+import { emptyMarket, marketSchema, researchImageUrl, researchSectionKeys, unique,
+  type ResearchDetails } from "@/app/tl-k9x4m-control-7v2p/hunter/market-model";
+import { appendResearchImport, mapResearchRows, researchContextKeywords } from "@/app/tl-k9x4m-control-7v2p/hunter/market-research-import";
 import { checkProduct } from "@/app/tl-k9x4m-control-7v2p/hunter/market-data/verify-ad/check";
 import { extensionAuthError, extensionOptions, extensionReply, workspaceTable } from "../extension-http";
 import { ecommerceDecisions } from "./ecommerce";
@@ -48,7 +50,7 @@ async function enrichMeta(payload: Extract<Payload, { target: "facebook_library"
     return {
       ...item,
       productName: item.productName || product.productName?.slice(0, 500) || "",
-      images: item.images.length ? item.images : (product.images ?? []).slice(0, 3),
+      images: item.images.length ? item.images : (product.images ?? []).filter((url) => researchImageUrl(url, true)).slice(0, 3),
     };
   });
 }
@@ -70,6 +72,10 @@ export async function POST(request: Request) {
   const payload = parsed.data;
   const { track, country, topic } = payload;
   const scope = { track, country, topic };
+  const items = payload.target === "research_details" ? [] : payload.items;
+  const researchItems = payload.target === "research_details" ? payload.items : undefined;
+  const hasResearch = Boolean(payload.research_details || researchItems);
+  const itemKeywords = unique(items.flatMap((item) => item.keyword ? [item.keyword] : []));
   let filteredOut: number | undefined;
   try {
     if ((payload.target === "facebook_library" || payload.target === "tiktok_ads") && payload.filterEcommerceOnly) {
@@ -84,22 +90,56 @@ export async function POST(request: Request) {
         return reply({ error: "Le filtre Gemini est indisponible ou a renvoyé une réponse invalide. Réessayez l’envoi." }, 503);
       }
     }
-    if (payload.target === "facebook_library" && payload.enrich) payload.items = await enrichMeta(payload, request.signal);
+    if (payload.target === "facebook_library" && payload.enrich && globalThis.navigator?.userAgent !== "Cloudflare-Workers") {
+      payload.items = await enrichMeta(payload, request.signal);
+    }
     const db = getSupabaseResearchClient();
     for (let attempt = 0; attempt < 5; attempt++) {
-      const { data, error } = await db.from(workspaceTable).select("market,revision").match(scope).maybeSingle();
+      const table = db.from(workspaceTable);
+      const read = hasResearch ? table.select("market,revision,research_details") : table.select("market,revision");
+      const { data, error } = await read.match(scope).maybeSingle();
       if (error) throw error;
-      const previous = data ? marketSchema.parse(data.market) : emptyMarket;
-      const market = mergeImport(previous, payload);
-      if (JSON.stringify(previous) === JSON.stringify(market)) {
-        return reply({ imported: payload.items.length, filteredOut, scope, revision: data?.revision ?? 0, unchanged: true });
+      const storedRevision = data?.revision ?? 0;
+      if (payload.revision !== undefined && storedRevision !== payload.revision) {
+        return reply({ error: "La révision Hunter a changé. Actualisez la file avant de renvoyer la capture.", revision: storedRevision }, 409);
       }
-      const revision = (data?.revision ?? 0) + 1;
-      const next = { market, revision, receipt: crypto.randomUUID(), updated_at: new Date().toISOString() };
+      const previous = data ? marketSchema.parse(data.market) : emptyMarket;
+      const market = payload.target === "research_details" ? previous : mergeImport(previous, payload);
+      const marketChanged = JSON.stringify(previous) !== JSON.stringify(market);
+      const sectionCounts: Partial<Record<(typeof researchSectionKeys)[number], number>> = {};
+      let details = data && "research_details" in data ? data.research_details as ResearchDetails | null : null;
+      let added = 0;
+      if (hasResearch) {
+        const keywords = payload.keywords ?? (itemKeywords.length ? itemKeywords : researchContextKeywords(market));
+        for (const section of researchSectionKeys) {
+          const rows = payload.research_details?.[section] ?? [];
+          const incoming = researchItems
+            ? researchItems.flatMap((item) => mapResearchRows(section, item.research_details[section] ?? [], scope, [item.keyword], "extension"))
+            : mapResearchRows(section, rows, scope, keywords, "extension");
+          if (!incoming.length) continue;
+          const result = appendResearchImport(details, section, incoming);
+          details = result.details;
+          sectionCounts[section] = result.added;
+          added += result.added;
+        }
+      }
+      const result = {
+        target: payload.target,
+        imported: payload.target === "research_details" ? added : payload.items.length,
+        ...(hasResearch && { researchImported: sectionCounts }),
+        filteredOut, scope,
+      };
+      if (!marketChanged && !added) return reply({ ...result, revision: storedRevision, unchanged: true });
+      const revision = storedRevision + 1;
+      const next = {
+        ...(marketChanged && { market }),
+        ...(added > 0 && { research_details: details }),
+        revision, receipt: crypto.randomUUID(), updated_at: new Date().toISOString(),
+      };
       const saved = data
-        ? await db.from(workspaceTable).update(next).match({ ...scope, revision: data.revision }).select("revision").maybeSingle()
-        : await db.from(workspaceTable).insert({ ...scope, ...next }).select("revision").single();
-      if (saved.data) return reply({ imported: payload.items.length, filteredOut, scope, revision });
+        ? await db.from(workspaceTable).update(next).match({ ...scope, revision: storedRevision }).select("revision").maybeSingle()
+        : await db.from(workspaceTable).insert({ ...scope, ...next, market }).select("revision").single();
+      if (saved.data) return reply({ ...result, revision });
       if (saved.error && saved.error.code !== "23505") throw saved.error;
     }
     return reply({ error: "L’espace a changé pendant la capture. Réessayez l’envoi." }, 409);

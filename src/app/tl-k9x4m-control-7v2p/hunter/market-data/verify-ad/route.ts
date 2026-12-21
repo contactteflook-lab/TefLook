@@ -25,6 +25,9 @@ export async function POST(request: NextRequest) {
   if (!access.authorized) return access.response;
   const input = inputSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return json({ error: "Liens publicitaires invalides." }, 400);
+  if (globalThis.navigator?.userAgent === "Cloudflare-Workers") {
+    return json({ error: "Vérifiez les liens dans le navigateur et capturez les annonces avec l’extension." }, 503);
+  }
   const result = input.data;
   const [adStatus, product] = await Promise.all([
     result.adLink.trim() ? verifyAd(result.platform, result.adLink, request.signal) : undefined,

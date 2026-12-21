@@ -95,9 +95,9 @@ async function requestPinned(
 
 export async function readPublicPage(initial: URL, allowed: (url: URL) => boolean = () => true,
   parentSignal?: AbortSignal, image = false) {
+  if (globalThis.navigator?.userAgent === "Cloudflare-Workers") throw new Error("Vérification disponible dans le navigateur.");
   const timeout = AbortSignal.timeout(8_000);
   const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout;
-  const workers = globalThis.navigator?.userAgent === "Cloudflare-Workers";
   const headers = {
     Accept: image ? "image/*" : "text/html,application/xhtml+xml",
     "User-Agent": "TefLook-Hunter/1.0",
@@ -112,10 +112,7 @@ export async function readPublicPage(initial: URL, allowed: (url: URL) => boolea
     signal.throwIfAborted();
     if (!target) break;
 
-    // Global fetch on deployed Workers also blocks private destinations at connection time.
-    const response = workers
-      ? await fetch(url, { headers, signal, redirect: "manual", cache: "no-store" })
-      : await requestPinned(url, host, target.address, signal, headers);
+    const response = await requestPinned(url, host, target.address, signal, headers);
     const { status, body } = response;
     const type = response.headers.get("content-type") ?? "";
     if ([301, 302, 303, 307, 308].includes(status)) {

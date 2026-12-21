@@ -20,16 +20,16 @@ export function StepHeading({ title, autoFill, autoFillDisabled, children }: Aut
 
 const pageSize = 20;
 
-export function useMarketPage<T>(items: T[]) {
+export function useMarketPage<T>(items: T[], itemLabel = "mots-clés") {
   const [index, setIndex] = useState(0);
   const pages = Math.ceil(items.length / pageSize);
   const page = Math.min(index, Math.max(0, pages - 1));
   return {
     rows: items.slice(page * pageSize, (page + 1) * pageSize),
     reset: () => setIndex(0),
-    controls: pages > 1 && <div className="market-actions" aria-label="Pagination des mots-clés" role="group">
+    controls: pages > 1 && <div className="market-actions" aria-label={"Pagination des " + itemLabel} role="group">
       <Action disabled={page === 0} onClick={() => setIndex(page - 1)}>Précédent</Action>
-      <span className="market-muted">Page {page + 1}/{pages} · {items.length} mots-clés</span>
+      <span className="market-muted">Page {page + 1}/{pages} · {items.length} {itemLabel}</span>
       <Action disabled={page + 1 === pages} onClick={() => setIndex(page + 1)}>Suivant</Action>
     </div>,
   };

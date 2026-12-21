@@ -111,6 +111,27 @@ function mergeRows<T extends { keyword: string }>(previous: T[], changes: T[]) {
   return [...rows.values()];
 }
 
+function mergeDiscoveredAds<T extends TikTokAd | FacebookAd>(
+  previous: { keyword: string; ads: T[] }[], changes: { keyword: string; ads: T[] }[],
+) {
+  const byKeyword = new Map(previous.map((row) => [keyOf(row.keyword), row]));
+  let changed = false;
+  for (const { keyword, ads } of changes) {
+    const key = keyOf(keyword);
+    const existing = byKeyword.get(key);
+    const links = new Set(existing?.ads.map((ad) => ad.adLink));
+    const additions = ads.filter((ad) => {
+      if (links.has(ad.adLink)) return false;
+      links.add(ad.adLink);
+      return true;
+    });
+    if (!additions.length) continue;
+    changed = true;
+    byKeyword.set(key, { keyword: existing?.keyword ?? keyword, ads: [...(existing?.ads ?? []), ...additions] });
+  }
+  return changed ? [...byKeyword.values()] : previous;
+}
+
 function fillCities(row: CityResearch, locations: ReturnType<typeof marketCities>, { related, product, local }: CityIdeas): CityResearch {
   const existing = new Map(row.cities.map((city) => [keyOf(city.name), city]));
   const localKeywords = new Map(local.map(({ city, keyword }) => [city, keyword]));
@@ -195,15 +216,19 @@ export async function runResearchStep(step: ResearchStep, initial: Market, scope
             return ads.length ? [{ keyword: batch[index].keyword, ads }] : [];
           });
           if (changes.length) {
-            market = step === "tiktok" ? {
-              ...market, tiktokAds: mergeRows(market.tiktokAds ?? [], changes.map(({ keyword, ads }) => ({
+            if (step === "tiktok") {
+              const previous = market.tiktokAds ?? [];
+              const tiktokAds = mergeDiscoveredAds(previous, changes.map(({ keyword, ads }) => ({
                 keyword, ads: ads.filter((ad): ad is TikTokAd => "format" in ad),
-              }))),
-            } : {
-              ...market, facebookAds: mergeRows(market.facebookAds ?? [], changes.map(({ keyword, ads }) => ({
+              })));
+              if (tiktokAds !== previous) market = { ...market, tiktokAds };
+            } else {
+              const previous = market.facebookAds ?? [];
+              const facebookAds = mergeDiscoveredAds(previous, changes.map(({ keyword, ads }) => ({
                 keyword, ads: ads.filter((ad): ad is FacebookAd => "productLink" in ad),
-              }))),
-            };
+              })));
+              if (facebookAds !== previous) market = { ...market, facebookAds };
+            }
           }
           progress(done, rows.length);
           if (done % (adDiscoveryBatchSize * 5) === 0) await save();

@@ -47,6 +47,28 @@ Gemini handles contact corrections and quantity changes to existing order lines.
 
 The token API accepts `POST` and `DELETE` with JSON `{ "token": "…" }` and uses the admin session cookie. Web Push settings continue to control browser subscriptions. Android delivery uses the registered device and the staff account's permissions.
 
+## Import des détails de recherche Hunter
+
+Dans l’administration Hunter, sélectionnez un track et un pays, joignez un fichier JSON facultatif, puis cliquez sur **Lancer Recherche Complète (Étapes 1 → 7)**. Les lignes sont ajoutées après la septième étape, une section par sauvegarde. Voici un exemple de fichier.
+
+```json
+{
+  "keywords": ["gourde enfant"],
+  "research_details": {
+    "tiktokTopProduct": [{"product": "Gourde enfant", "likes": 1200}],
+    "tiktokKeyword": [{"trendingKeyword": "gourde enfant"}],
+    "winCountriesTracking": [{"country": "Japan", "niche": "Accessoires enfants"}],
+    "competitor": [{"competitor": "Exemple", "productName": "Gourde enfant"}],
+    "finaly": [{"notedProduct": "Gourde isotherme"}],
+    "systemFiltering": [{"productName": "Gourde enfant", "testCase": "Not yet"}]
+  }
+}
+```
+
+Chaque section est facultative et accepte jusqu’à 100 lignes. Une ligne doit renseigner au moins une colonne du tableau Hunter. Les champs image acceptent les liens HTTPS `i.ibb.co` et `ibb.co`. Le pays et le track viennent de la sélection Hunter. Le pays remplit aussi `region` dans les tableaux TikTok lorsque ce champ est vide. Les mots-clés proviennent de la recherche en cours si `keywords` est omis. Une ligne peut préciser ses propres termes via `researchKeywords`.
+
+L’extension Chrome peut ajouter `research_details` et `keywords` à un envoi existant vers `POST /api/admin/hunter/extension-import`. Pour un envoi dédié, utilisez le même JSON avec `"target": "research_details"` et les champs `track`, `country`, `topic`. Utilisez l’en-tête habituel `x-teflook-ext-key`. La file `GET /api/admin/hunter/extension-queue?target=research_details&track=24h&country=MA&topic=teflook` fournit les mots-clés et la `revision` à joindre au POST pour détecter une modification concurrente. En cas de conflit 409, relisez la file avant de renvoyer. La réponse POST indique les ajouts par tableau dans `researchImported`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

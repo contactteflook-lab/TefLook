@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminFetch } from "@/lib/admin-offline";
-import { marketSchema, scopeKey, type Market, type MarketScope, type Snapshot } from "./market-model";
+import { marketSchema, mergeResearchSection, researchSectionSchema, scopeKey, type Market, type MarketScope,
+  type ResearchRow, type ResearchSection, type ResearchSectionKey, type Snapshot } from "./market-model";
+import { appendResearchImport, normalizeResearchSection } from "./market-research-import";
 
 export const marketEndpoint = "/tl-k9x4m-control-7v2p/hunter/market-data";
 
@@ -22,7 +24,8 @@ export async function marketRequest<T>(url: string, method = "GET", body?: unkno
   return data as T;
 }
 
-type Draft = { market: Market; revision: number; receipt: string; predecessor?: string };
+type Draft = { revision: number; receipt: string; predecessor?: string } &
+  ({ market: Market; research_details?: never } | { market?: never; research_details: ResearchSection });
 
 export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: boolean) {
   const storageKey = `teflook:hunter:phase1:${userId}:${scopeKey(scope)}`;
@@ -63,7 +66,10 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
           const raw = localStorage.getItem(storageKey);
           if (raw) {
             const stored = JSON.parse(raw) as Draft;
-            if (marketSchema.safeParse(stored.market).success && Number.isInteger(stored.revision) && typeof stored.receipt === "string") pending = stored;
+            const valid = stored.research_details === undefined
+              ? marketSchema.safeParse(stored.market).success
+              : researchSectionSchema.safeParse(stored.research_details).success;
+            if (valid && Number.isInteger(stored.revision) && typeof stored.receipt === "string") pending = stored;
           }
         } catch {
           setStorageFailure(true);
@@ -89,13 +95,18 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
   }, [canEdit, loadingAttempt, query, storageKey]);
 
   const persist = useCallback(async (pending: Draft) => {
+    const base = session.current.snapshot;
+    if (!base) throw new Error("Attendez la synchronisation Supabase avant de poursuivre.");
     session.current.sending = pending;
     setSaving(true);
     try {
       const receipt = await marketRequest<Pick<Snapshot, "revision" | "receipt">>(marketEndpoint, "PUT", {
-        action: "workspace", scope: Object.fromEntries(new URLSearchParams(query)), ...pending,
+        action: pending.research_details ? "research-section" : "workspace",
+        scope: Object.fromEntries(new URLSearchParams(query)), ...pending,
       });
-      const saved = { ...receipt, market: pending.market };
+      const saved = pending.research_details
+        ? { ...base, ...receipt, research_details: mergeResearchSection(base.research_details, pending.research_details) }
+        : { ...base, ...receipt, market: pending.market };
       session.current.snapshot = saved;
       session.current.uncertainReceipt = undefined;
       setSnapshot(saved);
@@ -145,6 +156,7 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
     const base = session.current.snapshot;
     if (!base || !canEdit || session.current.conflict) return;
     const current = session.current.draft;
+    if (current?.research_details) return;
     const previous = current?.market ?? base.market;
     const market = transform(previous);
     if (market === previous) return;
@@ -156,6 +168,30 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
 
   return {
     market: draft?.market ?? snapshot?.market, draft, conflict, failure, storageFailure, saving, update,
+    researchRevision: snapshot?.revision ?? 0,
+    researchDetails: draft?.research_details
+      ? mergeResearchSection(snapshot?.research_details, draft.research_details)
+      : snapshot?.research_details,
+    saveResearchSection(details: ResearchSection, expectedRevision: number) {
+      const { snapshot: base, draft, sending, conflict } = session.current;
+      if (!canEdit || !base || draft || sending || conflict || base.revision !== expectedRevision) return false;
+      const patch = normalizeResearchSection(researchSectionSchema.parse(details), base.research_details);
+      journal({ research_details: patch, revision: expectedRevision, receipt: crypto.randomUUID() });
+      return true;
+    },
+    async importResearchSection(section: ResearchSectionKey, incoming: ResearchRow[]) {
+      const { snapshot: base, draft, sending, conflict } = session.current;
+      if (!canEdit || !base || draft || sending || conflict) {
+        throw new Error("Attendez la synchronisation Supabase avant de poursuivre.");
+      }
+      const { rows, added } = appendResearchImport(base.research_details, section, incoming);
+      if (!added) return 0;
+      const patch = normalizeResearchSection(researchSectionSchema.parse({ [section]: rows }), base.research_details);
+      const pending = { research_details: patch, revision: base.revision, receipt: crypto.randomUUID() };
+      journal(pending);
+      await persist(pending);
+      return added;
+    },
     async refresh() {
       const before = session.current.snapshot;
       const remote = await marketRequest<Snapshot>(`${marketEndpoint}?${query}`);
