@@ -49,13 +49,13 @@ export function GuideHub({ age, pillar, sort, guides, hasPublished }: {
   const total = new Intl.NumberFormat(isAr ? "ar-MA" : "fr-MA").format(guides.length);
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 sm:space-y-6 sm:px-8 sm:py-8">
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-8 pb-12 sm:px-8 lg:gap-10 lg:pt-14 lg:pb-20">
       <header className="mx-auto max-w-2xl text-center">
         <h1 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">{isAr ? "مقالات ونصائح للعائلات" : "Guides pour les familles"}</h1>
       </header>
-      <section aria-labelledby="guide-library" className="space-y-3 sm:space-y-5">
+      <section aria-labelledby="guide-library" className="space-y-5 lg:space-y-8">
         <h2 id="guide-library" className="sr-only">{isAr ? "المقالات" : "Les guides"}</h2>
-        <div className="space-y-2 border-b border-border pb-2.5 sm:pb-3">
+        <div className="space-y-4 border-b border-border pb-4 lg:space-y-5 lg:pb-5">
           <nav aria-label={isAr ? "تصفية حسب الفئة العمرية" : "Filtrer par tranche d’âge"} className="flex flex-wrap justify-center gap-1.5 sm:gap-2">
             <Link href={filterHref(undefined, pillar, sort)} scroll={false} aria-current={!age ? "true" : undefined} className={cn(storefrontAgePill(!age, isAr), "px-2.5 py-1")}>
               {isAr ? "جميع الأعمار" : "Tous les âges"}

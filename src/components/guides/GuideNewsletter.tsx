@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from "react";
 import { notifyNewsletterSubscribed } from "@/lib/community-submissions";
+import { useCookieConsent } from "@/lib/cookies";
+import { cn } from "@/lib/utils";
 
 const dismissedKey = "teflook-guide-newsletter-dismissed";
 const subscribedKey = "teflook-guide-newsletter-subscribed";
@@ -79,6 +81,7 @@ function SignupForm({ isAr, onSubscribed, compact }: { isAr: boolean; onSubscrib
 }
 
 export function GuideNewsletter({ isAr, inline = false }: { isAr: boolean; inline?: boolean }) {
+  const { hasConsented } = useCookieConsent();
   const [opened, setOpened] = useState(false);
   const [signedUpHere, setSignedUpHere] = useState(false);
   const [signedUpInSlide, setSignedUpInSlide] = useState(false);
@@ -142,14 +145,27 @@ export function GuideNewsletter({ isAr, inline = false }: { isAr: boolean; inlin
         <SignupForm isAr={isAr} onSubscribed={() => onSubscribed()} />
       </section>}
       {signedUpHere && !signedUpInSlide && <p role="status" className="rounded-xl bg-[#ecf5f3] p-4 font-semibold">{thankYou}</p>}
-      {opened && (!subscribed || signedUpInSlide) && <aside aria-label={isAr ? "النشرة البريدية" : "Newsletter"}
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 max-h-[60dvh] overflow-y-auto rounded-2xl border border-[#4B9393]/30 bg-white p-4 shadow-lg motion-safe:animate-[guide-newsletter-in_200ms_ease-out] sm:inset-x-auto sm:end-5 sm:w-[24rem]">
-        <style>{`@keyframes guide-newsletter-in { from { opacity: 0; transform: translateY(0.75rem); } to { opacity: 1; transform: translateY(0); } }`}</style>
-        <button type="button" aria-label={isAr ? "إغلاق النشرة البريدية" : "Fermer la newsletter"}
-          onClick={dismiss} className="absolute end-1 top-1 grid size-11 place-items-center rounded-full text-2xl hover:bg-[#ecf5f3]">×</button>
-        {signedUpInSlide ? <p role="status" className="min-h-11 pe-12 pt-2 font-semibold">{thankYou}</p> :
-          <SignupForm isAr={isAr} onSubscribed={() => onSubscribed(true)} compact />}
-      </aside>}
+      {opened && (!subscribed || signedUpInSlide) && (
+        <div className={inline
+          ? "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 sm:inset-x-auto sm:end-5 sm:w-[24rem]"
+          : cn(
+              "pointer-events-none fixed inset-0 z-40 grid grid-rows-[minmax(0.75rem,1fr)_minmax(0,max-content)_minmax(var(--newsletter-bottom-gap),1fr)] justify-items-center bg-black/10 px-3 sm:[--newsletter-bottom-gap:0.75rem]",
+              // Reserve the floating button's space above the cookie banner on mobile.
+              hasConsented ? "[--newsletter-bottom-gap:5.5rem]" : "[--newsletter-bottom-gap:14rem]",
+            )}>
+          <aside aria-label={isAr ? "النشرة البريدية" : "Newsletter"}
+            className={cn(
+              "pointer-events-auto relative overflow-y-auto rounded-2xl border border-[#4B9393]/30 bg-white p-4 shadow-lg motion-safe:animate-[guide-newsletter-in_200ms_ease-out]",
+              inline ? "max-h-[60dvh]" : "row-start-2 min-h-0 w-full max-w-sm",
+            )}>
+            <style>{`@keyframes guide-newsletter-in { from { opacity: 0; transform: translateY(0.75rem); } to { opacity: 1; transform: translateY(0); } }`}</style>
+            <button type="button" aria-label={isAr ? "إغلاق النشرة البريدية" : "Fermer la newsletter"}
+              onClick={dismiss} className="absolute end-1 top-1 grid size-11 place-items-center rounded-full text-2xl hover:bg-[#ecf5f3]">×</button>
+            {signedUpInSlide ? <p role="status" className="min-h-11 pe-12 pt-2 font-semibold">{thankYou}</p> :
+              <SignupForm isAr={isAr} onSubscribed={() => onSubscribed(true)} compact />}
+          </aside>
+        </div>
+      )}
     </>
   );
 }
