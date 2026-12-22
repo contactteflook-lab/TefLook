@@ -25,7 +25,6 @@ export async function getCategories(): Promise<CategoryItem[]> {
       slug: c.slug,
       name: c.name,
       nameAr: c.name_ar || "",
-      subtitle: "Collection Artisanale TefLook",
       description: c.description,
       imageUrl: c.image_url,
       itemCount: c.item_count || 10,

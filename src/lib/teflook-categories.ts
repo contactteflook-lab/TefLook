@@ -11,7 +11,6 @@ export type ChildStoreCategory =
 export interface ChildStoreCategoryConfig {
   value: ChildStoreCategory;
   slug: string;
-  subtitle: string;
   titleFr: string;
   titleAr: string;
   descFr: string;
@@ -23,7 +22,6 @@ export const CHILD_STORE_CATEGORIES: ChildStoreCategoryConfig[] = [
   {
     value: "discipline",
     slug: "discipline-gestion-de-soi",
-    subtitle: "Maîtrise",
     titleFr: "Discipline & gestion de soi",
     titleAr: "الانضباط وإدارة الذات",
     descFr: "Rituels apaisants, concentration et gestion du temps au quotidien.",
@@ -33,7 +31,6 @@ export const CHILD_STORE_CATEGORIES: ChildStoreCategoryConfig[] = [
   {
     value: "emotionalIntelligence",
     slug: "intelligence-emotionnelle",
-    subtitle: "Empathie",
     titleFr: "Intelligence émotionnelle",
     titleAr: "الذكاء العاطفي",
     descFr: "Identifier, comprendre et exprimer ses émotions avec sérénité.",
@@ -43,7 +40,6 @@ export const CHILD_STORE_CATEGORIES: ChildStoreCategoryConfig[] = [
   {
     value: "independence",
     slug: "autonomie-competences-de-vie",
-    subtitle: "Autonomie",
     titleFr: "Autonomie & compétences de vie",
     titleAr: "الاستقلالية ومهارات الحياة",
     descFr: "Outils concrets pour prendre confiance et agir par soi-même.",
@@ -53,7 +49,6 @@ export const CHILD_STORE_CATEGORIES: ChildStoreCategoryConfig[] = [
   {
     value: "confidence",
     slug: "confiance-competences-sociales",
-    subtitle: "Social",
     titleFr: "Confiance & compétences sociales",
     titleAr: "الثقة والمهارات الاجتماعية",
     descFr: "Coopération, écoute et affirmation bienveillante en famille ou à l'école.",
@@ -63,7 +58,6 @@ export const CHILD_STORE_CATEGORIES: ChildStoreCategoryConfig[] = [
   {
     value: "creativity",
     slug: "creativite-imagination",
-    subtitle: "Imagination",
     titleFr: "Créativité & imagination",
     titleAr: "الإبداع والخيال",
     descFr: "Activités artistiques et manuelles pour créer librement sans écran.",
@@ -73,7 +67,6 @@ export const CHILD_STORE_CATEGORIES: ChildStoreCategoryConfig[] = [
   {
     value: "criticalThinking",
     slug: "pensee-critique-resolution-de-problemes",
-    subtitle: "Logique",
     titleFr: "Pensée critique & logique",
     titleAr: "التفكير النقدي وحل المشكلات",
     descFr: "Défis ludiques et jeux de stratégie pour stimuler la réflexion.",

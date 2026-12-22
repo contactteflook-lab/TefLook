@@ -74,10 +74,6 @@ export function mapDbRowToAdminCategory(
         : typeof row.nameAr === "string" && row.nameAr.trim()
         ? row.nameAr
         : fallback?.nameAr,
-    subtitle:
-      typeof row.subtitle === "string" && row.subtitle.trim()
-        ? row.subtitle
-        : fallback?.subtitle || "Développement",
     description:
       typeof row.description === "string"
         ? row.description

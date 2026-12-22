@@ -416,7 +416,6 @@ export interface AdminCategory {
   slug: string;
   name: string;
   nameAr?: string;
-  subtitle: string;
   description?: string;
   iconName?: string;
   iconUrl?: string;
@@ -752,7 +751,6 @@ const SEEDED_CATEGORIES: AdminCategory[] = CATEGORIES.map((c, idx) => ({
   slug: c.slug,
   name: c.name,
   nameAr: c.nameAr,
-  subtitle: c.subtitle,
   description: c.description,
   iconName: c.iconName || "Target",
   iconUrl: c.iconUrl || "",

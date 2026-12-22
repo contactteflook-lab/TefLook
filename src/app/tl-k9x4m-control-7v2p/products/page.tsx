@@ -99,7 +99,6 @@ export default function AdminProductsPage() {
       id: string;
       slug: string;
       name: string;
-      subtitle?: string;
       badgeColor?: string;
       pillarKey?: string;
     }[]
@@ -240,7 +239,6 @@ export default function AdminProductsPage() {
       id: string;
       slug: string;
       name: string;
-      subtitle?: string;
       badgeColor?: string;
       pillarKey?: string;
     }[]
@@ -250,7 +248,6 @@ export default function AdminProductsPage() {
       id: c.id,
       slug: c.slug,
       name: c.name,
-      subtitle: c.subtitle,
       badgeColor: c.badgeColor || "#2A7B7B",
       pillarKey: c.pillarKey,
     }));
@@ -1517,11 +1514,6 @@ export default function AdminProductsPage() {
                                 <p className="truncate text-xs font-bold leading-tight text-foreground">
                                   {c.name}
                                 </p>
-                                {c.subtitle && (
-                                  <p className="truncate text-[10px] font-medium text-muted-foreground mt-0.5">
-                                    {c.subtitle}
-                                  </p>
-                                )}
                               </div>
                             </div>
                             <span

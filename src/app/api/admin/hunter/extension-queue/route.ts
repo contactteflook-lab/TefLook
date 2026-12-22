@@ -2,12 +2,13 @@ import { z } from "zod";
 import { getSupabaseResearchClient } from "@/lib/supabase-research";
 import { adTargets } from "@/app/tl-k9x4m-control-7v2p/hunter/market-ad-targets";
 import { emptyMarket, marketSchema, scopeSchema } from "@/app/tl-k9x4m-control-7v2p/hunter/market-model";
+import { researchContextKeywords } from "@/app/tl-k9x4m-control-7v2p/hunter/market-research-import";
 import { extensionAuthError, extensionOptions, extensionReply, workspaceTable } from "../extension-http";
 
 export const runtime = "nodejs";
 
 const querySchema = scopeSchema.extend({
-  target: z.enum(["facebook_library", "tiktok_ads"]),
+  target: z.enum(["facebook_library", "tiktok_ads", "research_details"]),
   limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(100)).default("20"),
 });
 
@@ -30,9 +31,12 @@ export async function GET(request: Request) {
   }
   const { target, limit, ...scope } = parsed.data;
   try {
-    const { data, error } = await getSupabaseResearchClient().from(workspaceTable).select("market").match(scope).maybeSingle();
+    const { data, error } = await getSupabaseResearchClient().from(workspaceTable).select("market,revision").match(scope).maybeSingle();
     if (error) throw error;
     const market = data ? marketSchema.parse(data.market) : emptyMarket;
+    if (target === "research_details") {
+      return extensionReply(request, { scope, keywords: researchContextKeywords(market).slice(0, limit), revision: data?.revision ?? 0 });
+    }
     const targets = adTargets(market, target === "facebook_library" ? "facebook" : "tiktok", scope.country,
       { mode: "top", limit, capturedOnly: true });
     return extensionReply(request, { keywords: targets.map(({ request }) => request.keyword) });

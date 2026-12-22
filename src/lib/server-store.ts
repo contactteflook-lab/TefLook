@@ -49,7 +49,6 @@ function getInitialCategories(): AdminCategory[] {
     id: c.id,
     slug: c.slug,
     name: c.name,
-    subtitle: c.subtitle,
     imageUrl: c.imageUrl,
     itemCount: c.itemCount,
   }));

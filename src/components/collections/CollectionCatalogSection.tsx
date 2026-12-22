@@ -168,7 +168,6 @@ export function CollectionCatalogSection({
   const description = isAr
     ? categoryConfig.descAr
     : liveCategory?.description || categoryConfig.descFr;
-  const subtitleBadge = liveCategory?.subtitle || categoryConfig.subtitle;
 
   function buildCollectionHref(cat: ChildStoreCategory, customSlug?: string): string {
     const slug = customSlug || getCollectionSlug(cat);
@@ -232,11 +231,6 @@ export function CollectionCatalogSection({
 
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
-                {!isAr && subtitleBadge && (
-                  <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#F67D56] mb-1">
-                    {subtitleBadge}
-                  </span>
-                )}
                 <h1
                   className={cn(
                     "font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1A3C34] leading-tight",

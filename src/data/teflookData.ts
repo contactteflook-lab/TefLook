@@ -5,7 +5,6 @@ export interface CategoryItem {
   slug: string;
   name: string;
   nameAr: string;
-  subtitle: string;
   description: string;
   iconName?: string;
   iconUrl?: string;
@@ -80,7 +79,6 @@ export const CATEGORIES: CategoryItem[] = [
     slug: "discipline-gestion-de-soi",
     name: "Discipline & gestion de soi",
     nameAr: "الانضباط وإدارة الذات",
-    subtitle: "Maîtrise",
     description:
       "Rituels apaisants, concentration et gestion du temps au quotidien.",
     iconName: "Target",
@@ -97,7 +95,6 @@ export const CATEGORIES: CategoryItem[] = [
     slug: "intelligence-emotionnelle",
     name: "Intelligence émotionnelle",
     nameAr: "الذكاء العاطفي",
-    subtitle: "Empathie",
     description:
       "Identifier, comprendre et exprimer ses émotions avec sérénité.",
     iconName: "Heart",
@@ -114,7 +111,6 @@ export const CATEGORIES: CategoryItem[] = [
     slug: "autonomie-competences-de-vie",
     name: "Autonomie & compétences de vie",
     nameAr: "الاستقلالية ومهارات الحياة",
-    subtitle: "Autonomie",
     description:
       "Outils concrets pour prendre confiance et agir par soi-même.",
     iconName: "Sprout",
@@ -131,7 +127,6 @@ export const CATEGORIES: CategoryItem[] = [
     slug: "pensee-critique-resolution-de-problemes",
     name: "Pensée critique & logique",
     nameAr: "التفكير النقدي وحل المشكلات",
-    subtitle: "Logique",
     description:
       "Défis ludiques et jeux de stratégie pour stimuler la réflexion.",
     iconName: "Puzzle",
@@ -148,7 +143,6 @@ export const CATEGORIES: CategoryItem[] = [
     slug: "confiance-competences-sociales",
     name: "Confiance & compétences sociales",
     nameAr: "الثقة والمهارات الاجتماعية",
-    subtitle: "Social",
     description:
       "Coopération, écoute et affirmation bienveillante en famille ou à l'école.",
     iconName: "UsersRound",
@@ -165,7 +159,6 @@ export const CATEGORIES: CategoryItem[] = [
     slug: "creativite-imagination",
     name: "Créativité & imagination",
     nameAr: "الإبداع والخيال",
-    subtitle: "Imagination",
     description:
       "Activités artistiques et manuelles pour créer librement sans écran.",
     iconName: "Palette",

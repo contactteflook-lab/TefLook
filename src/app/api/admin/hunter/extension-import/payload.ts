@@ -1,9 +1,16 @@
 import { z } from "zod";
 import { adDetailUrl, facebookAd, likesRange, tiktokAd, webUrl } from "@/app/tl-k9x4m-control-7v2p/hunter/market-ad-model";
-import { competitorProduct, keyOf, metricsSchema, scopeSchema, upsertKeyword, type Market } from "@/app/tl-k9x4m-control-7v2p/hunter/market-model";
+import { competitorProduct, keyOf, metricsSchema, researchSectionKeys, scopeSchema, upsertKeyword, type Market } from "@/app/tl-k9x4m-control-7v2p/hunter/market-model";
+import { extensionResearchImportTables, researchImportKeywords, researchImportTables } from "@/app/tl-k9x4m-control-7v2p/hunter/market-research-import";
 
 const keyword = z.string().trim().min(1).max(250);
-const scope = scopeSchema.extend({ topic: scopeSchema.shape.topic.default("teflook") });
+const revision = z.number().int().min(0).max(2147483646);
+const scope = scopeSchema.extend({
+  topic: scopeSchema.shape.topic.default("teflook"),
+  research_details: researchImportTables.optional(),
+  keywords: researchImportKeywords.optional(),
+  revision: revision.optional(),
+});
 const batch = <T extends z.ZodTypeAny>(item: T) => z.array(item).min(1).max(100);
 const evidence = z.object({ text: z.string().max(700), landingUrl: z.string().max(4096).optional() }).optional();
 const tiktok = tiktokAd.omit({ id: true, discovery: true, source: true, likes: true }).extend({ keyword, evidence });
@@ -27,7 +34,26 @@ export const payloadSchema = z.discriminatedUnion("target", [
     ) })),
   }),
   scope.extend({ target: z.literal("competitor"), items: batch(competitorProduct) }),
-]);
+  scope.extend({
+    target: z.literal("research_details"),
+    items: batch(z.object({ keyword, research_details: extensionResearchImportTables }).strict()).optional(),
+  }),
+]).superRefine((payload, context) => {
+  if (payload.target !== "research_details") return;
+  if (Boolean(payload.items) === Boolean(payload.research_details)) {
+    context.addIssue({ code: "custom", path: ["research_details"], message: payload.items
+      ? "Utilisez un seul format : research_details ou items[].research_details."
+      : "Ajoutez research_details ou items[].research_details." });
+    return;
+  }
+  if (!payload.items) return;
+  for (const section of researchSectionKeys) {
+    const count = payload.items.reduce((total, item) => total + (item.research_details[section]?.length ?? 0), 0);
+    if (count > 100) {
+      context.addIssue({ code: "custom", path: ["items", section], message: "Maximum 100 lignes par section et par envoi." });
+    }
+  }
+});
 
 export type Payload = z.infer<typeof payloadSchema>;
 export type AdPayload = Extract<Payload, { target: "facebook_library" | "tiktok_ads" }>;
@@ -48,11 +74,12 @@ function putAd<T extends StoredAd>(rows: { keyword: string; ads: T[] }[] | undef
   });
 }
 
-export function mergeImport(market: Market, payload: Payload): Market {
+export function mergeImport(market: Market, payload: Exclude<Payload, { target: "research_details" }>): Market {
   switch (payload.target) {
     case "tiktok_ads": {
       let tiktokAds = market.tiktokAds;
-      for (const { keyword, evidence: _evidence, ...ad } of payload.items) {
+      for (const { keyword, ...ad } of payload.items) {
+        delete ad.evidence;
         tiktokAds = putAd(tiktokAds, keyword, {
           ...ad, discovery: "verified", source: "extension", likes: ad.exactLikes === undefined ? undefined : likesRange(ad.exactLikes),
         }, (link) => adDetailUrl("tiktok", link)?.pathname.split("/")[4]);
@@ -61,7 +88,8 @@ export function mergeImport(market: Market, payload: Payload): Market {
     }
     case "facebook_library": {
       let facebookAds = market.facebookAds;
-      for (const { keyword, evidence: _evidence, ...ad } of payload.items) {
+      for (const { keyword, ...ad } of payload.items) {
+        delete ad.evidence;
         facebookAds = putAd(facebookAds, keyword, { ...ad, discovery: "verified", source: "extension" },
           (link) => adDetailUrl("facebook", link)?.searchParams.get("id"));
       }

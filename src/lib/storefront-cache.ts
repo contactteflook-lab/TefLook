@@ -256,7 +256,7 @@ export const getCachedPublicCategoriesData = unstable_cache(
     let catRes = await client
       .from("categories")
       .select(
-        "id, pillar_key, slug, name, name_ar, subtitle, description, icon_name, icon_url, badge_color, image_url, item_count, sort_order, is_active, created_at"
+        "id, pillar_key, slug, name, name_ar, description, icon_name, icon_url, badge_color, image_url, item_count, sort_order, is_active, created_at"
       )
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
@@ -332,7 +332,7 @@ export const getCachedPublicCategoriesData = unstable_cache(
 
     return result;
   },
-  ["public-categories-v3"],
+  ["public-categories-v4"],
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.categories, CACHE_TAGS.products],

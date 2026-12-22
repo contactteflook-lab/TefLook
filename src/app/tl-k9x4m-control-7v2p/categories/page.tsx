@@ -82,7 +82,6 @@ export default function AdminCategoriesPage() {
   const [formData, setFormData] = useState({
     name: "",
     nameAr: "",
-    subtitle: "",
     slug: "",
     description: "",
     iconName: "Target",
@@ -152,7 +151,6 @@ export default function AdminCategoriesPage() {
     setFormData({
       name: "",
       nameAr: "",
-      subtitle: "",
       slug: "",
       description: "",
       iconName: "Target",
@@ -174,7 +172,6 @@ export default function AdminCategoriesPage() {
     setFormData({
       name: cat.name || "",
       nameAr: cat.nameAr || "",
-      subtitle: cat.subtitle || "",
       slug: cat.slug || "",
       description: cat.description || "",
       iconName: cat.iconName || "Target",
@@ -269,7 +266,6 @@ export default function AdminCategoriesPage() {
       pillarKey: editingCategory?.pillarKey,
       name: formData.name.trim(),
       nameAr: formData.nameAr.trim(),
-      subtitle: formData.subtitle.trim() || "Développement",
       slug: cleanSlug,
       description: formData.description.trim(),
       iconName: formData.iconName || "Target",
@@ -477,9 +473,6 @@ export default function AdminCategoriesPage() {
                   </div>
 
                   <div className="text-center px-1">
-                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-brand-orange">
-                      {cat.subtitle || "Pilier"}
-                    </span>
                     <h3 className="font-display text-base font-bold text-[#1A3C34] leading-snug mt-0.5">
                       {cat.name}
                     </h3>
@@ -584,9 +577,6 @@ export default function AdminCategoriesPage() {
                       />
                     </div>
                   )}
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-brand-orange">
-                    {formData.subtitle.trim() || "Badge orange"}
-                  </span>
                   <span className="font-display text-sm font-bold text-[#1A3C34] leading-snug mt-0.5">
                     {formData.name.trim() || "Nom du pilier"}
                   </span>
@@ -673,41 +663,23 @@ export default function AdminCategoriesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Sous-titre / Badge orange *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.subtitle}
-                    onChange={(e) =>
-                      setFormData({ ...formData, subtitle: e.target.value })
-                    }
-                    placeholder="Ex: Maîtrise, Empathie, Logique..."
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-foreground mb-1">
-                    Identifiant d&apos;URL (Slug)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.slug}
-                    onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                    placeholder="discipline-gestion-de-soi"
-                    className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal font-mono"
-                  />
-                </div>
+              <div>
+                <label className="block font-bold text-foreground mb-1">
+                  Identifiant d&apos;URL (Slug)
+                </label>
+                <input
+                  type="text"
+                  value={formData.slug}
+                  onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                  placeholder="discipline-gestion-de-soi"
+                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal font-mono"
+                />
               </div>
 
               {/* Pastel Pill Theme Color Selector */}
               <div>
                 <label className="block font-bold text-foreground mb-1.5">
-                  Couleur de la pastille &amp; du badge
+                  Couleur de la pastille
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   {PILLAR_COLOR_PRESETS.map((preset) => {
@@ -838,7 +810,7 @@ export default function AdminCategoriesPage() {
                         onChange={(e) =>
                           setFormData({ ...formData, iconUrl: e.target.value })
                         }
-                        placeholder="https://... (URL SVG ou badge personnalisé)"
+                        placeholder="https://... (URL de l’icône personnalisée)"
                         className="flex-1 h-9 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal"
                       />
                     </div>

@@ -103,15 +103,6 @@ export interface CollectionCardsGridProps {
   className?: string;
 }
 
-const HOME_HIDDEN_SUBTITLES = new Set([
-  "maîtrise",
-  "empathie",
-  "autonomie",
-  "logique",
-  "social",
-  "imagination",
-]);
-
 export function CollectionCardsGrid({
   locale,
   variant = "default",
@@ -188,10 +179,6 @@ export function CollectionCardsGrid({
         const hrefSlug = cat.slug || getCollectionSlug(resolvedKey);
         const cover = cat.imageUrl;
         const showCover = cover && !failedCovers.has(cover);
-        const showSubtitle =
-          cat.subtitle &&
-          !isAr &&
-          !(isHome && HOME_HIDDEN_SUBTITLES.has(cat.subtitle.trim().toLocaleLowerCase("fr")));
 
         const cardClassName = cn(
           "relative rounded-2xl transition-all duration-300 flex flex-col items-center justify-center text-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9393] cursor-pointer",
@@ -239,17 +226,6 @@ export function CollectionCardsGrid({
                   </span>
                 )}
               </div>
-            )}
-
-            {showSubtitle && (
-              <span
-                className={cn(
-                  "text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#F67D56] mb-1",
-                  isHome && "max-w-full wrap-anywhere"
-                )}
-              >
-                {cat.subtitle}
-              </span>
             )}
 
             {/* Centered Category Title */}
