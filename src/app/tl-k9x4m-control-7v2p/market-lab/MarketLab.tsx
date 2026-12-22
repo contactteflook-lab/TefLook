@@ -225,7 +225,7 @@ function SectionWorkspace({ section, rows, onAppend, onReplace }: {
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un relevé" />
           </span>
         </label>
-        <label>Colonne de recherche
+        <label className={styles.searchColumn}>Colonne de recherche
           <select value={searchField} onChange={(event) => setSearchField(event.target.value)}>
             <option value="">Toutes les colonnes visibles</option>
             {visibleColumns.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
@@ -248,7 +248,7 @@ function SectionWorkspace({ section, rows, onAppend, onReplace }: {
         {filtered.length} / {rows.length} relevé(s){sourcing ? " · Tri par taux de marge décroissant" : ""}
       </p>
       <div className={styles.sheet} role="region" aria-label={`Tableur — ${sectionInfo.title}`} tabIndex={0}>
-        <table>
+        <table className={styles.table}>
           <thead>
             <tr>
               {visibleColumns.map(({ key, label }) => (
@@ -260,7 +260,7 @@ function SectionWorkspace({ section, rows, onAppend, onReplace }: {
           <tbody>
             {filtered.length === 0 && (
               <tr><td className={styles.empty} colSpan={visibleColumns.length + 1}>
-                {rows.length ? "Aucun relevé ne correspond aux filtres." : "Ajoutez un relevé ou importez un fichier local."}
+                <p>{rows.length ? "Aucun relevé ne correspond aux filtres." : "Ajoutez un relevé ou importez un fichier local."}</p>
               </td></tr>
             )}
             {filtered.map(({ id, record }) => (
