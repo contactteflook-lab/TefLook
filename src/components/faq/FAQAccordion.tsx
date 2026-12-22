@@ -200,23 +200,26 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
       >
         {/* Start-Aligned Section Header */}
         <header className="text-start">
-          <p
-            className={cn(
-              "font-display text-xs sm:text-[13px] font-bold text-[#4b9797]",
-              isAr ? "tracking-normal font-sans text-sm" : "uppercase tracking-[0.14em]"
-            )}
-          >
-            {isAr ? "الأسئلة المتداولة" : "QUESTIONS COURANTES"}
-          </p>
+          {product && (
+            <p
+              className={cn(
+                "font-display text-xs sm:text-[13px] font-bold text-[#4b9797]",
+                isAr ? "tracking-normal font-sans text-sm" : "uppercase tracking-[0.14em]"
+              )}
+            >
+              {isAr ? "الأسئلة المتداولة" : "QUESTIONS COURANTES"}
+            </p>
+          )}
           <h2
             id="faq-title"
             className={cn(
-              "mt-2.5 font-display text-3xl sm:text-5xl font-extrabold text-[#1A3C34] leading-[1.12]",
+              "font-display text-3xl sm:text-5xl font-extrabold text-[#1A3C34] leading-[1.12]",
+              product && "mt-2.5",
               isAr ? "font-sans tracking-normal" : "tracking-tight"
             )}
           >
             {isAr ? "الأسئلة الشائعة" : "Questions Fréquentes"}
-            <span className="text-[#ffbf00]">.</span>
+            {product && <span className="text-[#ffbf00]">.</span>}
           </h2>
         </header>
 
@@ -265,7 +268,8 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
 
                     <span
                       className={cn(
-                        "font-display font-bold text-base sm:text-lg text-[#1A3C34] leading-snug",
+                        "font-display font-bold text-[#1A3C34] leading-snug",
+                        product ? "text-base sm:text-lg" : "text-[0.9rem] sm:text-[1.0125rem]",
                         isAr && "font-sans"
                       )}
                     >

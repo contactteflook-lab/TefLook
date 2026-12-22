@@ -208,9 +208,9 @@ export function Footer() {
       <div className="bg-[#4B9393]">
         <div className="max-w-6xl mx-auto px-6 sm:px-8 lg:px-10 pt-10 sm:pt-14 pb-2">
           {/* 3-Column Airy Grid (12-column layout on desktop: 5 / 3 / 4) */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-12 md:gap-8 lg:gap-12 items-start">
+          <div className="grid grid-cols-1 max-sm:grid-cols-2 md:grid-cols-12 gap-12 max-sm:gap-x-4 md:gap-8 lg:gap-12 items-start">
             {/* Column 1: Brand Identity + Email Subscription Form */}
-            <div className="md:col-span-5 flex flex-col items-start">
+            <div className="max-sm:col-span-2 md:col-span-5 flex flex-col items-start">
               <BrandLogo size="md" variant="dark" href="/" />
 
               <h2
@@ -262,7 +262,7 @@ export function Footer() {
                   type="submit"
                   disabled={isSubmittingNewsletter}
                   className={cn(
-                    "mt-3 w-full rounded-2xl bg-[#F67D56] hover:bg-[#E06740] active:scale-[0.99] py-3.5 px-6 font-display font-semibold text-[#102820] text-[15px] shadow-sm transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#4B9393] focus-visible:ring-white cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70",
+                    "mt-3 w-full rounded-2xl bg-[#F67D56] hover:bg-[#E06740] active:scale-[0.99] py-3.5 px-6 font-display font-semibold text-white text-[15px] shadow-sm transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#4B9393] focus-visible:ring-white cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70",
                     isAr && "font-sans"
                   )}
                 >

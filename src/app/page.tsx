@@ -229,7 +229,7 @@ function TefLookStorefront() {
         defaultSearchOpen={false}
       />
 
-      {/* 3. Hero Section - Full-Width Display with Architectural Inset Frame & Scroll Cue */}
+      {/* 3. Hero Section - Full-Width Display with Architectural Inset Frame */}
       <section
         className="relative w-full overflow-hidden bg-[#F7FAFA]"
         aria-label={locale === "ar" ? "الواجهة الرئيسية" : "Bannière principale"}
@@ -251,7 +251,7 @@ function TefLookStorefront() {
             />
           </picture>
 
-          {/* Subtle Deep-Forest Bottom Scrim for Scroll-Cue Contrast on Bright Photo */}
+          {/* Subtle Deep-Forest Bottom Scrim */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A3C34]/65 via-[#1A3C34]/15 via-35% to-transparent"
@@ -262,36 +262,6 @@ function TefLookStorefront() {
             aria-hidden="true"
             className="pointer-events-none absolute inset-3 sm:inset-5 lg:inset-8 rounded-xl sm:rounded-2xl lg:rounded-3xl border border-white/30 shadow-[inset_0_0_0_1px_rgba(26,60,52,0.06)] z-10"
           />
-
-          {/* Bottom-Center EXPLORER Scroll Cue */}
-          <a
-            href="#collections"
-            onClick={(e) => {
-              e.preventDefault();
-              document.getElementById("collections")?.scrollIntoView({ behavior: "smooth" });
-            }}
-            aria-label={
-              locale === "ar"
-                ? "اكتشف المجموعات"
-                : "Explorer les collections ci-dessous"
-            }
-            className="absolute bottom-5 sm:bottom-8 lg:bottom-11 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 sm:gap-2 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 rounded-md px-2 py-0.5"
-          >
-            <span
-              className={cn(
-                "text-[9px] sm:text-[10px] lg:text-[11px] font-semibold uppercase text-white/95 group-hover:text-white drop-shadow-[0_1px_6px_rgba(26,60,52,0.65)] transition-colors",
-                locale === "ar"
-                  ? "font-sans tracking-normal text-[11px] sm:text-xs"
-                  : "tracking-[0.25em] sm:tracking-[0.35em]"
-              )}
-            >
-              {locale === "ar" ? "اكتشف" : "EXPLORER"}
-            </span>
-            <span
-              aria-hidden="true"
-              className="w-[1px] h-5 sm:h-7 lg:h-9 bg-gradient-to-b from-white/95 to-transparent group-hover:h-7 sm:group-hover:h-9 lg:group-hover:h-11 transition-all duration-300"
-            />
-          </a>
         </div>
       </section>
 
@@ -322,7 +292,7 @@ function TefLookStorefront() {
           </p>
         </div>
 
-        <CollectionCardsGrid locale={locale} />
+        <CollectionCardsGrid locale={locale} variant="home" />
       </section>
 
       {/* 5. Shop Catalogue Section */}

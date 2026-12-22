@@ -96,24 +96,32 @@ export const TEFLOOK_COLLECTION_CARDS: CollectionCardConfig[] = [
 
 export interface CollectionCardsGridProps {
   locale: Locale;
+  variant?: "home" | "default";
   activeCategory?: ChildStoreCategory | "all";
   onSelectCategory?: (category: ChildStoreCategory) => void;
   initialCategories?: AdminCategory[];
   className?: string;
 }
 
-/**
- * Shared 2x3 (mobile) / 3x2 (desktop) collection card grid used on
- * Accueil, /collections, and /nos-collections — dynamically synced with Supabase categories.
- */
+const HOME_HIDDEN_SUBTITLES = new Set([
+  "maîtrise",
+  "empathie",
+  "autonomie",
+  "logique",
+  "social",
+  "imagination",
+]);
+
 export function CollectionCardsGrid({
   locale,
+  variant = "default",
   activeCategory = "all",
   onSelectCategory,
   initialCategories,
   className,
 }: CollectionCardsGridProps) {
   const isAr = locale === "ar";
+  const isHome = variant === "home";
   const [categories, setCategories] = useState<AdminCategory[]>(
     initialCategories && initialCategories.length > 0
       ? initialCategories
@@ -157,14 +165,19 @@ export function CollectionCardsGrid({
     };
   }, []);
 
+  const visibleCategories = isHome ? categories.slice(0, 6) : categories;
+
   return (
     <div
       className={cn(
-        "grid grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 lg:gap-10",
+        "grid",
+        isHome
+          ? "grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-4"
+          : "grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 lg:gap-10",
         className
       )}
     >
-      {categories.map((cat) => {
+      {visibleCategories.map((cat) => {
         const resolvedKey: ChildStoreCategory =
           resolveChildStoreCategory(cat.pillarKey || cat.slug || cat.name) ||
           "discipline";
@@ -175,9 +188,14 @@ export function CollectionCardsGrid({
         const hrefSlug = cat.slug || getCollectionSlug(resolvedKey);
         const cover = cat.imageUrl;
         const showCover = cover && !failedCovers.has(cover);
+        const showSubtitle =
+          cat.subtitle &&
+          !isAr &&
+          !(isHome && HOME_HIDDEN_SUBTITLES.has(cat.subtitle.trim().toLocaleLowerCase("fr")));
 
         const cardClassName = cn(
-          "relative rounded-2xl p-6 sm:p-9 transition-all duration-300 flex flex-col items-center justify-center text-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9393] cursor-pointer",
+          "relative rounded-2xl transition-all duration-300 flex flex-col items-center justify-center text-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9393] cursor-pointer",
+          isHome ? "p-2 sm:p-3 lg:p-4" : "p-6 sm:p-9",
           isSelected
             ? "border-2 border-[#4B9393] bg-[#F4F9F9] shadow-md ring-2 ring-[#4B9393]/15"
             : "bg-white border border-slate-200/80 shadow-[0_2px_12px_-4px_rgba(26,60,52,0.05)] hover:shadow-[0_14px_30px_-8px_rgba(75,147,147,0.16)] hover:border-[#4B9393]/40 hover:-translate-y-0.5"
@@ -193,9 +211,13 @@ export function CollectionCardsGrid({
                   fill
                   loading="lazy"
                   decoding="async"
-                  sizes="(min-width: 1152px) 270px, (min-width: 1024px) 26vw, (min-width: 640px) 40vw, 38vw"
+                  sizes={
+                    isHome
+                      ? "(min-width: 1240px) 160px, (min-width: 1024px) 15vw, 30vw"
+                      : "(min-width: 1152px) 270px, (min-width: 1024px) 26vw, (min-width: 640px) 40vw, 38vw"
+                  }
                   unoptimized={!canOptimizeStorefrontImage(cover)}
-                  className="object-contain"
+                  className={isHome ? "object-cover object-top" : "object-contain"}
                   onError={() => setFailedCovers((previous) => new Set(previous).add(cover))}
                 />
               </div>
@@ -219,8 +241,13 @@ export function CollectionCardsGrid({
               </div>
             )}
 
-            {cat.subtitle && !isAr && (
-              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#F67D56] mb-1">
+            {showSubtitle && (
+              <span
+                className={cn(
+                  "text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#F67D56] mb-1",
+                  isHome && "max-w-full wrap-anywhere"
+                )}
+              >
                 {cat.subtitle}
               </span>
             )}
@@ -229,6 +256,7 @@ export function CollectionCardsGrid({
             <h3
               className={cn(
                 "font-display font-bold text-[12.5px] sm:text-base lg:text-lg text-[#1A3C34] text-center mx-auto leading-snug group-hover:text-[#4B9393] transition-colors",
+                isHome && "max-w-full wrap-anywhere",
                 isSelected && "text-[#4B9393]",
                 isAr && "font-sans"
               )}
