@@ -302,12 +302,7 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
                   <div className="overflow-hidden">
                     <div className="ps-9 sm:ps-10 pe-4 sm:pe-8 pb-6 pt-1 ms-5 sm:ms-6">
                       <div className="ps-4 border-s-2 border-[#ffbf00]/70 space-y-3">
-                        <p
-                          className={cn(
-                            "font-sans text-[15px] sm:text-base text-[#3D524D] leading-relaxed text-start",
-                            isAr && "leading-loose"
-                          )}
-                        >
+                        <p className="font-sans text-[12px] text-[#3D524D] leading-relaxed text-start">
                           {answer}
                         </p>
 
