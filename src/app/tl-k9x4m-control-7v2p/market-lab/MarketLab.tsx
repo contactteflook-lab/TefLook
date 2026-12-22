@@ -177,11 +177,11 @@ function SectionWorkspace({ section, rows, onAppend, onReplace }: {
         </div>
       </header>
       <div className={styles.toolbar}>
+        <input ref={fileInput} type="file" accept=".json,.csv" hidden onChange={importFile} aria-label="Fichier JSON ou CSV local" />
         <div className={styles.actions}>
           <button type="button" className={styles.primary} onClick={() => setEditing("new")} disabled={editing !== null}>
             <Plus size={15} aria-hidden="true" /> {verifier ? "Qualifier une URL" : "Ajouter un relevé"}
           </button>
-          <input ref={fileInput} type="file" accept=".json,.csv" hidden onChange={importFile} aria-label="Fichier JSON ou CSV local" />
           <button type="button" className={styles.button} onClick={() => fileInput.current?.click()} disabled={importing}>
             <Upload size={15} aria-hidden="true" /> {importing ? "Lecture…" : "Importer JSON/CSV"}
           </button>
