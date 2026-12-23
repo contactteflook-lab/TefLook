@@ -150,19 +150,15 @@ export function CollectionCatalogSection({
   );
 
   const filteredProducts = useMemo(
-    () =>
-      productsOnly
-        ? categoryProducts
-        : applyProductFilterAndSort(ageFilteredProducts, filterState),
-    [productsOnly, categoryProducts, ageFilteredProducts, filterState]
+    () => applyProductFilterAndSort(ageFilteredProducts, filterState),
+    [ageFilteredProducts, filterState]
   );
 
   const hasLocalFilters =
-    !productsOnly &&
-    (activeAge !== "all" ||
-      filterState.availability.length > 0 ||
-      filterState.minPrice.trim() !== "" ||
-      filterState.maxPrice.trim() !== "");
+    activeAge !== "all" ||
+    filterState.availability.length > 0 ||
+    filterState.minPrice.trim() !== "" ||
+    filterState.maxPrice.trim() !== "";
 
   const title = isAr
     ? liveCategory?.nameAr || categoryConfig.titleAr
@@ -176,10 +172,8 @@ export function CollectionCatalogSection({
     return useQueryLinks ? `/collections?category=${slug}` : `/collections/${slug}`;
   }
 
-  const gridClassName = cn(
-    "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-8",
-    !productsOnly && "pt-4"
-  );
+  const gridClassName =
+    "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-8 pt-4";
 
   return (
     <div dir={currentDirection} className="w-full">
@@ -305,65 +299,70 @@ export function CollectionCatalogSection({
                 );
               })}
             </div>
+          </>
+        )}
 
-            {/* Age Bracket Filter Pills */}
-            <div
-              className="mb-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
-              role="group"
-              aria-label={isAr ? "تصفية حسب الفئة العمرية" : "Filtrer par tranche d'âge"}
-            >
+        {/* Age Bracket Filter Pills */}
+        <div
+          className={cn(
+            "mb-3 flex items-center gap-2 pb-1",
+            productsOnly
+              ? "flex-wrap justify-center"
+              : "overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
+          )}
+          role="group"
+          aria-label={isAr ? "تصفية حسب الفئة العمرية" : "Filtrer par tranche d'âge"}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveAge("all")}
+            aria-pressed={activeAge === "all"}
+            className={cn(
+              "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-all cursor-pointer border",
+              activeAge === "all"
+                ? "bg-[#1A3C34] text-white border-[#1A3C34]"
+                : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
+              isAr && "font-sans"
+            )}
+          >
+            {isAr ? "جميع الأعمار" : "Tous les âges"}
+          </button>
+          {TEFLOOK_AGE_STAGES.map(({ fr: bracket }) => {
+            const isSelected = activeAge === bracket;
+            return (
               <button
+                key={bracket}
                 type="button"
-                onClick={() => setActiveAge("all")}
-                aria-pressed={activeAge === "all"}
+                onClick={() =>
+                  setActiveAge((cur) => (cur === bracket ? "all" : bracket))
+                }
+                aria-pressed={isSelected}
                 className={cn(
                   "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-all cursor-pointer border",
-                  activeAge === "all"
+                  isSelected
                     ? "bg-[#1A3C34] text-white border-[#1A3C34]"
                     : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
                   isAr && "font-sans"
                 )}
               >
-                {isAr ? "جميع الأعمار" : "Tous les âges"}
+                {formatAgeBracketLabel(bracket, currentLocale)}
               </button>
-              {TEFLOOK_AGE_STAGES.map(({ fr: bracket }) => {
-                const isSelected = activeAge === bracket;
-                return (
-                  <button
-                    key={bracket}
-                    type="button"
-                    onClick={() =>
-                      setActiveAge((cur) => (cur === bracket ? "all" : bracket))
-                    }
-                    aria-pressed={isSelected}
-                    className={cn(
-                      "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-all cursor-pointer border",
-                      isSelected
-                        ? "bg-[#1A3C34] text-white border-[#1A3C34]"
-                        : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
-                      isAr && "font-sans"
-                    )}
-                  >
-                    {formatAgeBracketLabel(bracket, currentLocale)}
-                  </button>
-                );
-              })}
-            </div>
+            );
+          })}
+        </div>
 
-            {/* Filter & Sort Bar */}
-            <ProductFilterSortBar
-              products={ageFilteredProducts}
-              filteredCount={filteredProducts.length}
-              filterState={filterState}
-              onFilterChange={setFilterState}
-              hasExternalFilters={activeAge !== "all"}
-              onClearAll={() => {
-                setActiveAge("all");
-                setFilterState(DEFAULT_PRODUCT_FILTER_STATE);
-              }}
-            />
-          </>
-        )}
+        {/* Filter & Sort Bar */}
+        <ProductFilterSortBar
+          products={ageFilteredProducts}
+          filteredCount={filteredProducts.length}
+          filterState={filterState}
+          onFilterChange={setFilterState}
+          hasExternalFilters={activeAge !== "all"}
+          onClearAll={() => {
+            setActiveAge("all");
+            setFilterState(DEFAULT_PRODUCT_FILTER_STATE);
+          }}
+        />
 
         {/* Products Grid or Loading / Empty State */}
         {isLoading && filteredProducts.length === 0 ? (
@@ -391,9 +390,11 @@ export function CollectionCatalogSection({
                 isAr && "font-sans"
               )}
             >
-              {isAr
-                ? "لا توجد منتجات في هذه المجموعة حاليا"
-                : "Aucun produit dans cette collection pour le moment"}
+              {categoryProducts.length > 0
+                ? t("shop.noProducts")
+                : isAr
+                  ? "لا توجد منتجات في هذه المجموعة حاليا"
+                  : "Aucun produit dans cette collection pour le moment"}
             </h2>
             <p
               className={cn(
