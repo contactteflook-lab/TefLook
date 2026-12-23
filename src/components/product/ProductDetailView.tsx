@@ -705,27 +705,36 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               {/* Quantity selector hidden when Pack selector handles quantity */}
               <div className="flex items-center justify-between gap-3">
                 {!activePack ? (
-                  <div className="inline-flex h-11 items-center rounded-xl border border-[#4B9393]/20 bg-[#FAF8F5] px-1">
-                    <button
-                      type="button"
-                      disabled={quantity <= 1}
-                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                      aria-label={locale === "ar" ? "تقليل الكمية" : "Diminuer la quantité"}
-                      className="grid size-9 place-items-center rounded-lg text-[#1A3C34]/75 hover:bg-white hover:text-[#4B9393] transition-colors disabled:opacity-35 cursor-pointer"
-                    >
-                      <Minus size={15} />
-                    </button>
-                    <span className="w-9 text-center font-sans font-bold text-sm text-[#1A3C34] tabular-nums">
-                      {quantity}
+                  <div className="flex flex-col items-start gap-1.5">
+                    <span id="product-quantity-label" className="font-sans text-sm font-semibold text-[#1A3C34]">
+                      {locale === "ar" ? "الكمية" : "Quantité"}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuantity((q) => q + 1)}
-                      aria-label={locale === "ar" ? "زيادة الكمية" : "Augmenter la quantité"}
-                      className="grid size-9 place-items-center rounded-lg text-[#1A3C34]/75 hover:bg-white hover:text-[#4B9393] transition-colors cursor-pointer"
+                    <div
+                      role="group"
+                      aria-labelledby="product-quantity-label"
+                      className="inline-flex h-11 items-center rounded-xl border border-[#F67D56]/30 bg-[#FFF5EF] px-1"
                     >
-                      <Plus size={15} />
-                    </button>
+                      <button
+                        type="button"
+                        disabled={quantity <= 1}
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        aria-label={locale === "ar" ? "تقليل الكمية" : "Diminuer la quantité"}
+                        className="grid size-9 cursor-pointer place-items-center rounded-lg text-[#71351F] transition-colors enabled:hover:bg-[#FFE7DB] disabled:cursor-default disabled:text-[#A06C58]"
+                      >
+                        <Minus size={16} />
+                      </button>
+                      <span className="min-w-9 px-1 text-center font-sans text-sm font-bold text-[#71351F] tabular-nums">
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => q + 1)}
+                        aria-label={locale === "ar" ? "زيادة الكمية" : "Augmenter la quantité"}
+                        className="grid size-9 cursor-pointer place-items-center rounded-lg text-[#71351F] transition-colors hover:bg-[#FFE7DB]"
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <span className="text-xs font-bold text-[#4B9393]">
@@ -746,11 +755,9 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                 type="button"
                 onClick={handleDirectCodCheckout}
                 disabled={!isAvailable}
-                className="h-auto w-full rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] py-4 px-6 font-sans text-sm sm:text-base font-bold text-[#102820] shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                className="h-auto w-full rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] py-4 px-6 font-sans text-sm sm:text-base text-white font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
               >
-                {locale === "ar"
-                  ? `اطلب الآن — الدفع عند الاستلام • ${effectiveTotalMad} درهم`
-                  : `Commander — Paiement à la livraison • ${effectiveTotalMad} MAD`}
+                {locale === "ar" ? "اطلب الآن" : "Commander maintenant"}
               </Button>
 
               {/* Secondary Add to Cart + WhatsApp */}
@@ -778,11 +785,13 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   rel="noopener noreferrer"
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#25D366]/35 bg-[#25D366]/8 hover:bg-[#25D366]/15 text-[#1A3C34] font-sans text-xs font-bold px-4 transition-colors"
                 >
-                  <img
-                    src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg"
-                    alt=""
-                    className="size-4 shrink-0"
-                  />
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 32 32"
+                    className="size-5 shrink-0 fill-current text-[#1A8F46]"
+                  >
+                    <path d="M16.004 2.667C8.64 2.667 2.67 8.636 2.67 16c0 2.352.616 4.648 1.787 6.67L2.56 29.44l6.944-1.82A13.27 13.27 0 0 0 16.004 29.333c7.363 0 13.33-5.969 13.33-13.333 0-7.364-5.967-13.333-13.33-13.333zm0 24.426a11.05 11.05 0 0 1-5.64-1.544l-.404-.24-4.121 1.08 1.1-4.017-.263-.419a11.035 11.035 0 0 1-1.7-5.953c0-6.112 4.974-11.086 11.088-11.086 2.961 0 5.744 1.153 7.837 3.247a11.015 11.015 0 0 1 3.248 7.839c0 6.113-4.974 11.093-11.145 11.093zm6.08-8.304c-.333-.167-1.971-.973-2.276-1.084-.305-.111-.527-.167-.75.167-.222.333-.86 1.084-1.054 1.306-.194.222-.389.25-.722.083-.333-.167-1.406-.518-2.679-1.653-.99-.883-1.658-1.974-1.852-2.307-.194-.333-.021-.513.146-.68.15-.149.333-.389.5-.583.166-.195.222-.334.333-.556.111-.222.055-.417-.028-.583-.083-.167-.75-1.806-1.027-2.473-.27-.65-.546-.562-.75-.572l-.638-.011c-.222 0-.583.083-.888.417-.305.333-1.166 1.139-1.166 2.778s1.194 3.223 1.36 3.445c.167.222 2.348 3.586 5.69 5.028.795.343 1.416.548 1.9.701.798.254 1.525.218 2.099.132.64-.096 1.971-.806 2.248-1.584.278-.778.278-1.445.195-1.584-.083-.139-.305-.222-.638-.389z" />
+                  </svg>
                   <span>{locale === "ar" ? "طلب عبر واتساب" : "Commander via WhatsApp"}</span>
                 </a>
               </div>
