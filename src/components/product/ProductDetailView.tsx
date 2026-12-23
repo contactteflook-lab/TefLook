@@ -1334,7 +1334,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
           <Button
             type="button"
             onClick={scrollToOrderBox}
-            className="shrink-0 rounded-xl bg-[#F67D56] hover:bg-[#e56b43] px-4 py-2.5 text-xs font-bold text-[#FFFFFF] shadow-sm cursor-pointer"
+            className="mx-auto h-12 w-[80%] max-w-[520px] shrink-0 rounded-xl bg-[#F67D56] px-4 py-2.5 text-center text-[15px] font-semibold text-white shadow-sm cursor-pointer hover:bg-[#e56b43] sm:h-13 sm:text-[17px]"
           >
             Commander maintenant
           </Button>
