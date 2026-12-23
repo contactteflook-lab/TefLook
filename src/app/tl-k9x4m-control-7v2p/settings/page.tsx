@@ -1,4 +1,5 @@
 import { AdminPushNotificationSettings } from "@/components/admin/AdminPushNotificationSettings";
+import { AdminHeroSettings } from "@/components/admin/AdminHeroSettings";
 import { AdminPwaInstallSettings } from "@/components/admin/AdminPwaInstallSettings";
 import { AdminSiteSettingsForm } from "@/components/admin/AdminSiteSettingsForm";
 
@@ -39,6 +40,7 @@ export default async function AdminSettingsPage({
           <AdminPwaInstallSettings />
         )}
       </div>
+      {!isWhatsApp && <AdminHeroSettings />}
     </div>
   );
 }

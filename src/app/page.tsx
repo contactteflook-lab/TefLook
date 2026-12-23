@@ -12,6 +12,7 @@ import {
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
+import { HomeHero } from "@/components/hero/HomeHero";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CollectionCardsGrid } from "@/components/collections/CollectionCardsGrid";
@@ -229,41 +230,7 @@ function TefLookStorefront() {
         defaultSearchOpen={false}
       />
 
-      {/* 3. Hero Section - Full-Width Display with Architectural Inset Frame */}
-      <section
-        className="relative w-full overflow-hidden bg-[#F7FAFA]"
-        aria-label={locale === "ar" ? "الواجهة الرئيسية" : "Bannière principale"}
-      >
-        <div className="relative w-full h-[70dvh] sm:h-[520px] md:h-[480px] lg:h-[580px] xl:h-[640px] 2xl:h-[720px] overflow-hidden pb-16 sm:pb-20 lg:pb-24">
-          <h1 className="sr-only">
-            {locale === "ar" ? "تيفلوك — ألعاب وأدوات لتنمية الطفل" : "TefLook — Jeux et outils pour le développement de l’enfant"}
-          </h1>
-          <picture>
-            <source media="(min-width: 48rem)" srcSet="/images/teflook-desktop-1920x800.webp" />
-            {/* The two art-directed crops are already compressed WebP assets. */}
-            <img
-              src="/images/teflook-mobile-1080x1350.webp"
-              alt={locale === "ar"
-                ? "تيفلوك - أم وطفلتها في لحظة فرح ونمو معاً"
-                : "TefLook - Mère et enfant partageant un moment de joie et d'épanouissement"}
-              fetchPriority="high"
-              className="absolute inset-0 size-full object-cover object-[35%_center] sm:object-[50%_42%] md:object-center"
-            />
-          </picture>
-
-          {/* Subtle Deep-Forest Bottom Scrim */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A3C34]/65 via-[#1A3C34]/15 via-35% to-transparent"
-          />
-
-          {/* Responsive Architectural Inset Keyline Frame */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-3 sm:inset-5 lg:inset-8 rounded-xl sm:rounded-2xl lg:rounded-3xl border border-white/30 shadow-[inset_0_0_0_1px_rgba(26,60,52,0.06)] z-10"
-          />
-        </div>
-      </section>
+      <HomeHero locale={locale} />
 
       {/* 4. Developmental Collections Section */}
       <section

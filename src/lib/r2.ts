@@ -69,9 +69,9 @@ export async function uploadToR2({ buffer, key, contentType, signal }: {
   return `${publicUrl}/${key}`;
 }
 
-export async function deleteFromR2(key: string): Promise<void> {
+export async function deleteFromR2(key: string, signal?: AbortSignal): Promise<void> {
   validatePublicUrl();
-  await getClient().send(new DeleteObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }));
+  await getClient().send(new DeleteObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }), { abortSignal: signal });
 }
 
 function whatsappAudioObject(key: string) {
