@@ -57,7 +57,7 @@ export function HomeHero({ locale }: { locale: "fr" | "ar" }) {
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      const response = await fetch("/api/hero", { signal: controller.signal });
+      const response = await fetch("/api/hero", { cache: "no-store", signal: controller.signal });
       const published = response.ok ? await response.json() : DEFAULT_HERO_CONFIG;
       if (!controller.signal.aborted) setConfig(published);
     }

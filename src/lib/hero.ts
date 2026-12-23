@@ -1,3 +1,5 @@
+export const HERO_CONFIGURATION_TABLE = "hero_configuration";
+export const HERO_CONFIGURATION_ID = true;
 export const HERO_MAX_SLIDES = 3;
 export const HERO_MIN_INTERVAL = 3;
 export const HERO_MAX_INTERVAL = 15;

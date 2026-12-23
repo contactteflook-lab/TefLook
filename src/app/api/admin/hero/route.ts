@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
 import {
+  HERO_CONFIGURATION_ID, HERO_CONFIGURATION_TABLE,
   HERO_IMAGE_MAX_BYTES, HERO_MAX_DIMENSION, HERO_MAX_INTERVAL, HERO_MAX_SLIDES,
   HERO_MIN_INTERVAL, HERO_VIDEO_MAX_BYTES, HERO_VIDEO_MAX_SECONDS,
 } from "@/lib/hero";
@@ -90,7 +91,8 @@ async function cleanOrphans(db: Db, batch: string, editor: string) {
 
 export function GET(request: NextRequest) {
   return adminAction(request, false, async (db) => {
-    const { data, error } = await db.from("hero_configuration").select("config, revision").single();
+    const { data, error } = await db.from(HERO_CONFIGURATION_TABLE).select("config, revision")
+      .eq("id", HERO_CONFIGURATION_ID).single();
     if (error) throw error;
     return json(data);
   });
