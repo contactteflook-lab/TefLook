@@ -28,7 +28,6 @@ import {
 } from "@/lib/pillar-icons";
 import { fetchProducts, type ShopifyProduct } from "@/lib/shopify-storefront";
 import {
-  getChildStoreCategory,
   getChildStoreCategoryConfig,
   getCollectionSlug,
   matchesProductCategory,
@@ -44,6 +43,7 @@ export interface CollectionCatalogSectionProps {
   onAddedToCart?: () => void;
   onNotice?: (message: string) => void;
   useQueryLinks?: boolean;
+  productsOnly?: boolean;
 }
 
 export function CollectionCatalogSection({
@@ -52,20 +52,19 @@ export function CollectionCatalogSection({
   onAddedToCart,
   onNotice,
   useQueryLinks = false,
+  productsOnly = false,
 }: CollectionCatalogSectionProps) {
-  const { locale, direction, t } = useTefLookLanguage();
-  const [isMounted, setIsMounted] = useState(false);
+  const { locale: currentLocale, direction: currentDirection, t } = useTefLookLanguage();
   const [products, setProducts] = useState<ShopifyProduct[]>(initialProducts ?? []);
   const [categories, setCategories] = useState<AdminCategory[]>(DEFAULT_PILLAR_CATEGORIES);
   const [isLoading, setIsLoading] = useState(!initialProducts);
+  const [filterCategory, setFilterCategory] = useState(category);
   const [activeAge, setActiveAge] = useState<string>("all");
   const [filterState, setFilterState] = useState<ProductFilterState>(
     DEFAULT_PRODUCT_FILTER_STATE
   );
 
   useEffect(() => {
-    setIsMounted(true);
-
     let isCancelled = false;
     const loadLatest = async () => {
       try {
@@ -122,13 +121,12 @@ export function CollectionCatalogSection({
     };
   }, []);
 
-  useEffect(() => {
+  if (filterCategory !== category) {
+    setFilterCategory(category);
     setActiveAge("all");
     setFilterState(DEFAULT_PRODUCT_FILTER_STATE);
-  }, [category]);
+  }
 
-  const currentLocale = isMounted ? locale : "fr";
-  const currentDirection = isMounted ? direction : "ltr";
   const isAr = currentLocale === "ar";
 
   const categoryConfig = getChildStoreCategoryConfig(category);
@@ -152,15 +150,19 @@ export function CollectionCatalogSection({
   );
 
   const filteredProducts = useMemo(
-    () => applyProductFilterAndSort(ageFilteredProducts, filterState),
-    [ageFilteredProducts, filterState]
+    () =>
+      productsOnly
+        ? categoryProducts
+        : applyProductFilterAndSort(ageFilteredProducts, filterState),
+    [productsOnly, categoryProducts, ageFilteredProducts, filterState]
   );
 
   const hasLocalFilters =
-    activeAge !== "all" ||
-    filterState.availability.length > 0 ||
-    filterState.minPrice.trim() !== "" ||
-    filterState.maxPrice.trim() !== "";
+    !productsOnly &&
+    (activeAge !== "all" ||
+      filterState.availability.length > 0 ||
+      filterState.minPrice.trim() !== "" ||
+      filterState.maxPrice.trim() !== "");
 
   const title = isAr
     ? liveCategory?.nameAr || categoryConfig.titleAr
@@ -174,185 +176,198 @@ export function CollectionCatalogSection({
     return useQueryLinks ? `/collections?category=${slug}` : `/collections/${slug}`;
   }
 
+  const gridClassName = cn(
+    "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-8",
+    !productsOnly && "pt-4"
+  );
+
   return (
     <div dir={currentDirection} className="w-full">
-      {/* Breadcrumb Bar */}
-      <nav
-        aria-label={isAr ? "مسار التنقل" : "Fil d'Ariane"}
-        className="border-b border-[#4B9393]/15 bg-white/70 py-2.5"
-      >
-        <div className="store-shell flex items-center gap-2 text-xs text-slate-500 truncate">
-          <Link href="/" className="hover:text-[#4B9393] transition-colors">
-            {isAr ? "الرئيسية" : "Accueil"}
-          </Link>
-          <ChevronRight
-            size={12}
-            className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
-          />
-          <Link href="/collections" className="hover:text-[#4B9393] transition-colors">
-            {isAr ? "المجموعات" : "Collections"}
-          </Link>
-          <ChevronRight
-            size={12}
-            className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
-          />
-          <span className="truncate font-semibold text-[#1A3C34]">{title}</span>
-        </div>
-      </nav>
-
-      <section className="store-shell py-8 sm:py-12">
-        {/* Back Link + Collection Header Card */}
-        <div className="mb-8">
-          <Link
-            href="/collections"
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#4B9393] hover:text-[#F67D56] transition-colors mb-5"
-          >
-            <ArrowLeft
-              size={15}
-              className={cn("shrink-0", isAr && "rotate-180")}
-              aria-hidden="true"
+      {!productsOnly && (
+        <nav
+          aria-label={isAr ? "مسار التنقل" : "Fil d'Ariane"}
+          className="border-b border-[#4B9393]/15 bg-white/70 py-2.5"
+        >
+          <div className="store-shell flex items-center gap-2 text-xs text-slate-500 truncate">
+            <Link href="/" className="hover:text-[#4B9393] transition-colors">
+              {isAr ? "الرئيسية" : "Accueil"}
+            </Link>
+            <ChevronRight
+              size={12}
+              className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
             />
-            <span>{isAr ? "جميع المجموعات" : "Toutes les collections"}</span>
-          </Link>
-
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 shadow-[0_2px_12px_-4px_rgba(26,60,52,0.05)]">
-            <div
-              className="w-full h-8 rounded-full flex items-center justify-center mb-5"
-              style={{ backgroundColor: dynamicTheme.stripBgStyle }}
-              aria-hidden="true"
-            >
-              <PillarIconGraphic
-                iconName={liveCategory?.iconName || cardTheme.icon.displayName}
-                iconUrl={liveCategory?.iconUrl}
-                colorHex={liveCategory?.badgeColor || dynamicTheme.hex}
-                className="size-[18px]"
-              />
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <h1
-                  className={cn(
-                    "font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1A3C34] leading-tight",
-                    isAr && "font-sans"
-                  )}
-                >
-                  {title}
-                </h1>
-                <p
-                  className={cn(
-                    "mt-2 text-sm sm:text-base text-slate-500 max-w-2xl leading-relaxed",
-                    isAr && "font-sans leading-loose"
-                  )}
-                >
-                  {description}
-                </p>
-              </div>
-
-              <span className="self-start sm:self-auto shrink-0 inline-flex items-center rounded-full bg-[#4B9393]/10 px-3.5 py-1.5 text-xs font-bold text-[#4B9393] tabular-nums">
-                {isLoading && categoryProducts.length === 0
-                  ? isAr
-                    ? "جاري التحميل..."
-                    : "Chargement..."
-                  : `${filteredProducts.length} ${
-                      filteredProducts.length > 1
-                        ? t("shop.products")
-                        : t("shop.product")
-                    }`}
-              </span>
-            </div>
+            <Link href="/collections" className="hover:text-[#4B9393] transition-colors">
+              {isAr ? "المجموعات" : "Collections"}
+            </Link>
+            <ChevronRight
+              size={12}
+              className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
+            />
+            <span className="truncate font-semibold text-[#1A3C34]">{title}</span>
           </div>
-        </div>
+        </nav>
+      )}
 
-        {/* Collection Switcher Pills */}
-        <div
-          className="mb-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
-          aria-label={isAr ? "تبديل المجموعة" : "Changer de collection"}
-        >
-          {categories.map((col) => {
-            const resolvedCol =
-              resolveChildStoreCategory(col.pillarKey || col.slug || col.name) ||
-              "discipline";
-            const isCurrent = resolvedCol === category;
-            const colTitle = isAr && col.nameAr ? col.nameAr : col.name;
-            return (
+      <section
+        className="store-shell py-8 sm:py-12"
+        aria-label={productsOnly ? title : undefined}
+      >
+        {!productsOnly && (
+          <>
+            {/* Back Link + Collection Header Card */}
+            <div className="mb-8">
               <Link
-                key={col.id || col.slug}
-                href={buildCollectionHref(resolvedCol, col.slug)}
-                aria-current={isCurrent ? "page" : undefined}
-                className={cn(
-                  "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border",
-                  isCurrent
-                    ? "bg-[#4B9393] text-white border-[#4B9393] shadow-xs"
-                    : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]"
-                )}
+                href="/collections"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#4B9393] hover:text-[#F67D56] transition-colors mb-5"
               >
-                {colTitle}
+                <ArrowLeft
+                  size={15}
+                  className={cn("shrink-0", isAr && "rotate-180")}
+                  aria-hidden="true"
+                />
+                <span>{isAr ? "جميع المجموعات" : "Toutes les collections"}</span>
               </Link>
-            );
-          })}
-        </div>
 
-        {/* Age Bracket Filter Pills */}
-        <div
-          className="mb-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
-          role="group"
-          aria-label={isAr ? "تصفية حسب الفئة العمرية" : "Filtrer par tranche d'âge"}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveAge("all")}
-            aria-pressed={activeAge === "all"}
-            className={cn(
-              "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-all cursor-pointer border",
-              activeAge === "all"
-                ? "bg-[#1A3C34] text-white border-[#1A3C34]"
-                : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
-              isAr && "font-sans"
-            )}
-          >
-            {isAr ? "جميع الأعمار" : "Tous les âges"}
-          </button>
-          {TEFLOOK_AGE_STAGES.map(({ fr: bracket }) => {
-            const isSelected = activeAge === bracket;
-            return (
+              <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 shadow-[0_2px_12px_-4px_rgba(26,60,52,0.05)]">
+                <div
+                  className="w-full h-8 rounded-full flex items-center justify-center mb-5"
+                  style={{ backgroundColor: dynamicTheme.stripBgStyle }}
+                  aria-hidden="true"
+                >
+                  <PillarIconGraphic
+                    iconName={liveCategory?.iconName || cardTheme.icon.displayName}
+                    iconUrl={liveCategory?.iconUrl}
+                    colorHex={liveCategory?.badgeColor || dynamicTheme.hex}
+                    className="size-[18px]"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                  <div>
+                    <h1
+                      className={cn(
+                        "font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1A3C34] leading-tight",
+                        isAr && "font-sans"
+                      )}
+                    >
+                      {title}
+                    </h1>
+                    <p
+                      className={cn(
+                        "mt-2 text-sm sm:text-base text-slate-500 max-w-2xl leading-relaxed",
+                        isAr && "font-sans leading-loose"
+                      )}
+                    >
+                      {description}
+                    </p>
+                  </div>
+
+                  <span className="self-start sm:self-auto shrink-0 inline-flex items-center rounded-full bg-[#4B9393]/10 px-3.5 py-1.5 text-xs font-bold text-[#4B9393] tabular-nums">
+                    {isLoading && categoryProducts.length === 0
+                      ? isAr
+                        ? "جاري التحميل..."
+                        : "Chargement..."
+                      : `${filteredProducts.length} ${
+                          filteredProducts.length > 1
+                            ? t("shop.products")
+                            : t("shop.product")
+                        }`}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Collection Switcher Pills */}
+            <div
+              className="mb-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
+              aria-label={isAr ? "تبديل المجموعة" : "Changer de collection"}
+            >
+              {categories.map((col) => {
+                const resolvedCol =
+                  resolveChildStoreCategory(col.pillarKey || col.slug || col.name) ||
+                  "discipline";
+                const isCurrent = resolvedCol === category;
+                const colTitle = isAr && col.nameAr ? col.nameAr : col.name;
+                return (
+                  <Link
+                    key={col.id || col.slug}
+                    href={buildCollectionHref(resolvedCol, col.slug)}
+                    aria-current={isCurrent ? "page" : undefined}
+                    className={cn(
+                      "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border",
+                      isCurrent
+                        ? "bg-[#4B9393] text-white border-[#4B9393] shadow-xs"
+                        : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]"
+                    )}
+                  >
+                    {colTitle}
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Age Bracket Filter Pills */}
+            <div
+              className="mb-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
+              role="group"
+              aria-label={isAr ? "تصفية حسب الفئة العمرية" : "Filtrer par tranche d'âge"}
+            >
               <button
-                key={bracket}
                 type="button"
-                onClick={() =>
-                  setActiveAge((cur) => (cur === bracket ? "all" : bracket))
-                }
-                aria-pressed={isSelected}
+                onClick={() => setActiveAge("all")}
+                aria-pressed={activeAge === "all"}
                 className={cn(
                   "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-all cursor-pointer border",
-                  isSelected
+                  activeAge === "all"
                     ? "bg-[#1A3C34] text-white border-[#1A3C34]"
                     : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
                   isAr && "font-sans"
                 )}
               >
-                {formatAgeBracketLabel(bracket, currentLocale)}
+                {isAr ? "جميع الأعمار" : "Tous les âges"}
               </button>
-            );
-          })}
-        </div>
+              {TEFLOOK_AGE_STAGES.map(({ fr: bracket }) => {
+                const isSelected = activeAge === bracket;
+                return (
+                  <button
+                    key={bracket}
+                    type="button"
+                    onClick={() =>
+                      setActiveAge((cur) => (cur === bracket ? "all" : bracket))
+                    }
+                    aria-pressed={isSelected}
+                    className={cn(
+                      "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-all cursor-pointer border",
+                      isSelected
+                        ? "bg-[#1A3C34] text-white border-[#1A3C34]"
+                        : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]",
+                      isAr && "font-sans"
+                    )}
+                  >
+                    {formatAgeBracketLabel(bracket, currentLocale)}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Filter & Sort Bar */}
-        <ProductFilterSortBar
-          products={ageFilteredProducts}
-          filteredCount={filteredProducts.length}
-          filterState={filterState}
-          onFilterChange={setFilterState}
-          hasExternalFilters={activeAge !== "all"}
-          onClearAll={() => {
-            setActiveAge("all");
-            setFilterState(DEFAULT_PRODUCT_FILTER_STATE);
-          }}
-        />
+            {/* Filter & Sort Bar */}
+            <ProductFilterSortBar
+              products={ageFilteredProducts}
+              filteredCount={filteredProducts.length}
+              filterState={filterState}
+              onFilterChange={setFilterState}
+              hasExternalFilters={activeAge !== "all"}
+              onClearAll={() => {
+                setActiveAge("all");
+                setFilterState(DEFAULT_PRODUCT_FILTER_STATE);
+              }}
+            />
+          </>
+        )}
 
         {/* Products Grid or Loading / Empty State */}
         {isLoading && filteredProducts.length === 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-8 pt-4">
+          <div className={gridClassName}>
             {Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={idx}
@@ -423,7 +438,7 @@ export function CollectionCatalogSection({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-8 pt-4">
+          <div className={gridClassName}>
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}

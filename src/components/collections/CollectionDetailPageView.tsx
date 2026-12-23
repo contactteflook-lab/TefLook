@@ -22,7 +22,6 @@ export function CollectionDetailPageView({
   initialProducts,
 }: CollectionDetailPageViewProps) {
   const { locale, direction, t } = useTefLookLanguage();
-  const [isMounted, setIsMounted] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCODModalOpen, setIsCODModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
@@ -40,17 +39,13 @@ export function CollectionDetailPageView({
   }, []);
 
   useEffect(() => {
-    setIsMounted(true);
     void useCartStore.persist.rehydrate();
   }, []);
 
-  const currentLocale = isMounted ? locale : "fr";
-  const currentDirection = isMounted ? direction : "ltr";
-
   return (
     <div
-      lang={currentLocale}
-      dir={currentDirection}
+      lang={locale}
+      dir={direction}
       className="min-h-screen flex flex-col bg-[#F7FAFA] text-[#1A3C34]"
     >
       <Header onOpenCart={() => setIsCartOpen(true)} defaultSearchOpen={false} />
@@ -58,6 +53,7 @@ export function CollectionDetailPageView({
       <main className="flex-1 bg-[#F7FAFA]">
         <CollectionCatalogSection
           category={category}
+          productsOnly
           initialProducts={initialProducts}
           onAddedToCart={() => setIsCartOpen(true)}
           onNotice={showNotice}
