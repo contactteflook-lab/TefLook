@@ -700,7 +700,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
             <div
               id="product-order-box"
               ref={orderBoxRef}
-              className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-sm space-y-4"
+              className="rounded-3xl bg-white p-5 sm:p-6 space-y-4"
             >
               {/* Quantity selector hidden when Pack selector handles quantity */}
               <div className="flex items-center justify-between gap-3">
