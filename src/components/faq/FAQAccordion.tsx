@@ -198,28 +198,15 @@ export function FAQAccordion({ product, className, includeFaqSchema }: FAQAccord
             : "max-w-4xl px-4 sm:px-6 lg:px-8 py-16 sm:py-24"
         )}
       >
-        {/* Start-Aligned Section Header */}
-        <header className="text-start">
-          {product && (
-            <p
-              className={cn(
-                "font-display text-xs sm:text-[13px] font-bold text-[#4b9797]",
-                isAr ? "tracking-normal font-sans text-sm" : "uppercase tracking-[0.14em]"
-              )}
-            >
-              {isAr ? "الأسئلة المتداولة" : "QUESTIONS COURANTES"}
-            </p>
-          )}
+        <header className="mx-auto text-center">
           <h2
             id="faq-title"
             className={cn(
               "font-display text-3xl sm:text-5xl font-extrabold text-[#1A3C34] leading-[1.12]",
-              product && "mt-2.5",
               isAr ? "font-sans tracking-normal" : "tracking-tight"
             )}
           >
             {isAr ? "الأسئلة الشائعة" : "Questions Fréquentes"}
-            {product && <span className="text-[#ffbf00]">.</span>}
           </h2>
         </header>
 
