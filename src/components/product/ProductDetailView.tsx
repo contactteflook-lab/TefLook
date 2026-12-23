@@ -7,7 +7,6 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Banknote,
   BookOpen,
   Check,
   CheckCircle2,
@@ -20,7 +19,6 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Share2,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -143,7 +141,6 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
     setNotice("");
     useCartStore.setState({ error: null });
   }, []);
-  const [copiedShare, setCopiedShare] = useState(false);
   const [liveRatingSummary, setLiveRatingSummary] = useState<{
     rating: number;
     reviewsCount: number;
@@ -294,30 +291,6 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
 
   function scrollToOrderBox() {
     orderBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-
-  async function handleShareProduct() {
-    if (typeof window === "undefined") return;
-    const shareUrl = window.location.href;
-
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: localized.title,
-          text: localized.description.slice(0, 120),
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // Fallback to clipboard copy if share sheet dismissed/unavailable
-      }
-    }
-
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopiedShare(true);
-      setTimeout(() => setCopiedShare(false), 2200);
-    } catch {}
   }
 
   async function handleAddToCart() {
@@ -728,19 +701,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               ref={orderBoxRef}
               className="rounded-3xl border border-[#4B9393]/20 bg-white p-5 sm:p-6 shadow-sm space-y-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1A3C34]/10 pb-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A3C34]">
-                  <Banknote className="h-4 w-4 text-[#4B9393]" />
-                  {locale === "ar"
-                    ? "اطلب الآن — الدفع نقداً عند الاستلام"
-                    : "Commande rapide — Paiement à la livraison"}
-                </span>
-                <span className="rounded-full bg-[#FCC846]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#1A3C34]">
-                  {locale === "ar" ? "دفع آمن 100%" : "0 DH à payer en ligne"}
-                </span>
-              </div>
-
-              {/* Quantity & Share (Quantity selector hidden when Pack selector handles quantity) */}
+              {/* Quantity selector hidden when Pack selector handles quantity */}
               <div className="flex items-center justify-between gap-3">
                 {!activePack ? (
                   <div className="inline-flex h-11 items-center rounded-xl border border-[#4B9393]/20 bg-[#FAF8F5] px-1">
@@ -770,25 +731,6 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     {activePack.label} ({effectiveQuantity} {effectiveQuantity > 1 ? "unités" : "unité"})
                   </span>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => void handleShareProduct()}
-                  aria-label={locale === "ar" ? "مشاركة المنتج" : "Partager ce produit"}
-                  className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#4B9393]/20 bg-[#FAF8F5] px-3.5 font-sans text-xs font-semibold text-[#1A3C34] hover:bg-white hover:border-[#4B9393]/45 hover:text-[#4B9393] transition-all cursor-pointer"
-                >
-                  {copiedShare ? (
-                    <>
-                      <Check size={14} className="text-[#4B9393]" />
-                      <span>{locale === "ar" ? "تم النسخ" : "Lien copié"}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Share2 size={14} />
-                      <span>{locale === "ar" ? "مشاركة" : "Partager"}</span>
-                    </>
-                  )}
-                </button>
               </div>
 
               {/* Product Page Upsell Offers */}
