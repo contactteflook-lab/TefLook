@@ -330,7 +330,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   )}`;
 
   return (
-    <div lang={locale} dir={direction} className="min-h-screen bg-[#FAF8F5] text-[#1A3C34] flex flex-col">
+    <div lang={locale} dir={direction} className="min-h-screen bg-white text-[#1A3C34] flex flex-col">
       <div
         className="overflow-hidden bg-primary py-2 text-primary-foreground"
         aria-label={t("a11y.promises")}
@@ -373,7 +373,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
             <div className="lg:col-span-6 flex flex-col gap-3.5 lg:sticky lg:top-24">
               <div className="m-[11px] sm:m-[15px]">
                 <div
-                  className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#FAF8F5] group touch-pan-y"
+                  className="relative aspect-square w-full overflow-hidden rounded-2xl bg-white group touch-pan-y"
                   onTouchStart={(e) => {
                     touchStartXRef.current = e.touches[0]?.clientX ?? null;
                   }}
@@ -491,7 +491,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
             <div className="space-y-3">
               <h1
                 className={cn(
-                  "font-display font-bold text-center text-2xl sm:text-3xl lg:text-[2.25rem] text-[#1A3C34] tracking-tight leading-[1.15]",
+                  "font-display font-bold text-center text-[1.375rem] sm:text-[1.75rem] lg:text-[2rem] text-[#1A3C34] tracking-tight leading-[1.2]",
                   locale === "ar" && "font-sans tracking-normal leading-snug"
                 )}
               >
@@ -534,46 +534,47 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               )}
 
               {/* Price + Compare-at + Savings Badge */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-baseline gap-2.5" dir="ltr">
-                  <span className="font-sans text-3xl font-extrabold text-[#1A3C34] tabular-nums">
-                    {effectiveTotalMad} MAD
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 font-sans sm:gap-x-3" dir="ltr">
+                {effectiveCompareMad && effectiveCompareMad > effectiveTotalMad && (
+                  <span className="whitespace-nowrap text-sm font-medium text-[#1A3C34]/65 line-through tabular-nums sm:text-base">
+                    {effectiveCompareMad} MAD
                   </span>
-                  {effectiveCompareMad && effectiveCompareMad > effectiveTotalMad && (
-                    <span className="font-sans text-base font-medium text-[#1A3C34]/45 line-through tabular-nums">
-                      {effectiveCompareMad} MAD
-                    </span>
-                  )}
-                  {savingsMad && savingsMad > 0 && (
-                    <span className="rounded-full bg-[#FCC846]/25 px-2.5 py-0.5 text-xs font-bold text-[#1A3C34]">
-                      {locale === "ar" ? `وفر ${savingsMad} درهم` : `Économisez ${savingsMad} MAD`}
-                    </span>
-                  )}
-                </div>
-
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-sans text-xs font-semibold",
-                    isAvailable
-                      ? "bg-[#4B9393]/12 text-[#4B9393]"
-                      : "bg-slate-100 text-slate-600"
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      isAvailable ? "bg-[#4B9393]" : "bg-slate-400"
-                    )}
-                  />
-                  {isAvailable
-                    ? locale === "ar"
-                      ? "متوفر"
-                      : "En stock"
-                    : locale === "ar"
-                    ? "نفدت الكمية"
-                    : "Épuisé"}
+                )}
+                <span className="whitespace-nowrap text-xl font-bold leading-tight text-[#1A3C34] tabular-nums sm:text-2xl">
+                  {effectiveTotalMad} MAD
                 </span>
+                {savingsMad && savingsMad > 0 && (
+                  <span
+                    dir="auto"
+                    className="whitespace-nowrap rounded-full bg-[#FCC846]/25 px-2 py-1 text-[11px] font-bold leading-tight text-[#1A3C34] sm:px-2.5 sm:text-xs"
+                  >
+                    {locale === "ar" ? `وفر ${savingsMad} درهم` : `Économisez ${savingsMad} MAD`}
+                  </span>
+                )}
+              </div>
+
+              <div
+                className={cn(
+                  "flex w-fit items-center gap-1.5 rounded-full px-3 py-1 font-sans text-xs font-semibold",
+                  isAvailable
+                    ? "bg-[#4B9393]/12 text-[#4B9393]"
+                    : "bg-slate-100 text-slate-600"
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    isAvailable ? "bg-[#4B9393]" : "bg-slate-400"
+                  )}
+                />
+                {isAvailable
+                  ? locale === "ar"
+                    ? "متوفر"
+                    : "En stock"
+                  : locale === "ar"
+                  ? "نفدت الكمية"
+                  : "Épuisé"}
               </div>
 
               {/* Concise 1-2 line Benefit Hook */}
@@ -1180,7 +1181,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
           </div>
         </section>
 
-        {/* 9. Customer Reviews Section (Cream background, real data only) */}
+        {/* 9. Customer Reviews Section (real data only) */}
         <section id="avis-clients" ref={reviewsSectionRef} className="store-shell py-8 sm:py-12">
           {showReviews && (
             <ProductReviewsSection
