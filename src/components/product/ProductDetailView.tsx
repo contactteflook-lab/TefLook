@@ -48,9 +48,7 @@ import { useCartStore } from "@/lib/shopify-cart";
 import type { ShopifyProduct } from "@/lib/shopify-storefront";
 import {
   getChildStoreCategory,
-  getChildStoreCategoryConfig,
   getCollectionSlug,
-  getProductCategories,
 } from "@/lib/teflook-categories";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { getLocalizedProduct } from "@/lib/product-localization";
@@ -59,11 +57,7 @@ import { ProductInfoTabs } from "@/components/product/ProductInfoTabs";
 import { ProductCard } from "@/components/product/ProductCard";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
 import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
-import {
-  formatAgeBracketLabel,
-  normalizeProductAgeRanges,
-  type CODOrderItem,
-} from "@/lib/cod-service";
+import type { CODOrderItem } from "@/lib/cod-service";
 import {
   normalizeProductPageContent,
   TEFLOOK_DEFAULT_GUARANTEES,
@@ -262,19 +256,12 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
     });
   }, [product.id, product.title, product.productType, currentPrice]);
 
-  const discountPercent =
-    effectiveCompareMad && effectiveCompareMad > effectiveTotalMad
-      ? Math.round(((effectiveCompareMad - effectiveTotalMad) / effectiveCompareMad) * 100)
-      : null;
-
   const savingsMad = effectiveSavingsMad;
 
   const canonicalCategory = getChildStoreCategory(product);
-  const productCategories = getProductCategories(product);
   const categorySlug = getCollectionSlug(canonicalCategory);
   useEffect(() => { rememberProductPillar(categorySlug); }, [categorySlug]);
   const localized = getLocalizedProduct(product, locale);
-  const ageBrackets = normalizeProductAgeRanges(product);
   const isAvailable = Boolean(currentVariant?.availableForSale);
 
   const benefitHook = useMemo(() => {
@@ -371,6 +358,33 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
 
   return (
     <div lang={locale} dir={direction} className="min-h-screen bg-[#FAF8F5] text-[#1A3C34] flex flex-col">
+      <div
+        className="overflow-hidden bg-primary py-2 text-primary-foreground"
+        aria-label={t("a11y.promises")}
+      >
+        <div
+          className={cn(
+            "announcement-track flex font-semibold",
+            locale === "ar"
+              ? "text-xs tracking-normal font-sans"
+              : "text-[11px] uppercase tracking-[0.13em]"
+          )}
+        >
+          {[0, 1].map((copy) => (
+            <div
+              key={copy}
+              aria-hidden={copy === 1}
+              className="flex shrink-0 items-center gap-6 sm:gap-10 pe-6 sm:pe-10 whitespace-nowrap"
+            >
+              <span>{t("announcement.one")}</span>
+              <span>{t("announcement.two")}</span>
+              <span>{t("announcement.three")}</span>
+              <span>{t("announcement.four")}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* 1. Auto-Hide Sticky Header */}
       <Header
         onOpenCart={() => setIsCartOpen(true)}
@@ -378,31 +392,13 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
         defaultSearchOpen={false}
       />
 
-      {/* 2. Breadcrumb */}
-      <nav
-        aria-label={locale === "ar" ? "مسار التنقل" : "Fil d'Ariane"}
-        className="border-b border-[#4B9393]/15 bg-white/75 py-3"
-      >
-        <div className="store-shell flex items-center gap-2 text-xs font-sans text-[#1A3C34]/70 truncate">
-          <Link href="/" className="hover:text-[#4B9393] transition-colors">
-            {locale === "ar" ? "الرئيسية" : "Accueil"}
-          </Link>
-          <ChevronRight size={12} className={cn("shrink-0 text-[#1A3C34]/40", locale === "ar" && "rotate-180")} />
-          <Link href={`/collections/${categorySlug}`} className="hover:text-[#4B9393] transition-colors">
-            {localized.categoryName}
-          </Link>
-          <ChevronRight size={12} className={cn("shrink-0 text-[#1A3C34]/40", locale === "ar" && "rotate-180")} />
-          <span className="truncate font-semibold text-[#1A3C34]">{localized.title}</span>
-        </div>
-      </nav>
-
       {/* 3. Above-the-Fold Shopify DTC Gallery + Buy Box */}
       <main className="flex-1">
         <section className="store-shell py-8 sm:py-12 lg:py-14">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* Left Column: Sharp Aspect-Square Gallery with Mobile Swipe */}
             <div className="lg:col-span-6 flex flex-col gap-3.5 lg:sticky lg:top-24">
-              <div className="rounded-3xl border border-[#4B9393]/15 bg-white p-2.5 sm:p-3.5 shadow-sm">
+              <div className="rounded-3xl border border-transparent bg-white p-2.5 sm:p-3.5 shadow-sm">
                 <div
                   className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#FAF8F5] group touch-pan-y"
                   onTouchStart={(e) => {
@@ -434,20 +430,6 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                     fetchPriority={safeImageIndex === 0 ? "high" : undefined}
                     className="size-full object-cover animate-in fade-in duration-300 transition-transform duration-500 group-hover:scale-105"
                   />
-
-                  {/* Subtle Top Badges: Promo + Age Range */}
-                  <div className="absolute top-3.5 start-3.5 flex flex-wrap items-center gap-2">
-                    {discountPercent && (
-                      <span className="rounded-full bg-[#F67D56] px-3 py-1 font-sans text-xs font-bold uppercase tracking-wider text-[#102820] shadow-sm">
-                        -{discountPercent}%
-                      </span>
-                    )}
-                    <span className="rounded-full bg-white/95 backdrop-blur-xs border border-[#4B9393]/20 px-3 py-1 font-sans text-xs font-bold text-[#1A3C34] shadow-2xs">
-                      {ageBrackets.length > 0
-                        ? formatAgeBracketLabel(ageBrackets[0], locale)
-                        : TEFLOOK_TARGET_AGE[locale]}
-                    </span>
-                  </div>
 
                 {images.length > 1 && (
                   <>
@@ -532,30 +514,11 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
 
           {/* Right Column: DTC Buy Box */}
           <div className="lg:col-span-6 flex flex-col gap-5">
-            {/* Pillar Pill, Title & Conditional Real Reviews Anchor */}
+            {/* Title & Conditional Real Reviews Anchor */}
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {(productCategories.length > 0 ? productCategories : [canonicalCategory]).map(
-                  (catKey) => {
-                    const cfg = getChildStoreCategoryConfig(catKey);
-                    const slug = getCollectionSlug(catKey);
-                    const badgeText = locale === "ar" ? cfg.titleAr : cfg.titleFr;
-                    return (
-                      <Link
-                        key={catKey}
-                        href={`/collections/${slug}`}
-                        className="inline-flex items-center rounded-full bg-[#4B9393]/12 text-[#4B9393] hover:bg-[#4B9393]/20 px-3 py-1 font-sans text-xs font-bold transition-colors"
-                      >
-                        {badgeText}
-                      </Link>
-                    );
-                  }
-                )}
-              </div>
-
               <h1
                 className={cn(
-                  "font-display font-bold text-2xl sm:text-3xl lg:text-[2.25rem] text-[#1A3C34] tracking-tight leading-[1.15]",
+                  "font-display font-bold text-center text-2xl sm:text-3xl lg:text-[2.25rem] text-[#1A3C34] tracking-tight leading-[1.15]",
                   locale === "ar" && "font-sans tracking-normal leading-snug"
                 )}
               >
