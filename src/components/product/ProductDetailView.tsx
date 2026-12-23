@@ -398,7 +398,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* Left Column: Sharp Aspect-Square Gallery with Mobile Swipe */}
             <div className="lg:col-span-6 flex flex-col gap-3.5 lg:sticky lg:top-24">
-              <div className="rounded-3xl border border-transparent bg-white p-2.5 sm:p-3.5 shadow-sm">
+              <div className="m-[11px] sm:m-[15px]">
                 <div
                   className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#FAF8F5] group touch-pan-y"
                   onTouchStart={(e) => {
@@ -489,10 +489,10 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                       }
                       aria-pressed={isActive}
                       className={cn(
-                        "relative w-16 h-16 sm:w-20 sm:h-20 shrink-0 overflow-hidden rounded-2xl border-2 transition-all cursor-pointer bg-white",
+                        "relative w-16 h-16 sm:w-20 sm:h-20 shrink-0 overflow-hidden rounded-2xl transition-opacity cursor-pointer bg-white",
                         isActive
-                          ? "border-[#4B9393] ring-2 ring-[#4B9393]/20 opacity-100 shadow-xs"
-                          : "border-[#4B9393]/15 opacity-75 hover:opacity-100 hover:border-[#4B9393]/50"
+                          ? "opacity-100"
+                          : "opacity-75 hover:opacity-100"
                       )}
                     >
                       <Image
@@ -986,7 +986,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               pageContent.showcase_usage_tips) && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center rounded-3xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 sm:p-8">
                 {pageContent.showcase_image_url && (
-                  <div className="lg:col-span-6 overflow-hidden rounded-2xl bg-white border border-[#4B9393]/10">
+                  <div className="lg:col-span-6 m-px overflow-hidden rounded-2xl bg-white">
                     <img
                       src={pageContent.showcase_image_url}
                       alt={localized.title}

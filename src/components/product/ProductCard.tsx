@@ -172,7 +172,7 @@ export function ProductCard({ product, onAdded, onNotice }: ProductCardProps) {
       <Link
         href={`/product/${product.handle}`}
         aria-label={localized.title}
-        className="relative w-full aspect-square flex items-center justify-center overflow-hidden rounded-xl mb-2.5 sm:mb-4 bg-[#F9F8F6]"
+        className="relative w-full aspect-square flex items-center justify-center overflow-hidden rounded-2xl mb-2.5 sm:mb-4 bg-[#F9F8F6]"
       >
         {image ? (
           <Image
