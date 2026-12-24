@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import {
   Check,
   Lock,
-  Sliders,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import { useCookieConsent, CookieConsentCategories } from "@/lib/cookies";
@@ -21,7 +21,7 @@ export function CookiePreferencesModal() {
     rejectOptional,
     isMounted,
   } = useCookieConsent();
-  const { locale, direction, t } = useTefLookLanguage();
+  const { direction, t } = useTefLookLanguage();
 
   const [prefs, setPrefs] = useState<CookieConsentCategories>(consent);
 
@@ -47,8 +47,6 @@ export function CookiePreferencesModal() {
     return null;
   }
 
-  const isAr = locale === "ar";
-
   function handleSave() {
     savePreferences(prefs);
   }
@@ -69,14 +67,11 @@ export function CookiePreferencesModal() {
 
       {/* Modal Dialog Card (Compact max-w-md footprint) */}
       <div className="relative w-full max-w-md overflow-hidden rounded-2xl sm:rounded-3xl border border-[#E6E1D8] bg-white shadow-2xl z-10 my-auto animate-in fade-in zoom-in-95 duration-200">
-        {/* Top Header Accent */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#4b9797] via-[#ffbf00] to-[#ff3500]" />
-
         {/* Modal Header */}
         <div className="p-4 sm:p-5 pb-3 border-b border-[#F1ECE4] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#4b9797]/10 text-[#4b9797]">
-              <Sliders className="size-5 stroke-[2.2]" />
+            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#E8F1EF] text-[#2E6F65]">
+              <ShieldCheck className="size-5" aria-hidden="true" />
             </div>
             <div>
               <h2
@@ -94,7 +89,7 @@ export function CookiePreferencesModal() {
           <button
             type="button"
             onClick={closeSettingsModal}
-            className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+            className="grid size-7 place-items-center rounded-lg text-[#2E6F65] hover:bg-[#E8F1EF] hover:text-[#245951] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]"
             aria-label="Fermer"
           >
             <X size={16} />
@@ -110,7 +105,7 @@ export function CookiePreferencesModal() {
                 <span className="font-bold text-xs sm:text-[13px] text-[#1E293B]">
                   {t("cookies.essentialTitle")}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 text-[9px] font-bold text-emerald-800">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F1EF] border border-[#D3E4E0] px-1.5 py-0.2 text-[9px] font-bold text-[#2E6F65]">
                   <Lock size={9} />
                   <span>{t("cookies.essentialBadge")}</span>
                 </span>
@@ -124,10 +119,10 @@ export function CookiePreferencesModal() {
             <div className="shrink-0 pt-0.5">
               <div
                 aria-disabled="true"
-                className="w-9 h-5 rounded-full bg-[#4b9797] p-0.5 flex items-center justify-end cursor-not-allowed opacity-90"
+                className="w-9 h-5 rounded-full bg-[#2E6F65] p-0.5 flex items-center justify-end cursor-not-allowed opacity-90"
               >
                 <div className="size-4 rounded-full bg-white shadow-xs grid place-items-center">
-                  <Check size={10} className="text-[#4b9797] stroke-[3]" />
+                  <Check size={10} className="text-[#2E6F65] stroke-[3]" />
                 </div>
               </div>
             </div>
@@ -154,8 +149,8 @@ export function CookiePreferencesModal() {
                   setPrefs((prev) => ({ ...prev, preferences: !prev.preferences }))
                 }
                 className={cn(
-                  "w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4b9797] cursor-pointer flex items-center",
-                  prefs.preferences ? "bg-[#4b9797] justify-end" : "bg-neutral-300 justify-start"
+                  "w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6F65] cursor-pointer flex items-center",
+                  prefs.preferences ? "bg-[#2E6F65] justify-end" : "bg-neutral-300 justify-start"
                 )}
               >
                 <span className="size-4 rounded-full bg-white shadow-xs" />
@@ -184,8 +179,8 @@ export function CookiePreferencesModal() {
                   setPrefs((prev) => ({ ...prev, analytics: !prev.analytics }))
                 }
                 className={cn(
-                  "w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4b9797] cursor-pointer flex items-center",
-                  prefs.analytics ? "bg-[#4b9797] justify-end" : "bg-neutral-300 justify-start"
+                  "w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6F65] cursor-pointer flex items-center",
+                  prefs.analytics ? "bg-[#2E6F65] justify-end" : "bg-neutral-300 justify-start"
                 )}
               >
                 <span className="size-4 rounded-full bg-white shadow-xs" />
@@ -214,8 +209,8 @@ export function CookiePreferencesModal() {
                   setPrefs((prev) => ({ ...prev, marketing: !prev.marketing }))
                 }
                 className={cn(
-                  "w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4b9797] cursor-pointer flex items-center",
-                  prefs.marketing ? "bg-[#4b9797] justify-end" : "bg-neutral-300 justify-start"
+                  "w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6F65] cursor-pointer flex items-center",
+                  prefs.marketing ? "bg-[#2E6F65] justify-end" : "bg-neutral-300 justify-start"
                 )}
               >
                 <span className="size-4 rounded-full bg-white shadow-xs" />
@@ -230,14 +225,14 @@ export function CookiePreferencesModal() {
             <button
               type="button"
               onClick={rejectOptional}
-              className="inline-flex items-center justify-center rounded-xl border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl border border-[#D3E4E0] bg-[#E8F1EF] px-2.5 py-1.5 text-xs font-semibold text-[#2E6F65] hover:bg-[#D3E4E0] hover:text-[#245951] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]"
             >
               <span>{t("cookies.reject")}</span>
             </button>
             <button
               type="button"
               onClick={acceptAll}
-              className="inline-flex items-center justify-center rounded-xl border border-[#4b9797]/40 bg-[#4b9797]/10 text-[#4b9797] px-2.5 py-1.5 text-xs font-bold hover:bg-[#4b9797]/20 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl border border-[#D3E4E0] bg-[#E8F1EF] px-2.5 py-1.5 text-xs font-semibold text-[#2E6F65] hover:bg-[#D3E4E0] hover:text-[#245951] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]"
             >
               <span>{t("cookies.acceptAll")}</span>
             </button>
@@ -246,7 +241,7 @@ export function CookiePreferencesModal() {
           <button
             type="button"
             onClick={handleSave}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#ff3500] hover:bg-[#ff3500]/90 px-4 py-1.5 text-xs font-extrabold text-white shadow-sm hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2E6F65] hover:bg-[#245951] px-4 py-1.5 text-xs font-extrabold text-white shadow-sm hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]"
           >
             <Check size={13} className="stroke-[3]" />
             <span>{t("cookies.save")}</span>
