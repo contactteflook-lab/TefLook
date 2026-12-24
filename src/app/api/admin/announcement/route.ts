@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
 import {
   ANNOUNCEMENT_MAX_LINK_LENGTH,
@@ -12,25 +11,6 @@ import {
 import { publicBody, PublicRequestError } from "@/lib/public-request";
 
 export const dynamic = "force-dynamic";
-
-const translation = z.object({
-  text: z.string().trim().max(ANNOUNCEMENT_MAX_TEXT_LENGTH),
-  href: z.string().trim().max(ANNOUNCEMENT_MAX_LINK_LENGTH).refine(isAnnouncementLink).default(""),
-});
-
-const publication = z.object({
-  revision: z.number().int().min(0).max(2147483646),
-  config: z.object({
-    enabled: z.boolean(),
-    messages: z.array(translation.extend({
-      id: z.string().uuid(),
-      visible: z.boolean(),
-      ar: translation.partial().optional(),
-    })).max(ANNOUNCEMENT_MAX_MESSAGES).refine((messages) =>
-      new Set(messages.map((message) => message.id)).size === messages.length
-    ),
-  }),
-});
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -66,7 +46,27 @@ async function handle(request: NextRequest, write: boolean) {
       return json(data);
     }
 
-    const parsed = publication.safeParse(await publicBody(request, 320 * 1024, (body) => body.json()));
+    const body = await publicBody(request, 320 * 1024, (body) => body.json());
+    const { z } = await import("zod");
+    const translation = z.object({
+      text: z.string().trim().max(ANNOUNCEMENT_MAX_TEXT_LENGTH),
+      href: z.string().trim().max(ANNOUNCEMENT_MAX_LINK_LENGTH).refine(isAnnouncementLink).default(""),
+    });
+
+    const publication = z.object({
+      revision: z.number().int().min(0).max(2147483646),
+      config: z.object({
+        enabled: z.boolean(),
+        messages: z.array(translation.extend({
+          id: z.string().uuid(),
+          visible: z.boolean(),
+          ar: translation.partial().optional(),
+        })).max(ANNOUNCEMENT_MAX_MESSAGES).refine((messages) =>
+          new Set(messages.map((message) => message.id)).size === messages.length
+        ),
+      }),
+    });
+    const parsed = publication.safeParse(body);
     if (!parsed.success || parsed.data.config.messages.some((message) =>
       !message.text && (placement !== "product" || !message.ar?.text)
     )) return json({ error: "Vérifiez le texte et le lien de chaque phrase." }, 400);

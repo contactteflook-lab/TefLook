@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
-import { deleteFromR2 } from "@/lib/r2";
+import type { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
+import type { ProductBlock } from "@/lib/product-content";
 
 export const PRODUCT_CONTENT_BUCKET = "product-content";
 export const PRODUCT_CONTENT_MEDIA_TABLE = "product_content_media";
@@ -10,12 +10,28 @@ export function productContentJson(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+export async function sanitizeProductBlock(block: ProductBlock): Promise<ProductBlock> {
+  if (block.type !== "richText") return block;
+
+  const { sanitizeResearchHtml } = await import("@/lib/research-html");
+  const sanitizeRichText = (html: string) => {
+    const sanitized = sanitizeResearchHtml(html);
+    const text = sanitized.replace(/<[^>]*>/g, "").replace(/[\s\u200b\u200e\u200f\u2060\ufeff]/g, "");
+    return text || /<(?:img|hr)(?:\s|>)/i.test(sanitized) ? sanitized : "";
+  };
+  return {
+    ...block,
+    html: sanitizeRichText(block.html),
+    ar: block.ar && { ...block.ar, html: sanitizeRichText(block.ar.html ?? "") },
+  };
+}
+
 export async function cleanupProductContentMedia(
   client?: ReturnType<typeof createServiceRoleSupabaseClient>,
   productId?: string,
 ) {
   try {
-    const db = client ?? createServiceRoleSupabaseClient();
+    const db = client ?? (await import("@/lib/admin-auth-server")).createServiceRoleSupabaseClient();
     const table = db.from(PRODUCT_CONTENT_MEDIA_TABLE);
     const expiry = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const { error: expiryError } = await table.update({ state: "retired" })
@@ -29,6 +45,7 @@ export async function cleanupProductContentMedia(
 
     const results = await Promise.allSettled(data.map(async ({ id, backend, object_key }) => {
       if (backend === "r2") {
+        const { deleteFromR2 } = await import("@/lib/r2");
         await deleteFromR2(object_key, AbortSignal.timeout(10_000));
       } else {
         const { error } = await db.storage.from(PRODUCT_CONTENT_BUCKET).remove([object_key]);

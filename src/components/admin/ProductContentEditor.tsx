@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { COLLECTION_COVER_ACCEPT, compressCollectionCover } from "@/lib/compress-image";
 import {
   ADMIN_PRODUCT_CONTENT_API, createProductBlock, MAX_PRODUCT_BLOCKS, PRODUCT_MEDIA_LIMIT,
-  productBlockLabels, productBlocksSchema, type ProductBlock, type ProductBlockLayout,
+  productBlockLabels, type ProductBlock, type ProductBlockLayout,
   type ProductBlockText, type ProductContentPublication,
 } from "@/lib/product-content";
 import type { Locale } from "@/lib/teflook-language";
@@ -139,26 +139,27 @@ export function ProductContentEditor({ productId, editable }: { productId: strin
     event.preventDefault();
     if (!draft || !editable || saving) return;
 
-    const validation = productBlocksSchema.safeParse(draft.blocks);
-    if (!validation.success) {
-      const index = validation.error.issues[0]?.path[0];
-      const invalid = typeof index === "number" ? draft.blocks[index] : null;
-      setFeedback({
-        text: invalid ? `Vérifiez le bloc « ${invalid.title || productBlockLabels[invalid.type]} » et ses champs.`
-          : "Vérifiez les réglages du contenu.",
-        error: true,
-      });
-      return;
-    }
-    if (blocks.some((block) => (block.type === "image" || block.type === "gif") && !block.mediaId && !pending[block.id])) {
-      setFeedback({ text: "Sélectionnez un fichier pour chaque image ou GIF.", error: true });
-      return;
-    }
-
     setSaving(true);
     setFeedback(undefined);
     const staged: string[] = [];
     try {
+      const { productBlocksSchema } = await import("@/lib/product-content-validation");
+      const validation = productBlocksSchema.safeParse(draft.blocks);
+      if (!validation.success) {
+        const index = validation.error.issues[0]?.path[0];
+        const invalid = typeof index === "number" ? draft.blocks[index] : null;
+        setFeedback({
+          text: invalid ? `Vérifiez le bloc « ${invalid.title || productBlockLabels[invalid.type]} » et ses champs.`
+            : "Vérifiez les réglages du contenu.",
+          error: true,
+        });
+        return;
+      }
+      if (blocks.some((block) => (block.type === "image" || block.type === "gif") && !block.mediaId && !pending[block.id])) {
+        setFeedback({ text: "Sélectionnez un fichier pour chaque image ou GIF.", error: true });
+        return;
+      }
+
       const published = [];
       for (const block of validation.data) {
         const file = pending[block.id];

@@ -1,15 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { after, type NextRequest } from "next/server";
-import { z } from "zod";
-import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
-import { rasterImageInfo } from "@/lib/image-compress";
-import { PRODUCT_MEDIA_LIMIT, productBlocksSchema, sanitizeProductRichText, youtubeVideoId } from "@/lib/product-content";
+import type { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
+import { PRODUCT_MEDIA_LIMIT, youtubeVideoId, type ProductBlock } from "@/lib/product-content";
 import {
   cleanupProductContentMedia, PRODUCT_CONTENT_BUCKET, PRODUCT_CONTENT_MEDIA_TABLE,
-  PRODUCT_CONTENT_TABLE, productContentJson as json,
+  PRODUCT_CONTENT_TABLE, productContentJson as json, sanitizeProductBlock,
 } from "@/lib/product-content-server";
 import { publicBody, PublicRequestError } from "@/lib/public-request";
-import { r2Configured, uploadToR2 } from "@/lib/r2";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,6 +13,7 @@ export const runtime = "nodejs";
 type Db = ReturnType<typeof createServiceRoleSupabaseClient>;
 
 async function adminAction(request: NextRequest, action: (db: Db, id: string) => Promise<Response>) {
+  const { createServiceRoleSupabaseClient, requireAdminApiAuth } = await import("@/lib/admin-auth-server");
   const auth = await requireAdminApiAuth(request);
   if (!auth.authorized) {
     auth.response.headers.set("Cache-Control", "no-store");
@@ -52,28 +49,23 @@ async function adminAction(request: NextRequest, action: (db: Db, id: string) =>
 
 export function GET(request: NextRequest) {
   return adminAction(request, async (db, id) => {
-    const { data, error } = await db.from(PRODUCT_CONTENT_TABLE).select("blocks, revision").eq("product_id", id).maybeSingle();
+    const { data, error } = await db.from(PRODUCT_CONTENT_TABLE).select("blocks, revision").eq("product_id", id)
+      .maybeSingle<{ blocks: ProductBlock[]; revision: number }>();
     if (error) throw error;
     after(() => cleanupProductContentMedia(db));
-    return json(data ?? { blocks: [], revision: 0 });
+    if (!data) return json({ blocks: [], revision: 0 });
+    return json({ ...data, blocks: await Promise.all(data.blocks.map(sanitizeProductBlock)) });
   });
 }
 
-const publicationSchema = z.object({
-  revision: z.number().int().min(0).max(2147483646),
-  blocks: productBlocksSchema,
-});
-
 export function PUT(request: NextRequest) {
   return adminAction(request, async (db, id) => {
-    const input = publicationSchema.safeParse(await publicBody(request, 3 * 1024 * 1024, (body) => body.json()));
+    const body = await publicBody(request, 3 * 1024 * 1024, (body) => body.json());
+    const { productContentPublicationSchema } = await import("@/lib/product-content-validation");
+    const input = productContentPublicationSchema.safeParse(body);
     if (!input.success) return json({ error: "Vérifiez les blocs, leurs réglages et les liens YouTube." }, 400);
-    const blocks = input.data.blocks.map((block) => {
-      if (block.type === "richText") return {
-        ...block,
-        html: sanitizeProductRichText(block.html),
-        ar: block.ar && { ...block.ar, html: sanitizeProductRichText(block.ar.html ?? "") },
-      };
+    const blocks = await Promise.all(input.data.blocks.map(async (block) => {
+      if (block.type === "richText") return sanitizeProductBlock(block);
       if (block.type === "youtube") return {
         ...block,
         video: youtubeVideoId(block.video) ?? "",
@@ -81,7 +73,7 @@ export function PUT(request: NextRequest) {
       };
       if (block.type === "image" || block.type === "gif") return { ...block, src: "" };
       return block;
-    });
+    }));
     if (blocks.some((block) => (block.type === "image" || block.type === "gif") && !block.mediaId)) {
       return json({ error: "Sélectionnez un fichier pour chaque image ou GIF." }, 400);
     }
@@ -109,6 +101,7 @@ export function POST(request: NextRequest) {
     const form = await publicBody(request, PRODUCT_MEDIA_LIMIT + 16 * 1024, (body) => body.formData());
     const file = form.get("file");
     const kind = form.get("kind");
+    const { z } = await import("zod");
     const mediaId = z.string().uuid().safeParse(form.get("mediaId"));
     if (!(file instanceof File) || !file.size || file.size > PRODUCT_MEDIA_LIMIT ||
       (kind !== "image" && kind !== "gif") || !mediaId.success) {
@@ -116,11 +109,12 @@ export function POST(request: NextRequest) {
     }
     const bytes = Buffer.from(await file.arrayBuffer());
     const mime = kind === "gif" ? "image/gif" : "image/webp";
-    const image = kind === "image" ? rasterImageInfo(bytes, mime) : null;
+    const image = kind === "image" ? (await import("@/lib/image-compress")).rasterImageInfo(bytes, mime) : null;
     const valid = kind === "gif" ? validGif(bytes) : image && !image.animated && image.width <= 4096 && image.height <= 4096;
     if (file.type !== mime || !valid) return json({ error: "Fichier GIF ou WebP invalide." }, 400);
 
-    const objectKey = `product-content/${randomUUID()}.${kind === "gif" ? "gif" : "webp"}`;
+    const { r2Configured, uploadToR2 } = await import("@/lib/r2");
+    const objectKey = `product-content/${crypto.randomUUID()}.${kind === "gif" ? "gif" : "webp"}`;
     const table = db.from(PRODUCT_CONTENT_MEDIA_TABLE);
     const { error } = await table.insert({
       id: mediaId.data, product_id: id, kind, object_key: objectKey,
@@ -152,7 +146,9 @@ export function POST(request: NextRequest) {
 
 export function DELETE(request: NextRequest) {
   return adminAction(request, async (db, id) => {
-    const ids = z.array(z.string().uuid()).max(16).safeParse(await publicBody(request, 4096, (body) => body.json()));
+    const body = await publicBody(request, 4096, (body) => body.json());
+    const { z } = await import("zod");
+    const ids = z.array(z.string().uuid()).max(16).safeParse(body);
     if (!ids.success || !ids.data.length) return json({ error: "Médias invalides." }, 400);
 
     const { error } = await db.from(PRODUCT_CONTENT_MEDIA_TABLE).update({ state: "retired" })
