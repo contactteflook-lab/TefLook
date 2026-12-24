@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { LazyCODCheckoutModal } from "@/components/cart/LazyCODCheckoutModal";
@@ -331,32 +332,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
 
   return (
     <div lang={locale} dir={direction} className="min-h-screen bg-white text-[#1A3C34] flex flex-col">
-      <div
-        className="overflow-hidden bg-primary py-2 text-primary-foreground"
-        aria-label={t("a11y.promises")}
-      >
-        <div
-          className={cn(
-            "announcement-track flex font-semibold",
-            locale === "ar"
-              ? "text-xs tracking-normal font-sans"
-              : "text-[11px] uppercase tracking-[0.13em]"
-          )}
-        >
-          {[0, 1].map((copy) => (
-            <div
-              key={copy}
-              aria-hidden={copy === 1}
-              className="flex shrink-0 items-center gap-6 sm:gap-10 pe-6 sm:pe-10 whitespace-nowrap"
-            >
-              <span>{t("announcement.one")}</span>
-              <span>{t("announcement.two")}</span>
-              <span>{t("announcement.three")}</span>
-              <span>{t("announcement.four")}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <AnnouncementBar />
 
       {/* 1. Auto-Hide Sticky Header */}
       <Header

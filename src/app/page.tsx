@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tan
 
 import { Button } from "@/components/ui/button";
 import { HomeHero } from "@/components/hero/HomeHero";
+import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CollectionCardsGrid } from "@/components/collections/CollectionCardsGrid";
@@ -188,36 +189,7 @@ function TefLookStorefront() {
 
   return (
     <main lang={locale} dir={direction} className="min-h-screen bg-background text-foreground">
-      {/* 1. Announcement Marquee Ticker */}
-      <div
-        dir={direction}
-        className="overflow-hidden bg-primary py-2 text-primary-foreground"
-        aria-label={t("a11y.promises")}
-      >
-        <div
-          lang={locale}
-          dir={direction}
-          className={cn(
-            "announcement-track flex font-semibold",
-            locale === "ar"
-              ? "text-xs tracking-normal font-sans"
-              : "text-[11px] uppercase tracking-[0.13em]"
-          )}
-        >
-          {[0, 1].map((copy) => (
-            <div
-              key={copy}
-              aria-hidden={copy === 1}
-              className="flex shrink-0 items-center gap-6 sm:gap-10 pe-6 sm:pe-10 whitespace-nowrap"
-            >
-              <span>{t("announcement.one")}</span>
-              <span>{t("announcement.two")}</span>
-              <span>{t("announcement.three")}</span>
-              <span>{t("announcement.four")}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <AnnouncementBar />
 
       {/* 2. Sticky Header & Expandable Search Bar */}
       <Header

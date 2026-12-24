@@ -179,6 +179,9 @@ export function isPublicApiRequest(pathname: string, method: string, params: URL
   if (pathname === "/api/settings" && upperMethod === "GET") {
     return true;
   }
+  if (pathname === "/api/announcement" && ["GET", "HEAD"].includes(upperMethod)) {
+    return true;
+  }
 
   // Public storefront reviews read & customer submission
   if (
