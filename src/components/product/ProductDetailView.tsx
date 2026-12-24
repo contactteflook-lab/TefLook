@@ -467,8 +467,10 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
             <div className="space-y-3">
               <h1
                 className={cn(
-                  "font-display font-bold text-center text-[1.375rem] sm:text-[1.75rem] lg:text-[2rem] text-[#1A3C34] tracking-tight leading-[1.2]",
-                  locale === "ar" && "font-sans tracking-normal leading-snug"
+                  "text-center text-2xl font-bold text-[#1A3C34] sm:text-3xl lg:text-4xl",
+                  locale === "ar"
+                    ? "font-sans leading-snug tracking-normal"
+                    : "font-display leading-tight tracking-tight"
                 )}
               >
                 {localized.title}
@@ -510,7 +512,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               )}
 
               {/* Price + Compare-at + Savings Badge */}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 font-sans sm:gap-x-3" dir="ltr">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 font-sans sm:gap-x-3 lg:pt-4" dir="ltr">
                 {effectiveCompareMad && effectiveCompareMad > effectiveTotalMad && (
                   <span className="whitespace-nowrap text-sm font-medium text-[#1A3C34]/65 line-through tabular-nums sm:text-base">
                     {effectiveCompareMad} MAD
