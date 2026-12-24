@@ -27,7 +27,8 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
+import { ProductContentBlocks } from "@/components/product/ProductContentBlocks";
+import { AnnouncementBar, ProductAnnouncementTicker } from "@/components/layout/AnnouncementBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { LazyCODCheckoutModal } from "@/components/cart/LazyCODCheckoutModal";
@@ -60,7 +61,6 @@ import type { CODOrderItem } from "@/lib/cod-service";
 import {
   normalizeProductPageContent,
   TEFLOOK_DEFAULT_GUARANTEES,
-  TEFLOOK_DEFAULT_MARQUEE,
   type ProductGuaranteeItem,
 } from "@/lib/product-page-content";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
@@ -798,6 +798,8 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
         </div>
         </section>
 
+        <ProductContentBlocks key={product.id} productId={product.id} />
+
         {/* 4. Editorial Story Block (White section) */}
         <section className="bg-white border-y border-[#4B9393]/12 py-12 sm:py-16">
           <div className="store-shell space-y-12">
@@ -1050,30 +1052,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
           </div>
         </section>
 
-        {/* 6. Full-Width Brand Marquee Ticker (#4B9393 Teal) */}
-        <section
-          aria-label="Engagements TefLook"
-          className="w-full overflow-hidden bg-[#4B9393] py-3.5 text-white select-none"
-        >
-          <div className="announcement-track items-center">
-            {[0, 1].map((dup) => (
-              <div key={dup} className="flex items-center gap-8 px-4 shrink-0">
-                {(pageContent.marquee_items.length > 0
-                  ? pageContent.marquee_items
-                  : TEFLOOK_DEFAULT_MARQUEE
-                ).map((chip, idx) => (
-                  <span
-                    key={`${dup}-${idx}`}
-                    className="inline-flex items-center gap-3 text-xs font-extrabold uppercase tracking-[0.18em] whitespace-nowrap"
-                  >
-                    <span>{locale === "ar" && chip === "ÂGE 3–14 ANS" ? `العمر ${TEFLOOK_TARGET_AGE.ar}` : chip}</span>
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#FCC846]" aria-hidden="true" />
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
+        <ProductAnnouncementTicker legacyMessages={pageContent.marquee_items} />
 
         {/* 7. Optional Combo / Spotlight Split Section */}
         {(pageContent.spotlight_headline || pageContent.spotlight_image_url) && (

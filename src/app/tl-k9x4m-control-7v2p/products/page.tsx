@@ -71,6 +71,7 @@ import {
   normalizeProductPageContent,
   type ProductPageContent,
 } from "@/lib/product-page-content";
+import { ProductContentEditor } from "@/components/admin/ProductContentEditor";
 import { ProductDtcContentEditor } from "@/components/admin/ProductDtcContentEditor";
 
 type HunterDraft = { title: string; cost: number; image: string; description: string };
@@ -1272,6 +1273,11 @@ export default function AdminProductsPage() {
                 {editingProduct ? "Modifier le produit" : isHunterDraft ? "Brouillon produit Hunter" : "Ajouter un produit"}
               </h1>
               {editingProduct && <p className="text-sm text-muted-foreground">{editingProduct.title}</p>}
+              {editingProduct && (
+                <a href="#product-content-editor-title" className="text-sm font-medium text-brand-teal underline underline-offset-2">
+                  Contenu riche
+                </a>
+              )}
             </div>
             {canEditProducts && (
               <button type="submit" form="admin-product-editor" disabled={isUploading || isSavingProduct} className={productPrimaryActionClass + " hidden md:inline-flex"}>
@@ -1770,6 +1776,11 @@ export default function AdminProductsPage() {
               </div>
             )}
           </form>
+          {editingProduct ? (
+            <ProductContentEditor key={editingProduct.id} productId={editingProduct.id} editable={canEditProducts} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Enregistrez le produit pour pouvoir publier ses blocs de contenu riche.</p>
+          )}
         </div>
       )}
 

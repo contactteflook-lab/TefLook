@@ -6,21 +6,26 @@ import {
   ANNOUNCEMENT_MAX_MESSAGES,
   ANNOUNCEMENT_MAX_TEXT_LENGTH,
   ANNOUNCEMENT_TABLE,
+  announcementColumns,
   isAnnouncementLink,
 } from "@/lib/announcement";
 import { publicBody, PublicRequestError } from "@/lib/public-request";
 
 export const dynamic = "force-dynamic";
 
+const translation = z.object({
+  text: z.string().trim().max(ANNOUNCEMENT_MAX_TEXT_LENGTH),
+  href: z.string().trim().max(ANNOUNCEMENT_MAX_LINK_LENGTH).refine(isAnnouncementLink).default(""),
+});
+
 const publication = z.object({
   revision: z.number().int().min(0).max(2147483646),
   config: z.object({
     enabled: z.boolean(),
-    messages: z.array(z.object({
+    messages: z.array(translation.extend({
       id: z.string().uuid(),
-      text: z.string().trim().min(1).max(ANNOUNCEMENT_MAX_TEXT_LENGTH),
-      href: z.string().trim().max(ANNOUNCEMENT_MAX_LINK_LENGTH).refine(isAnnouncementLink).default(""),
       visible: z.boolean(),
+      ar: translation.partial().optional(),
     })).max(ANNOUNCEMENT_MAX_MESSAGES).refine((messages) =>
       new Set(messages.map((message) => message.id)).size === messages.length
     ),
@@ -33,7 +38,10 @@ function json(body: unknown, status = 200) {
 
 async function handle(request: NextRequest, write: boolean) {
   const auth = await requireAdminApiAuth(request);
-  if (!auth.authorized) return auth.response;
+  if (!auth.authorized) {
+    auth.response.headers.set("Cache-Control", "no-store");
+    return auth.response;
+  }
   const permissions = auth.permissions.whatsapp_support;
   if (!auth.isSuperAdmin && (!permissions.view || (write && !permissions.edit))) {
     return json({ error: "Accès refusé." }, 403);
@@ -49,19 +57,23 @@ async function handle(request: NextRequest, write: boolean) {
   }
 
   try {
+    const placement = request.nextUrl.searchParams.get("placement");
+    const columns = announcementColumns(placement);
     const table = createServiceRoleSupabaseClient().from(ANNOUNCEMENT_TABLE);
     if (!write) {
-      const { data, error } = await table.select("revision, config").eq("id", true).single();
+      const { data, error } = await table.select(columns.selection).eq("id", true).single();
       if (error) throw error;
       return json(data);
     }
 
     const parsed = publication.safeParse(await publicBody(request, 320 * 1024, (body) => body.json()));
-    if (!parsed.success) return json({ error: "Vérifiez le texte et le lien de chaque phrase." }, 400);
+    if (!parsed.success || parsed.data.config.messages.some((message) =>
+      !message.text && (placement !== "product" || !message.ar?.text)
+    )) return json({ error: "Vérifiez le texte et le lien de chaque phrase." }, 400);
 
     const { revision, config } = parsed.data;
-    const { data, error } = await table.update({ revision: revision + 1, config })
-      .eq("id", true).eq("revision", revision).select("revision, config").maybeSingle();
+    const { data, error } = await table.update({ [columns.revision]: revision + 1, [columns.config]: config })
+      .eq("id", true).eq(columns.revision, revision).select(columns.selection).maybeSingle();
     if (error) throw error;
     if (!data) {
       return json({ error: "La barre a été modifiée. Rechargez la version publiée avant de réessayer." }, 409);

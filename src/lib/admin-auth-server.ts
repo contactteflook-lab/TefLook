@@ -179,7 +179,7 @@ export function isPublicApiRequest(pathname: string, method: string, params: URL
   if (pathname === "/api/settings" && upperMethod === "GET") {
     return true;
   }
-  if (pathname === "/api/announcement" && ["GET", "HEAD"].includes(upperMethod)) {
+  if (["/api/announcement", "/api/product-content"].includes(pathname) && ["GET", "HEAD"].includes(upperMethod)) {
     return true;
   }
 

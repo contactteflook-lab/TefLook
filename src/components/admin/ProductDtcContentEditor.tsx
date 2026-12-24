@@ -16,7 +16,6 @@ import {
 import { compressProductImageToR2WebP } from "@/lib/compress-image";
 import {
   TEFLOOK_DEFAULT_GUARANTEES,
-  TEFLOOK_DEFAULT_MARQUEE,
   type ProductGuaranteeItem,
   type ProductPackOffer,
   type ProductPageContent,
@@ -482,42 +481,6 @@ export function ProductDtcContentEditor({
                 />
               </label>
             </div>
-          </div>
-
-          {/* 4. Bandeau Défilant (Marquee Ticker) */}
-          <div className="space-y-2 border-t border-border pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Bandeau Défilant (Marquee Ticker — 1 puce par ligne)
-              </span>
-              {!disabled && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateField("marquee_items", [...TEFLOOK_DEFAULT_MARQUEE])
-                  }
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4B9393] hover:underline"
-                >
-                  <RotateCcw size={12} />
-                  Valeurs TefLook
-                </button>
-              )}
-            </div>
-            <textarea
-              rows={3}
-              disabled={disabled}
-              value={value.marquee_items.join("\n")}
-              onChange={(e) =>
-                updateField(
-                  "marquee_items",
-                  e.target.value
-                    .split(/\r?\n/)
-                    .map((s) => s.trim().toUpperCase())
-                    .filter(Boolean)
-                )
-              }
-              className={inputCls}
-            />
           </div>
 
           {/* 5. Bloc Spotlight / Combo */}

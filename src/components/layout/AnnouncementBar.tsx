@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PublicAnnouncementMessage } from "@/lib/announcement";
-import { useTefLookLanguage } from "@/lib/teflook-language";
+import { localizeAnnouncementMessage, type PublicAnnouncement } from "@/lib/announcement";
+import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
+import { useTefLookLanguage, type Locale } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
 
-export function AnnouncementBar() {
-  const { direction, locale, t } = useTefLookLanguage();
-  const [messages, setMessages] = useState<PublicAnnouncementMessage[]>([]);
+function useLiveAnnouncement(placement: "storefront" | "product", locale?: Locale) {
+  const [announcement, setAnnouncement] = useState<PublicAnnouncement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -17,12 +17,13 @@ export function AnnouncementBar() {
       if (loading || document.hidden) return;
       loading = true;
       try {
-        const response = await fetch("/api/announcement", { cache: "no-store", signal: controller.signal });
+        const endpoint = placement === "product" ? "/api/announcement?placement=product" : "/api/announcement";
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Announcement unavailable");
-        const data: { messages: PublicAnnouncementMessage[] } = await response.json();
-        if (!controller.signal.aborted) setMessages(data.messages);
+        const data: PublicAnnouncement = await response.json();
+        if (!controller.signal.aborted) setAnnouncement(data);
       } catch {
-        if (!controller.signal.aborted) setMessages([]);
+        // Keep the last successful configuration until the next live read.
       } finally {
         loading = false;
       }
@@ -38,7 +39,14 @@ export function AnnouncementBar() {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("pageshow", refresh);
     };
-  }, []);
+  }, [placement, locale]);
+
+  return announcement;
+}
+
+export function AnnouncementBar() {
+  const { direction, locale, t } = useTefLookLanguage();
+  const messages = useLiveAnnouncement("storefront")?.messages ?? [];
 
   if (!messages.length) return null;
 
@@ -60,6 +68,42 @@ export function AnnouncementBar() {
                 {text}
               </a>
             ) : <span key={id} dir="auto">{text}</span>)}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function ProductAnnouncementTicker({ legacyMessages }: { legacyMessages: string[] }) {
+  const { direction, locale, t } = useTefLookLanguage();
+  const announcement = useLiveAnnouncement("product", locale);
+  if (!announcement) return null;
+
+  const messages = announcement.configured
+    ? announcement.messages.map((message) => localizeAnnouncementMessage(message, locale))
+    : legacyMessages.map((text, index) => ({
+      id: String(index),
+      text: locale === "ar" && text === "ÂGE 3–14 ANS" ? `العمر ${TEFLOOK_TARGET_AGE.ar}` : text,
+      href: "",
+    }));
+  if (!messages.length) return null;
+
+  return (
+    <section dir={direction} aria-label={t("a11y.promises")}
+      className="w-full select-none overflow-hidden bg-[#4B9393] py-3.5 text-white has-[:focus-visible]:overflow-x-auto motion-reduce:overflow-x-auto">
+      <div className="announcement-track items-center has-[:focus-visible]:[animation:none]! motion-reduce:[animation:none]!">
+        {[0, 1].map((copy) => (
+          <div key={copy} aria-hidden={copy === 1 || undefined}
+            className={cn("flex min-w-[100vw] shrink-0 items-center justify-around gap-8 px-4", copy === 1 && "motion-reduce:hidden")}>
+            {messages.map(({ id, text, href }) => (
+              <span key={id} className={cn("inline-flex items-center gap-3 whitespace-nowrap text-xs font-extrabold",
+                locale === "ar" ? "font-sans tracking-normal" : "uppercase tracking-[0.18em]")}>
+                {href ? <a href={href} dir="auto" tabIndex={copy === 1 ? -1 : undefined}
+                  className="underline underline-offset-2">{text}</a> : <span dir="auto">{text}</span>}
+                <span className="h-1.5 w-1.5 rounded-full bg-[#FCC846]" aria-hidden="true" />
+              </span>
+            ))}
           </div>
         ))}
       </div>

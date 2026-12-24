@@ -1,5 +1,5 @@
 import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -21,6 +21,7 @@ import {
 import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { ensureStorageUrlsForImages } from "@/lib/storage-images";
+import { cleanupProductContentMedia } from "@/lib/product-content-server";
 import { normalizeProductPageContent } from "@/lib/product-page-content";
 import {
   CACHE_TAGS,
@@ -917,6 +918,7 @@ export async function DELETE(req: NextRequest) {
         );
       }
 
+      after(() => cleanupProductContentMedia());
       const demoList = getDemoProducts();
       const rowsToInsert = demoList.map((p) => ({
         id: p.id,
@@ -989,6 +991,7 @@ export async function DELETE(req: NextRequest) {
         );
       }
 
+      after(() => cleanupProductContentMedia());
       try {
         revalidateStorefrontTag(CACHE_TAGS.products);
         revalidateStorefrontTag(CACHE_TAGS.categories);
@@ -1024,6 +1027,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
+    after(() => cleanupProductContentMedia(undefined, id));
     try {
       revalidateStorefrontTag(CACHE_TAGS.products);
       revalidateStorefrontTag(CACHE_TAGS.categories);

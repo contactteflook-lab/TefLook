@@ -42,6 +42,7 @@ export default async function AdminSettingsPage({
         )}
       </div>
       {!isWhatsApp && <AdminAnnouncementSettings />}
+      {!isWhatsApp && <AdminAnnouncementSettings placement="product" />}
       {!isWhatsApp && <AdminHeroSettings />}
     </div>
   );

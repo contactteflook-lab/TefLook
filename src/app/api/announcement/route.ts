@@ -1,20 +1,25 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { createServiceRoleSupabaseClient } from "@/lib/admin-auth-server";
-import { ANNOUNCEMENT_TABLE, type AnnouncementConfig } from "@/lib/announcement";
+import { ANNOUNCEMENT_TABLE, announcementColumns, type AnnouncementPublication } from "@/lib/announcement";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const headers = { "Cache-Control": "no-store" };
   try {
+    const placement = request.nextUrl.searchParams.get("placement");
+    const columns = announcementColumns(placement);
     const { data, error } = await createServiceRoleSupabaseClient().from(ANNOUNCEMENT_TABLE)
-      .select("config").eq("id", true).single();
+      .select(columns.selection).eq("id", true).single<AnnouncementPublication>();
     if (error) throw error;
 
-    const { enabled, messages } = data.config as AnnouncementConfig;
+    const { config: { enabled, messages }, revision } = data;
     return NextResponse.json({
+      configured: placement !== "product" || revision > 0,
       messages: enabled
-        ? messages.filter((message) => message.visible).map(({ id, text, href }) => ({ id, text, href }))
+        ? messages.filter((message) => message.visible).map(({ id, text, href, ar }) => (
+          placement === "product" ? { id, text, href, ar } : { id, text, href }
+        ))
         : [],
     }, { headers });
   } catch (error) {
