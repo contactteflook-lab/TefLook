@@ -733,7 +733,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                 type="button"
                 onClick={handleDirectCodCheckout}
                 disabled={!isAvailable}
-                className="h-auto w-full rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] py-4 px-6 font-sans text-sm sm:text-base text-white font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                className="cta-sheen-btn mx-auto flex w-[96%] max-w-full min-h-[52px] sm:min-h-[56px] items-center justify-center rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] px-6 font-sans text-sm sm:text-base font-semibold tracking-tight text-white shadow-md hover:shadow-lg hover:-translate-y-[1px] active:scale-[0.99] transition-all duration-200 cursor-pointer disabled:opacity-50"
               >
                 {locale === "ar" ? "اطلب الآن" : "Commander maintenant"}
               </Button>
@@ -1206,9 +1206,9 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
           <Button
             type="button"
             onClick={scrollToOrderBox}
-            className="mx-auto h-12 w-[80%] max-w-[520px] shrink-0 rounded-xl bg-[#F67D56] px-4 py-2.5 text-center text-[15px] font-semibold text-white shadow-sm cursor-pointer hover:bg-[#e56b43] sm:h-13 sm:text-[17px]"
+            className="cta-sheen-btn mx-auto flex w-[96%] max-w-full min-h-[52px] sm:min-h-[56px] shrink-0 items-center justify-center rounded-2xl bg-[#F67D56] hover:bg-[#e56b43] px-6 text-center text-[15px] sm:text-[17px] font-semibold tracking-tight text-white shadow-md hover:shadow-lg hover:-translate-y-[1px] active:scale-[0.99] transition-all duration-200 cursor-pointer"
           >
-            Commander maintenant
+            {locale === "ar" ? "اطلب الآن" : "Commander maintenant"}
           </Button>
         </div>
       )}
