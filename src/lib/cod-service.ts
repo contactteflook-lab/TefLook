@@ -408,6 +408,8 @@ export interface AdminProduct {
   categoryName_ar?: string;
   pageContent?: ProductPageContent;
   page_content?: ProductPageContent;
+  showStockBadge?: boolean;
+  whatsappOrderEnabled?: boolean;
 }
 
 export interface AdminCategory {

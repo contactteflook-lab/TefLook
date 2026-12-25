@@ -177,6 +177,8 @@ export default function AdminProductsPage() {
     description_ar: "",
     inStock: true,
     isActive: true,
+    showStockBadge: false,
+    whatsappOrderEnabled: true,
     stockQuantity: "25",
   });
   const [pageContent, setPageContent] = useState<ProductPageContent>(
@@ -354,6 +356,8 @@ export default function AdminProductsPage() {
       description_ar: "",
       inStock: !draft,
       isActive: !draft,
+      showStockBadge: false,
+      whatsappOrderEnabled: true,
       stockQuantity: draft ? "0" : "25",
     });
     setPageContent(createEmptyProductPageContent());
@@ -435,6 +439,8 @@ export default function AdminProductsPage() {
       description_ar: prod.description_ar || "",
       inStock: prod.inStock,
       isActive: prod.isActive !== false,
+      showStockBadge: Boolean(prod.showStockBadge),
+      whatsappOrderEnabled: prod.whatsappOrderEnabled !== false,
       stockQuantity: String(
         prod.stockQuantity != null ? prod.stockQuantity : prod.inStock ? 25 : 0
       ),
@@ -722,6 +728,8 @@ export default function AdminProductsPage() {
       description_ar: formData.description_ar.trim() || undefined,
       inStock: formData.inStock && stockQty > 0,
       isActive: formData.isActive,
+      showStockBadge: formData.showStockBadge,
+      whatsappOrderEnabled: formData.whatsappOrderEnabled,
       stockQuantity: stockQty,
       pageContent,
     };
@@ -1742,6 +1750,18 @@ export default function AdminProductsPage() {
                     checked={formData.isActive}
                     disabled={!canEditProducts || isSavingProduct}
                     onChange={(checked) => setFormData({ ...formData, isActive: checked })}
+                  />
+                  <ProductToggle
+                    label="Afficher le badge « En stock » sur le site"
+                    checked={formData.showStockBadge}
+                    disabled={!canEditProducts || isSavingProduct}
+                    onChange={(checked) => setFormData({ ...formData, showStockBadge: checked })}
+                  />
+                  <ProductToggle
+                    label="Activer le bouton « Commander via WhatsApp »"
+                    checked={formData.whatsappOrderEnabled}
+                    disabled={!canEditProducts || isSavingProduct}
+                    onChange={(checked) => setFormData({ ...formData, whatsappOrderEnabled: checked })}
                   />
                   {editingProduct && (
                     <a

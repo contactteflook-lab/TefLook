@@ -216,6 +216,9 @@ function mapRowToAdminProduct(row: any): AdminProduct {
         ? Number(row.reviewsCount)
         : 0,
     pageContent: normalizeProductPageContent(row.page_content),
+    showStockBadge: Boolean(row.show_stock_badge ?? row.showStockBadge ?? false),
+    whatsappOrderEnabled:
+      (row.whatsapp_order_enabled ?? row.whatsappOrderEnabled) !== false,
   };
 }
 
@@ -225,7 +228,7 @@ function publicProduct(product: AdminProduct) {
     categoryName, priceMad, oldPriceMad, inStock, isActive, stockQuantity,
     ageBracket, ageRanges, ageRange, createdAt, skills, sku, reference, images,
     description, material, origin, title_ar, description_ar, categoryName_ar,
-    features, rating, reviewsCount,
+    features, rating, reviewsCount, showStockBadge, whatsappOrderEnabled,
   } = product;
   return {
     id, title, handle, categorySlug, categorySlugs, categoryId, categoryIds,
@@ -233,6 +236,8 @@ function publicProduct(product: AdminProduct) {
     ageBracket, ageRanges, age_ranges: ageRanges, ageRange, createdAt, skills, sku, reference, images,
     description, material, origin, title_ar, description_ar, categoryName_ar,
     features, rating, reviewsCount, pageContent: normalizeProductPageContent(product.pageContent),
+    showStockBadge: Boolean(showStockBadge),
+    whatsappOrderEnabled: whatsappOrderEnabled !== false,
   };
 }
 
@@ -631,6 +636,9 @@ export async function POST(req: NextRequest) {
             ),
           }
         : {}),
+      show_stock_badge: Boolean(body.showStockBadge ?? body.show_stock_badge ?? false),
+      whatsapp_order_enabled:
+        (body.whatsappOrderEnabled ?? body.whatsapp_order_enabled) !== false,
       updated_at: new Date().toISOString(),
     };
 
@@ -640,7 +648,7 @@ export async function POST(req: NextRequest) {
       .select("*")
       .single();
 
-    // Compatibility retry if optional/new columns (e.g. category_ids, category_slugs, slug, compare_at_price, category_id, image_url, page_content, updated_at) don't exist yet
+    // Compatibility retry if optional/new columns (e.g. category_ids, category_slugs, slug, compare_at_price, category_id, image_url, page_content, show_stock_badge, whatsapp_order_enabled, updated_at) don't exist yet
     if (error && (error.code === "42703" || error.code === "PGRST204")) {
       console.warn("POST /api/products retrying without optional alias columns:", error.message);
       const {
@@ -651,6 +659,8 @@ export async function POST(req: NextRequest) {
         category_slugs: _cslugs,
         image_url: _imgUrl,
         page_content: _pageContent,
+        show_stock_badge: _showStockBadge,
+        whatsapp_order_enabled: _whatsappOrderEnabled,
         updated_at: _upd,
         ...compatPayload
       } = fullPayload;
@@ -834,15 +844,43 @@ export async function PATCH(req: NextRequest) {
           item.pageContent ?? item.page_content
         );
       }
+      if (typeof item.showStockBadge === "boolean") {
+        patch.show_stock_badge = item.showStockBadge;
+      } else if (typeof item.show_stock_badge === "boolean") {
+        patch.show_stock_badge = item.show_stock_badge;
+      }
+      if (typeof item.whatsappOrderEnabled === "boolean") {
+        patch.whatsapp_order_enabled = item.whatsappOrderEnabled;
+      } else if (typeof item.whatsapp_order_enabled === "boolean") {
+        patch.whatsapp_order_enabled = item.whatsapp_order_enabled;
+      }
 
       if (Object.keys(patch).length === 0) continue;
 
-      const { data, error } = await writeClient
+      let { data, error } = await writeClient
         .from("products")
         .update(patch)
         .eq("id", id)
         .select("*")
         .single();
+
+      if (error && (error.code === "42703" || error.code === "PGRST204")) {
+        const {
+          show_stock_badge: _showStockBadge,
+          whatsapp_order_enabled: _whatsappOrderEnabled,
+          ...compatPatch
+        } = patch;
+        if (Object.keys(compatPatch).length > 0) {
+          const retry = await writeClient
+            .from("products")
+            .update(compatPatch)
+            .eq("id", id)
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
+      }
 
       if (error || !data) {
         console.error("PATCH /api/products Supabase error:", error);

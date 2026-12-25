@@ -78,6 +78,8 @@ export interface ShopifyProduct {
   features?: string[];
   features_ar?: string[];
   pageContent?: ProductPageContent;
+  showStockBadge?: boolean;
+  whatsappOrderEnabled?: boolean;
   images: {
     edges: { node: ShopifyImage }[];
   };
@@ -186,6 +188,8 @@ export function mapItemToShopifyProduct(item: any): ShopifyProduct {
     features: item.features || [],
     features_ar: item.features_ar || trAr?.features || item.features || [],
     pageContent: normalizeProductPageContent(item.pageContent ?? item.page_content),
+    showStockBadge: Boolean(item.showStockBadge ?? item.show_stock_badge ?? false),
+    whatsappOrderEnabled: (item.whatsappOrderEnabled ?? item.whatsapp_order_enabled) !== false,
     tags: Array.from(
       new Set([
         ...resolvedCategories,

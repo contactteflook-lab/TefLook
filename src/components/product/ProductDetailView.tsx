@@ -531,6 +531,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                 )}
               </div>
 
+              {(isAvailable ? product.showStockBadge === true : true) && (
               <div
                 className={cn(
                   "flex w-fit items-center gap-1.5 rounded-full px-3 py-1 font-sans text-xs font-semibold",
@@ -554,6 +555,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   ? "نفدت الكمية"
                   : "Épuisé"}
               </div>
+              )}
 
               {/* Concise 1-2 line Benefit Hook */}
               {benefitHook && (
@@ -739,7 +741,12 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
               </Button>
 
               {/* Secondary Add to Cart + WhatsApp */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div
+                className={cn(
+                  "grid grid-cols-1 gap-2.5",
+                  product.whatsappOrderEnabled !== false && "sm:grid-cols-2"
+                )}
+              >
                 <Button
                   type="button"
                   variant="outline"
@@ -757,21 +764,23 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                   )}
                 </Button>
 
-                <a
-                  href={whatsappOrderUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#25D366]/35 bg-[#25D366]/8 hover:bg-[#25D366]/15 text-[#1A3C34] font-sans text-xs font-bold px-4 transition-colors"
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 32 32"
-                    className="size-5 shrink-0 fill-current text-[#1A8F46]"
+                {product.whatsappOrderEnabled !== false && (
+                  <a
+                    href={whatsappOrderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#25D366]/35 bg-[#25D366]/8 hover:bg-[#25D366]/15 text-[#1A3C34] font-sans text-xs font-bold px-4 transition-colors"
                   >
-                    <path d="M16.004 2.667C8.64 2.667 2.67 8.636 2.67 16c0 2.352.616 4.648 1.787 6.67L2.56 29.44l6.944-1.82A13.27 13.27 0 0 0 16.004 29.333c7.363 0 13.33-5.969 13.33-13.333 0-7.364-5.967-13.333-13.33-13.333zm0 24.426a11.05 11.05 0 0 1-5.64-1.544l-.404-.24-4.121 1.08 1.1-4.017-.263-.419a11.035 11.035 0 0 1-1.7-5.953c0-6.112 4.974-11.086 11.088-11.086 2.961 0 5.744 1.153 7.837 3.247a11.015 11.015 0 0 1 3.248 7.839c0 6.113-4.974 11.093-11.145 11.093zm6.08-8.304c-.333-.167-1.971-.973-2.276-1.084-.305-.111-.527-.167-.75.167-.222.333-.86 1.084-1.054 1.306-.194.222-.389.25-.722.083-.333-.167-1.406-.518-2.679-1.653-.99-.883-1.658-1.974-1.852-2.307-.194-.333-.021-.513.146-.68.15-.149.333-.389.5-.583.166-.195.222-.334.333-.556.111-.222.055-.417-.028-.583-.083-.167-.75-1.806-1.027-2.473-.27-.65-.546-.562-.75-.572l-.638-.011c-.222 0-.583.083-.888.417-.305.333-1.166 1.139-1.166 2.778s1.194 3.223 1.36 3.445c.167.222 2.348 3.586 5.69 5.028.795.343 1.416.548 1.9.701.798.254 1.525.218 2.099.132.64-.096 1.971-.806 2.248-1.584.278-.778.278-1.445.195-1.584-.083-.139-.305-.222-.638-.389z" />
-                  </svg>
-                  <span>{locale === "ar" ? "طلب عبر واتساب" : "Commander via WhatsApp"}</span>
-                </a>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 32 32"
+                      className="size-5 shrink-0 fill-current text-[#1A8F46]"
+                    >
+                      <path d="M16.004 2.667C8.64 2.667 2.67 8.636 2.67 16c0 2.352.616 4.648 1.787 6.67L2.56 29.44l6.944-1.82A13.27 13.27 0 0 0 16.004 29.333c7.363 0 13.33-5.969 13.33-13.333 0-7.364-5.967-13.333-13.33-13.333zm0 24.426a11.05 11.05 0 0 1-5.64-1.544l-.404-.24-4.121 1.08 1.1-4.017-.263-.419a11.035 11.035 0 0 1-1.7-5.953c0-6.112 4.974-11.086 11.088-11.086 2.961 0 5.744 1.153 7.837 3.247a11.015 11.015 0 0 1 3.248 7.839c0 6.113-4.974 11.093-11.145 11.093zm6.08-8.304c-.333-.167-1.971-.973-2.276-1.084-.305-.111-.527-.167-.75.167-.222.333-.86 1.084-1.054 1.306-.194.222-.389.25-.722.083-.333-.167-1.406-.518-2.679-1.653-.99-.883-1.658-1.974-1.852-2.307-.194-.333-.021-.513.146-.68.15-.149.333-.389.5-.583.166-.195.222-.334.333-.556.111-.222.055-.417-.028-.583-.083-.167-.75-1.806-1.027-2.473-.27-.65-.546-.562-.75-.572l-.638-.011c-.222 0-.583.083-.888.417-.305.333-1.166 1.139-1.166 2.778s1.194 3.223 1.36 3.445c.167.222 2.348 3.586 5.69 5.028.795.343 1.416.548 1.9.701.798.254 1.525.218 2.099.132.64-.096 1.971-.806 2.248-1.584.278-.778.278-1.445.195-1.584-.083-.139-.305-.222-.638-.389z" />
+                    </svg>
+                    <span>{locale === "ar" ? "طلب عبر واتساب" : "Commander via WhatsApp"}</span>
+                  </a>
+                )}
               </div>
             </div>
 
