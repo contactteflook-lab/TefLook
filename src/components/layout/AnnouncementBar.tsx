@@ -46,7 +46,8 @@ function useLiveAnnouncement(placement: "storefront" | "product", locale?: Local
 
 export function AnnouncementBar() {
   const { direction, locale, t } = useTefLookLanguage();
-  const messages = useLiveAnnouncement("storefront")?.messages ?? [];
+  const rawMessages = useLiveAnnouncement("storefront", locale)?.messages ?? [];
+  const messages = rawMessages.map((message) => localizeAnnouncementMessage(message, locale));
 
   if (!messages.length) return null;
 

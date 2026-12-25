@@ -17,9 +17,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       configured: placement !== "product" || revision > 0,
       messages: enabled
-        ? messages.filter((message) => message.visible).map(({ id, text, href, ar }) => (
-          placement === "product" ? { id, text, href, ar } : { id, text, href }
-        ))
+        ? messages.filter((message) => message.visible).map(({ id, text, href, ar }) => ({
+          id,
+          text,
+          href,
+          ...(ar ? { ar } : {}),
+        }))
         : [],
     }, { headers });
   } catch (error) {

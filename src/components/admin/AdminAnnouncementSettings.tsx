@@ -153,27 +153,51 @@ export function AdminAnnouncementSettings({ placement = "storefront" }: { placem
             <ol className="space-y-3">
               {messages.map((message, index) => (
                 <li key={message.id} className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2">
-                  {languages.map((language) => {
-                    const translation = language === "ar" ? message.ar : message;
-                    const suffix = placement === "product" ? ` (${language.toUpperCase()})` : "";
-                    return (
-                      <div key={language} className={placement === "product" ? "space-y-2" : "contents"}>
-                        <label className="grid gap-1 text-sm">
-                          Phrase {index + 1}{suffix}
-                          <input required={placement !== "product"} className={inputClass} lang={language}
-                            dir={placement !== "product" ? "auto" : language === "ar" ? "rtl" : "ltr"}
-                            maxLength={ANNOUNCEMENT_MAX_TEXT_LENGTH} value={translation?.text ?? ""}
-                            onChange={(event) => updateTranslation(index, language, { text: event.target.value })} />
-                        </label>
-                        <label className="grid gap-1 text-sm">
-                          Lien{suffix} (facultatif)
-                          <input className={inputClass} dir="ltr" maxLength={ANNOUNCEMENT_MAX_LINK_LENGTH}
-                            value={translation?.href ?? ""}
-                            onChange={(event) => updateTranslation(index, language, { href: event.target.value })} />
-                        </label>
-                      </div>
-                    );
-                  })}
+                  {placement === "product" ? (
+                    languages.map((language) => {
+                      const translation = language === "ar" ? message.ar : message;
+                      const suffix = ` (${language.toUpperCase()})`;
+                      return (
+                        <div key={language} className="space-y-2">
+                          <label className="grid gap-1 text-sm">
+                            Phrase {index + 1}{suffix}
+                            <input required={false} className={inputClass} lang={language}
+                              dir={language === "ar" ? "rtl" : "ltr"}
+                              maxLength={ANNOUNCEMENT_MAX_TEXT_LENGTH} value={translation?.text ?? ""}
+                              onChange={(event) => updateTranslation(index, language, { text: event.target.value })} />
+                          </label>
+                          <label className="grid gap-1 text-sm">
+                            Lien{suffix} (facultatif)
+                            <input className={inputClass} dir="ltr" maxLength={ANNOUNCEMENT_MAX_LINK_LENGTH}
+                              value={translation?.href ?? ""}
+                              onChange={(event) => updateTranslation(index, language, { href: event.target.value })} />
+                          </label>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <>
+                      <label className="grid gap-1 text-sm">
+                        Phrase {index + 1} (FR)
+                        <input required className={inputClass} lang="fr" dir="ltr"
+                          maxLength={ANNOUNCEMENT_MAX_TEXT_LENGTH} value={message.text ?? ""}
+                          onChange={(event) => updateTranslation(index, "fr", { text: event.target.value })} />
+                      </label>
+                      <label className="grid gap-1 text-sm">
+                        Texte (AR)
+                        <input className={`${inputClass} text-right`} lang="ar" dir="rtl"
+                          placeholder="النص بالعربية (اختياري)"
+                          maxLength={ANNOUNCEMENT_MAX_TEXT_LENGTH} value={message.ar?.text ?? ""}
+                          onChange={(event) => updateTranslation(index, "ar", { text: event.target.value })} />
+                      </label>
+                      <label className="grid gap-1 text-sm sm:col-span-2">
+                        Lien (facultatif)
+                        <input className={inputClass} dir="ltr" maxLength={ANNOUNCEMENT_MAX_LINK_LENGTH}
+                          value={message.href ?? ""}
+                          onChange={(event) => updateTranslation(index, "fr", { href: event.target.value })} />
+                      </label>
+                    </>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" checked={message.visible} aria-label={`Afficher la phrase ${index + 1}`}

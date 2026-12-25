@@ -31,7 +31,11 @@ export type PublicAnnouncementMessage = Pick<AnnouncementMessage, "id" | "text" 
 export function localizeAnnouncementMessage(message: PublicAnnouncementMessage, locale: Locale) {
   const [primary, alternate] = locale === "ar" ? [message.ar, message] : [message, message.ar];
   const translation = primary?.text?.trim() ? primary : alternate;
-  return { id: message.id, text: translation?.text ?? "", href: primary?.href?.trim() || translation?.href || "" };
+  return {
+    id: message.id,
+    text: translation?.text ?? "",
+    href: primary?.href?.trim() || alternate?.href?.trim() || "",
+  };
 }
 
 export function isAnnouncementLink(href: string) {
