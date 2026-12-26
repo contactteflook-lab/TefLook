@@ -11,7 +11,7 @@ import { getLocalizedProduct } from "@/lib/product-localization";
 import { mapItemToShopifyProduct } from "@/lib/shopify-storefront";
 import { sanitizeResearchHtml } from "@/lib/research-html";
 import {
-  MAX_LAYOUT_SECTIONS, SINGLETON_SECTIONS, newProductLayout, newSection, sectionLabels,
+  MAX_LAYOUT_SECTIONS, SINGLETON_SECTIONS, defaultTrustBadges, newProductLayout, newSection, sectionLabels,
   type LayoutDraft, type LayoutLocale, type LayoutProductFields, type ProductLayout, type Section, type SectionType,
 } from "@/lib/product-layout";
 
@@ -104,6 +104,7 @@ function Inspector({ section, locale, update }: {
       <Field label={(bodyLabels[section.type] || "Texte") + " " + locale.toUpperCase()}>
         <textarea className={inputClass} dir={section.type === "rich" ? "ltr" : locale === "ar" ? "rtl" : "ltr"}
           rows={4} maxLength={20000} value={section.body[locale]}
+          placeholder={section.type === "trust" ? defaultTrustBadges[locale].join("\n") : undefined}
           onChange={(event) => update({ body: { ...section.body, [locale]: event.target.value } })} />
       </Field>
     )}

@@ -68,6 +68,7 @@ import { cn } from "@/lib/utils";
 import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
 
 import { ProductLayoutSections, type ProductLayoutPreview } from "./ProductLayoutSections";
+import { ProductTrustBar } from "./ProductTrustBar";
 import { layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
 
 const ProductReviewsSection = dynamic(() => import("./ProductReviewsSection").then((mod) => mod.ProductReviewsSection), {
@@ -461,31 +462,6 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
     );
   }
 
-  function renderTrust() {
-    return (
-      <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#4B9393]/15 bg-white px-3 py-3 text-center">
-        <div className="flex flex-col items-center gap-1">
-          <Sparkles className="h-4 w-4 text-[#FCC846]" />
-          <span className="text-[11px] font-bold leading-tight text-[#1A3C34]">
-            {locale === "ar" ? `بدون شاشات · ${TEFLOOK_TARGET_AGE.ar}` : `Sans écran · ${TEFLOOK_TARGET_AGE.fr}`}
-          </span>
-        </div>
-        <div className="flex flex-col items-center gap-1 border-x border-[#1A3C34]/10 px-1">
-          <Truck className="h-4 w-4 text-[#4B9393]" />
-          <span className="text-[11px] font-bold leading-tight text-[#1A3C34]">
-            {locale === "ar" ? "توصيل بكل المغرب" : "Livraison Maroc"}
-          </span>
-        </div>
-        <div className="flex flex-col items-center gap-1">
-          <ShieldCheck className="h-4 w-4 text-[#4B9393]" />
-          <span className="text-[11px] font-bold leading-tight text-[#1A3C34]">
-            {locale === "ar" ? "الدفع عند الاستلام" : "Paiement livraison"}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
   function renderBuy(includeTrust = false) {
     return (
       <div className={cn("flex flex-col gap-5", !layout && "lg:col-span-6")}>
@@ -813,7 +789,7 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
             )}
           </div>
         </div>
-        {includeTrust && renderTrust()}
+        {includeTrust && <ProductTrustBar locale={locale} />}
       </div>
     );
   }
@@ -879,7 +855,6 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
         case "announcement": return <ProductAnnouncementTicker legacyMessages={pageContent.marquee_items} />;
         case "gallery": return renderGallery(section.id);
         case "buy": return renderBuy();
-        case "trust": return renderTrust();
         case "benefits": {
           const features = localized.features.length ? localized.features : pageContent.story_benefits;
           return <ul className="list-inside list-disc">{features.map((feature, index) => <li key={index}>{feature}</li>)}</ul>;

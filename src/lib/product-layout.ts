@@ -17,6 +17,11 @@ export const sectionLabels = {
 export type SectionType = keyof typeof sectionLabels;
 export type LayoutLocale = "fr" | "ar";
 export type LocalizedText = Record<LayoutLocale, string>;
+export const defaultTrustBadges = {
+  fr: ["Sans écran", "Livraison rapide", "Paiement à la livraison", "Qualité & retour garantis"],
+  ar: ["بدون شاشة", "توصيل سريع", "الدفع عند الاستلام", "ضمان الجودة والاسترجاع"],
+} as const;
+
 export type Section = {
   id: string;
   type: SectionType;
@@ -58,7 +63,11 @@ export function newSection(type: SectionType): Section {
     id: crypto.randomUUID(), type, hidden: false, device: type === "sticky" ? "mobile" : "all",
     align: type === "announcement" ? "center" : "start",
     top: type === "announcement" ? 12 : 24, bottom: type === "announcement" ? 12 : 24,
-    background: "", title: { fr: "", ar: "" }, body: { fr: "", ar: "" }, media: "",
+    background: "", title: { fr: "", ar: "" },
+    body: type === "trust"
+      ? { fr: defaultTrustBadges.fr.join("\n"), ar: defaultTrustBadges.ar.join("\n") }
+      : { fr: "", ar: "" },
+    media: "",
     buy: { price: true, savings: true, stock: true, cod: true, cart: true, whatsapp: true,
       sheen: true, titleSize: 32, titleSpacing: 12 },
   };
