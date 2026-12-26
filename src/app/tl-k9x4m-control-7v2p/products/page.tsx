@@ -4,6 +4,8 @@ import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { adminFetch } from "@/lib/admin-offline";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -286,16 +288,20 @@ export default function AdminProductsPage() {
   }
 
   useEffect(() => {
-    setProducts(getAdminProducts());
-    setCategories(mapAdminCategoryList(getAdminCategories()));
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setProducts(getAdminProducts());
+      setCategories(mapAdminCategoryList(getAdminCategories()));
+      void syncProductsFromServer();
+    });
 
-    // Synchronize if server has fresher products and categories
-    void syncProductsFromServer();
     void fetchStorefrontCategories({ fresh: true }).then((cats) => {
-      if (cats.length > 0) {
+      if (active && cats.length > 0) {
         setCategories(mapAdminCategoryList(cats));
       }
     });
+    return () => { active = false; };
   }, [syncProductsFromServer]);
 
   function handleExportProductsCsv() {
@@ -1021,6 +1027,9 @@ export default function AdminProductsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Link href={ADMIN_PRODUCTS_PATH + "/builder"} className={productActionClass}>
+              <FileText size={16} /> Product Page Builder
+            </Link>
             {canEditProducts && (
               <button
                 type="button"
@@ -1797,7 +1806,12 @@ export default function AdminProductsPage() {
             )}
           </form>
           {editingProduct ? (
-            <ProductContentEditor key={editingProduct.id} productId={editingProduct.id} editable={canEditProducts} />
+            <>
+              <Link className={productActionClass} href={ADMIN_PRODUCTS_PATH + "/builder?id=" + encodeURIComponent(editingProduct.id)}>
+                <FileText size={16} /> Ouvrir dans le Product Page Builder
+              </Link>
+              <ProductContentEditor key={editingProduct.id} productId={editingProduct.id} editable={canEditProducts} />
+            </>
           ) : (
             <p className="text-sm text-muted-foreground">Enregistrez le produit pour pouvoir publier ses blocs de contenu riche.</p>
           )}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ChildStoreCategory } from "./teflook-categories";
@@ -324,26 +324,32 @@ export const useLanguageStore = create<LanguageStore>()(
   )
 );
 
+export const ProductLocaleContext = createContext<Locale | undefined>(undefined);
+const subscribeToHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
 export function useTefLookLanguage() {
-  const [mounted, setMounted] = useState(false);
+  const productLocale = useContext(ProductLocaleContext);
+  const mounted = useSyncExternalStore(subscribeToHydration, clientReady, serverReady);
   const storeLocale = useLanguageStore((s) => s.locale);
   const setLocale = useLanguageStore((s) => s.setLocale);
 
   useEffect(() => {
+    if (productLocale) return;
     void useLanguageStore.persist.rehydrate();
-    setMounted(true);
-  }, []);
+  }, [productLocale]);
 
   // During SSR and initial client hydration pass, lock to "fr" (the SSR default)
-  const locale: Locale = mounted ? storeLocale : "fr";
+  const locale: Locale = productLocale ?? (mounted ? storeLocale : "fr");
   const direction: "ltr" | "rtl" = locale === "ar" ? "rtl" : "ltr";
 
   useEffect(() => {
-    if (mounted && typeof document !== "undefined") {
+    if (!productLocale && mounted && typeof document !== "undefined") {
       document.documentElement.lang = locale;
       document.documentElement.dir = direction;
     }
-  }, [mounted, locale, direction]);
+  }, [mounted, locale, direction, productLocale]);
 
   const t = (key: string): string => {
     return translations[locale]?.[key] ?? translations.fr[key] ?? key;

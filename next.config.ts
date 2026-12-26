@@ -52,8 +52,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
-        // Let Next emit the scoped class map for Market Research.
-        condition: { not: { path: /(?:^|\/)market-lab\.module\.css$/ } },
+        // Let Next emit the scoped class maps for these modules.
+        condition: { not: { path: /(?:^|\/)(?:market-lab|product-layout)\.module\.css$/ } },
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },

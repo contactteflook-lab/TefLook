@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { useTefLookLanguage, type Locale } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,8 @@ export function TefLookLanguageSwitcher({
   className = "",
 }: TefLookLanguageSwitcherProps) {
   const { locale, setLocale } = useTefLookLanguage();
+  const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -60,6 +63,11 @@ export function TefLookLanguageSwitcher({
   function handleSelect(code: Locale) {
     setLocale(code);
     setOpen(false);
+    const productPath = pathname.match(/^(\/product\/[^/]+)(?:\/ar)?$/)?.[1];
+    if (productPath) {
+      const destination = productPath + (code === "ar" ? "/ar" : "");
+      if (destination !== pathname) router.replace(destination, { scroll: false });
+    }
   }
 
   return (
