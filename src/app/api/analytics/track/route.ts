@@ -11,6 +11,7 @@ const VALID_EVENT_TYPES = new Set<AnalyticsEventType>([
   "cart_add",
   "checkout_open",
   "order_completed",
+  "whatsapp_click",
   "newsletter_signup",
 ]);
 
@@ -75,10 +76,10 @@ export async function POST(req: NextRequest) {
       },
     ]);
 
-    // Compatibility fallback if existing DB check constraint omits 'cart_add'
+    // Older databases constrain the event names. Preserve the original event in metadata.
     if (
       error &&
-      eventType === "cart_add" &&
+      (eventType === "cart_add" || eventType === "whatsapp_click") &&
       ((error.code || "").toUpperCase() === "23514" ||
         (error.message || "").toLowerCase().includes("event_type_check"))
     ) {
@@ -86,10 +87,10 @@ export async function POST(req: NextRequest) {
         {
           visitor_id: visitorId,
           session_id: sessionId,
-          event_type: "checkout_open",
+          event_type: eventType === "cart_add" ? "checkout_open" : "page_exit",
           page_path: pagePath,
           duration_seconds: durationSeconds,
-          metadata: { ...metadata, original_event: "cart_add" },
+          metadata: { ...metadata, original_event: eventType },
         },
       ]);
       error = retry.error;

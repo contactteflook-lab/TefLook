@@ -116,11 +116,23 @@ export function StorefrontTracker() {
       flushExit(true);
     }
 
+    function trackWhatsAppClick(event: MouseEvent) {
+      if (event.type === "auxclick" && event.button !== 1) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.protocol !== "https:") return;
+      if (!["wa.me", "api.whatsapp.com", "web.whatsapp.com"].includes(link.hostname)) return;
+      trackAnalyticsEvent({ eventType: "whatsapp_click", useBeacon: true });
+    }
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    document.addEventListener("click", trackWhatsAppClick, true);
+    document.addEventListener("auxclick", trackWhatsAppClick, true);
     window.addEventListener("pagehide", handlePageHide);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      document.removeEventListener("click", trackWhatsAppClick, true);
+      document.removeEventListener("auxclick", trackWhatsAppClick, true);
       window.removeEventListener("pagehide", handlePageHide);
     };
   }, []);

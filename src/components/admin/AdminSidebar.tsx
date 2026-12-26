@@ -42,6 +42,7 @@ import {
   ADMIN_FAQS_PATH,
   ADMIN_FINANCE_PATH,
   ADMIN_FUNNEL_ANALYTICS_PATH,
+  ADMIN_KPIS_ANALYTICS_PATH,
   ADMIN_GUIDES_PATH,
   ADMIN_INSTAGRAM_PREVIEW_PATH,
   ADMIN_NEWSLETTER_PATH,
@@ -138,6 +139,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         href: ADMIN_FUNNEL_ANALYTICS_PATH,
         icon: TrendingUp,
         keywords: "analytics rapports trafic visiteurs sources funnel entonnoir conversion 19 kpi",
+        isVisible: (p, sa) => sa || p.funnel_analytics.view,
+      },
+      {
+        label: "KPIs & Vue d’ensemble",
+        href: ADMIN_KPIS_ANALYTICS_PATH,
+        icon: Activity,
+        keywords: "analytics ga4 sessions revenus cod meta ads",
         isVisible: (p, sa) => sa || p.funnel_analytics.view,
       },
       {

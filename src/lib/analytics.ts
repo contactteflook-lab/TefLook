@@ -4,6 +4,7 @@ export type AnalyticsEventType =
   | "cart_add"
   | "checkout_open"
   | "order_completed"
+  | "whatsapp_click"
   | "newsletter_signup";
 
 export type AnalyticsDateRange = "24h" | "3d" | "7d" | "30d" | "all" | "custom";
@@ -158,6 +159,7 @@ CREATE TABLE IF NOT EXISTS public.marketing_metrics (
 const VISITOR_ID_KEY = "teflook_visitor_id_v1";
 const SESSION_ID_KEY = "teflook_session_id_v1";
 const SESSION_TRAFFIC_KEY = "teflook_session_traffic_v1";
+const FIRST_VISIT_KEY = "teflook_first_visit_v1";
 
 export interface SessionTrafficAttribution {
   traffic_source: string;
@@ -314,6 +316,7 @@ export function getOrCreateVisitorId(): string {
     if (!id) {
       id = generateAnonId("vis");
       window.localStorage.setItem(VISITOR_ID_KEY, id);
+      window.localStorage.setItem(FIRST_VISIT_KEY, new Date().toISOString());
     }
     return id;
   } catch {
@@ -348,9 +351,20 @@ export function trackAnalyticsEvent(params: {
   if (currentPath.startsWith("/tl-k9x4m-control-7v2p")) return;
 
   const attribution = detectAndPersistTrafficSource();
+  const visitorId = getOrCreateVisitorId();
+  let firstVisit: string | null = null;
+  let preferredLocale = document.documentElement.lang;
+  try {
+    firstVisit = window.localStorage.getItem(FIRST_VISIT_KEY);
+    preferredLocale = JSON.parse(window.localStorage.getItem("teflook-locale") ?? "null")?.state?.locale ?? preferredLocale;
+  } catch {}
+  const locale = /^\/product\/[^/]+\/ar\/?$/.test(currentPath) || preferredLocale === "ar" ? "ar" : "fr";
+  const userAgent = navigator.userAgent;
+  const device = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(userAgent) ||
+    (/Macintosh/i.test(userAgent) && navigator.maxTouchPoints > 1) ? "mobile" : "desktop";
 
   const payload = {
-    visitor_id: getOrCreateVisitorId(),
+    visitor_id: visitorId,
     session_id: getOrCreateSessionId(),
     event_type: params.eventType,
     page_path: currentPath,
@@ -360,6 +374,9 @@ export function trackAnalyticsEvent(params: {
         ? Math.max(0, Math.round(params.durationSeconds))
         : null,
     metadata: {
+      locale,
+      device,
+      ...(firstVisit ? { first_visit: firstVisit } : {}),
       traffic_source: attribution.traffic_source,
       ...(attribution.utm_source ? { utm_source: attribution.utm_source } : {}),
       ...(attribution.utm_medium ? { utm_medium: attribution.utm_medium } : {}),

@@ -82,7 +82,7 @@ export function CODCheckoutModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
-  const checkoutItems: Array<CODOrderItem & { variantId: string }> = directItem
+  const checkoutItems = useMemo<Array<CODOrderItem & { variantId: string }>>(() => directItem
     ? [{ ...directItem, variantId: directItem.variantId ?? "var-" + directItem.productId }]
     : items.map((i) => ({
         productId: i.product.id,
@@ -92,7 +92,7 @@ export function CODCheckoutModal({
         price: Number(i.price.amount),
         quantity: i.quantity,
         imageUrl: i.product.images.edges[0]?.node?.url,
-      }));
+      })), [directItem, items]);
 
   const orderLines = checkoutItems.map(({ productId, variantId, quantity, price }) => ({ productId, variantId, quantity, price }));
   const subtotalMad = checkoutItems.reduce(
@@ -144,11 +144,6 @@ export function CODCheckoutModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const hasTrackedCheckoutOpenRef = useRef(false);
-  const checkoutMetaRef = useRef({ count: 0, subtotal: 0 });
-  checkoutMetaRef.current = {
-    count: checkoutItems.reduce((acc, i) => acc + i.quantity, 0),
-    subtotal: subtotalMad,
-  };
 
   const loadFields = useCallback(async () => {
     setIsLoadingFields(true);
@@ -183,35 +178,34 @@ export function CODCheckoutModal({
   }, [open, loadFields]);
 
   useEffect(() => {
-    if (open) {
-      if (
-        !hasTrackedCheckoutOpenRef.current &&
-        checkoutMetaRef.current.count > 0
-      ) {
-        hasTrackedCheckoutOpenRef.current = true;
-        trackAnalyticsEvent({
-          eventType: "checkout_open",
-          metadata: {
-            items_count: checkoutMetaRef.current.count,
-            subtotal_mad: checkoutMetaRef.current.subtotal,
-          },
-        });
-        trackEcommerceEvent("InitiateCheckout", {
-          value: subtotalAfterDiscount,
-          currency: "MAD",
-          numItems: checkoutItems.reduce((acc, i) => acc + (i.quantity || 1), 0),
-          items: checkoutItems.map((i) => ({
-            id: i.productId,
-            name: i.title,
-            price: i.price,
-            quantity: i.quantity || 1,
-          })),
-        });
-      }
-    } else {
+    if (!open) {
       hasTrackedCheckoutOpenRef.current = false;
+      return;
     }
-  }, [open]);
+    const count = checkoutItems.reduce((sum, item) => sum + item.quantity, 0);
+    if (hasTrackedCheckoutOpenRef.current || count <= 0) return;
+    hasTrackedCheckoutOpenRef.current = true;
+    trackAnalyticsEvent({
+      eventType: "checkout_open",
+      metadata: {
+        items_count: count,
+        subtotal_mad: subtotalMad,
+        product_ids: [...new Set(checkoutItems.map((item) => item.productId))],
+        locale: currentLocale,
+      },
+    });
+    trackEcommerceEvent("InitiateCheckout", {
+      value: subtotalAfterDiscount,
+      currency: "MAD",
+      numItems: checkoutItems.reduce((acc, i) => acc + (i.quantity || 1), 0),
+      items: checkoutItems.map((i) => ({
+        id: i.productId,
+        name: i.title,
+        price: i.price,
+        quantity: i.quantity || 1,
+      })),
+    });
+  }, [open, checkoutItems, currentLocale, subtotalMad, subtotalAfterDiscount]);
 
   useEffect(() => {
     const handleCustomUpdate = (e: Event) => {
@@ -430,6 +424,7 @@ export function CODCheckoutModal({
         eventType: "order_completed",
         metadata: {
           order_id: orderId,
+          locale: currentLocale,
           total_mad: totalWithShipping,
           customer_city: customerCity,
           ...(typeof orderEmailEntry?.[1] === "string"
