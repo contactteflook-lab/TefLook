@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Check, LoaderCircle, ShoppingBag, Star, Tag } from "lucide-react";
@@ -11,6 +11,7 @@ import { getLocalizedProduct } from "@/lib/product-localization";
 import { formatAgeBracketLabel, normalizeProductAgeRanges } from "@/lib/cod-service";
 import { cn } from "@/lib/utils";
 import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
+import { getProductCardCoverImage, PRODUCT_IMAGE_PLACEHOLDER } from "@/lib/product-media";
 
 export interface ProductCardProps {
   product: ShopifyProduct;
@@ -19,17 +20,11 @@ export interface ProductCardProps {
 }
 
 export function ProductCard({ product, onAdded, onNotice }: ProductCardProps) {
-  const [isMounted, setIsMounted] = useState(false);
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  const { locale, direction, t } = useTefLookLanguage();
+  const { locale: currentLocale, direction: currentDirection, t, isMounted } = useTefLookLanguage();
   const [adding, setAdding] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [failedCover, setFailedCover] = useState<string>();
 
-  const currentLocale = isMounted ? locale : "fr";
-  const currentDirection = isMounted ? direction : "ltr";
   const isAr = currentLocale === "ar";
 
   const availableVariant = product.variants.edges.find(
@@ -38,7 +33,8 @@ export function ProductCard({ product, onAdded, onNotice }: ProductCardProps) {
   const displayVariant = availableVariant || product.variants.edges[0]?.node;
   const isAvailable = Boolean(availableVariant);
 
-  const image = product.images.edges[0]?.node;
+  const coverImage = getProductCardCoverImage(product);
+  const coverSrc = coverImage === failedCover ? PRODUCT_IMAGE_PLACEHOLDER : coverImage;
   const localized = getLocalizedProduct(product, currentLocale);
   const ageLabels = normalizeProductAgeRanges(product).map((a) =>
     formatAgeBracketLabel(a, currentLocale)
@@ -174,30 +170,17 @@ export function ProductCard({ product, onAdded, onNotice }: ProductCardProps) {
         aria-label={localized.title}
         className="relative w-full aspect-square flex items-center justify-center overflow-hidden rounded-2xl mb-2.5 sm:mb-4 bg-[#F9F8F6]"
       >
-        {image ? (
-          <Image
-            src={image.url}
-            alt={image.altText || localized.title}
-            fill
-            sizes="(min-width: 1240px) 236px, (min-width: 1024px) 25vw, 50vw"
-            unoptimized={!canOptimizeStorefrontImage(image.url)}
-            loading="lazy"
-            decoding="async"
-            className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
-          />
-        ) : (
-          <div className="grid size-full place-items-center bg-[#F9F8F6] text-[#4b9797]">
-            <Image
-              src="/images/teflook-logo.png"
-              alt={localized.title}
-              width={64}
-              height={64}
-              loading="lazy"
-              decoding="async"
-              className="size-12 sm:size-16 rounded-xl opacity-50 object-contain"
-            />
-          </div>
-        )}
+        <Image
+          src={coverSrc}
+          alt={localized.title}
+          fill
+          sizes="(min-width: 1240px) 236px, (min-width: 1024px) 25vw, 50vw"
+          unoptimized={!canOptimizeStorefrontImage(coverSrc)}
+          onError={() => setFailedCover(coverImage)}
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
+        />
       </Link>
 
       {/* 3. Centered Product Title */}

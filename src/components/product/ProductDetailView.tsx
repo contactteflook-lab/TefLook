@@ -12,6 +12,7 @@ import {
   ChevronRight,
   LoaderCircle,
   Minus,
+  Play,
   Plus,
   ShoppingBag,
   Star,
@@ -52,6 +53,7 @@ import { normalizeProductPageContent } from "@/lib/product-page-content";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import { cn } from "@/lib/utils";
 import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
+import { getProductCardCoverImage, getProductGalleryMedia, PRODUCT_IMAGE_PLACEHOLDER } from "@/lib/product-media";
 
 import { ProductLayoutSections, type ProductLayoutPreview } from "./ProductLayoutSections";
 import { ProductReviewsHeading } from "./ProductReviewsHeading";
@@ -78,6 +80,53 @@ export function ProductDetailView(props: ProductDetailViewProps) {
   );
 }
 
+function GalleryVideo({ src, poster, cover, title, locale }: { src: string; poster?: string; cover: string; title: string; locale: LayoutLocale }) {
+  const [failed, setFailed] = useState(false);
+  const [loadedPoster, setLoadedPoster] = useState<string>();
+
+  useEffect(() => {
+    const image = new window.Image();
+    image.onload = () => setLoadedPoster(image.getAttribute("src") ?? undefined);
+    image.onerror = () => {
+      if (image.getAttribute("src") !== cover) image.src = cover;
+    };
+    image.src = poster || cover;
+    return () => {
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [poster, cover]);
+
+  const posterSrc = loadedPoster && (loadedPoster === poster || loadedPoster === cover)
+    ? loadedPoster
+    : PRODUCT_IMAGE_PLACEHOLDER;
+  if (failed) {
+    return (
+      <div className="absolute inset-0 grid place-items-center">
+        <Image src={posterSrc} alt="" fill sizes="(min-width: 1024px) 535px, 100vw" unoptimized={!canOptimizeStorefrontImage(posterSrc)} className="object-cover" />
+        <p role="status" className="relative rounded-lg bg-white/95 px-4 py-2 text-sm font-medium">
+          {locale === "ar" ? "الفيديو غير متاح حاليًا" : "Vidéo indisponible"}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <video
+      src={src}
+      poster={posterSrc}
+      controls
+      playsInline
+      muted
+      preload="metadata"
+      lang={locale}
+      dir="ltr"
+      aria-label={locale === "ar" ? `فيديو توضيحي: ${title}` : `Vidéo explicative de ${title}`}
+      onError={() => setFailed(true)}
+      className="size-full bg-white object-contain"
+    />
+  );
+}
+
 function ProductPageBody({ product, relatedProducts, layout, preview }: ProductDetailViewProps) {
   const isPreview = Boolean(preview);
   const buy = layout?.sections.find(({ type }) => type === "buy");
@@ -98,14 +147,13 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
   }, [isPreview]);
 
   const { direction, locale, t, isMounted } = useTefLookLanguage();
-  const images = product.images.edges.map((e) => e.node);
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-
-
-  const safeImageIndex =
-    images.length > 0 ? Math.min(selectedImageIndex, images.length - 1) : 0;
-  const activeImage = images[safeImageIndex];
-  const mainImageSrc = activeImage?.url || "/images/Untitled Design.png";
+  const gallery = getProductGalleryMedia(product);
+  const coverImage = getProductCardCoverImage(product);
+  const [selectedMediaIndex, setSelectedMediaIndex] = useState(0);
+  const activeIndex = Math.min(selectedMediaIndex, Math.max(0, gallery.length - 1));
+  const activeMedia = gallery[activeIndex];
+  const activeVideo = activeMedia?.type === "video" ? activeMedia : undefined;
+  const mainImageSrc = activeMedia?.type === "image" ? activeMedia.url : coverImage;
   const reviewsSectionRef = useRef<HTMLElement>(null);
   const [showReviews, setShowReviews] = useState(false);
 
@@ -283,7 +331,7 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
         : undefined,
       price: effectiveUnitPrice,
       quantity: effectiveQuantity,
-      imageUrl: activePack?.thumbnail_url || activeImage?.url,
+      imageUrl: activePack?.thumbnail_url || mainImageSrc,
     });
     setIsCODModalOpen(true);
   }
@@ -330,53 +378,50 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
   )}`;
 
   function renderGallery(activeGalleryId?: string) {
+    const moveMedia = (delta: number) => {
+      setSelectedMediaIndex((activeIndex + delta + gallery.length) % gallery.length);
+    };
     return (
       <div className={cn("flex flex-col gap-3.5", !layout && "lg:col-span-6 lg:sticky lg:top-24")}>
         <div className="m-[11px] sm:m-[15px]">
           <div
             data-layout-gallery-image
-            className="relative aspect-square w-full overflow-hidden rounded-2xl bg-white group touch-pan-y"
+            className={cn("relative aspect-square w-full overflow-hidden rounded-2xl bg-white group", !activeVideo && "touch-pan-y")}
             onTouchStart={(e) => {
-              touchStartXRef.current = e.touches[0]?.clientX ?? null;
+              touchStartXRef.current = activeVideo ? null : e.touches[0]?.clientX ?? null;
             }}
             onTouchEnd={(e) => {
-              if (touchStartXRef.current === null || images.length <= 1) return;
+              if (touchStartXRef.current === null || gallery.length <= 1) return;
               const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
               const diff = touchStartXRef.current - endX;
               touchStartXRef.current = null;
               if (Math.abs(diff) < 36) return;
-              if (diff > 0) {
-                setSelectedImageIndex((safeImageIndex + 1) % images.length);
-              } else {
-                setSelectedImageIndex(
-                  (safeImageIndex - 1 + images.length) % images.length
-                );
-              }
+              moveMedia((diff > 0) === (direction === "ltr") ? 1 : -1);
             }}
           >
-            <Image
-              key={mainImageSrc}
-              src={mainImageSrc}
-              alt={activeImage?.altText || localized.title}
-              fill
-              sizes="(min-width: 1240px) 535px, (min-width: 1024px) calc((100vw - 144px) / 2), (min-width: 640px) calc(100vw - 78px), calc(100vw - 54px)"
-              unoptimized={!canOptimizeStorefrontImage(mainImageSrc)}
-              loading={layout?.sections.find(({ type, hidden }) => type === "gallery" && !hidden)?.id === activeGalleryId || !layout ? "eager" : "lazy"}
-              fetchPriority={safeImageIndex === 0 ? "high" : undefined}
-              className="size-full object-cover animate-in fade-in duration-300 transition-transform duration-500 group-hover:scale-105"
-            />
+            {activeVideo ? (
+              <GalleryVideo key={activeVideo.url} src={activeVideo.url} poster={activeVideo.posterUrl} cover={coverImage} title={localized.title} locale={locale} />
+            ) : (
+              <Image
+                key={mainImageSrc}
+                src={mainImageSrc}
+                alt={localized.title}
+                fill
+                sizes="(min-width: 1240px) 535px, (min-width: 1024px) calc((100vw - 144px) / 2), (min-width: 640px) calc(100vw - 78px), calc(100vw - 54px)"
+                unoptimized={!canOptimizeStorefrontImage(mainImageSrc)}
+                loading={layout?.sections.find(({ type, hidden }) => type === "gallery" && !hidden)?.id === activeGalleryId || !layout ? "eager" : "lazy"}
+                fetchPriority={activeIndex === 0 ? "high" : undefined}
+                className="size-full object-cover animate-in fade-in duration-300 transition-transform duration-500 group-hover:scale-105"
+              />
+            )}
 
-            {images.length > 1 && (
+            {gallery.length > 1 && (
               <>
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedImageIndex(
-                      (safeImageIndex - 1 + images.length) % images.length
-                    )
-                  }
-                  aria-label={locale === "ar" ? "الصورة السابقة" : "Photo précédente"}
-                  className="absolute start-3 top-1/2 -translate-y-1/2 grid size-9 sm:size-10 place-items-center rounded-full bg-white/95 text-[#1A3C34] border border-[#4B9393]/15 shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-[#4B9393] hover:text-white transition-all cursor-pointer"
+                  onClick={() => moveMedia(-1)}
+                  aria-label={locale === "ar" ? "الوسائط السابقة" : "Média précédent"}
+                  className="absolute start-3 top-1/2 -translate-y-1/2 grid size-9 sm:size-10 place-items-center rounded-full bg-white/95 text-[#1A3C34] border border-[#4B9393]/15 shadow-sm opacity-90 hover:bg-[#4B9393] hover:text-white transition-all cursor-pointer"
                 >
                   <ChevronLeft
                     size={18}
@@ -385,11 +430,9 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedImageIndex((safeImageIndex + 1) % images.length)
-                  }
-                  aria-label={locale === "ar" ? "الصورة التالية" : "Photo suivante"}
-                  className="absolute end-3 top-1/2 -translate-y-1/2 grid size-9 sm:size-10 place-items-center rounded-full bg-white/95 text-[#1A3C34] border border-[#4B9393]/15 shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-[#4B9393] hover:text-white transition-all cursor-pointer"
+                  onClick={() => moveMedia(1)}
+                  aria-label={locale === "ar" ? "الوسائط التالية" : "Média suivant"}
+                  className="absolute end-3 top-1/2 -translate-y-1/2 grid size-9 sm:size-10 place-items-center rounded-full bg-white/95 text-[#1A3C34] border border-[#4B9393]/15 shadow-sm opacity-90 hover:bg-[#4B9393] hover:text-white transition-all cursor-pointer"
                 >
                   <ChevronRight
                     size={18}
@@ -398,9 +441,9 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
                 </button>
                 <span
                   dir="ltr"
-                  className="absolute bottom-3 end-3 rounded-full bg-[#1A3C34]/75 backdrop-blur-xs px-3 py-1 font-sans text-[11px] font-semibold text-white tabular-nums"
+                  className={cn("absolute end-3 rounded-full bg-[#1A3C34]/75 backdrop-blur-xs px-3 py-1 font-sans text-[11px] font-semibold text-white tabular-nums", activeVideo ? "top-3" : "bottom-3")}
                 >
-                  {safeImageIndex + 1} / {images.length}
+                  {activeIndex + 1} / {gallery.length}
                 </span>
               </>
             )}
@@ -408,19 +451,21 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
         </div>
 
         {/* Thumbnail Strip */}
-        {images.length > 1 && (
+        {gallery.length > 1 && (
           <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1 pt-0.5">
-            {images.map((img, index) => {
-              const isActive = safeImageIndex === index;
+            {gallery.map((item, index) => {
+              const isActive = activeIndex === index;
+              const isVideo = item.type === "video";
+              const previewSrc = isVideo ? item.posterUrl || coverImage : item.url;
               return (
                 <button
                   type="button"
-                  key={`${img.url}-${index}`}
-                  onClick={() => setSelectedImageIndex(index)}
+                  key={`${item.url}-${index}`}
+                  onClick={() => setSelectedMediaIndex(index)}
                   aria-label={
                     locale === "ar"
-                      ? `عرض الصورة ${index + 1}`
-                      : `Voir photo ${index + 1}`
+                      ? `${isVideo ? "عرض الفيديو" : "عرض الصورة"} ${index + 1}`
+                      : `${isVideo ? "Voir la vidéo" : "Voir la photo"} ${index + 1}`
                   }
                   aria-pressed={isActive}
                   className={cn(
@@ -431,15 +476,22 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
                   )}
                 >
                   <Image
-                    src={img.url}
-                    alt={`${localized.title} - ${index + 1}`}
+                    src={previewSrc}
+                    alt=""
                     fill
                     sizes="(min-width: 640px) 76px, 60px"
-                    unoptimized={!canOptimizeStorefrontImage(img.url)}
+                    unoptimized={!canOptimizeStorefrontImage(previewSrc)}
                     loading="lazy"
                     decoding="async"
                     className="w-full h-full object-cover"
                   />
+                  {isVideo && (
+                    <span className="absolute inset-0 grid place-items-center" aria-hidden="true">
+                      <span className="grid size-8 place-items-center rounded-full bg-[#1A3C34]/85 text-white">
+                        <Play size={15} fill="currentColor" />
+                      </span>
+                    </span>
+                  )}
                 </button>
               );
             })}

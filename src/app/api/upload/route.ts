@@ -5,12 +5,14 @@ import crypto from "crypto";
 import { PublicRequestError, publicBody } from "@/lib/public-request";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { IMAGE_UPLOAD_LIMIT, InvalidImageError, extensionFromMime, validateImageForStorage } from "@/lib/image-compress";
+import { isProductVideoMime, PRODUCT_VIDEO_EXTENSIONS, PRODUCT_VIDEO_MAX_BYTES } from "@/lib/product-media";
 import {
   R2_BUCKET_NAME,
   R2_CACHE_CONTROL,
   deleteFromR2,
   getR2ObjectKey,
   r2Configured,
+  uploadToR2,
 } from "@/lib/r2";
 import {
   ONE_YEAR_CACHE_CONTROL,
@@ -21,12 +23,50 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+async function uploadProductVideo(req: NextRequest) {
+  if (!r2Configured) {
+    return NextResponse.json({ error: "Le stockage vidéo R2 doit être configuré." }, { status: 503 });
+  }
+  const formData = await publicBody(req, PRODUCT_VIDEO_MAX_BYTES + 64 * 1024, (body) => body.formData());
+  const file = formData.get("file");
+  if (!(file instanceof File) || !file.size) {
+    return NextResponse.json({ error: "Aucune vidéo reçue." }, { status: 400 });
+  }
+  if (file.size > PRODUCT_VIDEO_MAX_BYTES) {
+    return NextResponse.json({ error: "La vidéo dépasse la taille maximale de 20 Mo." }, { status: 413 });
+  }
+
+  const contentType = file.type;
+  if (!isProductVideoMime(contentType)) {
+    return NextResponse.json({ error: "Formats vidéo acceptés : MP4 et WebM." }, { status: 415 });
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const matchesContainer = contentType === "video/mp4"
+    ? buffer.length >= 16 && buffer.toString("ascii", 4, 8) === "ftyp"
+      && !["avif", "avis", "heic", "heix", "mif1", "msf1", "M4A "].includes(buffer.toString("ascii", 8, 12))
+    : buffer.length >= 8 && buffer.readUInt32BE(0) === 0x1a45dfa3
+      && buffer.subarray(4, 256).includes(Buffer.from([0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d]));
+  if (!matchesContainer) {
+    return NextResponse.json({ error: "Le contenu de la vidéo ne correspond pas au format annoncé." }, { status: 415 });
+  }
+
+  const key = `products/videos/${crypto.randomUUID()}.${PRODUCT_VIDEO_EXTENSIONS[contentType]}`;
+  const url = await uploadToR2({ buffer, key, contentType, signal: req.signal });
+  return NextResponse.json({ success: true, url, storage: "r2", contentType, size: file.size });
+}
+
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.authorized) return auth.response;
 
   try {
     const url = new URL(req.url);
+    if (url.searchParams.get("media") === "video") {
+      if (!auth.isSuperAdmin && !auth.permissions.products.edit) {
+        return NextResponse.json({ error: "Permission insuffisante pour modifier les produits." }, { status: 403 });
+      }
+      return await uploadProductVideo(req);
+    }
     const folderParam = url.searchParams.get("folder");
     const targetParam = url.searchParams.get("target");
     const strictR2 = targetParam === "r2";

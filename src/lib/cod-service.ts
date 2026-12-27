@@ -6,6 +6,7 @@ import { isLegacyBundleLine } from "@/lib/legacy-order-items";
 import type { WhatsAppLocale, WhatsAppStatus } from "@/lib/whatsapp-types";
 import type { OrderConfirmationStatus, OrderRiskLevel } from "@/lib/order-confirmation";
 import type { ProductPageContent } from "@/lib/product-page-content";
+import { getLegacyProductImages, getProductGalleryMedia, type ProductMediaItem } from "@/lib/product-media";
 
 export interface CODOrderItem {
   variantId?: string;
@@ -209,6 +210,7 @@ export function normalizeProductImages(
         image_url?: unknown;
         imageUrl?: unknown;
         image?: unknown;
+        media?: unknown;
       }
     | null
     | undefined,
@@ -216,44 +218,10 @@ export function normalizeProductImages(
 ): string[] {
   if (!input || typeof input !== "object") return [];
 
-  const collected: string[] = [];
-  const pushUrl = (raw: unknown) => {
-    if (typeof raw !== "string") return;
-    const trimmed = raw.trim();
-    if (!trimmed || collected.includes(trimmed)) return;
-    collected.push(trimmed);
-  };
-
-  if (Array.isArray(input.images)) {
-    for (const entry of input.images) {
-      if (typeof entry === "string") {
-        pushUrl(entry);
-      } else if (entry && typeof entry === "object") {
-        const maybeObj = entry as { url?: unknown; node?: { url?: unknown } };
-        pushUrl(maybeObj.url ?? maybeObj.node?.url);
-      }
-    }
-  } else if (typeof input.images === "string") {
-    const rawStr = input.images.trim();
-    if (rawStr.startsWith("[")) {
-      try {
-        const parsed = JSON.parse(rawStr);
-        if (Array.isArray(parsed)) {
-          for (const entry of parsed) pushUrl(entry);
-        }
-      } catch {
-        pushUrl(rawStr);
-      }
-    } else {
-      pushUrl(rawStr);
-    }
-  }
-
-  pushUrl(input.image_url);
-  pushUrl(input.imageUrl);
-  pushUrl(input.image);
-
-  return collected.slice(0, maxCount);
+  const images = Array.isArray(input.media)
+    ? getProductGalleryMedia(input).flatMap((item) => item.type === "image" ? [item.url] : [])
+    : getLegacyProductImages(input);
+  return [...new Set(images)].slice(0, maxCount);
 }
 
 /**
@@ -395,6 +363,7 @@ export interface AdminProduct {
   sku?: string;
   reference?: string;
   images: string[];
+  media?: ProductMediaItem[];
   image?: string;
   image_url?: string;
   description: string;

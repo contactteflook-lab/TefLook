@@ -2,6 +2,7 @@ import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import { unstable_cache, revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_PILLAR_CATEGORIES, normalizeProductAgeRanges, normalizeProductCategoryIds, normalizeProductCategorySlugs, normalizeProductImages, type AdminCategory, type AdminProduct } from "@/lib/cod-service";
+import { getProductGalleryMedia, MAX_PRODUCT_MEDIA } from "@/lib/product-media";
 import { normalizeProductPageContent } from "@/lib/product-page-content";
 import { mapDbRowToAdminCategory } from "@/lib/categories-service";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
@@ -97,7 +98,7 @@ function parseStringArray(raw: unknown): string[] {
 }
 
 function mapLeanRowToAdminProduct(row: Record<string, any>): AdminProduct {
-  const images = normalizeProductImages(row);
+  const images = normalizeProductImages(row, Array.isArray(row.media) ? MAX_PRODUCT_MEDIA : undefined);
   const id = String(row.id);
   const title = row.title || row.name || "Produit TefLook";
   const priceMad = Number(row.price_mad ?? row.price ?? row.priceMad ?? 0);
@@ -156,6 +157,7 @@ function mapLeanRowToAdminProduct(row: Record<string, any>): AdminProduct {
       row.sku ||
       `Référence ${id.replace(/[^0-9]/g, "").slice(-5) || "67907"}`,
     images,
+    media: Array.isArray(row.media) ? getProductGalleryMedia(row) : undefined,
     description: row.description || "",
     material: row.material,
     origin: row.origin,
@@ -178,15 +180,24 @@ export const getCachedPublicProductsData = unstable_cache(
 
     let prodRes = await client
       .from("products")
-      .select(LEAN_PRODUCT_COLUMNS)
+      .select(`${LEAN_PRODUCT_COLUMNS}, media`)
       .neq("is_active", false)
       .order("created_at", { ascending: false });
 
     if (prodRes.error && (prodRes.error.code === "42703" || prodRes.error.code === "PGRST204")) {
       prodRes = (await client
         .from("products")
-        .select(LEAN_PRODUCT_COLUMNS_FALLBACK)
+        .select(`${LEAN_PRODUCT_COLUMNS_FALLBACK}, media`)
         .order("created_at", { ascending: false })) as typeof prodRes;
+    }
+
+    if (prodRes.error && (prodRes.error.code === "42703" || prodRes.error.code === "PGRST204")) {
+      prodRes = (await client.from("products").select(LEAN_PRODUCT_COLUMNS)
+        .neq("is_active", false).order("created_at", { ascending: false })) as typeof prodRes;
+      if (prodRes.error && (prodRes.error.code === "42703" || prodRes.error.code === "PGRST204")) {
+        prodRes = (await client.from("products").select(LEAN_PRODUCT_COLUMNS_FALLBACK)
+          .order("created_at", { ascending: false })) as typeof prodRes;
+      }
     }
 
     if (prodRes.error || !Array.isArray(prodRes.data)) {
@@ -244,7 +255,7 @@ export const getCachedPublicProductsData = unstable_cache(
         };
       });
   },
-  ["public-products-v1"],
+  ["public-products-v2"],
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.products, CACHE_TAGS.reviews],

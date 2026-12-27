@@ -6,6 +6,7 @@ import {
   normalizeProductCategorySlugs,
   normalizeProductImages,
 } from "./cod-service";
+import { getProductGalleryMedia, MAX_PRODUCT_MEDIA, PRODUCT_IMAGE_PLACEHOLDER, type ProductMediaItem } from "./product-media";
 import {
   matchesProductCategory,
   resolveChildStoreCategory,
@@ -80,6 +81,7 @@ export interface ShopifyProduct {
   pageContent?: ProductPageContent;
   showStockBadge?: boolean;
   whatsappOrderEnabled?: boolean;
+  media?: ProductMediaItem[];
   images: {
     edges: { node: ShopifyImage }[];
   };
@@ -126,10 +128,11 @@ export function mapItemToShopifyProduct(item: any): ShopifyProduct {
   }
   const category = resolvedCategories[0] || fallbackCategory;
 
-  const rawImages = normalizeProductImages(item);
+  const media = Array.isArray(item.media) ? getProductGalleryMedia(item) : undefined;
+  const rawImages = normalizeProductImages(item, media ? MAX_PRODUCT_MEDIA : undefined);
 
   const finalImages: string[] =
-    rawImages.length > 0 ? rawImages : ["/images/Untitled Design.png"];
+    rawImages.length > 0 ? rawImages : [PRODUCT_IMAGE_PLACEHOLDER];
 
   const compareAtAmount = item.oldPriceMad ? Number(item.oldPriceMad).toFixed(2) : undefined;
   const trAr = PRODUCT_TRANSLATIONS_AR[item.id];
@@ -199,6 +202,7 @@ export function mapItemToShopifyProduct(item: any): ShopifyProduct {
         ...(item.features || []),
       ].filter(Boolean))
     ),
+    media,
     images: {
       edges: finalImages.map((url: string) => ({
         node: {
@@ -295,19 +299,23 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_IkjoHS4mwYG9qEXkBWy8Xg_jw3TI_AF";
       const { createClient } = await import("@supabase/supabase-js");
       const supabase = createClient(supabaseUrl, supabaseAnonKey);
-      const [productsRes, reviewsRes] = await Promise.all([
+      const productColumns = "id, handle, title, name, description, price, price_mad, old_price, old_price_mad, category, category_slug, category_name, age_bracket, age_ranges, age_range, skills, features, images, image, sku, reference, material, origin, in_stock, is_active, created_at";
+      const fetchCatalog = (columns: string) =>
         supabase
           .from("products")
-          .select(
-            "id, handle, title, name, description, price, price_mad, old_price, old_price_mad, category, category_slug, category_name, age_bracket, age_ranges, age_range, skills, features, images, image, sku, reference, material, origin, in_stock, is_active, created_at"
-          )
+          .select(columns)
           .neq("is_active", false)
-          .order("created_at", { ascending: false }),
+          .order("created_at", { ascending: false });
+      const [initialProductsRes, reviewsRes] = await Promise.all([
+        fetchCatalog(`${productColumns}, media`),
         supabase
           .from("product_reviews")
           .select("product_id, product_handle, rating, is_active")
           .neq("is_active", false),
       ]);
+      const productsRes = initialProductsRes.error && ["42703", "PGRST204"].includes(initialProductsRes.error.code)
+        ? await fetchCatalog(productColumns)
+        : initialProductsRes;
 
       if (!productsRes.error && productsRes.data) {
         const allReviews: any[] =
@@ -369,6 +377,7 @@ export async function fetchProducts(): Promise<ShopifyProduct[]> {
             sku: row.sku || row.reference || rowId,
             reference: row.reference || row.sku,
             images: normalizeProductImages(row),
+            media: row.media,
             description: row.description || "",
             material: row.material,
             origin: row.origin,

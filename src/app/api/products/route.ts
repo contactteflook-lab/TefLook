@@ -20,7 +20,8 @@ import {
 } from "@/lib/cod-service";
 import { ADMIN_PRODUCTS_PATH } from "@/lib/admin-config";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
-import { ensureStorageUrlsForImages } from "@/lib/storage-images";
+import { ensureStorageUrlsForImages, offloadSingleImageToStorage } from "@/lib/storage-images";
+import { getProductGalleryMedia, MAX_PRODUCT_MEDIA, type ProductMediaItem } from "@/lib/product-media";
 import { cleanupProductContentMedia } from "@/lib/product-content-server";
 import { normalizeProductPageContent } from "@/lib/product-page-content";
 import {
@@ -138,7 +139,7 @@ function getDemoProducts(): AdminProduct[] {
 }
 
 function mapRowToAdminProduct(row: any): AdminProduct {
-  const images = normalizeProductImages(row);
+  const images = normalizeProductImages(row, Array.isArray(row.media) ? MAX_PRODUCT_MEDIA : undefined);
 
   const id = String(row.id);
   const title = row.title || row.name || "Produit TefLook";
@@ -201,6 +202,7 @@ function mapRowToAdminProduct(row: any): AdminProduct {
       row.sku ||
       `Référence ${id.replace(/[^0-9]/g, "").slice(-5) || "67907"}`,
     images,
+    media: Array.isArray(row.media) ? getProductGalleryMedia(row) : undefined,
     description: row.description || "",
     material: row.material,
     origin: row.origin,
@@ -226,19 +228,42 @@ function publicProduct(product: AdminProduct) {
   const {
     id, title, handle, categorySlug, categorySlugs, categoryId, categoryIds,
     categoryName, priceMad, oldPriceMad, inStock, isActive, stockQuantity,
-    ageBracket, ageRanges, ageRange, createdAt, skills, sku, reference, images,
+    ageBracket, ageRanges, ageRange, createdAt, skills, sku, reference, images, media,
     description, material, origin, title_ar, description_ar, categoryName_ar,
     features, rating, reviewsCount, showStockBadge, whatsappOrderEnabled,
   } = product;
   return {
     id, title, handle, categorySlug, categorySlugs, categoryId, categoryIds,
     categoryName, priceMad, oldPriceMad, inStock, isActive, stockQuantity,
-    ageBracket, ageRanges, age_ranges: ageRanges, ageRange, createdAt, skills, sku, reference, images,
+    ageBracket, ageRanges, age_ranges: ageRanges, ageRange, createdAt, skills, sku, reference, images, media,
     description, material, origin, title_ar, description_ar, categoryName_ar,
     features, rating, reviewsCount, pageContent: normalizeProductPageContent(product.pageContent),
     showStockBadge: Boolean(showStockBadge),
     whatsappOrderEnabled: whatsappOrderEnabled !== false,
   };
+}
+
+function parseGallery(raw: unknown): ProductMediaItem[] | undefined {
+  if (!Array.isArray(raw) || raw.length > MAX_PRODUCT_MEDIA) return;
+  const media = getProductGalleryMedia({ media: raw });
+  if (media.length !== raw.length || new Set(media.map(({ url }) => url)).size !== media.length) return;
+  return media.map((item, position) => ({ ...item, position }));
+}
+
+function invalidGalleryResponse() {
+  return NextResponse.json({
+    error: `Galerie invalide. Ajoutez jusqu’à ${MAX_PRODUCT_MEDIA} médias distincts. Les vidéos doivent utiliser une URL HTTPS directe MP4 ou WebM.`,
+  }, { status: 400, headers: NO_STORE_HEADERS });
+}
+
+async function galleryColumns(media: ProductMediaItem[], fileNameHint: string) {
+  const storedMedia = await Promise.all(media.map(async (item) => {
+    if (item.type !== "image" || !/^data:/i.test(item.url)) return item;
+    const { url } = await offloadSingleImageToStorage(item.url, { fileNameHint, folder: "products" });
+    return { ...item, url };
+  }));
+  const images = normalizeProductImages({ media: storedMedia }, MAX_PRODUCT_MEDIA);
+  return { media: storedMedia, images, image: images[0] ?? "", image_url: images[0] ?? "" };
 }
 
 export async function GET(req: NextRequest) {
@@ -453,6 +478,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const media = parseGallery(body.media);
+    if (body.media !== undefined && !media) return invalidGalleryResponse();
+
     const cleanTitle = typeof body.title === "string" ? body.title.trim() : "";
     const parsedPrice = parseNullableNumber(body.priceMad ?? body.price);
     if (!cleanTitle || parsedPrice === null) {
@@ -570,13 +598,16 @@ export async function POST(req: NextRequest) {
         : resolvedNames[0] || categorySlug.replace(/-/g, " ");
     const categoryId = parseNullableUuid(resolvedIds[0] ?? body.category_id ?? body.categoryId);
 
-    const rawImagesList = normalizeProductImages(body);
-    const storageResult = await ensureStorageUrlsForImages(rawImagesList, {
-      fileNameHint: handleSlug,
-      folder: "products",
-    });
-    const imagesList = storageResult.urls;
-    const primaryImage = imagesList[0] || "";
+    let imageColumns: { images: string[]; image: string; image_url: string } | undefined;
+    if (media) {
+      imageColumns = await galleryColumns(media, handleSlug);
+    } else if ([body.images, body.image, body.imageUrl, body.image_url].some((value) => value !== undefined)) {
+      const { urls: images } = await ensureStorageUrlsForImages(normalizeProductImages(body), {
+        fileNameHint: handleSlug,
+        folder: "products",
+      });
+      imageColumns = { images, image: images[0] ?? "", image_url: images[0] ?? "" };
+    }
     const parsedAgeRanges = normalizeProductAgeRanges(body);
     const ageRangesList = parsedAgeRanges.length > 0 ? parsedAgeRanges : [TEFLOOK_TARGET_AGE.fr];
     const primaryAgeBracket = ageRangesList[0] || TEFLOOK_TARGET_AGE.fr;
@@ -608,9 +639,7 @@ export async function POST(req: NextRequest) {
       category_name: categoryName,
       category_id: categoryId,
       category_ids: resolvedIds,
-      image: primaryImage,
-      image_url: primaryImage,
-      images: imagesList,
+      ...imageColumns,
       description: typeof body.description === "string" ? body.description.trim() : "",
       in_stock: inStockBool,
       is_active: isActiveBool,
@@ -760,14 +789,19 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    const galleries = rawItems.map((item) => parseGallery(item?.media));
+    if (rawItems.some((item, index) => item?.media !== undefined && !galleries[index])) return invalidGalleryResponse();
+
     const writeClient = getProductsWriteClient(req);
     const updatedProducts: AdminProduct[] = [];
 
-    for (const item of rawItems) {
+    for (const [index, item] of rawItems.entries()) {
       const id = typeof item?.id === "string" ? item.id.trim() : "";
       if (!id) continue;
 
       const patch: Record<string, unknown> = {};
+      const media = galleries[index];
+      if (media) Object.assign(patch, await galleryColumns(media, id));
       if (typeof item.title === "string" && item.title.trim()) {
         patch.title = item.title.trim();
         patch.name = patch.title;
@@ -870,6 +904,7 @@ export async function PATCH(req: NextRequest) {
           whatsapp_order_enabled: _whatsappOrderEnabled,
           ...compatPatch
         } = patch;
+        delete compatPatch.image_url;
         if (Object.keys(compatPatch).length > 0) {
           const retry = await writeClient
             .from("products")

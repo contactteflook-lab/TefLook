@@ -7,7 +7,7 @@ import {
   requireAdminApiAuth,
 } from "@/lib/admin-auth-server";
 import { ADMIN_UPSELLS_PATH } from "@/lib/admin-config";
-import { normalizeProductImages } from "@/lib/cod-service";
+import { getProductCardCoverImage } from "@/lib/product-media";
 import {
   computeUpsellPricing,
   type StorefrontUpsellOffer,
@@ -90,7 +90,6 @@ function normalizeDiscountType(val: unknown): UpsellDiscountType {
 }
 
 function mapProductSummary(row: Record<string, any>): UpsellOfferedProductSummary {
-  const images = normalizeProductImages(row);
   return {
     id: String(row.id),
     handle: String(row.handle || row.slug || row.id),
@@ -105,7 +104,7 @@ function mapProductSummary(row: Record<string, any>): UpsellOfferedProductSummar
         : row.old_price != null
         ? Number(row.old_price)
         : undefined,
-    imageUrl: images[0] || "",
+    imageUrl: getProductCardCoverImage(row),
     sku: typeof row.sku === "string" ? row.sku : undefined,
     inStock:
       row.is_active !== false &&

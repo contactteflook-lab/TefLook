@@ -28,7 +28,7 @@ import {
   Save,
   Search,
   SlidersHorizontal,
-  Star,
+  Video,
   Tag,
   Trash2,
   Upload,
@@ -46,15 +46,24 @@ import {
 import type { UpsellOffer } from "@/lib/upsells";
 import {
   DEFAULT_PILLAR_CATEGORIES,
-  MAX_PRODUCT_IMAGES,
   PRODUCT_AGE_BRACKETS,
   getAdminCategories,
   getAdminProducts,
   normalizeProductAgeRanges,
   normalizeProductCategorySlugs,
-  normalizeProductImages,
   type AdminProduct,
 } from "@/lib/cod-service";
+import {
+  getProductCardCoverImage,
+  getProductGalleryMedia,
+  isProductImageUrl,
+  isProductVideoMime,
+  isProductVideoUrl,
+  MAX_PRODUCT_MEDIA,
+  parseProductMediaItem,
+  PRODUCT_VIDEO_MAX_BYTES,
+  type ProductMediaItem,
+} from "@/lib/product-media";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
@@ -174,7 +183,7 @@ export default function AdminProductsPage() {
     skills: "",
     features: "",
     sku: "",
-    images: [] as string[],
+    media: [] as ProductMediaItem[],
     description: "",
     description_ar: "",
     inStock: true,
@@ -206,6 +215,7 @@ export default function AdminProductsPage() {
   const [ageError, setAgeError] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [imageInputTab, setImageInputTab] = useState<"upload" | "url">("upload");
+  const [mediaUrlType, setMediaUrlType] = useState<ProductMediaItem["type"]>("image");
   const [pendingImageUrl, setPendingImageUrl] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [isDraggingImages, setIsDraggingImages] = useState(false);
@@ -357,7 +367,7 @@ export default function AdminProductsPage() {
       skills: "",
       features: "",
       sku: "",
-      images: draft?.image ? [draft.image] : [],
+      media: getProductGalleryMedia({ images: draft?.image ? [draft.image] : [] }),
       description: draft?.description || "",
       description_ar: "",
       inStock: !draft,
@@ -371,6 +381,7 @@ export default function AdminProductsPage() {
     setCategoryError(null);
     setPendingImageUrl("");
     setImageInputTab("upload");
+    setMediaUrlType("image");
     setEditorOpen(true);
   }, []);
 
@@ -407,6 +418,7 @@ export default function AdminProductsPage() {
   }
 
   function closeEditor() {
+    if (isUploading) return;
     arabicKbd?.closeKeyboard();
     setEditorOpen(false);
   }
@@ -415,7 +427,7 @@ export default function AdminProductsPage() {
     editorTriggerRef.current = trigger;
     setIsHunterDraft(false);
     setEditingProduct(prod);
-    const existingImages = normalizeProductImages(prod);
+    const existingMedia = getProductGalleryMedia(prod);
     const existingAgeRanges = normalizeProductAgeRanges(prod);
     const rawSlugs = normalizeProductCategorySlugs(prod);
     const resolvedSlugs = Array.from(
@@ -440,7 +452,7 @@ export default function AdminProductsPage() {
       skills: Array.isArray(prod.skills) ? prod.skills.join(", ") : "",
       features: Array.isArray(prod.features) ? prod.features.join(", ") : "",
       sku: prod.sku || prod.reference || "",
-      images: existingImages,
+      media: existingMedia,
       description: prod.description || "",
       description_ar: prod.description_ar || "",
       inStock: prod.inStock,
@@ -457,16 +469,8 @@ export default function AdminProductsPage() {
     setAgeError(null);
     setCategoryError(null);
     setPendingImageUrl("");
-    setImageInputTab(
-      existingImages.some(
-        (url) =>
-          url.startsWith("/uploads/") ||
-          url.includes("/storage/v1/object/public/products/") ||
-          url.includes("/storage/v1/object/public/product-images/")
-      ) || existingImages.length === 0
-        ? "upload"
-        : "url"
-    );
+    setImageInputTab("upload");
+    setMediaUrlType("image");
     setEditorOpen(true);
   }
 
@@ -499,152 +503,118 @@ export default function AdminProductsPage() {
     });
   }
 
-  // Compress and upload multi-file selection or drag-and-drop (up to MAX_PRODUCT_IMAGES)
-  async function processAndUploadImageFiles(rawFiles: File[]) {
-    const imageFiles = rawFiles.filter((file) => file.type.startsWith("image/"));
-    if (imageFiles.length === 0) {
-      if (rawFiles.length > 0) {
-        showToast("Veuillez sélectionner uniquement des fichiers image.", "error");
-      }
-      return;
-    }
-
-    const remainingSlots = MAX_PRODUCT_IMAGES - formData.images.length;
-    if (remainingSlots <= 0) {
-      showToast(`Maximum ${MAX_PRODUCT_IMAGES} images par produit atteint.`, "error");
-      return;
-    }
-
-    const filesToUpload = imageFiles.slice(0, remainingSlots);
-    const hitLimit = imageFiles.length > remainingSlots;
+  async function uploadMediaFiles(files: File[]) {
+    if (isUploading || files.length === 0) return;
+    const remainingSlots = MAX_PRODUCT_MEDIA - formData.media.length;
+    if (remainingSlots <= 0) return;
 
     setIsUploading(true);
     try {
-      // 1. Client-side WebP compression (max 1200px, quality 0.80, target <= 150 KB) -> Cloudflare R2 ONLY
-      const results = await Promise.all(
-        filesToUpload.map(async (rawFile) => {
-          const compressedFile = await compressProductImageToR2WebP(rawFile);
-          const uploadData = new FormData();
-          uploadData.append("file", compressedFile);
-          const res = await adminFetch("/api/upload?folder=products&target=r2", {
-            method: "POST",
-            body: uploadData,
-          });
-          const json = await res.json();
-          if (!res.ok || json.error || !json.url) {
-            throw new Error(json.error || `Échec R2 pour ${rawFile.name}`);
-          }
-          return String(json.url);
-        })
-      );
+      const results = await Promise.allSettled(files.slice(0, remainingSlots).map(async (file) => {
+        const isVideo = isProductVideoMime(file.type);
+        if (!isVideo && !file.type.startsWith("image/")) {
+          throw new Error(`${file.name} · Choisissez une photo ou une vidéo MP4/WebM.`);
+        }
+        if (isVideo && file.size > PRODUCT_VIDEO_MAX_BYTES) {
+          throw new Error(`${file.name} · La vidéo dépasse 20 Mo.`);
+        }
 
-      setFormData((prev) => ({
-        ...prev,
-        images: normalizeProductImages({ images: [...prev.images, ...results] }),
+        const uploadData = new FormData();
+        uploadData.append("file", isVideo ? file : await compressProductImageToR2WebP(file));
+        const endpoint = isVideo ? "/api/upload?media=video" : "/api/upload?folder=products&target=r2";
+        const response = await adminFetch(endpoint, { method: "POST", body: uploadData });
+        const json = await response.json().catch(() => null);
+        const item = parseProductMediaItem({ type: isVideo ? "video" : "image", url: json?.url, position: 0 });
+        if (!response.ok || !item) {
+          throw new Error(json?.error || `Échec de l’envoi de ${file.name}.`);
+        }
+        return item;
       }));
 
-      if (hitLimit) {
-        showToast(
-          `${results.length} image(s) ajoutée(s). La limite de ${MAX_PRODUCT_IMAGES} images est atteinte.`
-        );
+      const uploaded = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      setFormData((prev) => ({
+        ...prev,
+        media: [...prev.media, ...uploaded].map((item, position) => ({ ...item, position })),
+      }));
+
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) {
+        showToast(failure.reason instanceof Error ? failure.reason.message : "Impossible d’envoyer un média.", "error");
       } else {
-        showToast(
-          results.length > 1
-            ? `${results.length} images importées !`
-            : "Image importée !"
-        );
+        showToast(files.length > remainingSlots
+          ? `${uploaded.length} média(s) ajouté(s). Limite de ${MAX_PRODUCT_MEDIA} atteinte.`
+          : `${uploaded.length} média(s) ajouté(s).`);
       }
-    } catch (err) {
-      console.error(err);
-      showToast(
-        err instanceof Error
-          ? err.message
-          : "Impossible d’envoyer l’image. Réessayez.",
-        "error"
-      );
     } finally {
       setIsUploading(false);
     }
   }
 
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const selectedFiles = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (selectedFiles.length === 0) return;
-    await processAndUploadImageFiles(selectedFiles);
+  async function handleFileUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    await uploadMediaFiles(files);
   }
 
-  async function handleImageDrop(e: React.DragEvent<HTMLButtonElement>) {
-    e.preventDefault();
-    e.stopPropagation();
+  async function handleMediaDrop(event: React.DragEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
     setIsDraggingImages(false);
-    if (isUploading || formData.images.length >= MAX_PRODUCT_IMAGES) return;
-    const droppedFiles = Array.from(e.dataTransfer.files || []);
-    if (droppedFiles.length === 0) return;
-    await processAndUploadImageFiles(droppedFiles);
+    await uploadMediaFiles(Array.from(event.dataTransfer.files || []));
   }
 
-  function handleAddImageUrl() {
-    const trimmed = pendingImageUrl.trim();
-    if (!trimmed) return;
-
-    if (trimmed.toLowerCase().startsWith("data:image/")) {
-      showToast(
-        "Cette adresse d’image est incompatible. Ajoutez l’image depuis l’onglet Importer.",
-        "error"
-      );
+  function galleryWithPendingUrl() {
+    const url = pendingImageUrl.trim();
+    if (!url) return formData.media;
+    if (formData.media.length >= MAX_PRODUCT_MEDIA) {
+      showToast(`Maximum ${MAX_PRODUCT_MEDIA} médias par produit.`, "error");
       return;
     }
-
-    if (formData.images.length >= MAX_PRODUCT_IMAGES) {
-      showToast(`Maximum ${MAX_PRODUCT_IMAGES} images par produit atteint.`, "error");
+    if (mediaUrlType === "video" && !isProductVideoUrl(url)) {
+      showToast("Saisissez une URL HTTPS directe vers un fichier MP4 ou WebM.", "error");
       return;
     }
-
-    if (formData.images.includes(trimmed)) {
-      showToast("Cette image est déjà dans la galerie du produit.", "error");
+    if (mediaUrlType === "image" && (!isProductImageUrl(url) || !/^(?:https:\/\/|\/)/i.test(url))) {
+      showToast("Saisissez une URL HTTPS de photo ou un chemin local.", "error");
       return;
     }
+    if (formData.media.some((item) => item.url === url)) {
+      showToast("Ce média est déjà dans la galerie.", "error");
+      return;
+    }
+    return [...formData.media, { type: mediaUrlType, url, position: formData.media.length } satisfies ProductMediaItem];
+  }
 
-    setFormData((prev) => ({
-      ...prev,
-      images: normalizeProductImages({ images: [...prev.images, trimmed] }),
-    }));
+  function handleAddMediaUrl() {
+    const media = galleryWithPendingUrl();
+    if (!media) return;
+    setFormData((prev) => ({ ...prev, media }));
     setPendingImageUrl("");
   }
 
-  function handleMoveImage(index: number, delta: -1 | 1) {
+  function handleMoveMedia(index: number, delta: -1 | 1) {
     const targetIndex = index + delta;
-    if (targetIndex < 0 || targetIndex >= formData.images.length) return;
     setFormData((prev) => {
-      const next = [...prev.images];
+      if (targetIndex < 0 || targetIndex >= prev.media.length) return prev;
+      const next = [...prev.media];
       const [moved] = next.splice(index, 1);
       next.splice(targetIndex, 0, moved);
-      return { ...prev, images: next };
+      return { ...prev, media: next.map((item, position) => ({ ...item, position })) };
     });
   }
 
-  function handleMakePrimaryImage(index: number) {
-    if (index <= 0 || index >= formData.images.length) return;
-    setFormData((prev) => {
-      const next = [...prev.images];
-      const [selected] = next.splice(index, 1);
-      next.unshift(selected);
-      return { ...prev, images: next };
-    });
-  }
-
-  function handleRemoveImage(index: number) {
-    const removedUrl = formData.images[index];
+  function handleRemoveMedia(index: number) {
     setFormData((prev) => ({
       ...prev,
-      images: prev.images.filter((_, i) => i !== index),
+      media: prev.media.filter((_, i) => i !== index).map((item, position) => ({ ...item, position })),
     }));
-    if (removedUrl) {
-      void adminFetch(`/api/upload?url=${encodeURIComponent(removedUrl)}`, {
-        method: "DELETE",
-      }).catch(() => {});
-    }
+  }
+
+  function handlePosterChange(index: number, posterUrl: string) {
+    setFormData((prev) => ({
+      ...prev,
+      media: prev.media.map((item, i) => i === index && item.type === "video" ? { ...item, posterUrl } : item),
+    }));
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -688,11 +658,13 @@ export default function AdminProductsPage() {
 
     const stockQty = Math.max(0, Math.round(Number(formData.stockQuantity || 0)));
 
-    const finalImages = normalizeProductImages({
-      images: pendingImageUrl.trim()
-        ? [...formData.images, pendingImageUrl.trim()]
-        : formData.images,
-    });
+    const finalMedia = galleryWithPendingUrl();
+    if (!finalMedia) return;
+    const invalidPoster = finalMedia.some((item) => item.type === "video" && !parseProductMediaItem(item));
+    if (invalidPoster) {
+      showToast("Vérifiez l’URL du poster vidéo. Ce champ est facultatif.", "error");
+      return;
+    }
 
     const selectedAgeRanges = formData.ageRanges;
     const primaryAgeBracket = selectedAgeRanges[0] || TEFLOOK_TARGET_AGE.fr;
@@ -729,7 +701,7 @@ export default function AdminProductsPage() {
         editingProduct && formData.sku === (editingProduct.sku || editingProduct.reference || "")
           ? editingProduct.reference
           : formData.sku.trim() ? `Référence ${formData.sku.trim()}` : undefined,
-      images: finalImages,
+      media: finalMedia,
       description: formData.description.trim(),
       description_ar: formData.description_ar.trim() || undefined,
       inStock: formData.inStock && stockQty > 0,
@@ -1252,7 +1224,7 @@ export default function AdminProductsPage() {
                   className="group block h-full w-full overflow-hidden rounded-xl max-md:rounded-2xl border border-border bg-card text-left text-foreground shadow-xs transition-colors hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <span className="relative block aspect-square overflow-hidden rounded-t-xl bg-muted">
-                    <ProductImage src={normalizeProductImages(prod)[0]} />
+                    <ProductImage src={getProductCardCoverImage(prod)} />
                     {prod.isActive === false && (
                       <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
                         <EyeOff size={13} aria-hidden="true" /> Masqué
@@ -1308,41 +1280,57 @@ export default function AdminProductsPage() {
               <fieldset disabled={!canEditProducts || isSavingProduct} className="min-w-0 space-y-6">
                 <ProductSection title="Médias" icon={ImageIcon}>
                   <div className="space-y-3 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm text-muted-foreground">{formData.images.length} / {MAX_PRODUCT_IMAGES} photos</p>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold">Ordre galerie (vidéo possible en #1)</p>
+                        <p className="text-muted-foreground">Couverture Home Page : 1re image automatique</p>
+                        <p className="text-muted-foreground">{formData.media.length} / {MAX_PRODUCT_MEDIA} médias</p>
+                      </div>
                       {canEditProducts && (
                         <button
                           type="button"
                           aria-expanded={imageInputTab === "url"}
-                          aria-controls="product-image-url"
+                          aria-controls="product-media-url"
                           onClick={() => setImageInputTab(imageInputTab === "url" ? "upload" : "url")}
                           className={productActionClass}
+                          disabled={isUploading}
                         >
                           <LinkIcon size={16} /> Ajouter par URL
                         </button>
                       )}
                     </div>
-                    <div id="product-image-url" hidden={imageInputTab !== "url" || !canEditProducts}>
-                      <div className="flex items-center gap-2">
+                    <div id="product-media-url" hidden={imageInputTab !== "url" || !canEditProducts}>
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                        <select
+                          aria-label="Type de média à ajouter"
+                          value={mediaUrlType}
+                          onChange={(event) => setMediaUrlType(event.target.value === "video" ? "video" : "image")}
+                          disabled={isUploading}
+                          className={productInputClass + " col-span-2 h-11 sm:col-span-1"}
+                        >
+                          <option value="image">Photo</option>
+                          <option value="video">Vidéo MP4 / WebM</option>
+                        </select>
                         <input
-                          type="url"
-                          aria-label="URL de la photo"
+                          type="text"
+                          inputMode="url"
+                          aria-label="URL de la photo ou de la vidéo"
                           value={pendingImageUrl}
                           onChange={(event) => setPendingImageUrl(event.target.value)}
                           onKeyDown={(event) => {
                             if (event.key === "Enter") {
                               event.preventDefault();
-                              handleAddImageUrl();
+                              handleAddMediaUrl();
                             }
                           }}
-                          placeholder="https://… ou /uploads/…"
-                          disabled={imageInputTab !== "url" || formData.images.length >= MAX_PRODUCT_IMAGES}
+                          placeholder="https://…"
+                          disabled={imageInputTab !== "url" || isUploading || formData.media.length >= MAX_PRODUCT_MEDIA}
                           className={productInputClass + " h-11"}
                         />
                         <button
                           type="button"
-                          onClick={handleAddImageUrl}
-                          disabled={!pendingImageUrl.trim() || formData.images.length >= MAX_PRODUCT_IMAGES}
+                          onClick={handleAddMediaUrl}
+                          disabled={!pendingImageUrl.trim() || isUploading || formData.media.length >= MAX_PRODUCT_MEDIA}
                           className={productPrimaryActionClass + " shrink-0"}
                         >
                           Ajouter
@@ -1351,36 +1339,59 @@ export default function AdminProductsPage() {
                     </div>
 
                     {canEditProducts && (
-                      <input type="file" ref={fileInputRef} multiple accept="image/*" onChange={handleFileUpload} className="hidden" />
+                      <input type="file" ref={fileInputRef} multiple accept="image/*,video/mp4,video/webm" onChange={handleFileUpload} className="hidden" />
                     )}
                     <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
-                      {formData.images.map((url, index) => (
-                        <div key={url} className="min-w-0 overflow-hidden rounded-xl border border-border">
-                          <div className="relative aspect-square bg-muted">
-                            <ProductImage src={url} alt={"Photo " + (index + 1)} />
-                            {index === 0 && (
-                              <span className="absolute top-2 left-2 rounded-md bg-card px-2 py-1 text-xs font-medium text-foreground">Principale</span>
+                      {formData.media.map((item, index) => {
+                        const isVideo = item.type === "video";
+                        const isCover = index === formData.media.findIndex((entry) => entry.type === "image");
+                        const poster = isVideo ? parseProductMediaItem(item) : undefined;
+                        return (
+                          <div key={item.url} className="min-w-0 overflow-hidden rounded-xl border border-border">
+                            <div className="relative aspect-square bg-muted">
+                              <ProductImage
+                                src={isVideo ? (poster?.type === "video" && poster.posterUrl) || getProductCardCoverImage({ media: formData.media }) : item.url}
+                                alt={isVideo ? "" : `Photo ${index + 1}`}
+                              />
+                              <span className="absolute start-2 top-2 rounded-md bg-card px-2 py-1 text-xs font-medium text-foreground">
+                                {index + 1}. {isVideo ? "Vidéo" : isCover ? "Couverture" : "Photo"}
+                              </span>
+                              {isVideo && (
+                                <a href={item.url} target="_blank" rel="noreferrer" aria-label={`Ouvrir la vidéo ${index + 1}`} className="absolute bottom-2 end-2 rounded-md bg-card p-2 text-foreground">
+                                  <Video size={18} />
+                                </a>
+                              )}
+                            </div>
+                            {canEditProducts && (
+                              <>
+                                {isVideo && (
+                                  <input
+                                    type="text"
+                                    inputMode="url"
+                                    value={item.posterUrl ?? ""}
+                                    onChange={(event) => handlePosterChange(index, event.target.value)}
+                                    aria-label={`URL du poster de la vidéo ${index + 1}`}
+                                    placeholder="URL du poster (facultatif)"
+                                    className={productInputClass + " h-10 rounded-none text-xs"}
+                                  />
+                                )}
+                                <div className="grid grid-cols-3 gap-px border-t border-border bg-border">
+                                  <button type="button" aria-label="Déplacer avant" title="Déplacer avant" disabled={isUploading || index === 0} onClick={() => handleMoveMedia(index, -1)} className={imageActionClass}>
+                                    <ArrowLeft size={15} />
+                                  </button>
+                                  <button type="button" aria-label="Déplacer après" title="Déplacer après" disabled={isUploading || index === formData.media.length - 1} onClick={() => handleMoveMedia(index, 1)} className={imageActionClass}>
+                                    <ArrowRight size={15} />
+                                  </button>
+                                  <button type="button" aria-label="Retirer ce média" title="Retirer ce média" disabled={isUploading} onClick={() => handleRemoveMedia(index)} className={imageActionClass + " text-destructive"}>
+                                    <Trash2 size={15} />
+                                  </button>
+                                </div>
+                              </>
                             )}
                           </div>
-                          {canEditProducts && (
-                            <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4">
-                              <button type="button" aria-label="Déplacer à gauche" title="Déplacer à gauche" disabled={index === 0} onClick={() => handleMoveImage(index, -1)} className={imageActionClass}>
-                                <ArrowLeft size={15} />
-                              </button>
-                              <button type="button" aria-label="Déplacer à droite" title="Déplacer à droite" disabled={index === formData.images.length - 1} onClick={() => handleMoveImage(index, 1)} className={imageActionClass}>
-                                <ArrowRight size={15} />
-                              </button>
-                              <button type="button" aria-label="Définir comme photo principale" title="Définir comme photo principale" disabled={index === 0} onClick={() => handleMakePrimaryImage(index)} className={imageActionClass}>
-                                <Star size={15} />
-                              </button>
-                              <button type="button" aria-label="Supprimer cette photo" title="Supprimer cette photo" onClick={() => handleRemoveImage(index)} className={imageActionClass + " text-destructive"}>
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      {canEditProducts && formData.images.length < MAX_PRODUCT_IMAGES && (
+                        );
+                      })}
+                      {canEditProducts && formData.media.length < MAX_PRODUCT_MEDIA && (
                         <button
                           type="button"
                           disabled={isUploading}
@@ -1390,16 +1401,17 @@ export default function AdminProductsPage() {
                             if (!isUploading) setIsDraggingImages(true);
                           }}
                           onDragLeave={() => setIsDraggingImages(false)}
-                          onDrop={handleImageDrop}
+                          onDrop={handleMediaDrop}
                           className={"flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-2 text-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring " + (isDraggingImages ? "border-primary bg-muted" : "border-input bg-background hover:bg-muted")}
                         >
                           {isUploading ? <LoaderCircle size={21} className="animate-spin" /> : <Upload size={21} />}
-                          <span>{isUploading ? "Envoi des images…" : isDraggingImages ? "Déposez vos photos" : "Ajouter une photo"}</span>
+                          <span>{isUploading ? "Envoi des médias…" : isDraggingImages ? "Déposez vos médias" : "Ajouter des photos ou vidéos"}</span>
+                          <span className="text-xs font-normal text-muted-foreground">Vidéos MP4 ou WebM · 20 Mo max.</span>
                         </button>
                       )}
                     </div>
-                    {!canEditProducts && formData.images.length === 0 && (
-                      <p className="text-sm text-muted-foreground">Aucune photo</p>
+                    {!canEditProducts && formData.media.length === 0 && (
+                      <p className="text-sm text-muted-foreground">Aucun média</p>
                     )}
                   </div>
                 </ProductSection>
