@@ -80,11 +80,12 @@ export function Header({
   const router = useRouter();
   const pathname = usePathname();
   const guideSearch = pathname === "/guides" || pathname.startsWith("/guides/");
+  const suggestionKind = guideSearch ? "guide" : "product";
   const { direction, locale, t, isMounted } = useTefLookLanguage();
   const { items, hasHydrated } = useCartStore();
 
   const [isSearchOpen, setIsSearchOpen] = useState(defaultSearchOpen);
-  const [suggestions, setSuggestions] = useState<SearchSuggestion[] | null>(null);
+  const [suggestionsByKind, setSuggestionsByKind] = useState<Partial<Record<SearchSuggestion["kind"], SearchSuggestion[]>>>({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
@@ -95,18 +96,24 @@ export function Header({
 
   const currentQuery = searchTerm !== undefined ? searchTerm : internalQuery;
   const showSuggestions = isSearchOpen && !currentQuery.trim();
+  const suggestions = suggestionsByKind[suggestionKind];
   const isAr = isMounted && locale === "ar";
   const count = isMounted && hasHydrated ? items.reduce((total, item) => total + item.quantity, 0) : 0;
 
   useEffect(() => {
-    if (!showSuggestions || suggestions !== null) return;
+    if (!showSuggestions || suggestions) return;
     const controller = new AbortController();
-    fetch("/api/search/trends", { signal: controller.signal })
-      .then(async (response) => response.ok ? response.json() as Promise<SearchSuggestion[]> : [])
-      .then(setSuggestions)
-      .catch(() => { if (!controller.signal.aborted) setSuggestions([]); });
+    fetch(`/api/search/trends?kind=${suggestionKind}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const entries = await response.json() as SearchSuggestion[];
+        if (!controller.signal.aborted) {
+          setSuggestionsByKind((previous) => ({ ...previous, [suggestionKind]: entries }));
+        }
+      })
+      .catch(() => { /* Retry the next time search opens. */ });
     return () => controller.abort();
-  }, [showSuggestions, suggestions]);
+  }, [showSuggestions, suggestionKind, suggestions]);
 
   useEffect(() => {
     void useCartStore.persist.rehydrate();
@@ -453,28 +460,20 @@ export function Header({
                 <HeaderCloseIcon />
               </button>
             </form>
-            {showSuggestions && Boolean(suggestions?.length) && (
-              <div dir={direction} className="mt-2 grid max-h-[45dvh] gap-3 overflow-y-auto rounded-xl border border-[#4C8F8B]/25 bg-white p-3 sm:grid-cols-2">
-                {(guideSearch ? ["guide", "product"] : ["product", "guide"]).map((kind) => {
-                  const entries = suggestions?.filter((entry) => entry.kind === kind) ?? [];
-                  if (!entries.length) return null;
-                  const label = kind === "guide" ? (isAr ? "مقالات مقترحة" : "Guides recommandés")
-                    : (isAr ? "منتجات مقترحة" : "Produits recommandés");
-                  return (
-                    <div key={kind}>
-                      <p className="px-2 text-xs font-bold text-[#2E6F65]">{label}</p>
-                      <ul className="mt-1">
-                        {entries.map(({ href, title, titleAr }) => (
-                          <li key={href}>
-                            <Link href={isAr && kind === "product" ? href + "/ar" : href} onClick={handleCloseSearch} className="block rounded-md px-2 py-1.5 text-sm hover:bg-[#4C8F8B]/10 hover:underline">
-                              {isAr ? titleAr || title : title}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  );
-                })}
+            {showSuggestions && suggestions && suggestions.length > 0 && (
+              <div dir={direction} className="mt-2 max-h-[45dvh] overflow-y-auto rounded-xl border border-[#4C8F8B]/25 bg-white p-3">
+                <p className="px-2 text-xs font-bold text-[#2E6F65]">
+                  {guideSearch ? (isAr ? "مقالات رائجة" : "Guides populaires") : (isAr ? "منتجات رائجة" : "Produits populaires")}
+                </p>
+                <ul className="mt-1">
+                  {suggestions.map(({ href, title, titleAr }) => (
+                    <li key={href}>
+                      <Link href={isAr && !guideSearch ? href + "/ar" : href} onClick={handleCloseSearch} className="block rounded-md px-2 py-1.5 text-sm hover:bg-[#4C8F8B]/10 hover:underline">
+                        {isAr ? titleAr || title : title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

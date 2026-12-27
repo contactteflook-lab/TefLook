@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
 import { sendAdminPushNotification } from "@/lib/admin-push-server";
-import { getReviewImages } from "@/lib/reviews-service";
+import { getReviewImages, isReviewEmail } from "@/lib/reviews-service";
 import {
   withReviewProjection,
   getSupabaseAdmin,
@@ -152,7 +152,8 @@ export async function POST(req: NextRequest) {
 
       imageFiles = reviewImageFiles(formData);
 
-      reviewEmail = String(formData.get("email") ?? "").trim();
+      const email = formData.get("email");
+      reviewEmail = typeof email === "string" ? email.trim() : "";
       const existingUrl = formData.get("imageUrl");
       imageUrls = normalizeUrlList(formData.getAll("imageUrls"), existingUrl);
     } else {
@@ -183,10 +184,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (reviewEmail && (reviewEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reviewEmail))) {
-      throw new PublicRequestError(400, "Vérifiez votre adresse e-mail.", "تحقّق من بريدك الإلكتروني.");
-    }
-
     const adminSubmission = req.nextUrl.searchParams.get("admin") === "true";
     const crossSite = req.headers.get("sec-fetch-site") === "cross-site";
     const elevated = (adminSubmission || requestedVerified != null || requestedActive != null) && !crossSite
@@ -195,6 +192,9 @@ export async function POST(req: NextRequest) {
     if (adminSubmission && !canModerate) {
       if (elevated && !elevated.authorized) return elevated.response;
       return NextResponse.json({ error: "Permissions insuffisantes pour ajouter un avis." }, { status: 403 });
+    }
+    if ((!canModerate || reviewEmail) && !isReviewEmail(reviewEmail)) {
+      throw new PublicRequestError(400, "Saisissez une adresse e-mail valide.", "أدخل عنوان بريد إلكتروني صالحًا.");
     }
     const isVerified = Boolean(canModerate && (requestedVerified === true || requestedVerified === "true"));
     const isActive = !(canModerate && (requestedActive === false || requestedActive === "false"));

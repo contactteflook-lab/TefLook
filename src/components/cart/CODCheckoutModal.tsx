@@ -1071,7 +1071,7 @@ export function CODCheckoutModal({
             <Button
               type="submit"
               disabled={isSubmitting || checkoutItems.length === 0}
-              className="h-auto bg-[#F67D56] hover:bg-[#e56c45] text-[#102820] font-bold py-4 px-6 rounded-xl shadow-md transition-all w-full flex items-center justify-center gap-2.5 text-sm sm:text-base cursor-pointer disabled:opacity-50"
+              className="h-auto bg-[#F67D56] hover:bg-[#e56c45] text-[#FFFFFF] font-bold py-4 px-6 rounded-xl shadow-md transition-all w-full flex items-center justify-center gap-2.5 text-sm sm:text-base cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
                 <LoaderCircle className="animate-spin size-5" />

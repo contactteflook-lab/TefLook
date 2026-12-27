@@ -17,24 +17,21 @@ const recentReads = unstable_cache(async () => {
   return [];
 }, ["storefront-search-trends"], { revalidate: 300 });
 
-const suggestions = unstable_cache(async () => {
-  const [reads, products] = await Promise.all([
-    recentReads(),
-    getCachedPublicProductsData().catch(() => []),
-  ]);
-  const guides = await getGuideSearchSuggestions(reads.map(({ path }) => path)).catch(() => []);
-  const scores = new Map(reads.map(({ path, reads }) => [path, Number(reads)]));
-  const rank = (items: SearchSuggestion[]) => items
-    .sort((a, b) => (scores.get(b.href) ?? 0) - (scores.get(a.href) ?? 0))
-    .slice(0, 4);
-  return [
-    ...rank(products.map((product) => ({
+const suggestions = unstable_cache(async (kind: SearchSuggestion["kind"]) => {
+  const reads = await recentReads();
+  const entries: SearchSuggestion[] = kind === "guide"
+    ? await getGuideSearchSuggestions(reads.map(({ path }) => path)).catch(() => [])
+    : (await getCachedPublicProductsData().catch(() => [])).map((product) => ({
       kind: "product", href: productPath(product.handle), title: product.title, titleAr: product.title_ar,
-    }))),
-    ...rank(guides),
-  ];
+    }));
+  const scores = new Map(reads.map(({ path, reads }) => [path, Number(reads)]));
+  // Entries are already ordered by date for the fallback and equal scores.
+  return entries
+    .sort((a, b) => (scores.get(b.href) ?? 0) - (scores.get(a.href) ?? 0))
+    .slice(0, 3);
 }, ["storefront-search-suggestions"], { revalidate: 300, tags: [CACHE_TAGS.products] });
 
-export async function GET() {
-  return NextResponse.json(await suggestions(), { headers: { "Cache-Control": "public, max-age=60" } });
+export async function GET(request: Request) {
+  const kind = new URL(request.url).searchParams.get("kind") === "guide" ? "guide" : "product";
+  return NextResponse.json(await suggestions(kind), { headers: { "Cache-Control": "public, max-age=60" } });
 }

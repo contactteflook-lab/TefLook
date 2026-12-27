@@ -4,6 +4,10 @@ export const MAX_REVIEW_IMAGES = 3;
 export const REVIEW_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_REVIEW_IMAGE_BYTES = 5 * 1024 * 1024;
 
+export function isReviewEmail(email: string) {
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 export interface ProductReview {
   id: string;
   product_id: string;
@@ -224,7 +228,7 @@ export async function fetchReviewsByProduct(
 export async function submitProductReview(payload: {
   productId: string;
   productHandle?: string;
-  email?: string;
+  email: string;
   authorName: string;
   authorRole?: string;
   rating: number;
@@ -233,7 +237,7 @@ export async function submitProductReview(payload: {
   imageFile?: File | null;
   imageUrls?: string[];
   imageUrl?: string;
-}): Promise<{
+}, locale: "fr" | "ar"): Promise<{
   success: boolean;
   review?: ProductReview;
   editToken?: string;
@@ -253,7 +257,7 @@ export async function submitProductReview(payload: {
       formData.append("productId", payload.productId);
       if (payload.productHandle) formData.append("productHandle", payload.productHandle);
       formData.append("authorName", payload.authorName);
-      if (payload.email) formData.append("email", payload.email);
+      formData.append("email", payload.email);
       if (payload.authorRole) formData.append("authorRole", payload.authorRole);
       formData.append("rating", String(payload.rating));
       formData.append("comment", payload.comment);
@@ -263,12 +267,13 @@ export async function submitProductReview(payload: {
 
       res = await fetch("/api/reviews", {
         method: "POST",
+        headers: { "X-TefLook-Locale": locale },
         body: formData,
       });
     } else {
       res = await fetch("/api/reviews", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-TefLook-Locale": locale },
         body: JSON.stringify(payload),
       });
     }

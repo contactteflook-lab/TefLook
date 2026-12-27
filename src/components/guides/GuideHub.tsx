@@ -9,7 +9,7 @@ import { GuideNewsletter } from "./GuideNewsletter";
 import { Button } from "@/components/ui/button";
 import { storefrontAgePill } from "@/components/product/storefront-filter-styles";
 import { CHILD_STORE_CATEGORIES } from "@/lib/teflook-categories";
-import { guidePath, GUIDE_AGES, type GuideAge, type GuideCard, type GuideSort } from "@/lib/guides";
+import { GUIDE_AGES, type GuideAge, type GuideCard, type GuideSort } from "@/lib/guides";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +43,7 @@ function GuideResults({ guides, isAr }: { guides: GuideCard[]; isAr: boolean }) 
 
 export function GuideHub({ age, pillar, sort, guides, hasPublished, search, popular }: {
   age?: GuideAge; pillar?: string; sort: GuideSort; guides: GuideCard[]; hasPublished: boolean;
-  search: string; popular: Pick<GuideCard, "slug" | "title_fr" | "title_ar" | "view_count">[];
+  search: string; popular: GuideCard[];
 }) {
   const { locale } = useTefLookLanguage();
   const router = useRouter();
@@ -51,27 +51,16 @@ export function GuideHub({ age, pillar, sort, guides, hasPublished, search, popu
   const total = new Intl.NumberFormat(isAr ? "ar-MA" : "fr-MA").format(guides.length);
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-8 pb-12 sm:px-8 lg:gap-10 lg:pt-14 lg:pb-20">
+    <main dir={isAr ? "rtl" : "ltr"} className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-8 pb-12 sm:px-8 lg:gap-10 lg:pt-14 lg:pb-20">
       <header className="mx-auto max-w-2xl text-center">
         <h1 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">{isAr ? "مقالات ونصائح للعائلات" : "Guides pour les familles"}</h1>
       </header>
       {popular.length > 0 && (
-        <section aria-labelledby="popular-guides" className="rounded-2xl border border-[#4C8F8B]/30 bg-white p-5 sm:p-7">
+        <section aria-labelledby="popular-guides" className="min-w-0 space-y-3">
           <h2 id="popular-guides" className="font-display text-xl font-bold text-[#2E6F65]">
             {isAr ? "المقالات الأكثر قراءة" : "Guides populaires"}
           </h2>
-          <ol className="mt-3 grid gap-x-8 sm:grid-cols-2">
-            {popular.map((guide, index) => (
-              <li key={guide.slug} className="border-b border-[#4C8F8B]/20">
-                <Link href={guidePath(guide.slug)} className="flex items-center gap-3 rounded-sm py-3 text-sm font-semibold hover:text-[#2E6F65] hover:underline">
-                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#E7B84B]/30 text-[#1A3C34] tabular-nums">
-                    {new Intl.NumberFormat(isAr ? "ar-MA" : "fr-MA").format(index + 1)}
-                  </span>
-                  {isAr ? guide.title_ar || guide.title_fr : guide.title_fr}
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <GuideCards guides={popular} isAr={isAr} compact carouselLabel="popular-guides" />
         </section>
       )}
       <section aria-labelledby="guide-library" className="space-y-5 lg:space-y-8">

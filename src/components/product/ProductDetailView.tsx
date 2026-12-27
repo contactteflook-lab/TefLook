@@ -546,15 +546,7 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
               <span className="font-bold text-[#1A3C34] tabular-nums">
                 {liveRatingSummary.rating.toFixed(1)}
               </span>
-              <span>
-                ({liveRatingSummary.reviewsCount}{" "}
-                {locale === "ar"
-                  ? "تقييم معتمد"
-                  : liveRatingSummary.reviewsCount > 1
-                  ? "avis vérifiés"
-                  : "avis vérifié"}
-                )
-              </span>
+              <span>({liveRatingSummary.reviewsCount} {locale === "ar" ? "تقييم" : "avis"})</span>
             </a>
           )}
 

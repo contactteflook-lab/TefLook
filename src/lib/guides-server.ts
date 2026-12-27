@@ -88,11 +88,11 @@ export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: 
 export async function getPopularGuideCards() {
   const db = publicGuidesClient();
   if (!db) return [];
-  const { data, error } = await db.from("seo_guides").select("slug,title_fr,title_ar,view_count,published_at").eq("status", "published")
+  const { data, error } = await db.from("seo_guides").select(CARD_QUERY).eq("status", "published")
     .order("view_count", { ascending: false }).order("published_at", { ascending: false, nullsFirst: false })
-    .order("slug").limit(6).abortSignal(AbortSignal.timeout(3000));
+    .order("slug").limit(10).abortSignal(AbortSignal.timeout(3000));
   if (error) handlePublicError(error);
-  return (data ?? []) as Pick<GuideCard, "slug" | "title_fr" | "title_ar" | "view_count" | "published_at">[];
+  return ((data ?? []) as unknown as CardRow[]).map(guideCard);
 }
 
 export async function getGuideSearchSuggestions(paths: string[]): Promise<SearchSuggestion[]> {
@@ -100,16 +100,18 @@ export async function getGuideSearchSuggestions(paths: string[]): Promise<Search
   if (!db) return [];
   const slugs = paths.filter((path) => path.startsWith("/guides/"))
     .map((path) => path.slice("/guides/".length)).filter((slug) => GUIDE_SLUG_PATTERN.test(slug));
-  const query = () => db.from("seo_guides").select("slug,title_fr,title_ar").eq("status", "published")
+  const query = () => db.from("seo_guides").select("slug,title_fr,title_ar,published_at").eq("status", "published")
     .abortSignal(AbortSignal.timeout(2500));
   const [recent, visited] = await Promise.all([
-    query().order("published_at", { ascending: false, nullsFirst: false }).order("slug").limit(4),
+    query().order("published_at", { ascending: false, nullsFirst: false }).order("slug").limit(3),
     slugs.length ? query().in("slug", slugs) : { data: [] },
   ]);
   const entries = [...(recent.data ?? []), ...(visited.data ?? [])];
-  return [...new Map(entries.map((row) => [row.slug, row])).values()].map((row) => ({
-    kind: "guide", href: guidePath(row.slug), title: row.title_fr, titleAr: row.title_ar,
-  }));
+  return [...new Map(entries.map((row) => [row.slug, row])).values()]
+    .sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "") || a.slug.localeCompare(b.slug))
+    .map((row) => ({
+      kind: "guide", href: guidePath(row.slug), title: row.title_fr, titleAr: row.title_ar,
+    }));
 }
 
 export async function getRecommendedGuideCards(currentSlug: string) {

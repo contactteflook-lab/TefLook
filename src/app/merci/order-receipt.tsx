@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -37,6 +37,8 @@ export function OrderReceipt({ order, canUpsell, email, emailKey, cities }: { or
   const [saved, setSaved] = useState(false);
   const inactive = order.status === "cancelled" || order.status === "returned";
   const [confirmed, setConfirmed] = useState(!inactive && order.confirmationStatus === "confirmed");
+  const confirmationDialog = useRef<HTMLDialogElement>(null);
+  const confirmationStatus = useRef<HTMLDivElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const canConfirm = !confirmed && order.status === "pending" &&
@@ -108,6 +110,7 @@ export function OrderReceipt({ order, canUpsell, email, emailKey, cities }: { or
         return;
       }
       setConfirmed(true);
+      confirmationDialog.current?.showModal();
     } catch {
       setError(fallback);
     } finally {
@@ -288,7 +291,9 @@ export function OrderReceipt({ order, canUpsell, email, emailKey, cities }: { or
               </div>
             ) : confirmed ? (
               <div
+                ref={confirmationStatus}
                 role="status"
+                tabIndex={-1}
                 className="flex items-center justify-center gap-2 rounded-lg border border-[#CFE3E0] bg-[#F2F8F7] px-4 py-3.5 text-sm font-semibold text-[#2E6F65]"
               >
                 <CheckCircle2 strokeWidth={1.6} aria-hidden="true" className="h-5 w-5 shrink-0 text-[#2E6F65]" />
@@ -470,6 +475,29 @@ export function OrderReceipt({ order, canUpsell, email, emailKey, cities }: { or
           </div>
         </section>
       </main>
+      <dialog
+        ref={confirmationDialog}
+        onClose={() => confirmationStatus.current?.focus()}
+        aria-labelledby="order-confirmed-title"
+        aria-describedby="order-confirmed-description"
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[#DCEAE8] border-t-4 border-t-[#E7B84B] bg-white p-6 text-center text-[#1A3C34] shadow-2xl backdrop:bg-[#1A3C34]/50 sm:p-8"
+      >
+        <div className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-[#2E6F65]/10 text-[#2E6F65]">
+          <CheckCircle2 aria-hidden="true" className="size-7" />
+        </div>
+        <h2 id="order-confirmed-title" className="font-display text-2xl font-bold text-[#2E6F65]">
+          {isAr ? "تم تأكيد طلبك" : "Votre commande est confirmée"}
+        </h2>
+        <p id="order-confirmed-description" className="mt-2 text-sm text-[#395851]">
+          {isAr ? "شكراً لثقتك في TefLook. مرجع طلبك" : "Merci pour votre confiance. Votre référence de commande est"}{" "}
+          <bdi className="font-semibold text-[#2E6F65]">{reference}</bdi>.
+        </p>
+        <form method="dialog" className="mt-6">
+          <Button type="submit" className="min-w-32 bg-[#2E6F65] text-white hover:bg-[#255A52] focus-visible:ring-[#2E6F65]">
+            {isAr ? "إغلاق" : "Fermer"}
+          </Button>
+        </form>
+      </dialog>
     </div>
   );
 }

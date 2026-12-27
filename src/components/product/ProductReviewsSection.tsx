@@ -30,6 +30,7 @@ import {
   getRemainingEditMs,
   getReviewImages,
   getStoredReviewTokens,
+  isReviewEmail,
   submitProductReview,
   updateProductReview,
 } from "@/lib/reviews-service";
@@ -542,6 +543,11 @@ export function ProductReviewsSection({
       setFormError(locale === "ar" ? "يرجى ملء جميع الحقول المطلوبة." : "Veuillez remplir votre nom et votre avis.");
       return;
     }
+    const email = reviewEmail.trim();
+    if (!isReviewEmail(email)) {
+      setFormError(locale === "ar" ? "أدخل عنوان بريد إلكتروني صالحًا." : "Saisissez une adresse e-mail valide.");
+      return;
+    }
 
     setFormError(null);
     setIsSubmitting(true);
@@ -550,12 +556,12 @@ export function ProductReviewsSection({
       productId,
       productHandle,
       authorName: authorName.trim(),
-      email: reviewEmail.trim() || undefined,
+      email,
       authorRole: authorRole.trim() || (locale === "ar" ? "ولي أمر" : "Parent"),
       rating,
       comment: comment.trim(),
       imageFiles: attachedPhotos.map((p) => p.file),
-    });
+    }, locale);
 
     setIsSubmitting(false);
 
@@ -722,7 +728,7 @@ export function ProductReviewsSection({
                     id={`${formId}-name`}
                     type="text"
                     required
-                    placeholder={locale === "ar" ? "مثال: مريم العلمي" : "Ex: Meriem Benani"}
+                    placeholder={locale === "ar" ? "اسمك الأول أو العائلي" : "prénom ou nom"}
                     maxLength={120}
                     value={authorName}
                     onChange={(e) => setAuthorName(e.target.value)}
@@ -737,7 +743,7 @@ export function ProductReviewsSection({
                   <input
                     id={`${formId}-role`}
                     type="text"
-                    placeholder={locale === "ar" ? "مثال: أم لطفلين (5 و 8 سنوات)" : "Ex: Maman de 2 enfants (5 et 8 ans)"}
+                    placeholder={locale === "ar" ? "مثال: ولي أمر" : "Ex : Parent"}
                     maxLength={100}
                     value={authorRole}
                     onChange={(e) => setAuthorRole(e.target.value)}
@@ -746,10 +752,16 @@ export function ProductReviewsSection({
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor={`${formId}-email`} className={modalLabel}>
-                    {locale === "ar" ? "البريد الإلكتروني (اختياري، لا يظهر للعموم)" : "E-mail (facultatif, non publié)"}
+                    {locale === "ar" ? "البريد الإلكتروني" : "E-mail"} *
                   </label>
-                  <input id={`${formId}-email`} type="email" autoComplete="email" dir="ltr" maxLength={254}
-                    value={reviewEmail} onChange={(event) => setReviewEmail(event.target.value)} className={cn(modalField, "h-11")} />
+                  <input id={`${formId}-email`} type="email" required autoComplete="email" dir="ltr" maxLength={254}
+                    placeholder={locale === "ar" ? "بريدك الإلكتروني" : "votre email"}
+                    aria-describedby={`${formId}-email-hint`}
+                    value={reviewEmail} onChange={(event) => setReviewEmail(event.target.value)}
+                    className={cn(modalField, "h-11", locale === "ar" && "placeholder:text-end")} />
+                  <p id={`${formId}-email-hint`} className="mt-1 text-xs text-[#395851]">
+                    {locale === "ar" ? "لن يُنشر بريدك الإلكتروني." : "Votre e-mail ne sera pas publié."}
+                  </p>
                 </div>
                 <label className="flex items-start gap-2 text-sm leading-relaxed text-[#1A3C34] sm:col-span-2">
                   <input type="checkbox" required checked={accepted} onChange={(event) => setAccepted(event.target.checked)}
