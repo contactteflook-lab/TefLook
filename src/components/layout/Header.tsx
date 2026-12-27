@@ -2,8 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { SearchSuggestion } from "@/lib/storefront-search";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { TefLookLanguageSwitcher } from "@/components/teflook-language-switcher";
 import { useCartStore } from "@/lib/shopify-cart";
 import type { ChildStoreCategory } from "@/lib/teflook-categories";
@@ -77,10 +78,13 @@ export function Header({
   defaultSearchOpen = false,
 }: HeaderProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const guideSearch = pathname === "/guides" || pathname.startsWith("/guides/");
   const { direction, locale, t, isMounted } = useTefLookLanguage();
   const { items, hasHydrated } = useCartStore();
 
   const [isSearchOpen, setIsSearchOpen] = useState(defaultSearchOpen);
+  const [suggestions, setSuggestions] = useState<SearchSuggestion[] | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
@@ -90,8 +94,19 @@ export function Header({
   const rafIdRef = useRef<number | null>(null);
 
   const currentQuery = searchTerm !== undefined ? searchTerm : internalQuery;
+  const showSuggestions = isSearchOpen && !currentQuery.trim();
   const isAr = isMounted && locale === "ar";
   const count = isMounted && hasHydrated ? items.reduce((total, item) => total + item.quantity, 0) : 0;
+
+  useEffect(() => {
+    if (!showSuggestions || suggestions !== null) return;
+    const controller = new AbortController();
+    fetch("/api/search/trends", { signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() as Promise<SearchSuggestion[]> : [])
+      .then(setSuggestions)
+      .catch(() => { if (!controller.signal.aborted) setSuggestions([]); });
+    return () => controller.abort();
+  }, [showSuggestions, suggestions]);
 
   useEffect(() => {
     void useCartStore.persist.rehydrate();
@@ -142,12 +157,6 @@ export function Header({
   const shouldForceVisible = menuOpen || isSearchOpen || isCartOpen;
   const showHeader = shouldForceVisible || isHeaderVisible;
 
-  useEffect(() => {
-    if (searchTerm !== undefined) {
-      setInternalQuery(searchTerm);
-    }
-  }, [searchTerm]);
-
   // Global keyboard shortcuts: '/' opens & focuses search, 'Escape' closes/resets
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -161,6 +170,7 @@ export function Header({
 
       if (e.key === "/" && !isTyping) {
         e.preventDefault();
+        if (!isSearchOpen && guideSearch) setInternalQuery(new URLSearchParams(window.location.search).get("q") ?? "");
         setIsSearchOpen(true);
         setTimeout(() => {
           searchInputRef.current?.focus();
@@ -179,7 +189,7 @@ export function Header({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isSearchOpen, menuOpen]);
+  }, [guideSearch, isSearchOpen, menuOpen]);
 
   const navLinks = [
     { key: "home", label: t("nav.home"), href: "/" },
@@ -200,6 +210,7 @@ export function Header({
     const nextState = !isSearchOpen;
     setIsSearchOpen(nextState);
     if (nextState) {
+      if (guideSearch) setInternalQuery(new URLSearchParams(window.location.search).get("q") ?? "");
       setTimeout(() => {
         searchInputRef.current?.focus();
       }, 80);
@@ -218,6 +229,8 @@ export function Header({
       } else {
         searchInputRef.current?.focus();
       }
+    } else if (guideSearch) {
+      navigateGuideSearch(trimmed);
     } else {
       if (trimmed) {
         router.push(`/?q=${encodeURIComponent(trimmed)}#boutique`);
@@ -225,6 +238,13 @@ export function Header({
         searchInputRef.current?.focus();
       }
     }
+  }
+
+  function navigateGuideSearch(query: string) {
+    const params = pathname === "/guides" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    if (query) params.set("q", query);
+    else params.delete("q");
+    router.push(params.size ? `/guides?${params}` : "/guides", { scroll: false });
   }
 
   function handleCloseSearch() {
@@ -359,6 +379,7 @@ export function Header({
       {/* 2. Collapsible Horizontal Search Bar Panel */}
       <div
         id="teflook-search-panel"
+        inert={!isSearchOpen}
         role="search"
         aria-label={t("a11y.search")}
         className={cn(
@@ -387,13 +408,14 @@ export function Header({
               {/* Horizontal Search Input */}
               <input
                 ref={searchInputRef}
-                type="text"
+                type="search"
+                maxLength={120}
                 dir={direction}
                 autoComplete="off"
                 spellCheck={false}
                 value={currentQuery}
                 onChange={(e) => handleQueryUpdate(e.target.value)}
-                placeholder={isAr ? "ابحث عن منتج..." : "Rechercher..."}
+                placeholder={guideSearch ? (isAr ? "ابحث في المقالات…" : "Rechercher un guide…") : (isAr ? "ابحث عن منتج…" : "Rechercher un produit…")}
                 aria-label={t("a11y.search")}
                 className={cn(
                   "flex-1 min-w-0 bg-transparent border-0 px-1 py-2 text-sm sm:text-[15px] font-medium text-[#1A3C34] placeholder:text-[#1A3C34]/45 placeholder:font-normal focus:outline-none text-start placeholder:text-start",
@@ -407,6 +429,7 @@ export function Header({
                   type="button"
                   onClick={() => {
                     handleQueryUpdate("");
+                    if (guideSearch && pathname === "/guides") navigateGuideSearch("");
                     searchInputRef.current?.focus();
                   }}
                   aria-label={t("a11y.clearSearch")}
@@ -430,6 +453,30 @@ export function Header({
                 <HeaderCloseIcon />
               </button>
             </form>
+            {showSuggestions && Boolean(suggestions?.length) && (
+              <div dir={direction} className="mt-2 grid max-h-[45dvh] gap-3 overflow-y-auto rounded-xl border border-[#4C8F8B]/25 bg-white p-3 sm:grid-cols-2">
+                {(guideSearch ? ["guide", "product"] : ["product", "guide"]).map((kind) => {
+                  const entries = suggestions?.filter((entry) => entry.kind === kind) ?? [];
+                  if (!entries.length) return null;
+                  const label = kind === "guide" ? (isAr ? "مقالات مقترحة" : "Guides recommandés")
+                    : (isAr ? "منتجات مقترحة" : "Produits recommandés");
+                  return (
+                    <div key={kind}>
+                      <p className="px-2 text-xs font-bold text-[#2E6F65]">{label}</p>
+                      <ul className="mt-1">
+                        {entries.map(({ href, title, titleAr }) => (
+                          <li key={href}>
+                            <Link href={isAr && kind === "product" ? href + "/ar" : href} onClick={handleCloseSearch} className="block rounded-md px-2 py-1.5 text-sm hover:bg-[#4C8F8B]/10 hover:underline">
+                              {isAr ? titleAr || title : title}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

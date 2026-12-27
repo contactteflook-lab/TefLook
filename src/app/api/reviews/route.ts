@@ -126,6 +126,7 @@ export async function POST(req: NextRequest) {
     let productId = "";
     let productHandle = "";
     let authorName = "";
+    let reviewEmail = "";
     let authorRole = "Parent";
     let comment = "";
     let rating = 5;
@@ -151,6 +152,7 @@ export async function POST(req: NextRequest) {
 
       imageFiles = reviewImageFiles(formData);
 
+      reviewEmail = String(formData.get("email") ?? "").trim();
       const existingUrl = formData.get("imageUrl");
       imageUrls = normalizeUrlList(formData.getAll("imageUrls"), existingUrl);
     } else {
@@ -164,6 +166,7 @@ export async function POST(req: NextRequest) {
       authorName = String(body.authorName || body.author_name || "").trim();
       authorRole = String(body.authorRole || body.author_role || "").trim() || "Parent";
       comment = String(body.comment || "").trim();
+      reviewEmail = typeof body.email === "string" ? body.email.trim() : "";
       rating = Number(body.rating ?? 5);
       requestedVerified = body.isVerified;
       requestedActive = body.isActive ?? body.is_active;
@@ -178,6 +181,10 @@ export async function POST(req: NextRequest) {
         { error: "Le produit, le nom et le commentaire sont obligatoires." },
         { status: 400 }
       );
+    }
+
+    if (reviewEmail && (reviewEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reviewEmail))) {
+      throw new PublicRequestError(400, "Vérifiez votre adresse e-mail.", "تحقّق من بريدك الإلكتروني.");
     }
 
     const adminSubmission = req.nextUrl.searchParams.get("admin") === "true";
@@ -232,14 +239,13 @@ export async function POST(req: NextRequest) {
       is_active: isActive,
     };
 
-    let { data, error } = await supabase
-      .from("product_reviews")
-      .insert([payloadWithActive])
-      .select("id,created_at")
-      .single();
+    let { data, error } = await (reviewEmail
+      ? supabase.rpc("create_review_with_contact", { p_review: payloadWithActive, p_email: reviewEmail })
+      : supabase.from("product_reviews").insert([payloadWithActive]).select("id,created_at")
+    ).single<{ id: string; created_at: string | null }>();
 
     // The legacy schema can only save published reviews.
-    if (isActive && missingReviewColumn(error) === "is_active") {
+    if (!reviewEmail && isActive && missingReviewColumn(error) === "is_active") {
       const retry = await supabase
         .from("product_reviews")
         .insert([basePayload])

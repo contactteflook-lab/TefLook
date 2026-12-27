@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -18,17 +18,35 @@ import {
 import { Button } from "@/components/ui/button";
 import { PostPurchaseCodUpsellCard } from "@/components/upsell/StorefrontUpsells";
 import type { CODOrder } from "@/lib/cod-service";
-import { CONFIRMATION_STORE_PHONE, whatsAppLink } from "@/lib/order-confirmation";
+import type { DeliveryDetails } from "@/lib/order-delivery-details";
+import { WHATSAPP_ORDER_CHANGE_STATES, CONFIRMATION_STORE_PHONE, whatsAppLink } from "@/lib/order-confirmation";
 import { cn } from "@/lib/utils";
 
-export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell: boolean }) {
+export function OrderReceipt({ order, canUpsell, email, emailKey, cities }: { order: CODOrder; canUpsell: boolean; email: string; emailKey: string; cities: string[] }) {
   const isAr = order.checkoutLocale === "ar";
   const reference = `#${order.id}`;
+  const deliveryInputClass = "min-h-11 w-full rounded-lg border border-[#4C8F8B]/40 bg-white px-3 font-normal focus-visible:outline-2 focus-visible:outline-[#2E6F65]";
   const [total, setTotal] = useState(order.totalMad);
+  const [shippingFee, setShippingFee] = useState(order.shippingFee ?? 0);
+  const [details, setDetails] = useState<DeliveryDetails>({
+    phone: order.customerPhone, city: order.customerCity,
+    address: order.customerAddress === "-" ? "" : order.customerAddress, email,
+  });
+  const [draft, setDraft] = useState<DeliveryDetails | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const inactive = order.status === "cancelled" || order.status === "returned";
   const [confirmed, setConfirmed] = useState(!inactive && order.confirmationStatus === "confirmed");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const canConfirm = !confirmed && order.status === "pending" &&
+    !(order.whatsappStatus && WHATSAPP_ORDER_CHANGE_STATES.some((state) => state === order.whatsappStatus));
+  const deliveryFields = [
+    { key: "phone", label: isAr ? "الهاتف" : "Téléphone", type: "tel", autoComplete: "tel", maxLength: 40 },
+    { key: "city", label: isAr ? "مدينة التوصيل" : "Ville de livraison", type: "text", autoComplete: "address-level2", maxLength: 100 },
+    { key: "address", label: isAr ? "العنوان الكامل" : "Adresse complète", type: "text", autoComplete: "street-address", maxLength: 2000 },
+    { key: "email", label: isAr ? "البريد الإلكتروني (اختياري)" : "E-mail (facultatif)", type: "email", autoComplete: "email", maxLength: 254 },
+  ] as const;
   const whatsAppMessage = isAr
     ? `مرحبا TefLook، بغيت نأكد ونتابع طلبي ${reference}.`
     : `Bonjour TefLook, je confirme ma commande ${reference} et je souhaite suivre sa livraison.`;
@@ -36,15 +54,43 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
     `${new Intl.NumberFormat(isAr ? "ar-MA" : "fr-MA").format(value)} ${isAr ? "درهم" : "MAD"}`;
 
   const customDetails = (order.customFieldsSummary ?? [])
-    .filter(({ key }) => !["full_name", "phone", "city"].includes(key))
+    .filter(({ key }) => !["full_name", "phone", "city", "address", "email", emailKey].includes(key))
     .map(({ labelFr, labelAr, value }) => ({
       label: isAr ? labelAr || labelFr : labelFr,
       value,
     }))
     .filter(({ value }) => value && value !== "-");
 
+  async function saveDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || saving || submitting || !canConfirm) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/orders/confirm", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: order.id, details: draft }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(isAr ? "تعذّر حفظ بيانات التوصيل. تحقّق منها وحاول مجدداً." : result.error);
+        return;
+      }
+      setDetails(result.details);
+      setShippingFee(result.shippingFee);
+      setTotal(result.totalMad);
+      setDraft(null);
+      setSaved(true);
+    } catch {
+      setError(isAr ? "تعذّر حفظ بيانات التوصيل." : "Impossible d’enregistrer vos coordonnées.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function confirm() {
-    if (submitting || confirmed) return;
+    if (submitting || saving || draft || !canConfirm) return;
     setSubmitting(true);
     setError("");
     const fallback = isAr
@@ -77,7 +123,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
       icon: Package,
     },
     {
-      label: isAr ? "تأكيد عبر واتساب" : "Confirmation WhatsApp",
+      label: isAr ? "تأكيد الطلب" : "Confirmation de la commande",
       done: confirmed,
       active: !confirmed && !inactive,
       icon: MessageCircle,
@@ -96,7 +142,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
         {/* 1. Hero Confirmation Block */}
         <section className="space-y-6 rounded-xl border border-[#DCEAE8] bg-white p-5 text-center shadow-[0_1px_2px_#1A3C3408] sm:p-8">
           <div className="mx-auto inline-flex size-14 items-center justify-center rounded-full border border-[#CFE3E0] bg-[#F2F8F7] text-[#2E6F65]">
-            <CheckCircle2 strokeWidth={1.6} aria-hidden="true" className="h-7 w-7" />
+            <Check strokeWidth={2.25} aria-hidden="true" className="size-7" />
           </div>
 
           <div className="space-y-2.5">
@@ -174,6 +220,58 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
             </p>
           </div>
 
+          {canConfirm && (
+            <div className="space-y-3 rounded-lg border border-[#4C8F8B]/25 bg-[#F7FAF9] p-4">
+              <p className="text-sm font-semibold">
+                {isAr ? "تحقّق من بيانات التوصيل قبل تأكيد طلبك." : "Vérifiez vos coordonnées de livraison avant de confirmer votre commande."}
+              </p>
+              {draft ? (
+                <form onSubmit={saveDetails} className="grid gap-3 sm:grid-cols-2">
+                  <datalist id="receipt-cities">{cities.map((city) => <option key={city} value={city} />)}</datalist>
+                  {deliveryFields.map(({ key, label, type, autoComplete, maxLength }) => (
+                    <label key={key} className="grid gap-1 text-sm font-semibold">
+                      {label}
+                      {key === "address" ? (
+                        <textarea rows={2} dir="auto" autoComplete={autoComplete} value={draft.address}
+                          maxLength={maxLength} required disabled={saving} className={cn(deliveryInputClass, "py-2")}
+                          onChange={(event) => setDraft({ ...draft, address: event.target.value })} />
+                      ) : (
+                        <input type={type} dir={key === "city" ? "auto" : "ltr"} autoComplete={autoComplete}
+                          list={key === "city" && cities.length ? "receipt-cities" : undefined}
+                          value={draft[key]} maxLength={maxLength} required={key !== "email"} disabled={saving}
+                          onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} className={deliveryInputClass} />
+                      )}
+                    </label>
+                  ))}
+                  <div className="flex flex-wrap gap-2 sm:col-span-2">
+                    <Button type="submit" disabled={saving} className="bg-[#2E6F65] text-white hover:bg-[#255A52]">
+                      {saving ? (isAr ? "جارٍ الحفظ…" : "Enregistrement…") : (isAr ? "حفظ البيانات" : "Enregistrer mes infos")}
+                    </Button>
+                    <Button variant="outline" type="button" disabled={saving} onClick={() => { setDraft(null); setError(""); }}>
+                      {isAr ? "إلغاء" : "Annuler"}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                    {deliveryFields.map(({ key, label }) => (
+                      <div key={key} className="min-w-0">
+                        <dt className="text-xs text-[#395851]">{label}</dt>
+                        <dd className="break-words font-semibold"><bdi>{details[key] || "—"}</bdi></dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <Button variant="outline" type="button" disabled={submitting} onClick={() => { setDraft(details); setSaved(false); setError(""); }}
+                    className="border-[#4C8F8B]/40 text-[#2E6F65]">
+                    {isAr ? "تعديل بياناتي" : "Modifier mes infos"}
+                  </Button>
+                  {saved && <p role="status" className="text-sm font-semibold text-[#2E6F65]">{isAr ? "تم حفظ بيانات التوصيل." : "Coordonnées enregistrées."}</p>}
+                </>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             {inactive ? (
               <div
@@ -197,20 +295,21 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
                 <span>{isAr ? "تم تأكيد طلبك بنجاح" : "Votre commande est confirmée"}</span>
               </div>
             ) : (
-              order.status === "pending" && (
+              canConfirm && (
                 <Button
                   type="button"
                   onClick={confirm}
-                  disabled={submitting}
+                  disabled={submitting || saving || draft !== null}
                   className="h-auto min-h-12 w-full whitespace-normal rounded-lg bg-[#2E6F65] px-4 py-2 text-center text-sm font-semibold text-white shadow-none hover:bg-[#255A52] focus-visible:ring-[#2E6F65] active:scale-100"
                 >
+                  <Check strokeWidth={2} aria-hidden="true" className="size-5 shrink-0" />
                   {submitting
                     ? isAr
                       ? "جارٍ التأكيد…"
                       : "Confirmation en cours…"
                     : isAr
-                    ? "✅ تأكيد طلبي بنقرة واحدة"
-                    : "✅ Confirmer ma commande en 1 clic"}
+                    ? "تأكيد طلبي بنقرة واحدة"
+                    : "Confirmer ma commande en 1 clic"}
                 </Button>
               )
             )}
@@ -221,7 +320,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
               rel="noopener noreferrer"
               className={cn(
                 "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#CFE3E0] bg-white px-4 py-2 text-center text-sm font-semibold text-[#2E6F65] transition-colors hover:bg-[#F2F8F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]",
-                !confirmed && order.status !== "pending" && !inactive && "sm:col-span-2"
+                !confirmed && !canConfirm && !inactive && "sm:col-span-2"
               )}
             >
               <MessageCircle strokeWidth={1.6} aria-hidden="true" className="h-5 w-5 shrink-0" />
@@ -237,11 +336,11 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
         </section>
 
         {/* Post-purchase Upsell (preserved cleanly when eligible) */}
-        {canUpsell && !confirmed && (
+        {canUpsell && canConfirm && !draft && (
           <PostPurchaseCodUpsellCard
             orderId={order.id}
             orderedProductIds={order.items.map(({ productId }) => productId).filter(Boolean)}
-            orderSubtotalMad={Math.max(0, total - (order.shippingFee ?? 0))}
+            orderSubtotalMad={Math.max(0, total - shippingFee)}
             isAr={isAr}
             onOrderUpdated={setTotal}
           />
@@ -287,7 +386,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
               <MapPin strokeWidth={1.6} aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F65]" />
               <div>
                 <dt className="text-xs text-[#1A3C34]/60">{isAr ? "المدينة" : "Ville de livraison"}</dt>
-                <dd className="font-semibold text-[#1A3C34]">{order.customerCity}</dd>
+                <dd className="font-semibold text-[#1A3C34]">{details.city}</dd>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
@@ -295,10 +394,16 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
               <div>
                 <dt className="text-xs text-[#1A3C34]/60">{isAr ? "الهاتف" : "Téléphone"}</dt>
                 <dd className="font-semibold text-[#1A3C34]">
-                  <bdi>{order.customerPhone}</bdi>
+                  <bdi>{details.phone}</bdi>
                 </dd>
               </div>
             </div>
+            {deliveryFields.filter(({ key }) => key === "address" || key === "email").map(({ key, label }) => details[key] && (
+              <div key={key}>
+                <dt className="text-xs text-[#1A3C34]/60">{label}</dt>
+                <dd className="break-words font-semibold"><bdi>{details[key]}</bdi></dd>
+              </div>
+            ))}
             {customDetails.map(({ label, value }, index) => (
               <div key={`${label}-${index}`} className="sm:col-span-2 flex justify-between gap-4 border-t border-[#DCEAE8] pt-2">
                 <dt className="text-xs text-[#1A3C34]/65">{label}</dt>
@@ -314,7 +419,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
             <div className="flex justify-between text-[#1A3C34]/75">
               <span>{isAr ? "الشحن" : "Frais de livraison"}</span>
               <span className="font-semibold">
-                {order.shippingFee ? price(order.shippingFee) : isAr ? "مجاني" : "Gratuite"}
+                {shippingFee ? price(shippingFee) : isAr ? "مجاني" : "Gratuite"}
               </span>
             </div>
             <div className="flex justify-between text-[#1A3C34]/75">

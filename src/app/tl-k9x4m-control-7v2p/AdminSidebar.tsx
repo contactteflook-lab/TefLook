@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Calculator, ChevronDown, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Shield, Store, Wallet, X } from "lucide-react";
-import { ADMIN_BASE_PATH, ADMIN_FINANCE_PATH, ADMIN_ORDERS_PATH, ADMIN_SECURITY_PATH, ADMIN_SETTINGS_PATH, ADMIN_WHATSAPP_SETTINGS_HREF } from "@/lib/admin-config";
+import { ADMIN_BASE_PATH, ADMIN_BUNDLES_PATH, ADMIN_FINANCE_PATH, ADMIN_PRODUCTS_PATH, ADMIN_ORDERS_PATH, ADMIN_SECURITY_PATH, ADMIN_SETTINGS_PATH, ADMIN_WHATSAPP_SETTINGS_HREF } from "@/lib/admin-config";
 import { canAccessAdminPath, type AdminPermissions } from "@/lib/admin-rbac";
 import { isHrefAllowedInMode, type WorkspaceMode } from "@/lib/csuite-modes";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -61,6 +61,7 @@ function isHrefActive(
     return pathname === ADMIN_SETTINGS_PATH && searchSection !== "whatsapp";
   }
   if (item.href === ADMIN_FINANCE_PATH) return pathname === item.href;
+  if (item.href === ADMIN_PRODUCTS_PATH && pathname === ADMIN_BUNDLES_PATH) return false;
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
@@ -98,7 +99,8 @@ export function AdminSidebar({
 
   // Clear floating collapsed tooltip whenever sidebar expands or route changes
   useEffect(() => {
-    setHoveredTooltip(null);
+    const reset = requestAnimationFrame(() => setHoveredTooltip(null));
+    return () => cancelAnimationFrame(reset);
   }, [collapsed, pathname]);
 
   const showCollapsedTooltip = (

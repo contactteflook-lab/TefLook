@@ -17,6 +17,7 @@ import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CollectionCardsGrid } from "@/components/collections/CollectionCardsGrid";
+import { StorefrontBundles } from "@/components/product/StorefrontBundles";
 import { ProductCard } from "@/components/product/ProductCard";
 import {
   DEFAULT_PRODUCT_FILTER_STATE,
@@ -28,6 +29,7 @@ import { storefrontAgePill } from "@/components/product/storefront-filter-styles
 import { LazyCODCheckoutModal } from "@/components/cart/LazyCODCheckoutModal";
 import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import { CartDrawerUpsell } from "@/components/upsell/StorefrontUpsells";
+import { searchMatcher } from "@/lib/storefront-search";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
 import {
   Sheet,
@@ -125,26 +127,16 @@ function TefLookStorefront() {
   useEffect(() => {
     void useCartStore.persist.rehydrate();
 
-    // Support URL search/category/age params when navigating from product pages
-    try {
+    const readCatalogLocation = () => {
       const params = new URLSearchParams(window.location.search);
-      const qParam = params.get("q");
-      const catParam = params.get("category");
-      const ageParam = params.get("age");
-      if (qParam) setSearchTerm(qParam);
-      const resolvedCat = resolveChildStoreCategory(catParam);
-      if (resolvedCat) {
-        setActiveCategory(resolvedCat);
-      }
-      if (
-        ageParam &&
-        PRODUCT_AGE_BRACKETS.some(
-          (b) => b.toLowerCase() === ageParam.trim().toLowerCase()
-        )
-      ) {
-        setActiveAge(ageParam.trim());
-      }
-    } catch {}
+      const query = params.get("q")?.slice(0, 120) ?? "";
+      const age = params.get("age")?.trim().toLowerCase();
+      setSearchTerm(query);
+      setActiveCategory(resolveChildStoreCategory(params.get("category")) ?? "all");
+      setActiveAge(PRODUCT_AGE_BRACKETS.find((value) => value.toLowerCase() === age) ?? "all");
+    };
+    const locationFrame = requestAnimationFrame(readCatalogLocation);
+    window.addEventListener("popstate", readCatalogLocation);
 
     // Instant real-time synchronization with admin CRUD actions
     const handleSync = () => {
@@ -161,6 +153,8 @@ function TefLookStorefront() {
     }
 
     return () => {
+      cancelAnimationFrame(locationFrame);
+      window.removeEventListener("popstate", readCatalogLocation);
       window.removeEventListener("teflook:products-updated", handleSync);
       window.removeEventListener("storage", handleSync);
       channel?.close();
@@ -168,16 +162,14 @@ function TefLookStorefront() {
   }, [queryClient]);
 
   const baseCategoryAgeProducts = useMemo(() => {
-    const normalizedQuery = searchTerm.trim().toLocaleLowerCase("fr");
+    const matches = searchMatcher(searchTerm);
     return products.filter((product) => {
       const matchesCategory =
         activeCategory === "all" || matchesProductCategory(product, activeCategory);
       const matchesAge = matchesProductAgeFilter(product, activeAge);
-      const matchesQuery =
-        !normalizedQuery ||
-        `${product.title} ${product.description} ${product.productType} ${product.vendor}`
-          .toLocaleLowerCase("fr")
-          .includes(normalizedQuery);
+      const matchesQuery = matches(product.title, product.title_fr, product.title_ar, product.description,
+        product.description_fr, product.description_ar, product.productType, product.productType_ar,
+        product.vendor, product.vendor_ar, product.sku);
       return matchesCategory && matchesAge && matchesQuery;
     });
   }, [products, activeCategory, activeAge, searchTerm]);
@@ -196,7 +188,14 @@ function TefLookStorefront() {
         activeCategory={activeCategory}
         onSelectCategory={setActiveCategory}
         searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
+          if (value.trim()) {
+            setActiveCategory("all");
+            setActiveAge("all");
+            setFilterState(DEFAULT_PRODUCT_FILTER_STATE);
+          }
+        }}
         onOpenCart={() => setIsCartOpen(true)}
         isCartOpen={isCartOpen}
         defaultSearchOpen={false}
@@ -380,6 +379,8 @@ function TefLookStorefront() {
           )}
         </div>
       </section>
+
+      {!searchTerm.trim() && <StorefrontBundles onAdded={() => setIsCartOpen(true)} />}
 
       {/* 5. Collapsible Storefront FAQ Section */}
       <FAQAccordion includeFaqSchema />

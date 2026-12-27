@@ -224,6 +224,7 @@ export async function fetchReviewsByProduct(
 export async function submitProductReview(payload: {
   productId: string;
   productHandle?: string;
+  email?: string;
   authorName: string;
   authorRole?: string;
   rating: number;
@@ -252,6 +253,7 @@ export async function submitProductReview(payload: {
       formData.append("productId", payload.productId);
       if (payload.productHandle) formData.append("productHandle", payload.productHandle);
       formData.append("authorName", payload.authorName);
+      if (payload.email) formData.append("email", payload.email);
       if (payload.authorRole) formData.append("authorRole", payload.authorRole);
       formData.append("rating", String(payload.rating));
       formData.append("comment", payload.comment);

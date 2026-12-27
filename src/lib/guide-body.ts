@@ -1,3 +1,4 @@
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { escapeResearchHtml, safeResearchUrl, sanitizeGuideHtml } from "./research-html";
 
 export const GUIDE_HTML_PREFIX = "<!--teflook-guide-html-->";
@@ -83,6 +84,16 @@ export function guideBodyHtml(source: string) {
   return source.startsWith(GUIDE_HTML_PREFIX)
     ? sanitizeGuideHtml(source.slice(GUIDE_HTML_PREFIX.length))
     : markdownHtml(source);
+}
+
+export function guideBodyText(source: string) {
+  function read(node: DefaultTreeAdapterTypes.ChildNode): string {
+    if ("value" in node) return node.value;
+    if (!("childNodes" in node)) return "";
+    const text = node.childNodes.map(read).join("");
+    return /^(?:br|p|div|h[1-6]|li|pre|blockquote)$/.test(node.tagName) ? ` ${text} ` : text;
+  }
+  return parseFragment(guideBodyHtml(source)).childNodes.map(read).join("");
 }
 
 export function cleanGuideBody(source: string) {

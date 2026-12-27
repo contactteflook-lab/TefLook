@@ -20,6 +20,7 @@ import {
   ADMIN_WHATSAPP_INBOX_PATH,
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
+  ADMIN_BUNDLES_PATH,
   ADMIN_HUNTER_PATH,
   ADMIN_RESEARCH_PATH,
   ADMIN_MARKET_LAB_PATH,
@@ -227,7 +228,7 @@ export function isHrefAllowedInMode(
     return def.allowedHrefs.includes(ADMIN_SETTINGS_PATH);
   }
 
-  const baseHref = stripQueryString(href);
+  const baseHref = href === ADMIN_BUNDLES_PATH ? ADMIN_PRODUCTS_PATH : stripQueryString(href);
   return def.allowedHrefs.some((allowed) => stripQueryString(allowed) === baseHref);
 }
 

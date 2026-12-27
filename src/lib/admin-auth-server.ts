@@ -101,7 +101,7 @@ export async function resolveAdminRoleAndPermissions(
         .maybeSingle()) as typeof res;
     }
 
-    const staffRow = res.data as Record<string, any> | null;
+    const staffRow = res.data;
     if (res.error || !staffRow || !staffRow.is_active) {
       return null;
     }
@@ -155,7 +155,7 @@ export function isPublicApiRequest(pathname: string, method: string, params: URL
   if (/^\/api\/orders\/[^/]+\/whatsapp-image$/.test(pathname) && ["GET", "HEAD"].includes(upperMethod)) return true;
 
   // Public storefront catalog read
-  if (pathname === "/api/products" && upperMethod === "GET") {
+  if (["/api/products", "/api/search/trends", "/api/bundles"].includes(pathname) && upperMethod === "GET") {
     return true;
   }
   if (pathname === "/api/categories" && upperMethod === "GET") {
@@ -169,6 +169,8 @@ export function isPublicApiRequest(pathname: string, method: string, params: URL
   if (["/api/orders", "/api/orders/confirm"].includes(pathname) && upperMethod === "POST") {
     return true;
   }
+
+  if (pathname === "/api/orders/confirm" && upperMethod === "PATCH") return true;
 
   // Public storefront dynamic checkout fields read
   if (pathname === "/api/checkout-fields" && upperMethod === "GET") {

@@ -51,6 +51,7 @@ import {
   ADMIN_WHATSAPP_SETTINGS_HREF,
   ADMIN_PIXELS_PATH,
   ADMIN_PRODUCTS_PATH,
+  ADMIN_BUNDLES_PATH,
   ADMIN_HUNTER_PATH,
   ADMIN_MARKET_LAB_PATH,
   ADMIN_RESEARCH_PATH,
@@ -96,6 +97,13 @@ export const ADMIN_SIDEBAR_GROUPS: AdminNavGroup[] = [
         href: ADMIN_PRODUCTS_PATH,
         icon: Package,
         keywords: "products catalogue kits stock cogs storage",
+        isVisible: (p, sa) => sa || p.products.view,
+      },
+      {
+        label: "Bundles",
+        href: ADMIN_BUNDLES_PATH,
+        icon: Package,
+        keywords: "bundles lots offres packs remise",
         isVisible: (p, sa) => sa || p.products.view,
       },
       {

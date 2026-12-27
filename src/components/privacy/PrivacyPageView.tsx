@@ -29,6 +29,10 @@ const PRIVACY_COPY = {
       heading: "Cookies et mesure d’audience",
       body: "Nous utilisons des cookies et le stockage de votre navigateur pour faire fonctionner la boutique, mémoriser votre panier, votre langue et vos choix de cookies. Nos statistiques internes utilisent des identifiants de navigateur et de session et mesurent notamment les pages visitées, les sources de trafic et les étapes de commande. Des outils tiers de mesure d’audience ou de publicité peuvent aussi être utilisés lorsqu’ils sont activés. Vous pouvez gérer vos préférences de cookies depuis le lien « Gérer les cookies » en bas de page et effacer les données enregistrées depuis les paramètres de votre navigateur.",
     },
+    reviews: {
+      heading: "Avis sur les produits",
+      body: "Le nom d’auteur, la note, le commentaire et les photos transmis avec un avis peuvent être affichés sur la fiche du produit. L’adresse e-mail facultative reste privée et peut servir à vous contacter au sujet de cet avis.",
+    },
     retention: {
       heading: "Conservation des données",
       body: "Nous conservons les données pendant la durée nécessaire au traitement des commandes et des demandes d’assistance, ainsi qu’au respect de nos obligations légales et au règlement des litiges, le cas échéant.",
@@ -43,6 +47,10 @@ const PRIVACY_COPY = {
   },
   ar: {
     intro: "تعالج تيفلوك البيانات الشخصية المرتبطة باستخدامكم لمتجرها الإلكتروني على العنوان",
+    reviews: {
+      heading: "تقييمات المنتجات",
+      body: "قد يُعرض اسم صاحب التقييم والنجوم والتعليق والصور على صفحة المنتج. يبقى البريد الإلكتروني الاختياري خاصاً ويمكن استخدامه للتواصل معكم بشأن التقييم.",
+    },
     orders: {
       heading: "الطلبات مع الدفع عند الاستلام",
       body: "عند تقديم طلب، نجمع اسمكم ورقم هاتفكم ومدينتكم وعنوان التوصيل، بالإضافة إلى تفاصيل الطلب. نستخدم هذه البيانات لتأكيد الطلب وتجهيزه وتنظيم توصيله وتحصيل المبلغ عند الاستلام ومتابعة خدمة ما بعد البيع. ونشارك مع شركة التوصيل المعلومات اللازمة للتسليم وتحصيل المبلغ.",
@@ -72,13 +80,11 @@ const PRIVACY_COPY = {
 const linkClassName = "font-semibold text-[#1A3C34] underline underline-offset-4";
 
 export function PrivacyPageView() {
-  const { locale, direction } = useTefLookLanguage();
-  const [isMounted, setIsMounted] = useState(false);
+  const { locale, direction, isMounted } = useTefLookLanguage();
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCODModalOpen, setIsCODModalOpen] = useState(false);
 
   useEffect(() => {
-    setIsMounted(true);
     void useCartStore.persist.rehydrate();
   }, []);
 
@@ -125,7 +131,7 @@ export function PrivacyPageView() {
             .
           </p>
 
-          {[copy.orders, copy.whatsapp, copy.cookies, copy.retention].map((section) => (
+          {[copy.orders, copy.whatsapp, copy.reviews, copy.cookies, copy.retention].map((section) => (
             <section key={section.heading} className="mt-10">
               <h2 className={sectionHeading}>{section.heading}</h2>
               <p>{section.body}</p>

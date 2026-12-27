@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
 
       const id = `CMD-${randomBytes(8).toString("hex").toUpperCase()}`;
       createOrderConfirmationSession(id, new Date().toISOString());
-      const { data, error } = await db.rpc("create_protected_cod_order", {
+      const args = {
         p_key: key,
         p_hash: hash,
         p_order: {
@@ -142,7 +142,10 @@ export async function POST(req: NextRequest) {
         p_ip: ip,
         p_device: device.id,
         p_country: clientCountry(req),
-      });
+      };
+      const { data, error } = await (cart.bundles.length
+        ? db.rpc("create_bundled_cod_order", { ...args, p_bundles: cart.bundles })
+        : db.rpc("create_protected_cod_order", args));
       if (error?.message === "checkout_phone_invalid") throw new PublicRequestError(400,
         "Veuillez saisir un numéro de mobile marocain valide.",
         "يرجى إدخال رقم هاتف محمول مغربي صالح.",

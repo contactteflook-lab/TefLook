@@ -2,9 +2,10 @@ import { cache } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/admin-auth-server";
 import { normalizeProductImages } from "@/lib/cod-service";
-import { guideReadingMinutes } from "@/lib/guide-body";
+import { searchMatcher, type SearchSuggestion } from "@/lib/storefront-search";
+import { guideBodyText, guideReadingMinutes } from "@/lib/guide-body";
 import {
-  GUIDE_CARD_COLUMNS, GUIDE_SLUG_PATTERN,
+  guidePath, GUIDE_CARD_COLUMNS, GUIDE_SLUG_PATTERN,
   type Guide, type GuideAge, type GuideCard, type GuideSort,
 } from "@/lib/guides";
 
@@ -41,16 +42,18 @@ function guideCard({ body_fr, body_ar, ...card }: CardRow): GuideCard {
   return { ...card, ...readingTime({ body_fr, body_ar }) };
 }
 
-export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, sort: GuideSort) {
+export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, sort: GuideSort, search = "") {
   const db = publicGuidesClient();
   if (!db) return { guides: [], count: 0, hasPublished: false };
 
   const guides: GuideCard[] = [];
+  const matches = searchMatcher(search, true);
+  let offset = 0;
   const batchSize = 100;
   let matching = 0;
   do {
-    const offset = guides.length;
-    let query = db.from("seo_guides").select(CARD_QUERY, offset === 0 ? { count: "exact" } : {}).eq("status", "published");
+    const columns = search ? `${CARD_QUERY},quick_answer_fr,quick_answer_ar,faq_items` : CARD_QUERY;
+    let query = db.from("seo_guides").select(columns, offset === 0 ? { count: "exact" } : {}).eq("status", "published");
     if (age) query = query.contains("age_stages", [age]);
     if (pillar) query = query.eq("pillar_slug", pillar);
     if (sort === "featured") query = query.order("is_recommended", { ascending: false }).order("view_count", { ascending: false });
@@ -61,16 +64,52 @@ export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: 
     if (error && error.code !== "PGRST103") handlePublicError(error);
     matching = count ?? matching;
     if (!data?.length) break;
-    guides.push(...(data as unknown as CardRow[]).map(guideCard));
-  } while (guides.length < matching);
+    const rows = data as unknown as (CardRow & Pick<Guide, "quick_answer_fr" | "quick_answer_ar" | "faq_items">)[];
+    for (const row of rows) {
+      const { quick_answer_fr, quick_answer_ar, faq_items, ...card } = row;
+      if (!search || matches(card.title_fr, card.title_ar, card.excerpt_fr, card.excerpt_ar,
+        guideBodyText(card.body_fr), guideBodyText(card.body_ar ?? ""), quick_answer_fr, quick_answer_ar,
+        ...(faq_items ?? []).flatMap((faq) => [faq.question, faq.answer, faq.question_ar, faq.answer_ar]))) {
+        guides.push(guideCard(card));
+      }
+    }
+    offset += rows.length;
+  } while (offset < matching);
 
   let hasPublished = guides.length > 0;
-  if (!hasPublished && (age || pillar)) {
+  if (!hasPublished && (age || pillar || search)) {
     const { data, error } = await db.from("seo_guides").select("id").eq("status", "published").limit(1);
     if (error) handlePublicError(error);
     hasPublished = Boolean(data?.length);
   }
   return { guides, hasPublished };
+}
+
+export async function getPopularGuideCards() {
+  const db = publicGuidesClient();
+  if (!db) return [];
+  const { data, error } = await db.from("seo_guides").select("slug,title_fr,title_ar,view_count,published_at").eq("status", "published")
+    .order("view_count", { ascending: false }).order("published_at", { ascending: false, nullsFirst: false })
+    .order("slug").limit(6).abortSignal(AbortSignal.timeout(3000));
+  if (error) handlePublicError(error);
+  return (data ?? []) as Pick<GuideCard, "slug" | "title_fr" | "title_ar" | "view_count" | "published_at">[];
+}
+
+export async function getGuideSearchSuggestions(paths: string[]): Promise<SearchSuggestion[]> {
+  const db = publicGuidesClient();
+  if (!db) return [];
+  const slugs = paths.filter((path) => path.startsWith("/guides/"))
+    .map((path) => path.slice("/guides/".length)).filter((slug) => GUIDE_SLUG_PATTERN.test(slug));
+  const query = () => db.from("seo_guides").select("slug,title_fr,title_ar").eq("status", "published")
+    .abortSignal(AbortSignal.timeout(2500));
+  const [recent, visited] = await Promise.all([
+    query().order("published_at", { ascending: false, nullsFirst: false }).order("slug").limit(4),
+    slugs.length ? query().in("slug", slugs) : { data: [] },
+  ]);
+  const entries = [...(recent.data ?? []), ...(visited.data ?? [])];
+  return [...new Map(entries.map((row) => [row.slug, row])).values()].map((row) => ({
+    kind: "guide", href: guidePath(row.slug), title: row.title_fr, titleAr: row.title_ar,
+  }));
 }
 
 export async function getRecommendedGuideCards(currentSlug: string) {

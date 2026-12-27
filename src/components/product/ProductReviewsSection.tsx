@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useState, useEffect, useId, useMemo, useRef } from "react";
 import {
   BadgeCheck,
@@ -36,7 +37,7 @@ import { useTefLookLanguage } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
 import { ProductReviewsHeading } from "./ProductReviewsHeading";
 
-const REVIEW_PAGE_SIZE = 8;
+const REVIEW_PAGE_SIZE = 10;
 const modalFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6F65] focus-visible:ring-offset-2";
 const modalField = "w-full rounded-xl border border-[#2E6F65]/25 bg-[#FBF9F5] px-3.5 text-start text-sm text-[#1A2D2A] focus:border-[#2E6F65] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2E6F65]/35";
 const modalLabel = "mb-1.5 block text-sm font-semibold text-[#1A2D2A]";
@@ -126,7 +127,12 @@ export function ProductReviewsSection({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Form State
-  const [rating, setRating] = useState(5);
+  const [rating, setRating] = useState(0);
+  const [step, setStep] = useState(0);
+  const [reviewEmail, setReviewEmail] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const wizardHeading = useRef<HTMLHeadingElement>(null);
+  const reviewDialog = useRef<HTMLDialogElement>(null);
   const [hoverRating, setHoverRating] = useState(0);
   const [authorName, setAuthorName] = useState("");
   const [authorRole, setAuthorRole] = useState("");
@@ -502,9 +508,36 @@ export function ProductReviewsSection({
     }
   }
 
+  const wizardSteps = locale === "ar"
+    ? ["اختر تقييمك", "أضف صوراً", "اكتب تعليقك", "بياناتك"]
+    : ["Choisissez votre note", "Ajoutez des photos", "Rédigez votre commentaire", "Vos coordonnées"];
+
+  useEffect(() => {
+    const dialog = reviewDialog.current;
+    if (!isFormOpen || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isFormOpen]);
+
+  useEffect(() => {
+    if (isFormOpen) wizardHeading.current?.focus();
+  }, [isFormOpen, step]);
+
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
     if (isLoading || isCompressingImages || isSubmitting) return;
+    if (step < 3) {
+      if (step === 0 && rating === 0) {
+        setFormError(locale === "ar" ? "اختر تقييماً من نجمة إلى خمس نجوم." : "Sélectionnez une note de 1 à 5 étoiles.");
+      } else if (step === 2 && !comment.trim()) {
+        setFormError(locale === "ar" ? "اكتب تعليقك قبل المتابعة." : "Écrivez votre commentaire avant de continuer.");
+      } else {
+        setFormError(null);
+        setStep(step + 1);
+      }
+      return;
+    }
+    if (!accepted) return;
     if (!authorName.trim() || !comment.trim()) {
       setFormError(locale === "ar" ? "يرجى ملء جميع الحقول المطلوبة." : "Veuillez remplir votre nom et votre avis.");
       return;
@@ -517,6 +550,7 @@ export function ProductReviewsSection({
       productId,
       productHandle,
       authorName: authorName.trim(),
+      email: reviewEmail.trim() || undefined,
       authorRole: authorRole.trim() || (locale === "ar" ? "ولي أمر" : "Parent"),
       rating,
       comment: comment.trim(),
@@ -545,7 +579,9 @@ export function ProductReviewsSection({
       setAuthorName("");
       setAuthorRole("");
       setComment("");
-      setRating(5);
+      setRating(0);
+      setReviewEmail("");
+      setAccepted(false);
       attachedPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
       setAttachedPhotos([]);
       setPhotoNotice(null);
@@ -585,7 +621,7 @@ export function ProductReviewsSection({
       <div className="mb-8 flex sm:justify-end">
         <button
           type="button"
-          onClick={() => setIsFormOpen((prev) => !prev)}
+          onClick={() => { setStep(0); setFormError(null); setIsFormOpen(true); }}
           className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#2E6F65] hover:bg-[#245951] text-white text-xs font-bold shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all active:scale-95 cursor-pointer sm:text-sm"
         >
           <PenLine size={15} className="shrink-0" />
@@ -595,20 +631,16 @@ export function ProductReviewsSection({
 
       {/* 2. INTERACTIVE "WRITE A REVIEW" FLOATING MODAL */}
       {isFormOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop blur overlay */}
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
-            onClick={() => setIsFormOpen(false)}
-          />
-
-          {/* Modal Card */}
-          <div
-            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#2E6F65]/25 bg-white p-5 text-start shadow-2xl shadow-[#102D28]/25 animate-in fade-in zoom-in-95 duration-200 sm:rounded-3xl sm:p-7"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`${formId}-title`}
-          >
+        <dialog
+          ref={reviewDialog}
+          dir={direction}
+          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-[#2E6F65]/25 bg-white p-5 text-start shadow-2xl shadow-[#102D28]/25 backdrop:bg-black/50 backdrop:backdrop-blur-xs sm:rounded-3xl sm:p-7"
+          aria-labelledby={`${formId}-title`}
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!isSubmitting && !isCompressingImages) setIsFormOpen(false);
+          }}
+        >
             <div className="flex items-start justify-between gap-3 border-b border-[#2E6F65]/15 pb-4">
               <div>
                 <h3 id={`${formId}-title`} className="text-xl font-bold leading-snug text-[#1A2D2A] sm:text-2xl">
@@ -621,6 +653,7 @@ export function ProductReviewsSection({
               <button
                 type="button"
                 onClick={() => setIsFormOpen(false)}
+                disabled={isSubmitting || isCompressingImages}
                 aria-label={t("reviews.cancel")}
                 className={cn("grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-[#2E6F65]/20 text-[#2E6F65] hover:bg-[#2E6F65]/10", modalFocus)}
               >
@@ -628,15 +661,25 @@ export function ProductReviewsSection({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitReview} className="mt-5 space-y-5">
+            <div className="mt-4 space-y-2">
+              <div className="flex gap-1.5" aria-hidden="true">
+                {wizardSteps.map((label, index) => (
+                  <span key={label} className={cn("h-1.5 flex-1 rounded-full", index < step ? "bg-[#4C8F8B]" : index === step ? "bg-[#E7B84B]" : "bg-[#4C8F8B]/15")} />
+                ))}
+              </div>
+              <h4 ref={wizardHeading} tabIndex={-1} className="font-display font-bold text-[#2E6F65] outline-none">
+                <span className="sr-only">{locale === "ar" ? `الخطوة ${step + 1} من 4. ` : `Étape ${step + 1} sur 4. `}</span>
+                {wizardSteps[step]}
+              </h4>
+            </div>
+            <form onSubmit={handleSubmitReview} className="mt-4 space-y-5">
               {formError && (
                 <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
                   {formError}
                 </div>
               )}
 
-              {/* Interactive 5-Star Rating Selector */}
-              <div>
+              {step === 0 && <div>
                 <span id={`${formId}-rating`} className={modalLabel}>
                   {t("reviews.ratingLabel")} *
                 </span>
@@ -658,7 +701,7 @@ export function ProductReviewsSection({
                           size={28}
                           className={cn(
                             "transition-colors",
-                            isActive ? "fill-current text-[#F5C242]" : "fill-transparent text-slate-400"
+                            isActive ? "fill-current text-[#E7B84B]" : "fill-transparent text-slate-400"
                           )}
                         />
                       </button>
@@ -668,10 +711,9 @@ export function ProductReviewsSection({
                     {ratingDescriptions[hoverRating || rating]?.[locale] || ""}
                   </span>
                 </div>
-              </div>
+              </div>}
 
-              {/* Name & Role Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {step === 3 && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor={`${formId}-name`} className={modalLabel}>
                     {t("reviews.nameLabel")} *
@@ -681,6 +723,7 @@ export function ProductReviewsSection({
                     type="text"
                     required
                     placeholder={locale === "ar" ? "مثال: مريم العلمي" : "Ex: Meriem Benani"}
+                    maxLength={120}
                     value={authorName}
                     onChange={(e) => setAuthorName(e.target.value)}
                     className={cn(modalField, "h-11")}
@@ -695,15 +738,36 @@ export function ProductReviewsSection({
                     id={`${formId}-role`}
                     type="text"
                     placeholder={locale === "ar" ? "مثال: أم لطفلين (5 و 8 سنوات)" : "Ex: Maman de 2 enfants (5 et 8 ans)"}
+                    maxLength={100}
                     value={authorRole}
                     onChange={(e) => setAuthorRole(e.target.value)}
                     className={cn(modalField, "h-11")}
                   />
                 </div>
-              </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor={`${formId}-email`} className={modalLabel}>
+                    {locale === "ar" ? "البريد الإلكتروني (اختياري، لا يظهر للعموم)" : "E-mail (facultatif, non publié)"}
+                  </label>
+                  <input id={`${formId}-email`} type="email" autoComplete="email" dir="ltr" maxLength={254}
+                    value={reviewEmail} onChange={(event) => setReviewEmail(event.target.value)} className={cn(modalField, "h-11")} />
+                </div>
+                <label className="flex items-start gap-2 text-sm leading-relaxed text-[#1A3C34] sm:col-span-2">
+                  <input type="checkbox" required checked={accepted} onChange={(event) => setAccepted(event.target.checked)}
+                    className="mt-1 size-4 shrink-0 accent-[#2E6F65]" />
+                  <span>
+                    {locale === "ar" ? "أوافق على " : "J’accepte les "}
+                    <Link href="/terms" target="_blank" rel="noopener" className="font-semibold text-[#2E6F65] underline underline-offset-2">
+                      {locale === "ar" ? "شروط الاستخدام" : "conditions d’utilisation"}
+                    </Link>
+                    {locale === "ar" ? " و" : " et la "}
+                    <Link href="/privacy" target="_blank" rel="noopener" className="font-semibold text-[#2E6F65] underline underline-offset-2">
+                      {locale === "ar" ? "سياسة الخصوصية" : "politique de confidentialité"}
+                    </Link>.
+                  </span>
+                </label>
+              </div>}
 
-              {/* Detailed Comment */}
-              <div>
+              {step === 2 && <div>
                 <label htmlFor={`${formId}-comment`} className={modalLabel}>
                   {t("reviews.commentLabel")} *
                 </label>
@@ -711,19 +775,19 @@ export function ProductReviewsSection({
                   id={`${formId}-comment`}
                   required
                   rows={4}
+                  maxLength={4000}
                   placeholder={t("reviews.commentPlaceholder")}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   className={cn(modalField, "block resize-y py-3 leading-relaxed")}
                 />
-              </div>
+              </div>}
 
-              {/* Optional Multi-Photo Upload (Max 3) with Client-Side WebP Compression */}
-              <div className="space-y-2.5">
+              {step === 1 && <div className="space-y-2.5">
                 <span className={modalLabel}>
                   {locale === "ar"
-                    ? `الصور (${attachedPhotos.length}/3)`
-                    : `Photos (${attachedPhotos.length}/3)`}
+                    ? `الصور اختيارية (${attachedPhotos.length}/3)`
+                    : `Photos facultatives (${attachedPhotos.length}/3)`}
                 </span>
 
                 <input
@@ -796,20 +860,25 @@ export function ProductReviewsSection({
                     {photoNotice}
                   </p>
                 )}
-              </div>
+              </div>}
 
-              {/* Submit & Cancel Buttons */}
+              {/* Wizard navigation */}
               <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#2E6F65]/15 pt-4">
                 <button
                   type="button"
-                  onClick={() => setIsFormOpen(false)}
+                  disabled={isSubmitting || isCompressingImages}
+                  onClick={() => {
+                    setFormError(null);
+                    if (step > 0) setStep(step - 1);
+                    else setIsFormOpen(false);
+                  }}
                   className={cn("min-h-11 cursor-pointer rounded-xl border border-[#2E6F65]/35 bg-white px-4 py-2 text-sm font-semibold text-[#2E6F65] hover:bg-[#2E6F65]/5", modalFocus)}
                 >
-                  {t("reviews.cancel")}
+                  {step === 0 ? t("reviews.cancel") : locale === "ar" ? "رجوع" : "Retour"}
                 </button>
                 <Button
                   type="submit"
-                  disabled={isLoading || isSubmitting || isCompressingImages}
+                  disabled={(step === 3 && isLoading) || isSubmitting || isCompressingImages}
                   className={cn("h-auto min-h-11 gap-2 bg-[#2E6F65] px-5 py-2.5 text-sm font-semibold text-white shadow-none hover:bg-[#245951]", modalFocus)}
                 >
                   {isSubmitting ? (
@@ -818,13 +887,14 @@ export function ProductReviewsSection({
                       <span>{t("reviews.submitting")}</span>
                     </>
                   ) : (
-                    <span>{t("reviews.submit")}</span>
+                    <span>{step === 3 ? t("reviews.submit") : step === 1 && attachedPhotos.length === 0
+                      ? (locale === "ar" ? "متابعة بدون صور" : "Continuer sans photo")
+                      : (locale === "ar" ? "متابعة" : "Continuer")}</span>
                   )}
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
+        </dialog>
       )}
 
       {/* 3. RATING SUMMARY BOX (Average Score + Star Progress Bars) */}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BUNDLE_ITEM_PREFIX, bundlePriceInCents, type Bundle } from "@/lib/bundles";
 import { getSupabaseAdmin } from "@/lib/review-server";
 import { normalizeProductAgeRanges, normalizeProductImages } from "@/lib/cod-service";
 import { normalizeProductPageContent } from "@/lib/product-page-content";
@@ -50,7 +51,17 @@ export const invalidCoupon = new PublicRequestError(
 export const cents = (value: number) => Math.round(value * 100);
 
 export async function pricePublicCart(db: Db, cart: OrderInput["items"], locale: RequestLocale) {
-  const ids = [...new Set(cart.map((item) => item.productId))];
+  const bundleIds = [...new Set(cart.filter((item) => item.productId.startsWith(BUNDLE_ITEM_PREFIX))
+    .map((item) => item.productId.slice(BUNDLE_ITEM_PREFIX.length)))];
+  if (bundleIds.some((id) => !z.string().uuid().safeParse(id).success)) throw unavailable;
+  const bundles = new Map<string, Bundle>();
+  if (bundleIds.length) {
+    const { data, error } = await db.from("product_bundles").select("*").eq("is_active", true).in("id", bundleIds);
+    if (error) throw error;
+    for (const bundle of (data ?? []) as Bundle[]) bundles.set(BUNDLE_ITEM_PREFIX + bundle.id, bundle);
+    if (bundles.size !== bundleIds.length) throw unavailable;
+  }
+  const ids = [...new Set(cart.flatMap((item) => bundles.get(item.productId)?.product_ids ?? [item.productId]))];
   const { data, error } = await db.from("products")
     .select("id, title, name, title_ar, price, price_mad, page_content, age_ranges, age_range, age_bracket, images, image, image_url, in_stock, stock_quantity")
     .eq("is_active", true).in("id", ids);
@@ -61,10 +72,56 @@ export async function pricePublicCart(db: Db, cart: OrderInput["items"], locale:
   };
   const reservations = new Map<string, Reservation>();
 
-  const priced = cart.map((item) => {
-    const product = products.get(item.productId);
+  function reserve(productId: string, quantity: number) {
+    const product = products.get(productId);
     if (!product || product.in_stock === false) throw unavailable;
+    const reservation: Reservation = reservations.get(productId) ?? {
+      product_id: productId, quantity: 0,
+      snapshot: { price: product.price, price_mad: product.price_mad, page_content: product.page_content },
+    };
+    reservation.quantity += quantity;
+    if (reservation.quantity > Number(product.stock_quantity ?? 0)) throw unavailable;
+    reservations.set(productId, reservation);
+    return product;
+  }
+
+  function productLine(productId: string, variantId: string, quantity: number, unit: number,
+    product: ReturnType<typeof reserve>, variantTitle: string) {
+    return {
+      productId, variantId, quantity, price: unit / 100, variantTitle,
+      title: String((locale === "ar" && product.title_ar) || product.title || product.name || "TefLook"),
+      imageUrl: normalizeProductImages(product)[0],
+    };
+  }
+
+  const priced = cart.flatMap((item) => {
     const baseId = `var-${item.productId}`;
+    const bundle = bundles.get(item.productId);
+    if (bundle) {
+      if (item.variantId !== baseId) throw unavailable;
+      const components = bundle.product_ids.map((id) => {
+        const product = reserve(id, item.quantity);
+        const price = Number(product.price_mad ?? product.price);
+        if (!Number.isFinite(price) || price < 0) throw unavailable;
+        return { id, product, unit: cents(price) };
+      });
+      const subtotal = components.reduce((sum, component) => sum + component.unit, 0);
+      const price = bundlePriceInCents(bundle, subtotal);
+      if (price === null) throw unavailable;
+      if (price !== cents(item.price)) throw changedQuote;
+      const title = locale === "ar" ? bundle.title_ar || bundle.title_fr : bundle.title_fr;
+      // Split the bundle price over real products, preserving the total to the cent.
+      let cumulative = 0;
+      let allocated = 0;
+      return components.map(({ id, product, unit }) => {
+        cumulative += unit;
+        const next = Math.round(cumulative / subtotal * price);
+        const componentPrice = next - allocated;
+        allocated = next;
+        return productLine(id, `var-${id}`, item.quantity, componentPrice, product, title);
+      });
+    }
+    const product = reserve(item.productId, item.quantity);
     // The public catalog exposes one base variant and the configured packs.
     // Inventory variants that are not published by the storefront are not saleable here.
     const pack = item.variantId.startsWith(`${baseId}__`)
@@ -79,26 +136,13 @@ export async function pricePublicCart(db: Db, cart: OrderInput["items"], locale:
     if (!Number.isFinite(currentPrice) || currentPrice < 0) throw unavailable;
     const unit = cents(currentPrice);
     if (unit !== cents(item.price)) throw changedQuote;
-    const reservation: Reservation = reservations.get(item.productId) ?? {
-      product_id: item.productId, quantity: 0,
-      snapshot: { price: product.price, price_mad: product.price_mad, page_content: product.page_content },
-    };
-    reservation.quantity += item.quantity;
-    if (reservation.quantity > Number(product.stock_quantity ?? 0)) throw unavailable;
-    reservations.set(item.productId, reservation);
-    return {
-      productId: item.productId,
-      variantId: item.variantId,
-      title: String((locale === "ar" && product.title_ar) || product.title || product.name || "TefLook"),
-      variantTitle: pack?.label ?? (normalizeProductAgeRanges(product).join(" • ") || "Standard"),
-      price: unit / 100,
-      quantity: item.quantity,
-      imageUrl: normalizeProductImages(product)[0],
-    };
+    return [productLine(item.productId, item.variantId, item.quantity, unit, product,
+      pack?.label ?? (normalizeProductAgeRanges(product).join(" • ") || "Standard"))];
   });
   return {
     priced,
     reservations: [...reservations.values()],
+    bundles: [...bundles.values()].map(({ id, updated_at }) => ({ id, updated_at })),
     subtotal: priced.reduce((total, item) => total + cents(item.price) * item.quantity, 0),
   };
 }

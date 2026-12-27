@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { GuideHub } from "@/components/guides/GuideHub";
 import { CHILD_STORE_CATEGORIES } from "@/lib/teflook-categories";
 import { GUIDE_AGES } from "@/lib/guides";
-import { getPublishedGuideCards } from "@/lib/guides-server";
+import { getPopularGuideCards, getPublishedGuideCards } from "@/lib/guides-server";
 import { STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 
 const title = "Guides pour les familles | TefLook";
@@ -17,12 +17,16 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function GuidesPage({ searchParams }: {
-  searchParams: Promise<{ age?: string | string[]; pilier?: string | string[]; sort?: string | string[] }>;
+  searchParams: Promise<{ age?: string | string[]; pilier?: string | string[]; sort?: string | string[]; q?: string | string[] }>;
 }) {
   const query = await searchParams;
   const age = GUIDE_AGES.find((value) => value === query.age);
   const pillar = CHILD_STORE_CATEGORIES.find(({ slug }) => slug === query.pilier)?.slug;
   const sort = query.sort === "featured" ? "featured" : "newest";
-  const results = await getPublishedGuideCards(age, pillar, sort);
-  return <GuideHub age={age} pillar={pillar} sort={sort} {...results} />;
+  const search = typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
+  const [results, popular] = await Promise.all([
+    getPublishedGuideCards(age, pillar, sort, search),
+    search ? [] : getPopularGuideCards().catch(() => []),
+  ]);
+  return <GuideHub age={age} pillar={pillar} sort={sort} search={search} popular={popular} {...results} />;
 }
