@@ -54,6 +54,7 @@ import { cn } from "@/lib/utils";
 import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
 
 import { ProductLayoutSections, type ProductLayoutPreview } from "./ProductLayoutSections";
+import { ProductTrustBar } from "./ProductTrustBar";
 import { layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
 
 const ProductReviewsSection = dynamic(() => import("./ProductReviewsSection").then((mod) => mod.ProductReviewsSection), {
@@ -80,6 +81,7 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
   const isPreview = Boolean(preview);
   const buy = layout?.sections.find(({ type }) => type === "buy");
   const buyOptions = buy?.buy;
+  const hasTrustSection = layout?.sections.some(({ type }) => type === "trust");
   const hasReviews = !layout || layout.sections.some(({ type, hidden }) => type === "reviews" && !hidden);
   const hasOrderBox = !layout || Boolean(buy && !buy.hidden);
   const [whatsappPhone, setWhatsappPhone] = useState("212600000000");
@@ -778,6 +780,7 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
             )}
           </div>
         </div>
+        {!hasTrustSection && <ProductTrustBar locale={locale} />}
       </div>
     );
   }
