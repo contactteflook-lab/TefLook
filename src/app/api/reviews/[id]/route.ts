@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import {
   summarizeRatingCounts,
   getReviewImages,
+  reviewEditExpiredMessage,
   REVIEW_EDIT_WINDOW_MS,
 } from "@/lib/reviews-service";
 import {
@@ -136,11 +137,10 @@ async function handleUpdateReview(
       ? Date.now() - createdAtMs
       : Number.POSITIVE_INFINITY;
 
-    if (elapsedMs > REVIEW_EDIT_WINDOW_MS) {
+    if (elapsedMs >= REVIEW_EDIT_WINDOW_MS) {
       return NextResponse.json(
         {
-          error:
-            "Le délai de modification (30 secondes) est expiré. / انتهت مهلة التعديل (30 ثانية).",
+          error: `${reviewEditExpiredMessage("fr")} / ${reviewEditExpiredMessage("ar")}`,
           code: "EDIT_WINDOW_EXPIRED",
         },
         { status: 403 }

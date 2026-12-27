@@ -57,8 +57,7 @@ export function GuideCards({ guides, isAr, compact = false, carouselLabel }: {
                 compact ? "flex-wrap gap-1 pt-1.5 text-xs whitespace-nowrap sm:pt-2" : "flex-wrap gap-2 pt-3 text-sm"
               )}>
                 <span className="text-[#395851]">
-                  {carouselLabel ? (isAr ? "دقيقتان" : "2 min")
-                    : compact ? (isAr ? `${guide.minutesAr} د` : `${guide.minutesFr} min`) : readingLabel(guide, isAr)}
+                  {compact ? (isAr ? `${guide.minutesAr} د` : `${guide.minutesFr} min`) : readingLabel(guide, isAr)}
                 </span>
                 <span className="font-bold text-[#316c6c] group-hover:underline">
                   {carouselLabel ? (isAr ? "اقرأ" : "Lire") : compact ? (

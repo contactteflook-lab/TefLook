@@ -5,7 +5,7 @@ import { normalizeProductImages } from "@/lib/cod-service";
 import { searchMatcher, type SearchSuggestion } from "@/lib/storefront-search";
 import { guideBodyText, guideReadingMinutes } from "@/lib/guide-body";
 import {
-  guidePath, GUIDE_CARD_COLUMNS, GUIDE_SLUG_PATTERN,
+  guideImageUrl, guidePath, GUIDE_CARD_COLUMNS, GUIDE_SLUG_PATTERN,
   type Guide, type GuideAge, type GuideCard, type GuideSort,
 } from "@/lib/guides";
 
@@ -42,12 +42,18 @@ function guideCard({ body_fr, body_ar, ...card }: CardRow): GuideCard {
   return { ...card, ...readingTime({ body_fr, body_ar }) };
 }
 
-export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: string | undefined, sort: GuideSort, search = "") {
+export async function getPublishedGuideCards(
+  age: GuideAge | undefined,
+  pillar: string | undefined,
+  sort: GuideSort,
+  search = "",
+  liveSearch?: { limit: number; signal: AbortSignal },
+) {
   const db = publicGuidesClient();
   if (!db) return { guides: [], count: 0, hasPublished: false };
 
   const guides: GuideCard[] = [];
-  const matches = searchMatcher(search, true);
+  const matches = searchMatcher(search, !liveSearch);
   let offset = 0;
   const batchSize = 100;
   let matching = 0;
@@ -57,6 +63,7 @@ export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: 
     if (age) query = query.contains("age_stages", [age]);
     if (pillar) query = query.eq("pillar_slug", pillar);
     if (sort === "featured") query = query.order("is_recommended", { ascending: false }).order("view_count", { ascending: false });
+    if (liveSearch) query = query.abortSignal(liveSearch.signal);
 
     const { data, count, error } = await query
       .order("published_at", { ascending: false, nullsFirst: false }).order("id")
@@ -71,13 +78,14 @@ export async function getPublishedGuideCards(age: GuideAge | undefined, pillar: 
         guideBodyText(card.body_fr), guideBodyText(card.body_ar ?? ""), quick_answer_fr, quick_answer_ar,
         ...(faq_items ?? []).flatMap((faq) => [faq.question, faq.answer, faq.question_ar, faq.answer_ar]))) {
         guides.push(guideCard(card));
+        if (liveSearch && guides.length >= liveSearch.limit) return { guides, hasPublished: true };
       }
     }
     offset += rows.length;
   } while (offset < matching);
 
   let hasPublished = guides.length > 0;
-  if (!hasPublished && (age || pillar || search)) {
+  if (!hasPublished && !liveSearch && (age || pillar || search)) {
     const { data, error } = await db.from("seo_guides").select("id").eq("status", "published").limit(1);
     if (error) handlePublicError(error);
     hasPublished = Boolean(data?.length);
@@ -100,7 +108,7 @@ export async function getGuideSearchSuggestions(paths: string[]): Promise<Search
   if (!db) return [];
   const slugs = paths.filter((path) => path.startsWith("/guides/"))
     .map((path) => path.slice("/guides/".length)).filter((slug) => GUIDE_SLUG_PATTERN.test(slug));
-  const query = () => db.from("seo_guides").select("slug,title_fr,title_ar,published_at").eq("status", "published")
+  const query = () => db.from("seo_guides").select("slug,title_fr,title_ar,published_at,cover_image_url").eq("status", "published")
     .abortSignal(AbortSignal.timeout(2500));
   const [recent, visited] = await Promise.all([
     query().order("published_at", { ascending: false, nullsFirst: false }).order("slug").limit(3),
@@ -111,6 +119,7 @@ export async function getGuideSearchSuggestions(paths: string[]): Promise<Search
     .sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "") || a.slug.localeCompare(b.slug))
     .map((row) => ({
       kind: "guide", href: guidePath(row.slug), title: row.title_fr, titleAr: row.title_ar,
+      image: guideImageUrl(row.cover_image_url),
     }));
 }
 

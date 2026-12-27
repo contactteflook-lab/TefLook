@@ -3,6 +3,7 @@ export type SearchSuggestion = {
   href: string;
   title: string;
   titleAr?: string | null;
+  image?: string | null;
 };
 
 function words(value: string) {

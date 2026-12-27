@@ -24,7 +24,14 @@ export interface ProductReview {
 }
 
 const REVIEW_TOKENS_STORAGE_KEY = "teflook_review_tokens";
-export const REVIEW_EDIT_WINDOW_MS = 30_000; // 30 seconds
+export const REVIEW_EDIT_WINDOW_MS = 50_000;
+
+export function reviewEditExpiredMessage(locale: "fr" | "ar"): string {
+  const seconds = REVIEW_EDIT_WINDOW_MS / 1000;
+  return locale === "ar"
+    ? `انتهت مهلة التعديل (${seconds} ثانية).`
+    : `Le délai de modification (${seconds} secondes) est expiré.`;
+}
 
 export interface StoredReviewOwnership {
   token: string;

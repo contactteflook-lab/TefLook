@@ -105,6 +105,7 @@ export function cleanGuideBody(source: string) {
 }
 
 export function guideReadingMinutes(source: string) {
-  const text = source.startsWith(GUIDE_HTML_PREFIX) ? source.slice(GUIDE_HTML_PREFIX.length).replace(/<[^>]*>/g, " ") : source;
-  return Math.max(1, Math.ceil((text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) / 200));
+  const text = guideBodyText(source).replace(/\s+/gu, " ").trim();
+  const charactersPerMinute = 100;
+  return Math.max(1, Math.ceil(Array.from(text).length / charactersPerMinute));
 }

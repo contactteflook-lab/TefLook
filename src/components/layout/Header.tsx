@@ -86,6 +86,10 @@ export function Header({
 
   const [isSearchOpen, setIsSearchOpen] = useState(defaultSearchOpen);
   const [suggestionsByKind, setSuggestionsByKind] = useState<Partial<Record<SearchSuggestion["kind"], SearchSuggestion[]>>>({});
+  const [liveSearch, setLiveSearch] = useState<{
+    key: string;
+    results: SearchSuggestion[] | null;
+  } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
@@ -95,8 +99,14 @@ export function Header({
   const rafIdRef = useRef<number | null>(null);
 
   const currentQuery = searchTerm !== undefined ? searchTerm : internalQuery;
-  const showSuggestions = isSearchOpen && !currentQuery.trim();
+  const trimmedQuery = currentQuery.trim();
+  const liveSearchKey = trimmedQuery
+    ? new URLSearchParams({ kind: suggestionKind, q: trimmedQuery }).toString()
+    : null;
+  const showSuggestions = isSearchOpen && !liveSearchKey;
   const suggestions = suggestionsByKind[suggestionKind];
+  const liveResults = liveSearch?.key === liveSearchKey ? liveSearch.results : undefined;
+  const displayedResults = liveSearchKey ? liveResults : suggestions;
   const isAr = isMounted && locale === "ar";
   const count = isMounted && hasHydrated ? items.reduce((total, item) => total + item.quantity, 0) : 0;
 
@@ -114,6 +124,26 @@ export function Header({
       .catch(() => { /* Retry the next time search opens. */ });
     return () => controller.abort();
   }, [showSuggestions, suggestionKind, suggestions]);
+
+  useEffect(() => {
+    if (!isSearchOpen || !liveSearchKey) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/search?${liveSearchKey}`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Search request failed");
+        const results = await response.json() as SearchSuggestion[];
+        if (!controller.signal.aborted) setLiveSearch({ key: liveSearchKey, results });
+      } catch {
+        if (!controller.signal.aborted) setLiveSearch({ key: liveSearchKey, results: null });
+      }
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isSearchOpen, liveSearchKey]);
 
   useEffect(() => {
     void useCartStore.persist.rehydrate();
@@ -229,6 +259,7 @@ export function Header({
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = currentQuery.trim();
+    if (trimmed) handleCloseSearch();
     if (onSearchChange) {
       onSearchChange(currentQuery);
       if (trimmed) {
@@ -390,7 +421,7 @@ export function Header({
         role="search"
         aria-label={t("a11y.search")}
         className={cn(
-          "grid transition-all duration-200 ease-out bg-white/95 backdrop-blur-md border-[#4B9393]/15",
+          "relative grid transition-all duration-200 ease-out bg-white/95 backdrop-blur-md border-[#4B9393]/15",
           isSearchOpen
             ? "grid-rows-[1fr] opacity-100 border-b shadow-xs"
             : "grid-rows-[0fr] opacity-0 border-b-0 pointer-events-none"
@@ -460,24 +491,45 @@ export function Header({
                 <HeaderCloseIcon />
               </button>
             </form>
-            {showSuggestions && suggestions && suggestions.length > 0 && (
-              <div dir={direction} className="mt-2 max-h-[45dvh] overflow-y-auto rounded-xl border border-[#4C8F8B]/25 bg-white p-3">
-                <p className="px-2 text-xs font-bold text-[#2E6F65]">
+          </div>
+        </div>
+        {isSearchOpen && (liveSearchKey || !!displayedResults?.length) && (
+          <div className="absolute inset-x-0 top-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-h-[45dvh] overflow-y-auto rounded-xl border border-[#4C8F8B]/25 bg-white p-2 shadow-md">
+              {!liveSearchKey && (
+                <p className="px-2 py-1 text-xs font-bold text-[#2E6F65]">
                   {guideSearch ? (isAr ? "مقالات رائجة" : "Guides populaires") : (isAr ? "منتجات رائجة" : "Produits populaires")}
                 </p>
-                <ul className="mt-1">
-                  {suggestions.map(({ href, title, titleAr }) => (
+              )}
+              {displayedResults?.length ? (
+                <ul>
+                  {displayedResults.map(({ kind, href, title, titleAr, image }) => (
                     <li key={href}>
-                      <Link href={isAr && !guideSearch ? href + "/ar" : href} onClick={handleCloseSearch} className="block rounded-md px-2 py-1.5 text-sm hover:bg-[#4C8F8B]/10 hover:underline">
-                        {isAr ? titleAr || title : title}
+                      <Link
+                        href={isAr && kind === "product" ? href + "/ar" : href}
+                        onClick={handleCloseSearch}
+                        className="flex items-center gap-3 rounded-lg p-2 text-start text-sm font-semibold text-[#2E6F65] hover:bg-[#4C8F8B]/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#E7B84B]"
+                      >
+                        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-[#4C8F8B]/10">
+                          {image ? (
+                            <Image src={image} alt="" width={40} height={40} unoptimized className="size-full object-cover" />
+                          ) : <HeaderSearchIcon />}
+                        </span>
+                        <span dir="auto" className="min-w-0 wrap-anywhere">{isAr ? titleAr?.trim() || title : title}</span>
                       </Link>
                     </li>
                   ))}
                 </ul>
-              </div>
-            )}
+              ) : (
+                <p role="status" className="px-2 py-2 text-sm text-[#2E6F65]">
+                  {liveResults === undefined ? (isAr ? "جارٍ البحث…" : "Recherche en cours…")
+                    : liveResults === null ? (isAr ? "تعذّر البحث." : "Recherche indisponible.")
+                      : (isAr ? "لا توجد نتائج." : "Aucun résultat.")}
+                </p>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </header>
   );

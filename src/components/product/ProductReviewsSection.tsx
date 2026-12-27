@@ -31,6 +31,7 @@ import {
   getReviewImages,
   getStoredReviewTokens,
   isReviewEmail,
+  reviewEditExpiredMessage,
   submitProductReview,
   updateProductReview,
 } from "@/lib/reviews-service";
@@ -105,6 +106,58 @@ interface ProductReviewsSectionProps {
   productTitle: string;
   className?: string;
   onSummaryCalculated?: (summary: ProductRatingSummary) => void;
+}
+
+function ReviewComment({ comment, isAr }: { comment: string; isAr: boolean }) {
+  const commentId = useId();
+  const commentRef = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
+
+  useEffect(() => {
+    const paragraph = commentRef.current;
+    if (!paragraph || expanded) return;
+
+    let active = true;
+    const measure = () => {
+      if (active) setIsTruncated(paragraph.scrollHeight > paragraph.clientHeight);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(paragraph);
+    void document.fonts.ready.then(measure);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [comment, expanded, isAr]);
+
+  return (
+    <div className="mb-3 w-full min-w-0">
+      <p
+        id={commentId}
+        ref={commentRef}
+        dir="auto"
+        className={cn(
+          "whitespace-pre-line font-sans text-xs leading-relaxed text-[#3D524D] sm:text-sm",
+          isAr && "leading-loose",
+          !expanded && "line-clamp-3"
+        )}
+      >
+        {comment}
+      </p>
+      {(isTruncated || expanded) && (
+        <button
+          type="button"
+          aria-controls={commentId}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((previous) => !previous)}
+          className="mt-1 rounded-sm text-start text-xs font-semibold text-[#2E6F65] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E7B84B]"
+        >
+          {expanded ? (isAr ? "عرض أقل" : "Réduire") : (isAr ? "اقرأ المزيد" : "Lire plus")}
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function ProductReviewsSection({
@@ -438,8 +491,8 @@ export function ProductReviewsSection({
       cancelEditingReview();
       setToastMessage(
         locale === "ar"
-          ? "انتهت مهلة التعديل (30 ثانية)."
-          : "Le délai de modification (30 secondes) est expiré."
+          ? reviewEditExpiredMessage("ar")
+          : reviewEditExpiredMessage("fr")
       );
       setTimeout(() => setToastMessage(null), 5000);
     }, remaining);
@@ -1340,15 +1393,7 @@ export function ProductReviewsSection({
                       {rev.author_name}
                     </h4>
 
-                    <p
-                      dir="auto"
-                      className={cn(
-                        "mb-3 w-full whitespace-pre-line font-sans text-xs leading-relaxed text-[#3D524D] sm:text-sm",
-                        isAr && "leading-loose"
-                      )}
-                    >
-                      {rev.comment}
-                    </p>
+                    <ReviewComment comment={rev.comment} isAr={isAr} />
 
                     {/* Optional Customer Multi-Photo Thumbnails (1 to 3) */}
                     {(() => {
