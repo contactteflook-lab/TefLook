@@ -154,7 +154,7 @@ function productImageUrls(sources: string[]) {
   }))];
 }
 
-export async function StorefrontProductPage({ handle, locale }: { handle: string; locale?: LayoutLocale }) {
+export async function StorefrontProductPage({ handle, locale = "fr" }: { handle: string; locale?: LayoutLocale }) {
   const { product, relatedProducts, layout } = await getCachedProductAndRelated(handle);
 
   if (!product) {

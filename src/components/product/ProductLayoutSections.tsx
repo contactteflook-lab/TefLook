@@ -17,10 +17,14 @@ function SectionContent({ section, locale, fallback }: {
   fallback?: ReactNode;
 }) {
   const title = layoutText(section.title, locale);
+  const heading = title && <h2 className={styles.heading}>{title}</h2>;
+  if (section.type === "trust") {
+    return <>{heading}<ProductTrustBar locale={locale} /></>;
+  }
+
   const body = layoutText(section.body, locale);
   const media = layoutMediaUrl(section.media);
   const lines = body.split("\n").map((line) => line.trim()).filter(Boolean);
-  const heading = title && <h2 className={styles.heading}>{title}</h2>;
   const paragraph = body && <p className="whitespace-pre-line">{body}</p>;
   const image = media && (
     // eslint-disable-next-line @next/next/no-img-element
@@ -36,8 +40,6 @@ function SectionContent({ section, locale, fallback }: {
       return <>{section.type === "gallery" && heading}{fallback}{section.type === "gallery" && paragraph}</>;
     case "imageText":
       return <div className={styles.split}>{image}<div>{heading}{paragraph}</div></div>;
-    case "trust":
-      return <>{heading}<ProductTrustBar locale={locale} /></>;
     case "benefits":
       return <>{heading}{lines.length ? (
         <ul className={styles.tiles}>{lines.map((line, index) => (

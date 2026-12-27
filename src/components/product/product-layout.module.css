@@ -47,6 +47,10 @@
   color: white;
 }
 
+.section[data-kind="trust"] {
+  padding-inline: min(var(--layout-spacing), 5%);
+}
+
 .section[data-kind="sticky"] {
   position: fixed;
   inset-inline: 0;

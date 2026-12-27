@@ -62,7 +62,7 @@ export const SINGLETON_SECTIONS: SectionType[] = ["buy", "reviews", "sticky"];
 export function newSection(type: SectionType): Section {
   return {
     id: crypto.randomUUID(), type, hidden: false, device: type === "sticky" ? "mobile" : "all",
-    align: type === "announcement" ? "center" : "start",
+    align: type === "announcement" || type === "trust" ? "center" : "start",
     top: type === "announcement" ? 12 : 24, bottom: type === "announcement" ? 12 : 24,
     background: "", title: { fr: "", ar: "" },
     body: { fr: "", ar: "" },
@@ -73,7 +73,7 @@ export function newSection(type: SectionType): Section {
 }
 
 export function newProductLayout(): ProductLayout {
-  const types: SectionType[] = ["gallery", "buy", "benefits", "rich", "faq", "reviews", "recommendations", "sticky"];
+  const types: SectionType[] = ["gallery", "buy", "trust", "benefits", "rich", "faq", "reviews", "recommendations", "sticky"];
   return {
     version: 1, sections: types.map(newSection), theme: { ...defaultTheme },
     seo: { title: { fr: "", ar: "" }, description: { fr: "", ar: "" } },

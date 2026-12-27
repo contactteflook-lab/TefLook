@@ -451,7 +451,7 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
 
   function renderBuy() {
     return (
-      <div className={cn("flex flex-col gap-5", !layout && "lg:col-span-6")}>
+      <div className={cn("flex min-w-0 flex-col gap-5", !layout && "lg:col-span-6")}>
         {/* Title & Conditional Real Reviews Anchor */}
         <div className="space-y-3">
           <h1
