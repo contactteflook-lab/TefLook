@@ -172,17 +172,25 @@ export function WhatsAppButton({ className, defaultMessage, isVisible }: WhatsAp
       >
         <span
           className={cn(
-            "grid size-13 shrink-0 place-items-center rounded-full border border-white/25 bg-[#4C8F8B] shadow-[0_3px_10px_-3px_rgba(37,88,80,0.22)] group-hover:bg-[#589C98] group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-[#3E7975] sm:size-14 motion-safe:transition-[background-color,translate,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-[1.06] motion-safe:group-focus-visible:-translate-y-0.5 motion-safe:group-focus-visible:scale-[1.06]",
+            "relative grid size-13 shrink-0 place-items-center rounded-full border border-white/25 bg-[#4C8F8B] shadow-[0_3px_10px_-3px_rgba(37,88,80,0.22)] group-hover:bg-[#589C98] group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-[#3E7975] sm:size-14 motion-safe:transition-[background-color,translate,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-[1.06] motion-safe:group-focus-visible:-translate-y-0.5 motion-safe:group-focus-visible:scale-[1.06]",
             isVisible && "pointer-events-auto"
           )}
         >
           <svg
-            className="size-8 fill-white"
-            viewBox="0 0 32 32"
+            className="size-[31px] text-[#FFFFFF] sm:size-[33px]"
+            viewBox="0 0 24 24"
+            fill="currentColor"
             aria-hidden="true"
           >
-            <path d="M16.004 2.667C8.64 2.667 2.67 8.636 2.67 16c0 2.352.616 4.648 1.787 6.67L2.56 29.44l6.944-1.82A13.27 13.27 0 0 0 16.004 29.333c7.363 0 13.33-5.969 13.33-13.333 0-7.364-5.967-13.333-13.33-13.333zm0 24.426a11.05 11.05 0 0 1-5.64-1.544l-.404-.24-4.121 1.08 1.1-4.017-.263-.419a11.035 11.035 0 0 1-1.7-5.953c0-6.112 4.974-11.086 11.088-11.086 2.961 0 5.744 1.153 7.837 3.247a11.015 11.015 0 0 1 3.248 7.839c0 6.113-4.974 11.093-11.145 11.093zm6.08-8.304c-.333-.167-1.971-.973-2.276-1.084-.305-.111-.527-.167-.75.167-.222.333-.86 1.084-1.054 1.306-.194.222-.389.25-.722.083-.333-.167-1.406-.518-2.679-1.653-.99-.883-1.658-1.974-1.852-2.307-.194-.333-.021-.513.146-.68.15-.149.333-.389.5-.583.166-.195.222-.334.333-.556.111-.222.055-.417-.028-.583-.083-.167-.75-1.806-1.027-2.473-.27-.65-.546-.562-.75-.572l-.638-.011c-.222 0-.583.083-.888.417-.305.333-1.166 1.139-1.166 2.778s1.194 3.223 1.36 3.445c.167.222 2.348 3.586 5.69 5.028.795.343 1.416.548 1.9.701.798.254 1.525.218 2.099.132.64-.096 1.971-.806 2.248-1.584.278-.778.278-1.445.195-1.584-.083-.139-.305-.222-.638-.389z" />
+            <path
+              fillRule="evenodd"
+              d="M12.1 1.4a10.8 10.8 0 1 1-5.17 20.28L1.1 23.1l1.55-5.58A10.8 10.8 0 0 1 12.1 1.4ZM8.5 6.5c-.81 0-1.77.99-1.77 2.34 0 3.2 4.33 7.87 7.92 8.5 1.45.26 2.73-.57 2.96-1.43.14-.54.13-1.01-.24-1.21l-2.47-1.23c-.35-.18-.61-.1-.84.21l-.83 1.03c-.16.19-.36.21-.62.1-1.54-.69-2.74-1.81-3.56-3.31-.14-.25-.12-.46.05-.65l.72-.85c.23-.26.26-.49.13-.8L9.01 7c-.16-.36-.29-.5-.51-.5Z"
+            />
           </svg>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full border border-[#4C8F8B] bg-[#25D366] group-hover:border-[#589C98]"
+          />
         </span>
         {isVisible && <WhatsAppHelpPill label={helpLabel} isAr={isAr} />}
       </a>
