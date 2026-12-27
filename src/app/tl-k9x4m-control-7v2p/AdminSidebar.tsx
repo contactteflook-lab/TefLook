@@ -3,13 +3,15 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Calculator, ChevronDown, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Shield, Store, Wallet, X } from "lucide-react";
+import { Calculator, ChevronDown, ChartNoAxesCombined, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Shield, Store, Wallet, X } from "lucide-react";
 import { ADMIN_BASE_PATH, ADMIN_BUNDLES_PATH, ADMIN_FINANCE_PATH, ADMIN_PRODUCTS_PATH, ADMIN_ORDERS_PATH, ADMIN_SECURITY_PATH, ADMIN_SETTINGS_PATH, ADMIN_WHATSAPP_SETTINGS_HREF } from "@/lib/admin-config";
 import { canAccessAdminPath, type AdminPermissions } from "@/lib/admin-rbac";
 import { isHrefAllowedInMode, type WorkspaceMode } from "@/lib/csuite-modes";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ADMIN_SIDEBAR_GROUPS, type AdminNavChildItem, type AdminNavGroup } from "@/components/admin/AdminSidebar";
 import { cn } from "@/lib/utils";
+import { useLanguageStore } from "@/lib/teflook-language";
+import { FINANCE_CENTER_PATH } from "./finance/center/model";
 import { FINANCE_PRICING_PATH } from "./finance/model";
 
 const sidebarGroups = ADMIN_SIDEBAR_GROUPS.map((group): AdminNavGroup =>
@@ -17,6 +19,14 @@ const sidebarGroups = ADMIN_SIDEBAR_GROUPS.map((group): AdminNavGroup =>
     ? {
         ...group,
         items: [
+          {
+            label: "Finance Center",
+            href: FINANCE_CENTER_PATH,
+            icon: ChartNoAxesCombined,
+            keywords: "finance transactions charges trésorerie المركز المالي",
+            isVisible: (permissions, isSuperAdmin) =>
+              canAccessAdminPath(FINANCE_CENTER_PATH, permissions, isSuperAdmin),
+          },
           {
             label: "Trésorerie & Revenus COD",
             href: ADMIN_FINANCE_PATH,
@@ -89,6 +99,11 @@ export function AdminSidebar({
   onLogout,
 }: AdminSidebarProps) {
   const searchSection = useSearchParams().get("section");
+  const ar = useLanguageStore((state) => state.locale) === "ar";
+  const groups = ar ? sidebarGroups.map((group) => group.id === "finance_analytics"
+    ? { ...group, label: "المالية والتحليلات", items: group.items.map((item) => item.href === FINANCE_CENTER_PATH
+      ? { ...item, label: "المركز المالي" } : item) }
+    : group) : sidebarGroups;
   const [hoveredTooltip, setHoveredTooltip] = useState<{
     label: string;
     badge?: string;
@@ -123,8 +138,8 @@ export function AdminSidebar({
   };
 
   const canViewOverview = isSuperAdmin || permissions.overview.view;
-  const topGroups = sidebarGroups.filter((g) => !g.pinnedBottom);
-  const pinnedGroups = sidebarGroups.filter((g) => g.pinnedBottom);
+  const topGroups = groups.filter((g) => !g.pinnedBottom);
+  const pinnedGroups = groups.filter((g) => g.pinnedBottom);
 
   const renderGroup = (group: AdminNavGroup) => {
     const visibleItems = group.items

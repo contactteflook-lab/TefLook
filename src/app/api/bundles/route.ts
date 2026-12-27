@@ -8,7 +8,7 @@ import { CACHE_TAGS, getCachedPublicProductsData, NO_STORE_HEADERS } from "@/lib
 const readBundles = unstable_cache(async (): Promise<StorefrontBundle[]> => {
   const db = createServiceRoleSupabaseClient();
   const [bundles, products] = await Promise.all([
-    db.from("product_bundles").select("*").eq("is_active", true).order("updated_at", { ascending: false }),
+    db.from("product_bundles").select("*").eq("is_active", true).eq("bundle_archived", false).order("updated_at", { ascending: false }),
     getCachedPublicProductsData(),
   ]);
   if (bundles.error) {

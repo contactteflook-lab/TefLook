@@ -13,6 +13,7 @@ export interface AdminNotificationItem {
   createdAt: string;
   href: string;
   isRead: boolean;
+  readAt?: string | null;
 }
 
 export interface AdminNotificationSummary {
@@ -27,54 +28,7 @@ export interface AdminNotificationSummary {
   reviews: { id: string; author_name: string; rating: number; created_at: string }[];
   whatsapp: { items: AdminNotificationItem[]; unread: number };
   pendingOrders: number;
-}
-
-const READ_NOTIFICATIONS_STORAGE_KEY = "teflook_admin_read_notifications_v1";
-const MAX_STORED_READ_IDS = 500;
-
-export function getReadNotificationIds(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(READ_NOTIFICATIONS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter((id): id is string => typeof id === "string" && id.length > 0);
-    }
-  } catch {}
-  return [];
-}
-
-function saveReadNotificationIds(ids: string[]): string[] {
-  const deduped = Array.from(new Set(ids)).slice(-MAX_STORED_READ_IDS);
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(
-        READ_NOTIFICATIONS_STORAGE_KEY,
-        JSON.stringify(deduped)
-      );
-      window.dispatchEvent(
-        new CustomEvent("teflook:notifications-read-updated", { detail: deduped })
-      );
-      if (typeof BroadcastChannel !== "undefined") {
-        const bc = new BroadcastChannel("teflook_sync");
-        bc.postMessage({ type: "notifications-read-updated", readIds: deduped });
-        bc.close();
-      }
-    } catch {}
-  }
-  return deduped;
-}
-
-export function markNotificationRead(id: string): string[] {
-  const existing = getReadNotificationIds();
-  if (existing.includes(id)) return existing;
-  return saveReadNotificationIds([...existing, id]);
-}
-
-export function markAllNotificationsRead(ids: string[]): string[] {
-  const existing = getReadNotificationIds();
-  return saveReadNotificationIds([...existing, ...ids]);
+  reads: { notification_id: string; is_read: boolean; read_at: string }[];
 }
 
 export function mapOrderToNotification(
@@ -133,27 +87,17 @@ export function mapReviewToNotification(
   };
 }
 
-export function formatRelativeTimeFr(
+export function formatNotificationTime(
   isoDate: string,
-  nowMs: number = Date.now()
+  nowMs: number,
+  locale: "fr" | "ar",
 ): string {
   const timestamp = Date.parse(isoDate);
-  if (!Number.isFinite(timestamp)) return "Récemment";
-
-  const diffSeconds = Math.max(0, Math.floor((nowMs - timestamp) / 1000));
-  if (diffSeconds < 60) return "À l'instant";
-
-  const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) return `il y a ${diffMinutes} min`;
-
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `il y a ${diffHours} h`;
-
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `il y a ${diffDays} j`;
-
-  return new Date(timestamp).toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "short",
-  });
+  if (!Number.isFinite(timestamp)) return "";
+  const diffMinutes = Math.floor(Math.max(0, nowMs - timestamp) / 60_000);
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  if (diffMinutes < 60) return relative.format(-diffMinutes, "minute");
+  if (diffMinutes < 1440) return relative.format(-Math.floor(diffMinutes / 60), "hour");
+  if (diffMinutes < 10080) return relative.format(-Math.floor(diffMinutes / 1440), "day");
+  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" }).format(timestamp);
 }

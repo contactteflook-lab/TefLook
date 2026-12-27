@@ -59,6 +59,8 @@ create table if not exists public.admin_notifications (
   conversation_id uuid references public.whatsapp_conversations(id) on delete set null
 );
 
+alter table public.admin_notifications add column if not exists read_at timestamptz;
+
 alter table public.whatsapp_messages
   add column if not exists persona_source text check (persona_source in ('text', 'audio', 'audio_unavailable', 'other')),
   add column if not exists persona_analyzed_at timestamptz;

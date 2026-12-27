@@ -6,6 +6,8 @@ import {
 } from "@/lib/admin-auth-server";
 import { lookupUnitCost } from "@/lib/admin-order-cost";
 import { normalizeProductCategoryIds, normalizeProductCategorySlugs } from "@/lib/cod-service";
+import { buildFinanceCenter, CENTER_ORDER_STATUSES } from "../center/report";
+import { validDay } from "../center/model";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import {
   casablancaDay, DEFAULT_COURIER, nonNegative, PERIODS, PILLARS,
@@ -207,10 +209,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ products }, { headers: responseHeaders });
     }
 
+    const center = params.get("view") === "center";
+    const dateFrom = params.get("date_from") ?? "";
+    const dateTo = params.get("date_to") ?? "";
+    if (center && (!validDay(dateFrom) || !validDay(dateTo) || dateFrom > dateTo)) {
+      return NextResponse.json({ error: "Période invalide." }, { status: 400, headers: responseHeaders });
+    }
+
     const requestedPeriod = params.get("period");
     const period = PERIODS.find(([key]) => key === requestedPeriod)?.[0] ?? "month";
-    const today = casablancaDay();
-    const startDay = getStartDay(period, today);
+    const today = center ? dateTo : casablancaDay();
+    const startDay = center ? dateFrom : getStartDay(period, today);
     // Fetch one extra UTC day on either side, then filter using Moroccan calendar days.
     const startUtc = startDay ? new Date(Date.parse(startDay) - 86_400_000).toISOString() : null;
     const endUtc = new Date(Date.parse(today) + 172_800_000).toISOString();
@@ -219,6 +228,7 @@ export async function GET(req: NextRequest) {
         .select(includeTotal ? "id,created_at,status,total_mad,total_amount,items" : "id,created_at,status,total_mad,items")
         .order("id").limit(pageSize).lt("created_at", endUtc);
       if (startUtc) query = query.gte("created_at", startUtc);
+      if (center) query = query.in("status", CENTER_ORDER_STATUSES);
       if (after) query = query.gt("id", after);
       return query;
     });
@@ -228,7 +238,7 @@ export async function GET(req: NextRequest) {
         throw error;
       }),
       readCatalog(),
-      readRows<CatalogRow>((after) => {
+      center ? [] : readRows<CatalogRow>((after) => {
         const query = db.from("categories").select("*").order("id").limit(pageSize);
         return after ? query.gt("id", after) : query;
       }),
@@ -250,6 +260,17 @@ export async function GET(req: NextRequest) {
       const day = casablancaDay(new Date(order.created_at));
       return (!startDay || day >= startDay) && day <= today;
     });
+    if (center) {
+      if (!expenseResult.available) {
+        return NextResponse.json({ error: "Appliquez la migration Supabase des charges." }, {
+          status: 503, headers: responseHeaders,
+        });
+      }
+      return NextResponse.json(buildFinanceCenter(
+        { date_from: dateFrom, date_to: dateTo }, inPeriod, expenseResult.rows, catalog,
+      ), { headers: responseHeaders });
+    }
+
     const report = aggregate(
       inPeriod, catalog, categories, expenseResult.rows, expenseResult.available,
       nonNegative(params.get("delivery") ?? DEFAULT_COURIER.delivery),

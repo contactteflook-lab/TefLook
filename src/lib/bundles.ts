@@ -12,6 +12,8 @@ export interface BundleInput {
 export interface Bundle extends BundleInput {
   id: string;
   updated_at: string;
+  slug: string;
+  bundle_archived: boolean;
 }
 
 export interface StorefrontBundle {

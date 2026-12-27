@@ -7,7 +7,7 @@ export async function readWhatsAppNotifications(orders: boolean, inbox: boolean)
 
   const db = whatsappDb();
   const list = db.from("admin_notifications")
-    .select("id,title,phone,order_id,message,created_at,is_read,conversation_id")
+    .select("id,title,phone,order_id,message,created_at,is_read,read_at,conversation_id")
     .order("is_read").order("created_at", { ascending: false }).limit(18);
   const count = db.from("admin_notifications").select("id", { count: "exact", head: true }).eq("is_read", false);
   const [result, unread] = await Promise.all(orders && inbox ? [list, count]
@@ -19,7 +19,7 @@ export async function readWhatsAppNotifications(orders: boolean, inbox: boolean)
     id: `whatsapp:${row.id}`, type: "whatsapp",
     summary: row.title, meta: [row.phone, row.order_id && `#${row.order_id}`, row.message].filter(Boolean).join(" · "),
     preview: [row.message || row.title, row.phone].filter(Boolean).join(" · "),
-    createdAt: row.created_at, isRead: row.is_read,
+    createdAt: row.created_at, isRead: row.is_read, readAt: row.read_at,
     href: row.conversation_id
       ? `${ADMIN_WHATSAPP_INBOX_PATH}?conversation=${encodeURIComponent(row.conversation_id)}`
       : row.order_id ? `${ADMIN_ORDERS_PATH}?orderId=${encodeURIComponent(row.order_id)}` : ADMIN_ORDERS_PATH,

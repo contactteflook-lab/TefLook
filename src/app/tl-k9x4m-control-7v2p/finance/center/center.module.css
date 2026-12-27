@@ -1,0 +1,152 @@
+﻿.center {
+  --finance-primary: #2e6f65;
+  --finance-gold: #e7b84b;
+  --finance-teal: #4c8f8b;
+  display: grid;
+  gap: 1rem;
+  max-width: 90rem;
+  margin-inline: auto;
+  padding-block: 1rem 2rem;
+}
+
+.hero, .toolbar, .controls, .tabs, .custom, .pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.hero, .toolbar { justify-content: space-between; }
+.hero {
+  border: 1px solid var(--finance-primary);
+  border-radius: 1rem;
+  background: linear-gradient(115deg, #214f48, var(--finance-primary));
+  color: white;
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.hero h1 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 750; }
+.hero p { color: #e0efe8; }
+
+.panel, .metric {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  padding: 1rem;
+}
+.panel h2, .dialog h2 { font-size: 1rem; font-weight: 700; }
+.subtle, .footnotes { color: var(--muted-foreground); font-size: .82rem; }
+.footnotes { padding-inline-start: 1.25rem; list-style: disc; }
+.footnotes li + li { margin-block-start: .3rem; }
+
+.language, .control, .primary, .danger, .tabs button, .icon {
+  display: inline-flex;
+  gap: .4rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: .4rem .85rem;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  cursor: pointer;
+  font-size: .85rem;
+  font-weight: 650;
+}
+.center :is(button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--finance-gold);
+  outline-offset: 2px;
+}
+.center button:disabled { opacity: .5; cursor: default; }
+.language { border-color: #ffffff80; }
+.language:hover { background: #ffffff26; }
+.control:hover:not(:disabled), .icon:hover { background: var(--muted); }
+.control[aria-pressed="true"] { border-color: var(--finance-teal); background: #4c8f8b25; }
+.primary { background: var(--finance-primary); color: white; }
+.danger { background: #a12632; color: white; }
+.primary:hover:not(:disabled), .danger:hover:not(:disabled) { filter: brightness(1.12); }
+.tabs { border-block-end: 1px solid var(--border); }
+.tabs button { border: 0; border-block-end: 2px solid transparent; border-radius: 0; }
+.tabs button[aria-pressed="true"] { border-block-end-color: var(--finance-gold); }
+.custom { margin-block-start: .9rem; align-items: end; }
+.center label { display: grid; gap: .25rem; font-size: .85rem; font-weight: 600; }
+.center :is(input, select, textarea) {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  border-radius: .5rem;
+  padding: .5rem;
+}
+
+.metrics, .chartGrid { display: grid; gap: .75rem; }
+.metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.metric { border-block-start: 3px solid var(--finance-teal); }
+.metric:nth-child(2) { border-block-start-color: var(--finance-gold); }
+.metric:nth-child(3) { border-block-start-color: var(--finance-primary); }
+.metric dt { display: flex; align-items: center; gap: .35rem; font-size: .85rem; font-weight: 650; }
+.metric dd { font-size: clamp(1rem, 2.5vw, 1.7rem); font-weight: 750; margin-block: .3rem; overflow-wrap: anywhere; }
+.metric p { color: var(--muted-foreground); font-size: .75rem; }
+
+.chartScroll, .tableScroll { overflow-x: auto; padding-block-end: .35rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .8rem; margin-block: .5rem; font-size: .8rem; }
+.legend li { display: flex; align-items: center; gap: .35rem; }
+.legend i { inline-size: .7rem; block-size: .7rem; border-radius: .2rem; }
+.revenue { background: var(--finance-primary); }
+.charges { background: var(--finance-gold); }
+.plot { display: flex; gap: 2px; margin-block-start: .5rem; }
+.chartColumn { display: grid; grid-template-rows: 9rem 1.6rem; flex: 1; min-width: 0; text-align: center; }
+.chartColumn small { padding-block-start: .25rem; white-space: nowrap; font-size: .65rem; justify-self: center; }
+.chartColumn:first-child small { justify-self: start; }
+.chartColumn:hover { background: var(--muted); }
+.barPair, .netPlot { display: flex; align-items: end; justify-content: center; gap: 2px; }
+.barPair { border-block-end: 1px solid var(--border); }
+.barPair i { width: 37%; max-width: 1.75rem; border-radius: .15rem .15rem 0 0; }
+.netPlot { position: relative; }
+.netPlot::before { content: ""; position: absolute; inset: 50% 0 auto; border-block-start: 1px solid var(--border); }
+.netPlot i { position: absolute; width: 65%; max-width: 1.75rem; }
+.positive { bottom: 50%; background: var(--finance-teal); border-radius: .15rem .15rem 0 0; }
+.negative { top: 50%; background: var(--finance-gold); border-radius: 0 0 .15rem .15rem; }
+.breakdown { display: grid; gap: .7rem; padding-block-start: .7rem; font-size: .8rem; }
+.breakdown li > div:first-child { display: flex; justify-content: space-between; gap: .5rem; }
+.track { height: .45rem; margin-block-start: .3rem; border-radius: 1rem; background: var(--muted); overflow: hidden; }
+.track i { display: block; height: 100%; }
+
+.table { width: 100%; font-size: .87rem; border-collapse: collapse; }
+.table :is(th, td) { padding: .65rem .55rem; text-align: start; border-block-end: 1px solid var(--border); }
+.table :is(th, td):not(:nth-child(3)) { white-space: nowrap; }
+.table td:nth-child(3) { min-width: 10rem; overflow-wrap: anywhere; }
+.table th { font-weight: 700; }
+.expenseTag, .revenueTag { border-radius: 1rem; padding: .2rem .5rem; }
+.expenseTag { background: #e7b84b33; }
+.revenueTag { background: #4c8f8b30; }
+.icon { padding-inline: .55rem; }
+.pagination { justify-content: end; margin-block-start: .7rem; }
+.notice { font-weight: 650; }
+.error { color: var(--destructive); }
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  background: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 1.15rem;
+}
+.dialog::backdrop { background: #101f1dcc; }
+.dialog form { display: grid; gap: .75rem; margin-block-start: .8rem; }
+.dialog form > .controls { justify-content: end; }
+.formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+
+@media (min-width: 46rem) {
+  .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 64rem) {
+  .chartGrid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .trend { grid-column: 1 / -1; }
+}

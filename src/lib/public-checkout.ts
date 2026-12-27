@@ -56,7 +56,7 @@ export async function pricePublicCart(db: Db, cart: OrderInput["items"], locale:
   if (bundleIds.some((id) => !z.string().uuid().safeParse(id).success)) throw unavailable;
   const bundles = new Map<string, Bundle>();
   if (bundleIds.length) {
-    const { data, error } = await db.from("product_bundles").select("*").eq("is_active", true).in("id", bundleIds);
+    const { data, error } = await db.from("product_bundles").select("*").eq("is_active", true).eq("bundle_archived", false).in("id", bundleIds);
     if (error) throw error;
     for (const bundle of (data ?? []) as Bundle[]) bundles.set(BUNDLE_ITEM_PREFIX + bundle.id, bundle);
     if (bundles.size !== bundleIds.length) throw unavailable;

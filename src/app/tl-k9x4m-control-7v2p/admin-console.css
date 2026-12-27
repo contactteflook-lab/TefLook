@@ -375,6 +375,7 @@
   }
 
   .admin-console .admin-notification-panel {
+    inset-inline: auto 0;
     width: 23rem;
   }
 }
