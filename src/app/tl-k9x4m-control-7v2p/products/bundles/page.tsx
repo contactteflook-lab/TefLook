@@ -15,7 +15,7 @@ const field = "min-h-10 w-full rounded-lg border border-border bg-background px-
 
 export default function AdminBundlesPage() {
   const { permissions, isSuperAdmin } = useAdminPermissions();
-  const { locale, direction, setLocale } = useTefLookLanguage();
+  const { locale, direction } = useTefLookLanguage();
   const ar = locale === "ar";
   const t = (fr: string, arabic: string) => ar ? arabic : fr;
   const money = new Intl.NumberFormat(ar ? "ar-MA" : "fr-MA", { style: "currency", currency: "MAD" });
@@ -38,7 +38,7 @@ export default function AdminBundlesPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/admin/bundles", { signal: controller.signal }).then(async (response) => {
+    fetch("/api/admin/bundles", { cache: "no-store", signal: controller.signal }).then(async (response) => {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setBundles(result);
@@ -140,11 +140,8 @@ export default function AdminBundlesPage() {
 
   return (
     <main lang={locale} dir={direction} className="mx-auto max-w-6xl space-y-5 px-4 py-6">
-      <header className="flex items-center justify-between gap-3">
+      <header>
         <h1 className="font-display text-2xl font-bold">{t("Bundles", "الحزم")}</h1>
-        <Button type="button" variant="outline" lang={ar ? "fr" : "ar"} onClick={() => setLocale(ar ? "fr" : "ar")}>
-          {ar ? "Français" : "العربية"}
-        </Button>
       </header>
       {error && !deleteTarget && <p role="alert" className="rounded-lg border border-red-400/40 p-3 text-sm text-red-600">{ar && loadFailed ? "تعذر تحميل الحزم." : error}</p>}
       {notice && <p role="status" className="text-sm font-semibold text-[#2E6F65]">{notice}</p>}

@@ -55,7 +55,7 @@ export function GuideHub({ age, pillar, sort, guides, hasPublished, search, popu
       <header className="mx-auto max-w-2xl text-center">
         <h1 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">{isAr ? "مقالات ونصائح للعائلات" : "Guides pour les familles"}</h1>
       </header>
-      {popular.length > 0 && (
+      {popular.length >= 5 && (
         <section aria-labelledby="popular-guides" className="min-w-0 space-y-3">
           <h2 id="popular-guides" className="font-display text-xl font-bold text-[#2E6F65]">
             {isAr ? "المقالات الأكثر قراءة" : "Guides populaires"}

@@ -188,11 +188,11 @@ function refreshStock() {
   revalidateAllCatalogPaths();
 }
 
-function snapshot(order: CODOrder) {
+function snapshot(order: CODOrder, items: unknown) {
   return {
     customer_name: order.customerName, customer_phone: order.customerPhone,
     customer_city: order.customerCity, customer_address: order.customerAddress,
-    items: order.items, total_mad: order.totalMad,
+    items, total_mad: order.totalMad,
   };
 }
 
@@ -279,7 +279,7 @@ async function modifyOrder(db: WhatsAppDb, conversation: WhatsAppConversation, t
     ...item, quantity: edits.get(index + 1) ?? item.quantity,
   })).filter((item) => item.quantity > 0) : row.items as CODOrder["items"];
   if (!items.length) return askAgain();
-  const current = { ...snapshot(order), items: row.items };
+  const current = snapshot(order, row.items);
   const itemsChanged = edits.size > 0 && JSON.stringify(items) !== JSON.stringify(row.items);
   const cityChanged = contact.customer_city && contact.customer_city !== order.customerCity;
   let total = current.total_mad;
@@ -298,7 +298,7 @@ async function modifyOrder(db: WhatsAppDb, conversation: WhatsAppConversation, t
   const next = { ...current, ...contact, items, total_mad: total };
   if (JSON.stringify(current) === JSON.stringify(next)) return askAgain();
   const original = row.original_checkout_json ?? {
-    ...current, items: row.items, notes: row.notes, shipping_fee: row.shipping_fee,
+    ...current, notes: row.notes, shipping_fee: row.shipping_fee,
     discount_mad: row.discount_mad, coupon_code: row.coupon_code,
     custom_fields: row.custom_fields, custom_fields_summary: row.custom_fields_summary,
   };

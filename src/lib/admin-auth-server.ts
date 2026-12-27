@@ -155,6 +155,7 @@ export function isPublicApiRequest(pathname: string, method: string, params: URL
   if (/^\/api\/orders\/[^/]+\/whatsapp-image$/.test(pathname) && ["GET", "HEAD"].includes(upperMethod)) return true;
 
   // Public storefront catalog read
+  if (pathname === "/api/search" && ["GET", "HEAD"].includes(upperMethod)) return true;
   if (["/api/products", "/api/search/trends", "/api/bundles"].includes(pathname) && upperMethod === "GET") {
     return true;
   }
@@ -193,7 +194,7 @@ export function isPublicApiRequest(pathname: string, method: string, params: URL
     return true;
   }
 
-  // Public 30s customer review self-edit (secured by HMAC editToken inside route handler)
+  // Public customer review self-edit (the handler verifies the edit token and deadline).
   if (
     pathname.startsWith("/api/reviews/") &&
     (upperMethod === "PATCH" || upperMethod === "PUT")

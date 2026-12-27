@@ -17,11 +17,10 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getAdminCategories, type AdminCategory } from "@/lib/cod-service";
+import type { AdminCategory } from "@/lib/cod-service";
 import {
   CATEGORY_COVER_URL_ERROR,
   CATEGORIES_STORAGE_KEY,
-  fetchStorefrontCategories,
   parseCategoryCoverUrl,
 } from "@/lib/categories-service";
 import {
@@ -113,15 +112,22 @@ export default function AdminCategoriesPage() {
   const loadCategories = useCallback(async () => {
     setIsLoading(true);
     try {
-      const latest = await fetchStorefrontCategories({ fresh: true });
+      const response = await adminFetch("/api/categories?fresh=true", { cache: "no-store" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        showToast(body?.error || "Impossible de charger les collections.", "error");
+        return;
+      }
+      const latest: AdminCategory[] = await response.json();
       persistAndBroadcast(latest);
+    } catch {
+      showToast("Impossible de charger les collections.", "error");
     } finally {
       setIsLoading(false);
     }
-  }, [persistAndBroadcast]);
+  }, [persistAndBroadcast, showToast]);
 
   useEffect(() => {
-    setCategories(getAdminCategories());
     void loadCategories();
   }, [loadCategories]);
 

@@ -259,11 +259,10 @@ export async function GET(req: NextRequest) {
 
     if (error) {
       console.error("[GET /api/categories] Supabase read error:", error);
-      // Graceful fallback to official defaults mapped with live counts
-      const fallback = DEFAULT_PILLAR_CATEGORIES.map((c) =>
-        mapDbRowToAdminCategory(c as unknown as Record<string, unknown>, countsMap)
+      return NextResponse.json(
+        { error: "Impossible de charger les collections." },
+        { status: 503, headers: NO_STORE_HEADERS },
       );
-      return NextResponse.json(fallback, { status: 200, headers: NO_STORE_HEADERS });
     }
 
     if (rows.length === 0) {
@@ -273,7 +272,14 @@ export async function GET(req: NextRequest) {
           .from("categories")
           .upsert(buildSeedRowsForDefaults(), { onConflict: "slug", ignoreDuplicates: true })
           .select("*");
-        if (!seeded.error && Array.isArray(seeded.data) && seeded.data.length > 0) {
+        if (seeded.error) {
+          console.error("[GET /api/categories] Supabase seed error:", seeded.error);
+          return NextResponse.json(
+            { error: "Impossible d’initialiser les collections." },
+            { status: 503, headers: NO_STORE_HEADERS },
+          );
+        }
+        if (seeded.data.length > 0) {
           revalidateStorefrontCategoryPaths();
           const mappedSeeded = (seeded.data as Record<string, unknown>[])
             .map((r) => mapDbRowToAdminCategory(r, countsMap))
@@ -296,6 +302,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(mapped, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err) {
     console.error("[GET /api/categories] Unexpected error:", err);
+    if (adminRead) {
+      return NextResponse.json(
+        { error: "Impossible de charger les collections." },
+        { status: 503, headers: NO_STORE_HEADERS },
+      );
+    }
     return NextResponse.json(DEFAULT_PILLAR_CATEGORIES, {
       status: 200,
       headers: NO_STORE_HEADERS,

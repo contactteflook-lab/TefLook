@@ -3,23 +3,27 @@ import { guideImageUrl, guidePath } from "@/lib/guides";
 import { getPublishedGuideCards } from "@/lib/guides-server";
 import { getProductCardCoverImage } from "@/lib/product-media";
 import { mapItemToShopifyProduct } from "@/lib/shopify-storefront";
-import { getCachedPublicProductsData } from "@/lib/storefront-cache";
+import { getCachedPublicProductsData, NO_STORE_HEADERS } from "@/lib/storefront-cache";
 import { searchMatcher, type SearchSuggestion } from "@/lib/storefront-search";
 import { productPath } from "@/lib/storefront-seo";
 
 const RESULT_LIMIT = 6;
 
+function searchResponse(results: SearchSuggestion[]) {
+  return NextResponse.json(results, { headers: NO_STORE_HEADERS });
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const query = (params.get("q") ?? "").trim().slice(0, 120);
-  if (!query) return NextResponse.json([]);
+  if (!query) return searchResponse([]);
 
   if (params.get("kind") === "guide") {
     const { guides } = await getPublishedGuideCards(undefined, undefined, "newest", query, {
       limit: RESULT_LIMIT,
       signal: request.signal,
     });
-    return NextResponse.json(guides.map((guide): SearchSuggestion => ({
+    return searchResponse(guides.map((guide): SearchSuggestion => ({
       kind: "guide",
       href: guidePath(guide.slug),
       title: guide.title_fr,
@@ -46,5 +50,5 @@ export async function GET(request: Request) {
     });
     if (results.length >= RESULT_LIMIT) break;
   }
-  return NextResponse.json(results);
+  return searchResponse(results);
 }
