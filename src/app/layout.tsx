@@ -6,8 +6,7 @@ import {
   IBM_Plex_Sans_Arabic,
 } from "next/font/google";
 import "./globals.css";
-import { WhatsAppButton } from "@/components/whatsapp/WhatsAppButton";
-import { BackToTopButton } from "@/components/ui/BackToTopButton";
+import { FloatingStorefrontButtons } from "@/components/ui/FloatingStorefrontButtons";
 import { CookieConsentProvider } from "@/lib/cookies";
 import { ConsentScriptLoader } from "@/components/cookies/ConsentScriptLoader";
 import { StorefrontTracker } from "@/components/analytics/StorefrontTracker";
@@ -112,10 +111,7 @@ export default async function RootLayout({
           <StorefrontTracker />
           <TrackingScripts config={pixelsConfig} />
           {children}
-          {/* Floating WhatsApp Contact Button (Active across all pages) */}
-          <WhatsAppButton />
-          {/* Opposite-Corner Back to Top Button */}
-          <BackToTopButton />
+          <FloatingStorefrontButtons />
           {/* Production-Ready Cookie Consent Banner & Preferences Modal */}
           <ConsentScriptLoader />
         </CookieConsentProvider>

@@ -11,20 +11,18 @@ import { cn } from "@/lib/utils";
 export interface WhatsAppButtonProps {
   className?: string;
   defaultMessage?: string;
+  isVisible: boolean;
 }
 
-export function WhatsAppButton({ className, defaultMessage }: WhatsAppButtonProps) {
+export function WhatsAppButton({ className, defaultMessage, isVisible }: WhatsAppButtonProps) {
   const pathname = usePathname();
   const { locale } = useTefLookLanguage();
   const { hasConsented } = useCookieConsent();
-  const [isMounted, setIsMounted] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
 
   const isAdminRoute = Boolean(pathname?.startsWith(ADMIN_BASE_PATH));
 
   useEffect(() => {
-    setIsMounted(true);
-
     // Fetch live settings from Supabase / API with cache: 'no-store'
     fetchSiteSettings().then((s) => {
       if (s) setSettings(s);
@@ -55,8 +53,8 @@ export function WhatsAppButton({ className, defaultMessage }: WhatsAppButtonProp
   // Never render WhatsApp widget inside the admin console; replaced by AI Assistant
   if (isAdminRoute) return null;
 
-  // Hydration safety & avoid flashing stale fallback before live settings load
-  if (!isMounted || !settings) return null;
+  // Avoid flashing stale fallback before live settings load
+  if (!settings) return null;
 
   // If store owner disabled WhatsApp support in admin, hide cleanly
   if (settings.whatsapp_enabled === false) return null;
@@ -81,14 +79,17 @@ export function WhatsAppButton({ className, defaultMessage }: WhatsAppButtonProp
   return (
     <aside
       aria-label="Contact WhatsApp"
+      aria-hidden={!isVisible}
+      inert={!isVisible}
       className={cn(
-        "fixed z-40 flex items-center group select-none transition-all duration-300",
+        "fixed z-40 flex items-center group select-none transition-[opacity,transform] duration-300 motion-reduce:transition-none",
         bottomOffsetClass,
         hasConsented
           ? "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[calc(6rem+env(safe-area-inset-bottom))]"
           : "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[max(10rem,calc(6rem+env(safe-area-inset-bottom)))]",
         isLeft ? "left-4 sm:left-6" : "right-4 sm:right-6",
-        className
+        className,
+        isVisible ? "opacity-100" : "opacity-0 transform-[translateY(12px)] pointer-events-none"
       )}
     >
       <a

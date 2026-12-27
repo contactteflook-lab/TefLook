@@ -11,16 +11,12 @@ import {
 } from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
 
-export function BackToTopButton() {
+export function BackToTopButton({ isVisible }: { isVisible: boolean }) {
   const { locale } = useTefLookLanguage();
   const { hasConsented } = useCookieConsent();
-  const [isMounted, setIsMounted] = useState(false);
-  const [isVisible, setIsVisible] = useState(false);
   const [whatsappPosition, setWhatsappPosition] = useState<WhatsAppPosition>("right");
 
   useEffect(() => {
-    setIsMounted(true);
-
     // Sync WhatsApp position so BackToTop stays on the opposite bottom corner
     fetchSiteSettings().then((s) => {
       if (s?.whatsapp_position) {
@@ -43,23 +39,14 @@ export function BackToTopButton() {
       });
     };
 
-    const handleScroll = () => {
-      setIsVisible(window.scrollY > 350);
-    };
-
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
     window.addEventListener("teflook:settings-updated", handleSettingsUpdate);
     window.addEventListener("storage", handleStorageUpdate);
 
     return () => {
-      window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("teflook:settings-updated", handleSettingsUpdate);
       window.removeEventListener("storage", handleStorageUpdate);
     };
   }, []);
-
-  if (!isMounted) return null;
 
   const isAr = locale === "ar";
   // Opposite corner of the WhatsApp floating button
@@ -80,17 +67,19 @@ export function BackToTopButton() {
       type="button"
       onClick={handleScrollToTop}
       aria-label={label}
+      aria-hidden={!isVisible}
+      inert={!isVisible}
       title={label}
       className={cn(
-        "fixed z-40 w-11 h-11 rounded-full bg-[#4b9797]/85 hover:bg-[#3a7d7d] backdrop-blur-md border border-white/40 text-white shadow-[0_8px_22px_-4px_rgba(0,0,0,0.28)] flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer",
+        "fixed z-40 w-11 h-11 rounded-full bg-[#4b9797]/85 hover:bg-[#3a7d7d] backdrop-blur-md border border-white/40 text-white shadow-[0_8px_22px_-4px_rgba(0,0,0,0.28)] flex items-center justify-center transition-[opacity,transform,translate,scale,background-color] duration-200 motion-reduce:transition-none active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer",
         bottomOffsetClass,
         hasConsented
           ? "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[calc(6rem+env(safe-area-inset-bottom))]"
           : "max-md:[body:has([data-mobile-order-bar])_&]:bottom-[max(10rem,calc(6rem+env(safe-area-inset-bottom)))]",
         isLeftCorner ? "left-4 sm:left-6" : "right-4 sm:right-6",
         isVisible
-          ? "opacity-100 scale-100 translate-y-0"
-          : "opacity-0 scale-90 translate-y-3 pointer-events-none"
+          ? "opacity-100 hover:-translate-y-0.5"
+          : "opacity-0 transform-[translateY(12px)] pointer-events-none"
       )}
     >
       <ChevronUp size={20} strokeWidth={2.2} aria-hidden="true" />
