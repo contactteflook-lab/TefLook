@@ -10,9 +10,13 @@ import {
   withReviewProjection,
   getSupabaseAdmin,
   MAX_REVIEW_IMAGES,
+  missingReviewColumn,
   normalizeUrlList,
+  removeReviewImages,
+  reviewImageFiles,
+  reviewPhotoSchemaError,
   signReviewToken,
-  uploadReviewImage,
+  uploadReviewImages,
   validReviewContent,
   MAX_UPLOAD_SIZE_BYTES,
 } from "@/lib/review-server";
@@ -58,7 +62,7 @@ export async function GET(req: NextRequest) {
       const recentReviews = () => supabase.from("product_reviews")
         .select("id,author_name,rating,created_at").order("created_at", { ascending: false }).limit(8);
       let result = await recentReviews().neq("is_active", false);
-      if (result.error && (result.error.code === "42703" || result.error.code === "PGRST204")) {
+      if (missingReviewColumn(result.error) === "is_active") {
         result = await recentReviews();
       }
       if (result.error) throw result.error;
@@ -115,6 +119,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const limited = limitPublicRequests(req, "reviews", 10);
   if (limited) return limited;
+  let rollbackPhotos: (() => Promise<void>) | undefined;
   try {
     const supabase = createServiceRoleSupabaseClient();
     const contentType = req.headers.get("content-type") || "";
@@ -145,17 +150,7 @@ export async function POST(req: NextRequest) {
       requestedVerified = formData.get("isVerified");
       requestedActive = formData.get("isActive") ?? formData.get("is_active");
 
-      const rawFiles = [...formData.getAll("images"), ...formData.getAll("image")];
-      imageFiles = rawFiles.filter(
-        (entry): entry is File => entry instanceof File && entry.size > 0
-      );
-
-      if (imageFiles.length > MAX_REVIEW_IMAGES) {
-        return NextResponse.json(
-          { error: `Maximum ${MAX_REVIEW_IMAGES} photos par avis.` },
-          { status: 400 }
-        );
-      }
+      imageFiles = reviewImageFiles(formData);
 
       const existingUrl = formData.get("imageUrl");
       imageUrls = normalizeUrlList(formData.getAll("imageUrls"), existingUrl);
@@ -201,20 +196,16 @@ export async function POST(req: NextRequest) {
     productHandle = String(product.handle || product.slug || product.id);
     if (!canModerate) imageUrls = [];
 
-    if (imageFiles.length > 0) {
-      const uploaded = await Promise.all(
-        imageFiles.map((file, idx) =>
-          uploadReviewImage(supabase, file, productHandle || productId, idx)
-        )
+    if (imageUrls.length + imageFiles.length > MAX_REVIEW_IMAGES) {
+      return NextResponse.json(
+        { error: `Maximum ${MAX_REVIEW_IMAGES} photos par avis.` },
+        { status: 400 }
       );
-      const failed = uploaded.find((res) => res.error);
-      if (failed?.error) {
-        return NextResponse.json({ error: failed.error }, { status: 500 });
-      }
-      const uploadedUrls = uploaded
-        .map((res) => res.url)
-        .filter((u): u is string => Boolean(u));
-      imageUrls = [...imageUrls, ...uploadedUrls].slice(0, MAX_REVIEW_IMAGES);
+    }
+    if (imageFiles.length > 0) {
+      const uploaded = await uploadReviewImages(supabase, imageFiles, productHandle);
+      rollbackPhotos = () => removeReviewImages(supabase, uploaded);
+      imageUrls.push(...uploaded.map(({ url }) => url));
     }
 
     const basePayload: Record<string, unknown> = {
@@ -243,17 +234,8 @@ export async function POST(req: NextRequest) {
       .select("id,created_at")
       .single();
 
-    // If is_active column is missing and visibility defaults to true, allow customer submission gracefully
-    if (error && (error.code === "42703" || error.code === "PGRST204")) {
-      if (!isActive) {
-        return NextResponse.json(
-          {
-            error:
-              "La colonne is_active est manquante dans Supabase. Exécutez la migration SQL pour enregistrer un avis masqué.",
-          },
-          { status: 500 }
-        );
-      }
+    // Without a visibility column, only an explicitly visible review can be saved.
+    if (isActive && missingReviewColumn(error) === "is_active") {
       const retry = await supabase
         .from("product_reviews")
         .insert([basePayload])
@@ -265,11 +247,17 @@ export async function POST(req: NextRequest) {
 
     if (error || !data) {
       console.error("POST /api/reviews insert error:", error);
+      const missing = missingReviewColumn(error);
       return NextResponse.json(
-        { error: "Erreur lors de l'enregistrement de l'avis dans la base." },
+        {
+          error: reviewPhotoSchemaError(missing) ?? (missing === "is_active"
+            ? "Impossible d’enregistrer un avis masqué. La colonne is_active de product_reviews est indisponible."
+            : "Erreur lors de l'enregistrement de l'avis dans la base."),
+        },
         { status: 500 }
       );
     }
+    rollbackPhotos = undefined;
 
     const editToken = signReviewToken(data.id);
     revalidateReviewPaths(productHandle);
@@ -304,6 +292,8 @@ export async function POST(req: NextRequest) {
       { error: "Erreur serveur lors de la publication de l'avis." },
       { status: 500 }
     );
+  } finally {
+    await rollbackPhotos?.();
   }
 }
 
@@ -403,7 +393,7 @@ export async function PATCH(req: NextRequest) {
       .select(columns).single().overrideTypes<ProductReview, { merge: false }>());
 
     if (error) {
-      if (error.code === "42703" || error.code === "PGRST204") {
+      if (missingReviewColumn(error) === "is_active") {
         return NextResponse.json(
           {
             error:

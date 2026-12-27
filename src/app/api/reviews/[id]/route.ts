@@ -10,8 +10,12 @@ import {
 import {
   MAX_REVIEW_IMAGES,
   MAX_UPLOAD_SIZE_BYTES,
+  missingReviewColumn,
   normalizeUrlList,
-  uploadReviewImage,
+  removeReviewImages,
+  reviewImageFiles,
+  reviewPhotoSchemaError,
+  uploadReviewImages,
   validReviewContent,
   verifyReviewToken,
   withReviewProjection,
@@ -31,6 +35,7 @@ async function handleUpdateReview(
 ) {
   const limited = limitPublicRequests(req, "review-edit", 20);
   if (limited) return limited;
+  let rollbackPhotos: (() => Promise<void>) | undefined;
   try {
     const { id } = await context.params;
     if (!id) {
@@ -69,10 +74,7 @@ async function handleUpdateReview(
         existingImageUrls = normalizeUrlList(formData.getAll("existingImageUrls"));
       }
 
-      const rawFiles = [...formData.getAll("images"), ...formData.getAll("image")];
-      newImageFiles = rawFiles.filter(
-        (entry): entry is File => entry instanceof File && entry.size > 0
-      );
+      newImageFiles = reviewImageFiles(formData);
     } else {
       const body = await publicBody(req, 32 * 1024, (request) => request.json());
       if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -116,7 +118,14 @@ async function handleUpdateReview(
       .eq("id", id)
       .maybeSingle();
 
-    if (fetchError || !existingReview) {
+    if (fetchError) {
+      console.error("PATCH /api/reviews/[id] fetch error:", fetchError);
+      return NextResponse.json(
+        { error: reviewPhotoSchemaError(missingReviewColumn(fetchError)) ?? "Impossible de charger l’avis." },
+        { status: 500 }
+      );
+    }
+    if (!existingReview) {
       return NextResponse.json({ error: "Avis introuvable." }, { status: 404 });
     }
 
@@ -147,21 +156,13 @@ async function handleUpdateReview(
 
     let uploadedUrls: string[] = [];
     if (newImageFiles.length > 0) {
-      const uploaded = await Promise.all(
-        newImageFiles.map((file, idx) =>
-          uploadReviewImage(
-            supabase,
-            file,
-            existingReview.product_handle || existingReview.product_id || "product",
-            idx
-          )
-        )
+      const uploaded = await uploadReviewImages(
+        supabase,
+        newImageFiles,
+        existingReview.product_handle || existingReview.product_id || "product",
       );
-      const failed = uploaded.find((res) => res.error);
-      if (failed?.error) {
-        return NextResponse.json({ error: failed.error }, { status: 500 });
-      }
-      uploadedUrls = uploaded.map((res) => res.url).filter((u): u is string => Boolean(u));
+      rollbackPhotos = () => removeReviewImages(supabase, uploaded);
+      uploadedUrls = uploaded.map(({ url }) => url);
     }
 
     const mergedUrls = [...existingImageUrls, ...uploadedUrls].slice(0, MAX_REVIEW_IMAGES);
@@ -182,10 +183,11 @@ async function handleUpdateReview(
     if (updateError || !updatedReview) {
       console.error("PATCH /api/reviews/[id] update error:", updateError?.message);
       return NextResponse.json(
-        { error: "Erreur lors de la mise à jour de l'avis." },
+        { error: reviewPhotoSchemaError(missingReviewColumn(updateError)) ?? "Erreur lors de la mise à jour de l'avis." },
         { status: 500 }
       );
     }
+    rollbackPhotos = undefined;
 
     const stars = [1, 2, 3, 4, 5] as const;
     const starCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
@@ -200,7 +202,7 @@ async function handleUpdateReview(
         return productId ? query.eq("product_id", productId) : query.eq("product_handle", productHandle);
       };
       let counts = await Promise.all(stars.map((rating) => countStar(rating)));
-      if (counts.some(({ error }) => error && ["42703", "PGRST204"].includes(error.code) && /is_active/i.test(error.message))) {
+      if (counts.some(({ error }) => missingReviewColumn(error) === "is_active")) {
         counts = await Promise.all(stars.map((rating) => countStar(rating, false)));
       }
       for (const [index, rating] of stars.entries()) {
@@ -235,6 +237,8 @@ async function handleUpdateReview(
       { error: "Erreur serveur lors de la modification de l'avis." },
       { status: 500 }
     );
+  } finally {
+    await rollbackPhotos?.();
   }
 }
 
