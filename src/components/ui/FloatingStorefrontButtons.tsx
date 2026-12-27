@@ -41,7 +41,7 @@ export function FloatingStorefrontButtons() {
 
       setShowBackToTop(direction === "up" && scrollY > BACK_TO_TOP_THRESHOLD);
       setShowWhatsApp(
-        direction === "up" || (direction === null && directionAnchorY <= WHATSAPP_TOP_THRESHOLD)
+        scrollY <= WHATSAPP_TOP_THRESHOLD || direction === "up"
       );
     };
 
