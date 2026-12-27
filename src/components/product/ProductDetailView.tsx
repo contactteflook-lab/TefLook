@@ -54,6 +54,7 @@ import { cn } from "@/lib/utils";
 import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
 
 import { ProductLayoutSections, type ProductLayoutPreview } from "./ProductLayoutSections";
+import { ProductReviewsHeading } from "./ProductReviewsHeading";
 import { ProductTrustBar } from "./ProductTrustBar";
 import { layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
 
@@ -789,7 +790,10 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
     return (
       <section id="avis-clients" ref={reviewsSectionRef} className={layout ? "" : "store-shell py-8 sm:py-12"}>
         {isPreview ? (
-          <p>{liveRatingSummary.reviewsCount} {locale === "ar" ? "تقييمات" : "avis clients"}</p>
+          <>
+            <ProductReviewsHeading />
+            <p>{liveRatingSummary.reviewsCount} {locale === "ar" ? "تقييمات" : "avis clients"}</p>
+          </>
         ) : showReviews && (
           <ProductReviewsSection
             productId={product.id}

@@ -96,10 +96,12 @@ function Inspector({ section, locale, update }: {
       </Field>
       <button className={control} type="button" onClick={() => update({ background: "" })}>Par défaut</button>
     </div>
-    <Field label={(section.type === "sticky" ? "Libellé du bouton" : "Titre") + " " + locale.toUpperCase()}>
-      <input className={inputClass} dir={locale === "ar" ? "rtl" : "ltr"} value={section.title[locale]} maxLength={240}
-        onChange={(event) => update({ title: { ...section.title, [locale]: event.target.value } })} />
-    </Field>
+    {section.type !== "reviews" && (
+      <Field label={(section.type === "sticky" ? "Libellé du bouton" : "Titre") + " " + locale.toUpperCase()}>
+        <input className={inputClass} dir={locale === "ar" ? "rtl" : "ltr"} value={section.title[locale]} maxLength={240}
+          onChange={(event) => update({ title: { ...section.title, [locale]: event.target.value } })} />
+      </Field>
+    )}
     {section.type !== "sticky" && (
       <Field label={(bodyLabels[section.type] || "Texte") + " " + locale.toUpperCase()}>
         <textarea className={inputClass} dir={section.type === "rich" ? "ltr" : locale === "ar" ? "rtl" : "ltr"}
@@ -325,7 +327,7 @@ function LayoutEditor({ products, product, loaded, choose, reload }: {
                 className={"rounded-lg border p-1.5 " + (section.id === selected ? "border-[#2E6F65] bg-[#2E6F65]/10" : "border-border")}>
                 <button type="button" className="block w-full truncate px-1.5 py-1 text-start text-sm font-semibold"
                   aria-pressed={section.id === selected} onClick={() => select(section.id)}>
-                  {section.title[locale] || sectionLabels[section.type]}
+                  {(section.type !== "reviews" && section.title[locale]) || sectionLabels[section.type]}
                 </button>
                 <div className="flex flex-wrap gap-0.5">
                   <button type="button" className={iconControl} title="Monter" aria-label="Monter" disabled={!index} onClick={() => move(index, -1)}><ArrowUp size={15} /></button>

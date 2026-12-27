@@ -34,6 +34,7 @@ import {
 } from "@/lib/reviews-service";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
+import { ProductReviewsHeading } from "./ProductReviewsHeading";
 
 const MAX_REVIEW_IMAGES = 3;
 
@@ -510,27 +511,12 @@ export function ProductReviewsSection({
         </div>
       )}
 
-      {/* 1. SECTION HEADER ROW */}
-      <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="grid size-7 place-items-center rounded-lg bg-[#FCC846]/20 text-[#FCC846]">
-              <Star size={15} fill="currentColor" />
-            </span>
-            <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#F67D56]">
-              {t("reviews.subtitle")}
-            </p>
-          </div>
-          <h2 className="mt-2 font-display text-2xl sm:text-3xl font-extrabold text-[#1A3C34]">
-            {t("reviews.title")}
-          </h2>
-        </div>
-
-        {/* High-End Primary "Write a Review" Button */}
+      <ProductReviewsHeading />
+      <div className="mb-8 flex sm:justify-end">
         <button
           type="button"
           onClick={() => setIsFormOpen((prev) => !prev)}
-          className="inline-flex items-center justify-center gap-2 self-start sm:self-auto px-5 py-2.5 rounded-full bg-[#F67D56] hover:bg-[#E06740] text-white text-xs sm:text-sm font-bold shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all active:scale-95 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#F67D56] hover:bg-[#E06740] text-white text-xs font-bold shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all active:scale-95 cursor-pointer sm:text-sm"
         >
           <PenLine size={15} className="shrink-0" />
           <span>{t("reviews.write")}</span>

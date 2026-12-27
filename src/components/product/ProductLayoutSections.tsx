@@ -74,6 +74,7 @@ function SectionContent({ section, locale, fallback }: {
     case "rich":
       return <>{heading}{image}{body ? <div className={styles.rich} dangerouslySetInnerHTML={{ __html: body }} /> : fallback}</>;
     case "reviews":
+      return <>{paragraph}{fallback}</>;
     case "recommendations":
       return <>{heading}{paragraph}{fallback}</>;
   }
