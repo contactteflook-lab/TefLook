@@ -99,29 +99,23 @@ export function WhatsAppButton({ className, defaultMessage, isVisible }: WhatsAp
         rel="noopener noreferrer"
         aria-label={`${helpLabel} — ${isAr ? "واتساب" : "WhatsApp"}`}
         title={isAr ? "تواصل مباشرة مع خدمة العملاء" : "Contacter le service client TefLook"}
+        lang={isAr ? "ar" : "fr"}
         dir="ltr"
         className={cn(
-          "group flex items-center gap-2.5 rounded-full text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#255850]",
+          "group flex items-center gap-2.5 rounded-full text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3E7975]",
           !isLeft && "flex-row-reverse"
         )}
       >
         <span
-          className="relative grid size-13 shrink-0 place-items-center rounded-full border border-[#E7B84B]/20 bg-linear-to-br from-[#2E6F65] to-[#255850] shadow-[0_8px_24px_-4px_rgba(37,88,80,0.35),0_4px_12px_-2px_rgba(37,88,80,0.2)] sm:size-14 motion-safe:transition-[translate,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-[1.06] motion-safe:group-focus-visible:-translate-y-0.5 motion-safe:group-focus-visible:scale-[1.06]"
+          className="relative grid size-13 shrink-0 place-items-center rounded-full border border-[#CFE3E0]/25 bg-linear-to-br from-[#4B8D88] to-[#4B8D88] shadow-[0_4px_12px_-3px_rgba(37,88,80,0.22)] group-hover:to-[#579B96] sm:size-14 motion-safe:transition-[translate,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-[1.06] motion-safe:group-focus-visible:-translate-y-0.5 motion-safe:group-focus-visible:scale-[1.06]"
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-[3px] rounded-full border border-white/10"
-          />
-          <span
-            aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute top-0 grid size-3 place-items-center rounded-full bg-[#255850]",
+              "pointer-events-none absolute top-0 size-2.5 rounded-full border border-[#CFE3E0]/75 bg-[#4ADE80]",
               isLeft ? "right-0" : "left-0"
             )}
-          >
-            <span className="absolute inset-0.5 rounded-full ring-2 ring-[#4ADE80]/35 motion-safe:animate-pulse motion-safe:[animation-duration:3s]" />
-            <span className="size-2 rounded-full bg-[#4ADE80]" />
-          </span>
+          />
           <svg
             className="size-8 fill-white"
             viewBox="0 0 32 32"
@@ -133,7 +127,7 @@ export function WhatsAppButton({ className, defaultMessage, isVisible }: WhatsAp
         <span
           aria-hidden="true"
           dir={isAr ? "rtl" : "ltr"}
-          className="hidden whitespace-nowrap rounded-full border border-[#E7B84B]/20 bg-[#255850] px-3 py-1.5 text-xs leading-normal font-medium text-[#FFF8E8] shadow-[0_4px_12px_-3px_rgba(37,88,80,0.25)] min-[400px]:inline-block sm:px-3.5 sm:py-2 sm:text-sm"
+          className="hidden whitespace-nowrap rounded-full border border-[#CFE3E0]/25 bg-linear-to-br from-[#3E7975] to-[#3E7975] px-3 py-1.5 text-xs leading-normal font-medium text-white shadow-[0_3px_10px_-3px_rgba(37,88,80,0.18)] group-hover:to-[#42807B] min-[400px]:inline-block sm:px-3.5 sm:py-2 sm:text-sm"
         >
           {helpLabel}
         </span>
