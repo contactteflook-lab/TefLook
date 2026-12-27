@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useId, useMemo, useRef } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -11,7 +12,6 @@ import {
   MessageSquare,
   PenLine,
   Pencil,
-  Quote,
   Sparkles,
   Star,
   X,
@@ -37,6 +37,54 @@ import { cn } from "@/lib/utils";
 import { ProductReviewsHeading } from "./ProductReviewsHeading";
 
 const MAX_REVIEW_IMAGES = 3;
+const REVIEW_PAGE_SIZE = 8;
+const REVIEW_SORT_OPTIONS = ["featured", "newest", "highest", "lowest"] as const;
+type ReviewSort = (typeof REVIEW_SORT_OPTIONS)[number];
+
+const reviewListLabels = {
+  en: {
+    sort: "Sort reviews",
+    featured: "Featured",
+    newest: "Newest",
+    highest: "Highest Ratings",
+    lowest: "Lowest Ratings",
+    more: "Read more",
+    remaining: (count: string) => `${count} remaining`,
+  },
+  fr: {
+    sort: "Trier les avis",
+    featured: "Recommandés",
+    newest: "Plus récents",
+    highest: "Meilleures notes",
+    lowest: "Notes les plus basses",
+    more: "Voir plus",
+    remaining: (count: string) => `${count} à afficher`,
+  },
+  ar: {
+    sort: "ترتيب التقييمات",
+    featured: "مميزة",
+    newest: "الأحدث",
+    highest: "الأعلى تقييماً",
+    lowest: "الأقل تقييماً",
+    more: "عرض المزيد",
+    remaining: (count: string) => `متبقي ${count}`,
+  },
+};
+
+function sortReviews(reviews: ProductReview[], sort: ReviewSort) {
+  if (sort === "featured") return reviews;
+
+  return [...reviews].sort((a, b) => {
+    if (sort === "highest" && a.rating !== b.rating) return b.rating - a.rating;
+    if (sort === "lowest" && a.rating !== b.rating) return a.rating - b.rating;
+
+    const aDate = Date.parse(a.created_at);
+    const bDate = Date.parse(b.created_at);
+    if (Number.isNaN(aDate)) return Number.isNaN(bDate) ? 0 : 1;
+    if (Number.isNaN(bDate)) return -1;
+    return bDate - aDate;
+  });
+}
 
 interface AttachedReviewPhoto {
   id: string;
@@ -60,7 +108,11 @@ export function ProductReviewsSection({
   onSummaryCalculated,
 }: ProductReviewsSectionProps) {
   const { locale, direction, t } = useTefLookLanguage();
+  const reviewListId = useId();
+  const labels = reviewListLabels[locale] ?? reviewListLabels.en;
   const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [reviewSort, setReviewSort] = useState<ReviewSort>("featured");
+  const [visibleCount, setVisibleCount] = useState(REVIEW_PAGE_SIZE);
   const [isLoading, setIsLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -103,11 +155,6 @@ export function ProductReviewsSection({
   const editFileInputRef = useRef<HTMLInputElement>(null);
   const photosRef = useRef<AttachedReviewPhoto[]>([]);
   const editPhotosRef = useRef<AttachedReviewPhoto[]>([]);
-
-  useEffect(() => {
-    setOwnedTokens(getStoredReviewTokens());
-    setNowMs(Date.now());
-  }, []);
 
   useEffect(() => {
     photosRef.current = attachedPhotos;
@@ -158,6 +205,9 @@ export function ProductReviewsSection({
       const data = await fetchReviewsByProduct(productId, productHandle);
       if (isMounted) {
         setReviews(data);
+        setVisibleCount(REVIEW_PAGE_SIZE);
+        setOwnedTokens(getStoredReviewTokens());
+        setNowMs(Date.now());
         setIsLoading(false);
       }
     }
@@ -168,6 +218,8 @@ export function ProductReviewsSection({
   }, [productId, productHandle]);
 
   const summary = calculateRatingSummary(reviews);
+  const sortedReviews = useMemo(() => sortReviews(reviews, reviewSort), [reviews, reviewSort]);
+  const remainingReviews = Math.max(0, sortedReviews.length - visibleCount);
 
   const onSummaryCalculatedRef = useRef(onSummaryCalculated);
   useEffect(() => {
@@ -352,14 +404,14 @@ export function ProductReviewsSection({
   }, [nowMs, reviews, ownedTokens, editingReviewId]);
 
   useEffect(() => {
-    if (!editingReviewId || !nowMs) return;
+    if (!editingReviewId) return;
     const activeReview = reviews.find((r) => r.id === editingReviewId);
     const ownership = ownedTokens[editingReviewId];
     const remaining = activeReview
-      ? getRemainingEditMs(activeReview.created_at, ownership?.createdAt, nowMs)
+      ? getRemainingEditMs(activeReview.created_at, ownership?.createdAt, Date.now())
       : 0;
 
-    if (remaining <= 0) {
+    const timeout = window.setTimeout(() => {
       cancelEditingReview();
       setToastMessage(
         locale === "ar"
@@ -367,8 +419,10 @@ export function ProductReviewsSection({
           : "Le délai de modification (30 secondes) est expiré."
       );
       setTimeout(() => setToastMessage(null), 5000);
-    }
-  }, [nowMs, editingReviewId, reviews, ownedTokens, locale]);
+    }, remaining);
+
+    return () => window.clearTimeout(timeout);
+  }, [editingReviewId, reviews, ownedTokens, locale]);
 
   async function handleSaveEdit(e: React.FormEvent, revId: string) {
     e.preventDefault();
@@ -516,7 +570,7 @@ export function ProductReviewsSection({
         <button
           type="button"
           onClick={() => setIsFormOpen((prev) => !prev)}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#F67D56] hover:bg-[#E06740] text-white text-xs font-bold shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all active:scale-95 cursor-pointer sm:text-sm"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#2E6F65] hover:bg-[#245951] text-white text-xs font-bold shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all active:scale-95 cursor-pointer sm:text-sm"
         >
           <PenLine size={15} className="shrink-0" />
           <span>{t("reviews.write")}</span>
@@ -585,7 +639,7 @@ export function ProductReviewsSection({
                           size={28}
                           className={cn(
                             "transition-colors",
-                            isActive ? "text-[#FCC846] fill-[#FCC846]" : "text-border fill-transparent"
+                            isActive ? "text-[#E7B84B] fill-[#E7B84B]" : "text-border fill-transparent"
                           )}
                         />
                       </button>
@@ -734,7 +788,7 @@ export function ProductReviewsSection({
                 <Button
                   type="submit"
                   disabled={isLoading || isSubmitting || isCompressingImages}
-                  className="px-5 py-2.5 rounded-xl bg-[#F67D56] hover:bg-[#E06740] text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow-md cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-[#2E6F65] hover:bg-[#245951] text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow-md cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
@@ -764,14 +818,14 @@ export function ProductReviewsSection({
             </div>
 
             {/* Stars */}
-            <div className="mt-2.5 flex items-center gap-1 text-[#FCC846]">
+            <div className="mt-2.5 flex items-center gap-1 text-[#E7B84B]">
               {[1, 2, 3, 4, 5].map((i) => (
                 <Star
                   key={i}
                   size={20}
                   className={cn(
                     i <= Math.round(summary.averageRating)
-                      ? "fill-[#FCC846] text-[#FCC846]"
+                      ? "fill-[#E7B84B] text-[#E7B84B]"
                       : "fill-slate-100 text-slate-200"
                   )}
                 />
@@ -809,13 +863,13 @@ export function ProductReviewsSection({
                 <div key={starNum} className="flex items-center gap-3 text-xs">
                   <div className="flex items-center justify-end gap-1 w-10 shrink-0 font-bold text-slate-700 tabular-nums">
                     <span>{starNum}</span>
-                    <Star size={13} fill="currentColor" className="text-[#FCC846] shrink-0" />
+                    <Star size={13} fill="currentColor" className="text-[#E7B84B] shrink-0" />
                   </div>
 
                   {/* Progress Bar Track */}
                   <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#FCC846] rounded-full transition-all duration-500"
+                      className="h-full bg-[#E7B84B] rounded-full transition-all duration-500"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -830,7 +884,32 @@ export function ProductReviewsSection({
         </div>
       </div>
 
-      {/* 4. REVIEWS LIST (2-Column Enterprise Cards Grid) */}
+      {!isLoading && reviews.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-3">
+          <label htmlFor={`${reviewListId}-sort`} className="text-xs font-semibold text-[#2E6F65] sm:text-sm">
+            {labels.sort}
+          </label>
+          <div className="relative max-w-full">
+            <select
+              id={`${reviewListId}-sort`}
+              value={reviewSort}
+              onChange={(event) => {
+                const nextSort = REVIEW_SORT_OPTIONS.find((option) => option === event.target.value);
+                if (!nextSort || nextSort === reviewSort) return;
+                setReviewSort(nextSort);
+                setVisibleCount(REVIEW_PAGE_SIZE);
+              }}
+              className="min-h-10 max-w-full cursor-pointer appearance-none rounded-full border border-[#2E6F65]/35 bg-white ps-3 pe-9 text-xs font-semibold text-[#2E6F65] hover:border-[#2E6F65] focus:border-[#2E6F65] focus:outline-2 focus:outline-offset-2 focus:outline-[#2E6F65] sm:text-sm"
+            >
+              {REVIEW_SORT_OPTIONS.map((option) => (
+                <option key={option} value={option}>{labels[option]}</option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#2E6F65]" />
+          </div>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="py-12 grid place-items-center">
           <div className="flex flex-col items-center gap-2">
@@ -855,16 +934,15 @@ export function ProductReviewsSection({
           <button
             type="button"
             onClick={() => setIsFormOpen(true)}
-            className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#F67D56] hover:bg-[#E06740] text-white text-xs sm:text-sm font-bold shadow-sm hover:shadow-md transition-all cursor-pointer"
+            className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2E6F65] hover:bg-[#245951] text-white text-xs sm:text-sm font-bold shadow-sm hover:shadow-md transition-all cursor-pointer"
           >
             <PenLine size={14} />
             <span>{t("reviews.write")}</span>
           </button>
         </div>
       ) : (
-        /* 2-Column Centered Editorial Review Cards Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-8 pt-4">
-          {reviews.map((rev) => {
+        <div id={reviewListId} className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3 lg:grid-cols-5">
+          {sortedReviews.slice(0, visibleCount).map((rev) => {
             const isAr = locale === "ar";
             const ownership = ownedTokens[rev.id];
             const remainingEditMs = ownership
@@ -884,23 +962,12 @@ export function ProductReviewsSection({
                 key={rev.id}
                 dir={direction}
                 className={cn(
-                  "relative bg-slate-50/80 border rounded-2xl p-6 sm:p-8 shadow-[0_4px_20px_-4px_rgba(26,60,52,0.06)] flex flex-col",
+                  "flex min-w-0 flex-col rounded-xl border bg-white p-2.5 shadow-xs [overflow-wrap:anywhere] sm:p-3",
                   isEditing
-                    ? "border-[#4b9797]/45 bg-white text-start items-stretch"
-                    : "border-slate-100 items-center text-center"
+                    ? "col-span-full border-[#2E6F65]/45 text-start sm:p-5"
+                    : "items-start border-[#2E6F65]/15 text-start"
                 )}
               >
-                {/* Floating Teal Circular Quote Badge */}
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute -top-3 sm:-top-3.5 w-10 h-10 rounded-full bg-[#4B9393] text-white flex items-center justify-center shadow-md",
-                    isAr ? "-left-3 sm:-left-3.5" : "-right-3 sm:-right-3.5"
-                  )}
-                >
-                  <Quote className="w-4 h-4 fill-current" />
-                </span>
-
                 {isEditing ? (
                   <form
                     onSubmit={(e) => void handleSaveEdit(e, rev.id)}
@@ -953,7 +1020,7 @@ export function ProductReviewsSection({
                                 className={cn(
                                   "transition-colors",
                                   isActive
-                                    ? "text-[#FCC846] fill-[#FCC846]"
+                                    ? "text-[#E7B84B] fill-[#E7B84B]"
                                     : "text-slate-300 fill-transparent"
                                 )}
                               />
@@ -1124,38 +1191,39 @@ export function ProductReviewsSection({
                   </form>
                 ) : (
                   <>
-                    {/* Centered 5-Star Rating Row */}
                     <div
-                      className="text-[#FCC846] flex items-center justify-center gap-1 mb-3"
+                      className="mb-2 flex items-center gap-0.5"
+                      role="img"
                       aria-label={`${rev.rating} / 5`}
                     >
                       {[...Array(5)].map((_, i) => (
                         <Star
                           key={i}
-                          size={16}
+                          aria-hidden="true"
                           className={cn(
+                            "size-3.5 shrink-0 sm:size-4",
                             i < rev.rating
-                              ? "fill-[#FCC846] text-[#FCC846]"
+                              ? "fill-[#E7B84B] text-[#E7B84B]"
                               : "fill-slate-200/70 text-slate-200"
                           )}
                         />
                       ))}
                     </div>
 
-                    {/* Centered Reviewer Name */}
                     <h4
+                      dir="auto"
                       className={cn(
-                        "font-display font-bold text-lg sm:text-xl text-[#1A3C34] mb-3",
+                        "mb-1 w-full font-display text-sm font-bold text-[#1A3C34] sm:text-base",
                         isAr && "font-sans"
                       )}
                     >
                       {rev.author_name}
                     </h4>
 
-                    {/* Centered Review Comment */}
                     <p
+                      dir="auto"
                       className={cn(
-                        "font-sans text-sm sm:text-base text-[#3D524D] leading-relaxed mb-6 max-w-xl",
+                        "mb-3 w-full whitespace-pre-line font-sans text-xs leading-relaxed text-[#3D524D] sm:text-sm",
                         isAr && "leading-loose"
                       )}
                     >
@@ -1167,7 +1235,7 @@ export function ProductReviewsSection({
                       const reviewImages = getReviewImages(rev);
                       if (reviewImages.length === 0) return null;
                       return (
-                        <div className="flex items-center justify-center gap-2.5 flex-wrap mb-5">
+                        <div className="mb-3 grid w-full grid-cols-3 gap-1.5">
                           {reviewImages.map((imgUrl, idx) => (
                             <button
                               key={`${rev.id}-img-${idx}`}
@@ -1180,7 +1248,7 @@ export function ProductReviewsSection({
                                   ? `تكبير الصورة ${idx + 1} لتقييم ${rev.author_name}`
                                   : `Agrandir la photo ${idx + 1} de l'avis de ${rev.author_name}`
                               }
-                              className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4b9797] rounded-xl cursor-zoom-in"
+                              className="min-w-0 cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]"
                             >
                               <img
                                 src={imgUrl}
@@ -1191,7 +1259,7 @@ export function ProductReviewsSection({
                                 }
                                 loading="lazy"
                                 decoding="async"
-                                className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover border border-slate-200 hover:scale-105 transition-transform shadow-xs"
+                                className="aspect-square w-full rounded-md border border-slate-200 object-cover"
                               />
                             </button>
                           ))}
@@ -1199,26 +1267,18 @@ export function ProductReviewsSection({
                       );
                     })()}
 
-                    {/* Subtle Horizontal Separator */}
-                    <div className="w-full border-t border-slate-200/80 mb-4 mt-auto" />
-
-                    {/* Bottom Product Reference / Verified Author Tag + Date + Owner Edit Action */}
-                    <div
-                      className={cn(
-                        "font-sans text-xs sm:text-sm text-slate-500 font-medium flex flex-col items-center justify-center gap-1.5",
-                        isAr && "font-sans"
-                      )}
-                    >
-                      <div className="flex items-center justify-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5">
+                    <div className="mt-auto flex w-full flex-col items-start gap-1.5 border-t border-slate-200/80 pt-2 font-sans text-xs text-slate-600">
+                      <div className="flex w-full flex-wrap items-center gap-2">
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
                           {rev.is_verified && (
                             <BadgeCheck
                               size={15}
-                              className="text-[#4B9393] shrink-0"
+                              role="img"
+                              className="shrink-0 text-[#2E6F65]"
                               aria-label={t("reviews.verified")}
                             />
                           )}
-                          <span>{bottomTag}</span>
+                          <span dir="auto" className="min-w-0">{bottomTag}</span>
                         </span>
 
                         {canEdit && (
@@ -1240,7 +1300,7 @@ export function ProductReviewsSection({
                       {formattedDate && (
                         <time
                           dateTime={rev.created_at}
-                          className="text-xs text-slate-400 font-normal"
+                          className="text-xs font-normal text-slate-500"
                         >
                           {formattedDate}
                         </time>
@@ -1251,6 +1311,22 @@ export function ProductReviewsSection({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {!isLoading && remainingReviews > 0 && (
+        <div className="mt-6 flex justify-center">
+          <button
+            type="button"
+            aria-controls={reviewListId}
+            onClick={() => setVisibleCount((count) => count + REVIEW_PAGE_SIZE)}
+            className="inline-flex min-h-11 cursor-pointer flex-wrap items-center justify-center gap-2 rounded-full border border-[#2E6F65]/35 bg-white px-4 py-2 text-sm font-semibold text-[#2E6F65] transition-colors hover:border-[#2E6F65] hover:bg-[#2E6F65]/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]"
+          >
+            {labels.more}
+            <span className="rounded-full bg-[#2E6F65]/10 px-2 py-0.5 text-xs font-medium">
+              {labels.remaining(remainingReviews.toLocaleString(locale))}
+            </span>
+          </button>
         </div>
       )}
 
