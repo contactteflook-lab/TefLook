@@ -14,7 +14,7 @@ export function ProductTrustBar({ locale }: { locale: LayoutLocale }) {
         {productTrustBadges.map((badge) => (
           <li className={styles.badge} key={badge.icon}>
             <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
-              stroke="#2E6F65" strokeWidth={1.75}
+              stroke="#2E6F65" strokeWidth={1.6}
               strokeLinecap="round" strokeLinejoin="round">
               <path d={badgePaths[badge.icon]} />
             </svg>

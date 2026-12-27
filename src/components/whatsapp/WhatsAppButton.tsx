@@ -107,15 +107,8 @@ export function WhatsAppButton({ className, defaultMessage, isVisible }: WhatsAp
         )}
       >
         <span
-          className="relative grid size-13 shrink-0 place-items-center rounded-full border border-[#CFE3E0]/25 bg-linear-to-br from-[#4B8D88] to-[#4B8D88] shadow-[0_4px_12px_-3px_rgba(37,88,80,0.22)] group-hover:to-[#579B96] sm:size-14 motion-safe:transition-[translate,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-[1.06] motion-safe:group-focus-visible:-translate-y-0.5 motion-safe:group-focus-visible:scale-[1.06]"
+          className="grid size-13 shrink-0 place-items-center rounded-full border border-white/25 bg-[#4C8F8B] shadow-[0_3px_10px_-3px_rgba(37,88,80,0.22)] group-hover:bg-[#589C98] sm:size-14 motion-safe:transition-[background-color,translate,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-[1.06] motion-safe:group-focus-visible:-translate-y-0.5 motion-safe:group-focus-visible:scale-[1.06]"
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute top-0 size-2.5 rounded-full border border-[#CFE3E0]/75 bg-[#4ADE80]",
-              isLeft ? "right-0" : "left-0"
-            )}
-          />
           <svg
             className="size-8 fill-white"
             viewBox="0 0 32 32"
@@ -127,7 +120,7 @@ export function WhatsAppButton({ className, defaultMessage, isVisible }: WhatsAp
         <span
           aria-hidden="true"
           dir={isAr ? "rtl" : "ltr"}
-          className="hidden whitespace-nowrap rounded-full border border-[#CFE3E0]/25 bg-linear-to-br from-[#3E7975] to-[#3E7975] px-3 py-1.5 text-xs leading-normal font-medium text-white shadow-[0_3px_10px_-3px_rgba(37,88,80,0.18)] group-hover:to-[#42807B] min-[400px]:inline-block sm:px-3.5 sm:py-2 sm:text-sm"
+          className="hidden whitespace-nowrap rounded-full border border-white/25 bg-[#4C8F8B] px-3 py-1.5 text-xs leading-normal font-medium text-white shadow-[0_3px_10px_-3px_rgba(37,88,80,0.18)] group-hover:bg-[#589C98] min-[400px]:inline-block sm:px-3.5 sm:py-2 sm:text-sm motion-safe:transition-colors motion-safe:duration-200"
         >
           {helpLabel}
         </span>

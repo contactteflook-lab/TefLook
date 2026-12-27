@@ -12,7 +12,6 @@ import {
   MessageSquare,
   PenLine,
   Pencil,
-  Sparkles,
   Star,
   X,
 } from "lucide-react";
@@ -873,8 +872,8 @@ export function ProductReviewsSection({
             </p>
 
             {summary.totalReviews > 0 && (
-              <div className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#4B9393]/10 border border-[#4B9393]/20 px-3 py-1 text-xs font-bold text-[#1A3C34]">
-                <Sparkles size={13} className="text-[#4B9393] shrink-0" />
+              <div className="mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-[#CFE3E0] bg-[#F3F8F7] px-3 py-1 text-xs font-bold text-[#1A3C34]">
+                <BadgeCheck aria-hidden="true" size={15} strokeWidth={1.6} className="shrink-0 text-[#2E6F65]" />
                 <span>{summary.recommendPercentage}% {t("reviews.recommended")}</span>
               </div>
             )}
