@@ -50,7 +50,6 @@ const reviewListLabels = {
     newest: "Newest",
     highest: "Highest Ratings",
     lowest: "Lowest Ratings",
-    allRatings: "All reviews",
     emptyRating: "No reviews with this rating.",
     more: "Read more",
     remaining: (count: string) => `${count} remaining`,
@@ -61,7 +60,6 @@ const reviewListLabels = {
     newest: "Plus récents",
     highest: "Meilleures notes",
     lowest: "Notes les plus basses",
-    allRatings: "Tous les avis",
     emptyRating: "Aucun avis pour cette note.",
     more: "Voir plus",
     remaining: (count: string) => `${count} à afficher`,
@@ -72,7 +70,6 @@ const reviewListLabels = {
     newest: "الأحدث",
     highest: "الأعلى تقييماً",
     lowest: "الأقل تقييماً",
-    allRatings: "جميع التقييمات",
     emptyRating: "لا توجد آراء بهذه الدرجة.",
     more: "عرض المزيد",
     remaining: (count: string) => `متبقي ${count}`,
@@ -235,9 +232,8 @@ export function ProductReviewsSection({
   }, [reviews, reviewSort, ratingFilter]);
   const remainingReviews = Math.max(0, sortedReviews.length - visibleCount);
 
-  function changeRatingFilter(nextRating: number | null) {
-    if (nextRating === ratingFilter) return;
-    setRatingFilter(nextRating);
+  function toggleRatingFilter(rating: number) {
+    setRatingFilter((currentRating) => currentRating === rating ? null : rating);
     setVisibleCount(REVIEW_PAGE_SIZE);
   }
 
@@ -891,7 +887,7 @@ export function ProductReviewsSection({
                   type="button"
                   aria-pressed={ratingFilter === starNum}
                   aria-controls={reviewListId}
-                  onClick={() => changeRatingFilter(starNum)}
+                  onClick={() => toggleRatingFilter(starNum)}
                   className={cn(
                     "flex min-h-9 w-full cursor-pointer items-center gap-3 rounded-lg border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]",
                     ratingFilter === starNum
@@ -901,13 +897,13 @@ export function ProductReviewsSection({
                 >
                   <span className="flex w-8 shrink-0 items-center justify-end gap-1 font-bold text-slate-700 tabular-nums">
                     <span>{starNum}<span className="sr-only"> {t(starNum === 1 ? "reviews.star" : "reviews.stars")}</span></span>
-                    <Star aria-hidden="true" size={13} fill="currentColor" className="shrink-0 text-[#F5C242]" />
+                    <Star aria-hidden="true" size={13} fill="currentColor" className="shrink-0 text-[#E7B84B]" />
                   </span>
 
                   {/* Progress Bar Track */}
                   <span aria-hidden="true" className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
                     <span
-                      className="block h-full rounded-full bg-[#F5C242] transition-[width] duration-500"
+                      className="block h-full rounded-full bg-[#E7B84B] transition-[width] duration-500"
                       style={{ width: `${pct}%` }}
                     />
                   </span>
@@ -918,18 +914,6 @@ export function ProductReviewsSection({
                 </button>
               );
             })}
-            <button
-              type="button"
-              aria-pressed={ratingFilter === null}
-              aria-controls={reviewListId}
-              onClick={() => changeRatingFilter(null)}
-              className={cn(
-                "mt-1 inline-flex min-h-9 cursor-pointer items-center self-start rounded-full border border-[#2E6F65]/35 px-3 text-xs font-semibold text-[#2E6F65] hover:border-[#2E6F65] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]",
-                ratingFilter === null ? "bg-[#2E6F65]/10" : "bg-white"
-              )}
-            >
-              {labels.allRatings}
-            </button>
           </div>
         </div>
       </div>
