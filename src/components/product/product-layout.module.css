@@ -145,6 +145,25 @@
 }
 
 .section [data-layout-cta]:hover { filter: brightness(.92); }
+.section [data-layout-title] {
+  color: var(--layout-primary);
+  text-align: inherit;
+  font-size: calc(var(--layout-title-size) * var(--layout-scale) + var(--layout-mobile-title-size, 0px));
+  margin-block-end: calc(var(--layout-title-spacing) + var(--layout-mobile-title-spacing, 0px));
+}
+
+.layout[data-preview-device="mobile"] .section {
+  --layout-mobile-title-size: 5px;
+  --layout-mobile-title-spacing: 4px;
+}
+
+@container product-layout (max-width: 767px) {
+  .layout:not([data-preview-device="desktop"]) .section {
+    --layout-mobile-title-size: 5px;
+    --layout-mobile-title-spacing: 4px;
+  }
+}
+
 .section [data-layout-price] { color: var(--layout-primary); }
 .section [data-layout-savings] { background: color-mix(in srgb, var(--layout-accent) 28%, white); }
 .section [data-layout-gallery-image] { border-radius: var(--layout-radius); }

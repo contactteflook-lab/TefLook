@@ -64,9 +64,7 @@ export function newSection(type: SectionType): Section {
     align: type === "announcement" ? "center" : "start",
     top: type === "announcement" ? 12 : 24, bottom: type === "announcement" ? 12 : 24,
     background: "", title: { fr: "", ar: "" },
-    body: type === "trust"
-      ? { fr: defaultTrustBadges.fr.join("\n"), ar: defaultTrustBadges.ar.join("\n") }
-      : { fr: "", ar: "" },
+    body: { fr: "", ar: "" },
     media: "",
     buy: { price: true, savings: true, stock: true, cod: true, cart: true, whatsapp: true,
       sheen: true, titleSize: 32, titleSpacing: 12 },
@@ -74,7 +72,7 @@ export function newSection(type: SectionType): Section {
 }
 
 export function newProductLayout(): ProductLayout {
-  const types: SectionType[] = ["gallery", "buy", "trust", "benefits", "rich", "faq", "reviews", "recommendations", "sticky"];
+  const types: SectionType[] = ["gallery", "buy", "benefits", "rich", "faq", "reviews", "recommendations", "sticky"];
   return {
     version: 1, sections: types.map(newSection), theme: { ...defaultTheme },
     seo: { title: { fr: "", ar: "" }, description: { fr: "", ar: "" } },

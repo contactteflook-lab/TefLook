@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { layoutMediaUrl, layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
+import { defaultTrustBadges, layoutMediaUrl, layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
 import { youtubeVideoId } from "@/lib/product-content";
-import { ProductTrustBar } from "./ProductTrustBar";
 import styles from "./product-layout.module.css";
 
 export type ProductLayoutPreview = {
@@ -37,7 +36,9 @@ function SectionContent({ section, locale, fallback }: {
     case "imageText":
       return <div className={styles.split}>{image}<div>{heading}{paragraph}</div></div>;
     case "trust":
-      return <>{heading}<ProductTrustBar locale={locale} labels={lines.length ? lines : undefined} /></>;
+      return <>{heading}<ul className="list-inside list-disc">{lines.map((line, index) => (
+        <li key={index}>{line}</li>
+      ))}</ul></>;
     case "benefits":
       return <>{heading}{lines.length ? (
         <ul className={styles.tiles}>{lines.map((line, index) => (
@@ -103,6 +104,10 @@ export function ProductLayoutSections({ layout, locale, preview, renderSlot }: {
       <div className={styles.grid}>
         {layout.sections.map((section) => {
           if (section.hidden || (preview && section.device !== "all" && section.device !== preview.device)) return null;
+          if (section.type === "trust") {
+            const body = layoutText(section.body, locale);
+            if (!body || Object.values(defaultTrustBadges).some((badges) => body === badges.join("\n"))) return null;
+          }
           const slot = renderSlot(section);
           if (section.type === "sticky" && !slot) return null;
           return (

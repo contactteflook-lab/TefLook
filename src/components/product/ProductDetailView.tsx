@@ -1,29 +1,20 @@
 "use client";
 
-import { TEFLOOK_TARGET_AGE } from "@/lib/teflook-age-matrix";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { rememberProductPillar } from "@/lib/guide-interests";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  BookOpen,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Heart,
-  HeartHandshake,
   LoaderCircle,
   Minus,
   Plus,
-  RotateCcw,
-  ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Star,
-  Truck,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -53,22 +44,16 @@ import {
 import { ProductLocaleContext, useTefLookLanguage } from "@/lib/teflook-language";
 import { getLocalizedProduct } from "@/lib/product-localization";
 import type { ProductRatingSummary } from "@/lib/reviews-service";
-import { ProductInfoTabs } from "@/components/product/ProductInfoTabs";
 import { ProductCard } from "@/components/product/ProductCard";
 import { FAQAccordion } from "@/components/faq/FAQAccordion";
 import { cleanWhatsAppNumber, fetchSiteSettings } from "@/lib/site-settings";
 import type { CODOrderItem } from "@/lib/cod-service";
-import {
-  normalizeProductPageContent,
-  TEFLOOK_DEFAULT_GUARANTEES,
-  type ProductGuaranteeItem,
-} from "@/lib/product-page-content";
+import { normalizeProductPageContent } from "@/lib/product-page-content";
 import { trackEcommerceEvent } from "@/lib/tracking-pixels";
 import { cn } from "@/lib/utils";
 import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
 
 import { ProductLayoutSections, type ProductLayoutPreview } from "./ProductLayoutSections";
-import { ProductTrustBar } from "./ProductTrustBar";
 import { layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
 
 const ProductReviewsSection = dynamic(() => import("./ProductReviewsSection").then((mod) => mod.ProductReviewsSection), {
@@ -140,9 +125,6 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
     undefined
   );
   const [showStickyBar, setShowStickyBar] = useState(false);
-  const [openAccordion, setOpenAccordion] = useState<
-    "description" | "specs" | "shipping" | null
-  >("description");
   const orderBoxRef = useRef<HTMLDivElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const [notice, setNotice] = useState("");
@@ -184,6 +166,8 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
     () => normalizeProductPageContent(product.pageContent),
     [product.pageContent]
   );
+  const hasStory = Boolean(pageContent.story_headline || pageContent.story_intro || pageContent.story_benefits.length);
+  const hasShowcase = Boolean(pageContent.showcase_image_url || pageContent.showcase_features.length || pageContent.showcase_usage_tips);
   const packs = pageContent.packs;
   const activePack = useMemo(
     () => packs.find((p) => p.id === selectedPackId) || packs[0] || null,
@@ -462,15 +446,20 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
     );
   }
 
-  function renderBuy(includeTrust = false) {
+  function renderBuy() {
     return (
       <div className={cn("flex flex-col gap-5", !layout && "lg:col-span-6")}>
         {/* Title & Conditional Real Reviews Anchor */}
         <div className="space-y-3">
           <h1
-            style={buyOptions ? { color: "var(--layout-primary)", textAlign: buy?.align, fontSize: "calc(" + buyOptions.titleSize + "px * var(--layout-scale))", marginBlockEnd: buyOptions.titleSpacing } : undefined}
+            data-layout-title={layout ? "" : undefined}
+            style={buyOptions ? {
+              "--layout-title-size": `${buyOptions.titleSize}px`,
+              "--layout-title-spacing": `${buyOptions.titleSpacing}px`,
+            } as React.CSSProperties : undefined}
             className={cn(
-              "text-center text-2xl font-bold text-[#1A3C34] sm:text-3xl lg:text-4xl",
+              "text-center font-bold text-[#1A3C34]",
+              !layout && "pb-1 text-[1.8125rem] sm:pb-0 sm:text-3xl lg:text-4xl",
               locale === "ar"
                 ? "font-sans leading-snug tracking-normal"
                 : "font-display leading-tight tracking-tight"
@@ -789,7 +778,6 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
             )}
           </div>
         </div>
-        {includeTrust && <ProductTrustBar locale={locale} />}
       </div>
     );
   }
@@ -903,263 +891,119 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* Left Column: Sharp Aspect-Square Gallery with Mobile Swipe */}
             {renderGallery()}
-            {renderBuy(true)}
+            {renderBuy()}
           </div>
         </section>
 
         <ProductContentBlocks key={product.id} productId={product.id} />
 
-        {/* 4. Editorial Story Block (White section) */}
-        <section className="bg-white border-y border-[#4B9393]/12 py-12 sm:py-16">
-          <div className="store-shell space-y-12">
-            {pageContent.story_headline ||
-            pageContent.story_intro ||
-            pageContent.story_benefits.length > 0 ? (
-              <div className="max-w-4xl mx-auto rounded-3xl border border-[#4B9393]/15 bg-[#FAF8F5] p-6 sm:p-10 space-y-6">
-                <div className="space-y-2.5 text-center sm:text-start">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#F67D56]">
-                    {locale === "ar" ? "لماذا تفضله الأمهات" : "L'approche TefLook"}
-                  </span>
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-                    {pageContent.story_headline ||
-                      (locale === "ar"
-                        ? "وقت أقل أمام الشاشات، ثقة أكبر كل يوم"
-                        : "Moins d'écrans, plus de fierté au quotidien")}
-                  </h2>
-                  {pageContent.story_intro && (
-                    <p className="text-sm sm:text-base leading-relaxed text-[#1A3C34]/80 whitespace-pre-line">
-                      {pageContent.story_intro}
-                    </p>
+        {(hasStory || hasShowcase) && (
+          <section className="bg-white border-y border-[#4B9393]/12 py-12 sm:py-16">
+            <div className="store-shell space-y-12">
+              {hasStory && (
+                <div className="max-w-4xl mx-auto rounded-3xl border border-[#4B9393]/15 bg-[#FAF8F5] p-6 sm:p-10 space-y-6">
+                  <div className="space-y-2.5 text-center sm:text-start">
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
+                      {pageContent.story_headline ||
+                        (locale === "ar"
+                          ? "وقت أقل أمام الشاشات، ثقة أكبر كل يوم"
+                          : "Moins d'écrans, plus de fierté au quotidien")}
+                    </h2>
+                    {pageContent.story_intro && (
+                      <p className="text-sm sm:text-base leading-relaxed text-[#1A3C34]/80 whitespace-pre-line">
+                        {pageContent.story_intro}
+                      </p>
+                    )}
+                  </div>
+
+                  {pageContent.story_ideal_for && (
+                    <div className="rounded-2xl border border-[#4B9393]/20 bg-white px-4 py-3 text-xs sm:text-sm font-semibold text-[#1A3C34]">
+                      <span className="text-[#4B9393] font-bold">
+                        {locale === "ar" ? "مثالي لـ : " : "Idéal pour : "}
+                      </span>
+                      <span>{pageContent.story_ideal_for}</span>
+                    </div>
                   )}
-                </div>
 
-                {pageContent.story_ideal_for && (
-                  <div className="rounded-2xl border border-[#4B9393]/20 bg-white px-4 py-3 text-xs sm:text-sm font-semibold text-[#1A3C34]">
-                    <span className="text-[#4B9393] font-bold">
-                      {locale === "ar" ? "مثالي لـ : " : "Idéal pour : "}
-                    </span>
-                    <span>{pageContent.story_ideal_for}</span>
-                  </div>
-                )}
-
-                {pageContent.story_benefits.length > 0 && (
-                  <div className="space-y-3">
-                    <h3 className="font-display text-sm font-bold uppercase tracking-wider text-[#1A3C34]/75">
-                      {locale === "ar" ? "الفوائد الرئيسية" : "Les bénéfices clés"}
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {pageContent.story_benefits.map((benefit, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-start gap-2.5 rounded-2xl border border-[#4B9393]/12 bg-white p-3.5 text-xs sm:text-sm text-[#1A3C34]"
-                        >
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4B9393] mt-0.5" />
-                          <span className="leading-snug font-medium">{benefit}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* Fallback: Pourquoi les mamans l'adorent */
-              <div className="space-y-6">
-                <div className="text-center max-w-xl mx-auto space-y-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#F67D56]">
-                    {locale === "ar" ? "لماذا تفضله الأمهات" : "L'approche TefLook"}
-                  </span>
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1A3C34]">
-                    {locale === "ar" ? "لماذا تحبه الأمهات؟" : "Pourquoi les mamans l'adorent"}
-                  </h2>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-                  <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 space-y-2">
-                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#4B9393]/15 text-[#4B9393]">
-                      <Sparkles className="h-5 w-5" />
-                    </div>
-                    <h3 className="font-display text-base font-bold text-[#1A3C34]">
-                      {locale === "ar" ? "نمو حقيقي بدون شاشات" : "Éveil concret sans écran"}
-                    </h3>
-                    <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/75">
-                      {locale === "ar"
-                        ? "أدوات وأنشطة تساعد الأطفال واليافعين من 3–14 سنة على التركيز والاستقلالية بعيدًا عن الشاشات."
-                        : "Des outils et activités pour accompagner les 3–14 ans et encourager l’autonomie et la concentration loin des écrans."}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 space-y-2">
-                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F67D56]/15 text-[#F67D56]">
-                      <HeartHandshake className="h-5 w-5" />
-                    </div>
-                    <h3 className="font-display text-base font-bold text-[#1A3C34]">
-                      {locale === "ar" ? "مناسب للحياة اليومية" : "Pensé pour la vie de famille"}
-                    </h3>
-                    <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/75">
-                      {locale === "ar"
-                        ? "سهل الاستخدام يومياً ويعزز التواصل الهادئ بين الآباء والأبناء."
-                        : "Facile à intégrer au quotidien à la maison, pour des moments complices sans cris ni stress."}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 space-y-2">
-                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FCC846]/25 text-[#1A3C34]">
-                      <ShieldCheck className="h-5 w-5" />
-                    </div>
-                    <h3 className="font-display text-base font-bold text-[#1A3C34]">
-                      {locale === "ar" ? "شراء مريح وآمن" : "Sérénité & Paiement à réception"}
-                    </h3>
-                    <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/75">
-                      {locale === "ar"
-                        ? "توصيل سريع لجميع مدن المغرب مع إمكانية الدفع عند الاستلام."
-                        : "Expédition rapide partout au Maroc et règlement en espèces uniquement lorsque vous recevez votre colis."}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 5. Visual Feature Showcase & Details (2-col Split when showcase content exists) */}
-            {(pageContent.showcase_image_url ||
-              pageContent.showcase_features.length > 0 ||
-              pageContent.showcase_usage_tips) && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center rounded-3xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 sm:p-8">
-                {pageContent.showcase_image_url && (
-                  <div className="lg:col-span-6 m-px overflow-hidden rounded-2xl bg-white">
-                    <img
-                      src={pageContent.showcase_image_url}
-                      alt={localized.title}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-auto max-h-[460px] object-contain mx-auto"
-                    />
-                  </div>
-                )}
-
-                <div
-                  className={cn(
-                    "space-y-5",
-                    pageContent.showcase_image_url ? "lg:col-span-6" : "lg:col-span-12"
-                  )}
-                >
-                  {pageContent.showcase_features.length > 0 && (
+                  {pageContent.story_benefits.length > 0 && (
                     <div className="space-y-3">
-                      <h3 className="font-display text-xl font-bold text-[#1A3C34]">
-                        {locale === "ar"
-                          ? "المواصفات الرئيسية"
-                          : "Caractéristiques principales"}
+                      <h3 className="font-display text-sm font-bold uppercase tracking-wider text-[#1A3C34]/75">
+                        {locale === "ar" ? "الفوائد الرئيسية" : "Les bénéfices clés"}
                       </h3>
-                      <ul className="space-y-2">
-                        {pageContent.showcase_features.map((feat, idx) => (
-                          <li
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {pageContent.story_benefits.map((benefit, idx) => (
+                          <div
                             key={idx}
-                            className="flex items-start gap-2.5 text-sm text-[#1A3C34]/85"
+                            className="flex items-start gap-2.5 rounded-2xl border border-[#4B9393]/12 bg-white p-3.5 text-xs sm:text-sm text-[#1A3C34]"
                           >
-                            <Check className="h-4 w-4 shrink-0 text-[#4B9393] mt-1" />
-                            <span>{feat}</span>
-                          </li>
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4B9393] mt-0.5" />
+                            <span className="leading-snug font-medium">{benefit}</span>
+                          </div>
                         ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {pageContent.showcase_usage_tips && (
-                    <div className="rounded-2xl border border-[#4B9393]/15 bg-white p-4 space-y-1.5">
-                      <h4 className="font-display text-sm font-bold text-[#4B9393]">
-                        {locale === "ar" ? "نصائح الاستخدام" : "Conseils d'utilisation"}
-                      </h4>
-                      <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/80 whitespace-pre-line">
-                        {pageContent.showcase_usage_tips}
-                      </p>
+                      </div>
                     </div>
                   )}
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Interactive Accordion: Description, Specs & Shipping */}
-            <div className="max-w-4xl mx-auto space-y-3">
-              {/* Accordion 1: Description & Specs */}
-              <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenAccordion(openAccordion === "description" ? null : "description")
-                  }
-                  className="flex w-full items-center justify-between px-5 py-4 text-start font-display text-base font-bold text-[#1A3C34] cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <BookOpen className="h-4 w-4 text-[#4B9393]" />
-                    {locale === "ar"
-                      ? "الوصف التفصيلي والمواصفات"
-                      : "Description & Détails pédagogiques"}
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 text-[#4B9393] transition-transform",
-                      openAccordion === "description" && "rotate-180"
-                    )}
-                  />
-                </button>
-                {openAccordion === "description" && (
-                  <div className="border-t border-[#4B9393]/15 bg-white p-5 sm:p-6">
-                    <ProductInfoTabs product={product} />
-                  </div>
-                )}
-              </div>
+              {/* 5. Visual Feature Showcase & Details (2-col Split when showcase content exists) */}
+              {hasShowcase && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center rounded-3xl border border-[#4B9393]/15 bg-[#FAF8F5] p-5 sm:p-8">
+                  {pageContent.showcase_image_url && (
+                    <div className="lg:col-span-6 m-px overflow-hidden rounded-2xl bg-white">
+                      <img
+                        src={pageContent.showcase_image_url}
+                        alt={localized.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-auto max-h-[460px] object-contain mx-auto"
+                      />
+                    </div>
+                  )}
 
-              {/* Accordion 2: Shipping & Returns Morocco */}
-              <div className="rounded-2xl border border-[#4B9393]/15 bg-[#FAF8F5] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenAccordion(openAccordion === "shipping" ? null : "shipping")
-                  }
-                  className="flex w-full items-center justify-between px-5 py-4 text-start font-display text-base font-bold text-[#1A3C34] cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Truck className="h-4 w-4 text-[#4B9393]" />
-                    {locale === "ar"
-                      ? "الشحن والإرجاع في المغرب"
-                      : "Livraison & Retours au Maroc"}
-                  </span>
-                  <ChevronDown
+                  <div
                     className={cn(
-                      "h-4 w-4 text-[#4B9393] transition-transform",
-                      openAccordion === "shipping" && "rotate-180"
+                      "space-y-5",
+                      pageContent.showcase_image_url ? "lg:col-span-6" : "lg:col-span-12"
                     )}
-                  />
-                </button>
-                {openAccordion === "shipping" && (
-                  <div className="border-t border-[#4B9393]/15 bg-white p-5 sm:p-6 grid gap-3 sm:grid-cols-2 text-xs sm:text-sm text-[#1A3C34]/80">
-                    <div className="flex items-start gap-2.5">
-                      <Truck className="h-4 w-4 shrink-0 text-[#4B9393] mt-0.5" />
-                      <p>
-                        <strong className="text-[#1A3C34] block">
-                          {locale === "ar" ? "توصيل 24 إلى 48 ساعة" : "Livraison Express 24–48h"}
-                        </strong>
-                        {locale === "ar"
-                          ? "في جميع مدن المغرب (الدار البيضاء، الرباط، مراكش، طنجة، فاس، أكادير...)."
-                          : "Partout au Maroc (Casablanca, Rabat, Marrakech, Tanger, Fès, Agadir...)."}
-                      </p>
-                    </div>
-                    <div className="flex items-start gap-2.5">
-                      <RotateCcw className="h-4 w-4 shrink-0 text-[#4B9393] mt-0.5" />
-                      <p>
-                        <strong className="text-[#1A3C34] block">
-                          {locale === "ar" ? "استبدال وإرجاع مرن" : "Échange & retour simplifiés"}
-                        </strong>
-                        {locale === "ar"
-                          ? "فريقنا عبر واتساب يرافقك لأي استبدال خلال 7 أيام."
-                          : "Notre support WhatsApp vous accompagne pour tout échange sous 7 jours."}
-                      </p>
-                    </div>
+                  >
+                    {pageContent.showcase_features.length > 0 && (
+                      <div className="space-y-3">
+                        <h3 className="font-display text-xl font-bold text-[#1A3C34]">
+                          {locale === "ar"
+                            ? "المواصفات الرئيسية"
+                            : "Caractéristiques principales"}
+                        </h3>
+                        <ul className="space-y-2">
+                          {pageContent.showcase_features.map((feat, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-start gap-2.5 text-sm text-[#1A3C34]/85"
+                            >
+                              <Check className="h-4 w-4 shrink-0 text-[#4B9393] mt-1" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {pageContent.showcase_usage_tips && (
+                      <div className="rounded-2xl border border-[#4B9393]/15 bg-white p-4 space-y-1.5">
+                        <h4 className="font-display text-sm font-bold text-[#4B9393]">
+                          {locale === "ar" ? "نصائح الاستخدام" : "Conseils d'utilisation"}
+                        </h4>
+                        <p className="text-xs sm:text-sm leading-relaxed text-[#1A3C34]/80 whitespace-pre-line">
+                          {pageContent.showcase_usage_tips}
+                        </p>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         <ProductAnnouncementTicker legacyMessages={pageContent.marquee_items} />
 
@@ -1218,41 +1062,6 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
             </div>
           </section>
         )}
-
-        {/* 8. Guarantees Strip (4 crisp icons centered: 2x2 mobile / 4-col desktop) */}
-        <section className="store-shell py-8 sm:py-10">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
-            {(pageContent.guarantees.length > 0
-              ? pageContent.guarantees
-              : TEFLOOK_DEFAULT_GUARANTEES
-            ).map((g, idx) => {
-              const IconMap: Record<ProductGuaranteeItem["icon"], React.ComponentType<{ className?: string }>> = {
-                truck: Truck,
-                shield: ShieldCheck,
-                sparkles: Sparkles,
-                rotate: RotateCcw,
-                heart: Heart,
-                check: CheckCircle2,
-              };
-              const IconComp = IconMap[g.icon] || CheckCircle2;
-              return (
-                <div
-                  key={idx}
-                  className="flex flex-col items-center text-center gap-2.5 rounded-2xl border border-[#4B9393]/15 bg-white p-4 sm:p-5 shadow-2xs"
-                >
-                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#4B9393]/12 text-[#4B9393]">
-                    <IconComp className="h-5 w-5" />
-                  </div>
-                  <p className="text-xs sm:text-sm font-bold leading-snug text-[#1A3C34]">
-                    {locale === "ar" && g.label === "100% sans écran • Outils pour les 3–14 ans"
-                      ? `بدون شاشات • أدوات للأعمار ${TEFLOOK_TARGET_AGE.ar}`
-                      : g.label}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
 
         {/* 9. Customer Reviews Section (real data only) */}
         {renderReviews()}
