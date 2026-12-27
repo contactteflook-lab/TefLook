@@ -12,7 +12,7 @@ import {
   Package,
   Phone,
   ShieldCheck,
-  Sparkles,
+  Timer,
   Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -91,18 +91,18 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
   ];
 
   return (
-    <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#FAF8F5] text-[#1A3C34]">
-      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-14 space-y-6">
+    <div lang={isAr ? "ar" : "fr"} dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#FAF8F5] text-[#1A3C34]">
+      <main className="mx-auto w-full max-w-3xl space-y-5 px-4 py-7 sm:px-6 sm:py-12">
         {/* 1. Hero Confirmation Block */}
-        <section className="rounded-3xl border border-[#4B9393]/15 bg-white p-6 sm:p-9 shadow-sm text-center space-y-6">
-          <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 shadow-2xs">
-            <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
+        <section className="space-y-6 rounded-xl border border-[#DCEAE8] bg-white p-5 text-center shadow-[0_1px_2px_#1A3C3408] sm:p-8">
+          <div className="mx-auto inline-flex size-14 items-center justify-center rounded-full border border-[#CFE3E0] bg-[#F2F8F7] text-[#2E6F65]">
+            <CheckCircle2 strokeWidth={1.6} aria-hidden="true" className="h-7 w-7" />
           </div>
 
           <div className="space-y-2.5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#4B9393]/25 bg-[#FAF8F5] px-3.5 py-1 text-xs font-bold text-[#1A3C34]">
+            <div className="inline-flex items-center gap-2 rounded-md border border-[#DCEAE8] bg-[#F7FAF9] px-2.5 py-1 text-xs font-bold text-[#1A3C34]">
               <span>{isAr ? "مرجع الطلب" : "Commande"}</span>
-              <bdi className="text-[#4B9393]">{reference}</bdi>
+              <bdi className="text-[#2E6F65]">{reference}</bdi>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1A3C34]">
               {isAr ? "شكراً لك، تم تسجيل طلبك بنجاح !" : "Merci pour votre commande !"}
@@ -116,7 +116,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
 
           {/* 3-Step Visual Order Timeline */}
           <div className="mx-auto max-w-xl pt-2">
-            <div className="grid grid-cols-3 gap-2 sm:gap-4 items-start relative">
+            <div className="grid grid-cols-3 items-start">
               {timelineSteps.map((step, index) => {
                 const Icon = step.icon;
                 return (
@@ -125,22 +125,22 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
                       <div
                         aria-hidden="true"
                         className={cn(
-                          "hidden sm:block absolute top-5 start-[calc(50%+22px)] w-[calc(100%-44px)] h-0.5",
-                          step.done ? "bg-[#4B9393]" : "bg-[#1A3C34]/12"
+                          "hidden sm:block absolute top-5 start-[calc(50%+20px)] h-px w-[calc(100%-40px)]",
+                          step.done ? "bg-[#CFE3E0]" : "bg-[#DCEAE8]"
                         )}
                       />
                     )}
                     <div
                       className={cn(
-                        "relative z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 transition-colors",
+                        "relative z-10 flex h-10 w-10 items-center justify-center rounded-full border transition-colors",
                         step.done
-                          ? "border-[#4B9393] bg-[#4B9393] text-white"
+                          ? "border-[#CFE3E0] bg-[#F2F8F7] text-[#2E6F65]"
                           : step.active
-                          ? "border-[#F67D56] bg-[#F67D56]/10 text-[#F67D56]"
-                          : "border-[#1A3C34]/15 bg-[#FAF8F5] text-[#1A3C34]/45"
+                          ? "border-[#E7B84B] bg-[#FFF8E9] text-[#79560C]"
+                          : "border-[#DCEAE8] bg-[#F7FAF9] text-[#1A3C34]/65"
                       )}
                     >
-                      {step.done ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                      {step.done ? <Check strokeWidth={1.6} aria-hidden="true" className="h-4 w-4" /> : <Icon strokeWidth={1.6} aria-hidden="true" className="h-4 w-4" />}
                     </div>
                     <span
                       className={cn(
@@ -158,29 +158,27 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
         </section>
 
         {/* 2. Primary Focal CTA: 1-Click & WhatsApp Confirmation */}
-        <section className="rounded-3xl border-2 border-[#25D366]/35 bg-white p-6 sm:p-8 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366]/12 px-3 py-0.5 text-[11px] font-bold text-[#15803D]">
-                <Sparkles className="h-3.5 w-3.5" />
-                {isAr ? "خطوة سريعة (ثانيتين)" : "Étape rapide (2 secondes)"}
-              </span>
-              <h2 className="font-display text-lg sm:text-xl font-bold text-[#1A3C34]">
-                {isAr ? "تأكيد التوصيل بنقرة واحدة" : "Confirmez votre livraison en 1 clic"}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#1A3C34]/75">
-                {isAr
-                  ? "التأكيد السريع يضمن إرسال طلبك فوراً مع شركة التوصيل."
-                  : "Cela prend 2 secondes et confirme l'expédition prioritaire de votre commande."}
-              </p>
-            </div>
+        <section className="space-y-5 rounded-xl border border-[#CFE3E0] bg-white p-5 shadow-[0_1px_2px_#1A3C3408] sm:p-7">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E7B84B]/60 bg-[#FFF8E9] px-2 py-1 text-[11px] font-semibold text-[#79560C]">
+              <Timer strokeWidth={1.6} aria-hidden="true" className="h-3.5 w-3.5" />
+              {isAr ? "خطوة سريعة (ثانيتين)" : "Étape rapide (2 secondes)"}
+            </span>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#1A3C34]">
+              {isAr ? "تأكيد التوصيل بنقرة واحدة" : "Confirmez votre livraison en 1 clic"}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#1A3C34]/75">
+              {isAr
+                ? "التأكيد السريع يضمن إرسال طلبك فوراً مع شركة التوصيل."
+                : "Cela prend 2 secondes et confirme l'expédition prioritaire de votre commande."}
+            </p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             {inactive ? (
               <div
                 role="status"
-                className="sm:col-span-2 rounded-2xl bg-[#FAF8F5] border border-[#1A3C34]/10 p-4 text-center text-sm font-semibold"
+                className="sm:col-span-2 rounded-lg border border-[#DCEAE8] bg-[#F7FAF9] p-4 text-center text-sm font-semibold"
               >
                 {order.status === "cancelled"
                   ? isAr
@@ -193,9 +191,9 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
             ) : confirmed ? (
               <div
                 role="status"
-                className="flex items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm font-bold text-emerald-800"
+                className="flex items-center justify-center gap-2 rounded-lg border border-[#CFE3E0] bg-[#F2F8F7] px-4 py-3.5 text-sm font-semibold text-[#2E6F65]"
               >
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                <CheckCircle2 strokeWidth={1.6} aria-hidden="true" className="h-5 w-5 shrink-0 text-[#2E6F65]" />
                 <span>{isAr ? "تم تأكيد طلبك بنجاح" : "Votre commande est confirmée"}</span>
               </div>
             ) : (
@@ -204,7 +202,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
                   type="button"
                   onClick={confirm}
                   disabled={submitting}
-                  className="h-13 rounded-2xl bg-[#1A3C34] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#245247] cursor-pointer"
+                  className="h-auto min-h-12 w-full whitespace-normal rounded-lg bg-[#2E6F65] px-4 py-2 text-center text-sm font-semibold text-white shadow-none hover:bg-[#255A52] focus-visible:ring-[#2E6F65] active:scale-100"
                 >
                   {submitting
                     ? isAr
@@ -222,11 +220,11 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
               target="_blank"
               rel="noopener noreferrer"
               className={cn(
-                "inline-flex h-13 items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-5 text-sm font-bold text-[#102820] shadow-sm transition-colors hover:bg-[#1ebe5d]",
+                "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#CFE3E0] bg-white px-4 py-2 text-center text-sm font-semibold text-[#2E6F65] transition-colors hover:bg-[#F2F8F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]",
                 !confirmed && order.status !== "pending" && !inactive && "sm:col-span-2"
               )}
             >
-              <MessageCircle className="h-5 w-5 shrink-0" />
+              <MessageCircle strokeWidth={1.6} aria-hidden="true" className="h-5 w-5 shrink-0" />
               <span>{isAr ? "تأكيد وتتبع عبر واتساب" : "Confirmer & suivre sur WhatsApp"}</span>
             </a>
           </div>
@@ -250,20 +248,20 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
         )}
 
         {/* 3. Order Summary Card */}
-        <section className="rounded-3xl border border-[#4B9393]/15 bg-white p-6 sm:p-8 shadow-sm space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1A3C34]/10 pb-4">
+        <section className="space-y-5 rounded-xl border border-[#DCEAE8] bg-white p-5 shadow-[0_1px_2px_#1A3C3408] sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCEAE8] pb-4">
             <h2 className="font-display text-lg font-bold text-[#1A3C34]">
               {isAr ? "ملخص الطلب" : "Récapitulatif de votre commande"}
             </h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FCC846]/50 bg-[#FCC846]/15 px-3 py-1 text-xs font-bold text-[#1A3C34]">
-              <Banknote className="h-3.5 w-3.5 text-[#1A3C34]" />
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E7B84B]/60 bg-[#FFF8E9] px-3 py-1 text-xs font-bold text-[#1A3C34]">
+              <Banknote strokeWidth={1.6} aria-hidden="true" className="h-3.5 w-3.5 text-[#1A3C34]" />
               {isAr ? "الدفع عند الاستلام" : "Paiement à la livraison"}
             </span>
           </div>
 
           {/* Ordered Items */}
           {order.items.length > 0 && (
-            <ul className="divide-y divide-[#1A3C34]/10">
+            <ul className="divide-y divide-[#DCEAE8]">
               {order.items.map((item, idx) => (
                 <li key={`${item.productId}-${idx}`} className="flex items-start justify-between gap-4 py-3 first:pt-0">
                   <div className="min-w-0">
@@ -275,7 +273,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
                       {isAr ? `الكمية: ${item.quantity}` : `Quantité : ${item.quantity}`}
                     </p>
                   </div>
-                  <p className="shrink-0 text-sm font-bold text-[#1A3C34]">
+                  <p className="shrink-0 text-sm font-bold tabular-nums text-[#1A3C34]">
                     {price((item.price || 0) * (item.quantity || 1))}
                   </p>
                 </li>
@@ -284,16 +282,16 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
           )}
 
           {/* Customer & Shipping Details */}
-          <dl className="grid gap-3 rounded-2xl bg-[#FAF8F5] p-4 text-sm sm:grid-cols-2">
+          <dl className="grid gap-3 rounded-lg border border-[#DCEAE8] bg-[#F7FAF9] p-4 text-sm sm:grid-cols-2">
             <div className="flex items-start gap-2.5">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#4B9393]" />
+              <MapPin strokeWidth={1.6} aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F65]" />
               <div>
                 <dt className="text-xs text-[#1A3C34]/60">{isAr ? "المدينة" : "Ville de livraison"}</dt>
                 <dd className="font-semibold text-[#1A3C34]">{order.customerCity}</dd>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
-              <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#4B9393]" />
+              <Phone strokeWidth={1.6} aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F65]" />
               <div>
                 <dt className="text-xs text-[#1A3C34]/60">{isAr ? "الهاتف" : "Téléphone"}</dt>
                 <dd className="font-semibold text-[#1A3C34]">
@@ -302,7 +300,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
               </div>
             </div>
             {customDetails.map(({ label, value }, index) => (
-              <div key={`${label}-${index}`} className="sm:col-span-2 flex justify-between gap-4 border-t border-[#1A3C34]/10 pt-2">
+              <div key={`${label}-${index}`} className="sm:col-span-2 flex justify-between gap-4 border-t border-[#DCEAE8] pt-2">
                 <dt className="text-xs text-[#1A3C34]/65">{label}</dt>
                 <dd className="text-end text-xs font-semibold text-[#1A3C34]">
                   <bdi>{value}</bdi>
@@ -312,7 +310,7 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
           </dl>
 
           {/* Totals */}
-          <div className="space-y-2 border-t border-[#1A3C34]/10 pt-4 text-sm">
+          <div className="space-y-2 border-t border-[#DCEAE8] pt-4 text-sm">
             <div className="flex justify-between text-[#1A3C34]/75">
               <span>{isAr ? "الشحن" : "Frais de livraison"}</span>
               <span className="font-semibold">
@@ -323,9 +321,9 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
               <span>{isAr ? "مدة التوصيل المقدرة" : "Délai estimé"}</span>
               <span className="font-semibold">{isAr ? "24 إلى 48 ساعة عمل" : "24 à 48 h ouvrées"}</span>
             </div>
-            <div className="flex items-center justify-between border-t border-[#1A3C34]/10 pt-3 text-base font-bold text-[#1A3C34]">
+            <div className="flex items-center justify-between border-t border-[#DCEAE8] pt-3 text-base font-bold text-[#1A3C34]">
               <span>{isAr ? "المبلغ المستحق عند التسليم" : "Total à régler au livreur"}</span>
-              <span className="text-lg text-[#4B9393]">{price(total)}</span>
+              <span className="text-lg tabular-nums text-[#2E6F65]">{price(total)}</span>
             </div>
           </div>
         </section>
@@ -333,22 +331,22 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
         {/* 4. Trust Reassurance Strip & Back to Catalog */}
         <section className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-[#4B9393]/15 bg-white px-4 py-3.5">
-              <Truck className="h-5 w-5 shrink-0 text-[#4B9393]" />
+            <div className="flex items-center gap-3 rounded-lg border border-[#DCEAE8] bg-white px-4 py-3.5">
+              <Truck strokeWidth={1.6} aria-hidden="true" className="h-5 w-5 shrink-0 text-[#2E6F65]" />
               <div className="text-xs">
                 <p className="font-bold text-[#1A3C34]">{isAr ? "توصيل سريع بالمغرب" : "Livraison rapide Maroc"}</p>
                 <p className="text-[#1A3C34]/65">{isAr ? "24 إلى 48 ساعة" : "Partout au Maroc 24–48h"}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-[#4B9393]/15 bg-white px-4 py-3.5">
-              <ShieldCheck className="h-5 w-5 shrink-0 text-[#4B9393]" />
+            <div className="flex items-center gap-3 rounded-lg border border-[#DCEAE8] bg-white px-4 py-3.5">
+              <ShieldCheck strokeWidth={1.6} aria-hidden="true" className="h-5 w-5 shrink-0 text-[#2E6F65]" />
               <div className="text-xs">
                 <p className="font-bold text-[#1A3C34]">{isAr ? "فحص قبل الدفع" : "Vérification avant paiement"}</p>
                 <p className="text-[#1A3C34]/65">{isAr ? "دفع آمن عند الاستلام" : "Payez seulement à réception"}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-[#4B9393]/15 bg-white px-4 py-3.5">
-              <MessageCircle className="h-5 w-5 shrink-0 text-[#25D366]" />
+            <div className="flex items-center gap-3 rounded-lg border border-[#DCEAE8] bg-white px-4 py-3.5">
+              <MessageCircle strokeWidth={1.6} aria-hidden="true" className="h-5 w-5 shrink-0 text-[#2E6F65]" />
               <div className="text-xs">
                 <p className="font-bold text-[#1A3C34]">{isAr ? "دعم واتساب" : "Support WhatsApp"}</p>
                 <p className="text-[#1A3C34]/65">{isAr ? "مرافقة في أي وقت" : "Réponse rapide 7j/7"}</p>
@@ -359,9 +357,9 @@ export function OrderReceipt({ order, canUpsell }: { order: CODOrder; canUpsell:
           <div className="text-center">
             <Link
               href="/collections"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#1A3C34]/15 bg-white px-5 py-3 text-sm font-bold text-[#1A3C34] shadow-2xs transition-colors hover:border-[#4B9393] hover:text-[#4B9393]"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#CFE3E0] bg-white px-5 py-3 text-sm font-semibold text-[#2E6F65] transition-colors hover:bg-[#F2F8F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft strokeWidth={1.6} aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
               <span>{isAr ? "العودة إلى الكتالوج" : "Retour au catalogue"}</span>
             </Link>
           </div>

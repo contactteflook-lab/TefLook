@@ -107,7 +107,7 @@ export function mapOrderToNotification(
 }
 
 export function mapReviewToNotification(
-  raw: Partial<ProductReview> & Record<string, any>,
+  raw: Partial<ProductReview> & Record<string, unknown>,
   readIds: Set<string>
 ): AdminNotificationItem {
   const reviewId = String(raw.id || "");
@@ -156,72 +156,4 @@ export function formatRelativeTimeFr(
     day: "2-digit",
     month: "short",
   });
-}
-
-let sharedAudioContext: AudioContext | null = null;
-
-export function unlockNotificationAudio(): void {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!sharedAudioContext || sharedAudioContext.state === "closed") {
-      sharedAudioContext = new AudioCtx();
-    }
-    if (sharedAudioContext.state === "suspended") {
-      void sharedAudioContext.resume().catch(() => {});
-    }
-  } catch {}
-}
-
-/**
- * Play a subtle two-tone Web Audio chime without external audio assets.
- */
-export function playNotificationChime(): void {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-
-    if (!sharedAudioContext || sharedAudioContext.state === "closed") {
-      sharedAudioContext = new AudioCtx();
-    }
-    const ctx = sharedAudioContext;
-    if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
-    }
-
-    const now = ctx.currentTime;
-    const notes = [
-      { freq: 783.99, start: now, duration: 0.14 }, // G5
-      { freq: 1046.5, start: now + 0.11, duration: 0.24 }, // C6
-    ];
-
-    for (const note of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(note.freq, note.start);
-
-      gain.gain.setValueAtTime(0.0001, note.start);
-      gain.gain.exponentialRampToValueAtTime(0.075, note.start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        note.start + note.duration
-      );
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(note.start);
-      osc.stop(note.start + note.duration + 0.02);
-    }
-  } catch {
-    // Ignore audio context autoplay restrictions cleanly
-  }
 }

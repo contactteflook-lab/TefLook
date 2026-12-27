@@ -2,6 +2,7 @@ import * as webpush from "web-push";
 import { createServiceRoleSupabaseClient, resolveAdminRoleAndPermissions } from "@/lib/admin-auth-server";
 import { sendAdminFcmNotification } from "@/lib/admin-fcm-server";
 import type { PermissionModuleKey } from "@/lib/admin-rbac";
+import type { NotificationSound } from "@/lib/notification-sound-profile";
 
 export type AdminPushEventType =
   | "orders"
@@ -11,8 +12,14 @@ export type AdminPushEventType =
   | "reviews"
   | "stock";
 
-export interface AdminPushPayload {
-  eventType: AdminPushEventType;
+type OrderPushEvent = "orders" | "orders_cod";
+
+export type AdminPushPayload = ({
+  eventType: OrderPushEvent;
+  orderId: string;
+} | {
+  eventType: Exclude<AdminPushEventType, OrderPushEvent>;
+}) & {
   title: string;
   body: string;
   url?: string;
@@ -21,7 +28,7 @@ export interface AdminPushPayload {
   badge?: string;
   vibrate?: number[];
   actions?: Array<{ action: string; title: string }>;
-}
+};
 
 function cleanVapidEnvValue(raw?: string): string | null {
   if (!raw) return null;
@@ -87,15 +94,24 @@ export function normalizeWebPushEndpoint(value: string): string | null {
 export async function sendAdminPushNotification(
   payload: AdminPushPayload
 ): Promise<{ sent: number; failed: number }> {
+  const sound: NotificationSound = "orderId" in payload
+    ? { soundProfile: "order", orderId: payload.orderId }
+    : {
+      soundProfile: "default",
+      ...(payload.eventType === "reviews" && payload.tag?.startsWith("review-")
+        ? { notificationId: `review:${payload.tag.slice("review-".length)}` }
+        : {}),
+    };
   const [web, fcm] = await Promise.all([
-    sendAdminWebPushNotification(payload),
-    sendAdminFcmNotification(payload),
+    sendAdminWebPushNotification(payload, sound),
+    sendAdminFcmNotification(payload, sound),
   ]);
   return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
 }
 
 async function sendAdminWebPushNotification(
-  payload: AdminPushPayload
+  payload: AdminPushPayload,
+  sound: NotificationSound
 ): Promise<{ sent: number; failed: number }> {
   const vapid = getVapidConfig();
   if (!vapid.configured || !vapid.publicKey || !vapid.privateKey) {
@@ -155,7 +171,7 @@ async function sendAdminWebPushNotification(
       icon: payload.icon || "https://teflook.com/logo-icon.png",
       badge: payload.badge || "https://teflook.com/logo-icon.png",
       url: targetUrl,
-      data: { url: targetUrl },
+      data: { url: targetUrl, ...sound },
       tag: payload.tag || `teflook-${payload.eventType}`,
       vibrate: payload.vibrate || [200, 100, 200],
       actions: payload.actions || [{ action: "view", title: "Voir les détails" }],
@@ -240,6 +256,7 @@ export async function sendTestPushToEndpoint(subscription: {
         title: "TefLook Admin · Test Push 🔔",
         body: "Les notifications Web Push en arrière-plan sont actives sur cet appareil !",
         url: "/tl-k9x4m-control-7v2p/settings",
+        data: { soundProfile: "default" },
         tag: "teflook-push-test",
       }),
       { TTL: 60, timeout: 10_000 }

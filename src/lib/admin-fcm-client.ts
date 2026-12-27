@@ -1,8 +1,10 @@
 import { ADMIN_BASE_PATH, ADMIN_LOGIN_PATH } from "@/lib/admin-config";
+import { playPushNotificationSound } from "@/lib/notification-sound";
 
 type AdminFcmBridge = {
   registerToken(token: string): Promise<void>;
   openNotification(url: string): boolean;
+  receiveNotification(data: unknown): void;
 };
 
 declare global {
@@ -27,6 +29,9 @@ export function connectAdminFcmBridge(navigate: (url: string) => void) {
   const registeredTokens = new Set<string>();
 
   const bridge: AdminFcmBridge = {
+    receiveNotification(data) {
+      if (accepting) playPushNotificationSound(data);
+    },
     registerToken(token) {
       if (!accepting) return Promise.reject(new Error("Admin FCM bridge is unavailable"));
       const operation = pending.then(async () => {

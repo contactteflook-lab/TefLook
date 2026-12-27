@@ -14,6 +14,10 @@ import {
 } from "@/lib/admin-config";
 import type { AdminPushEventType, AdminPushPayload } from "@/lib/admin-push-server";
 import { canAccessAdminPath } from "@/lib/admin-rbac";
+import {
+  notificationSoundProfiles,
+  type NotificationSound,
+} from "@/lib/notification-sound-profile";
 
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
@@ -91,7 +95,7 @@ interface FcmErrorResponse {
   };
 }
 
-export async function sendAdminFcmNotification(payload: AdminPushPayload) {
+export async function sendAdminFcmNotification(payload: AdminPushPayload, sound: NotificationSound) {
   const rawAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
   const result = { sent: 0, failed: 0 };
   if (!rawAccount || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return result;
@@ -101,7 +105,8 @@ export async function sendAdminFcmNotification(payload: AdminPushPayload) {
     const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`;
     const db = createServiceRoleSupabaseClient();
     const notification = { title: payload.title, body: payload.body };
-    const data = { url: payload.url || `https://teflook.com${ADMIN_BASE_PATH}` };
+    const profile = notificationSoundProfiles[sound.soundProfile];
+    const data = { url: payload.url || `https://teflook.com${ADMIN_BASE_PATH}`, ...sound };
     const android = {
       priority: "HIGH",
       ttl: "86400s",
@@ -109,9 +114,9 @@ export async function sendAdminFcmNotification(payload: AdminPushPayload) {
         tag: payload.tag,
         notification_priority: "PRIORITY_MAX",
         visibility: "PUBLIC",
-        default_sound: true,
+        sound: profile.androidResource,
         default_vibrate_timings: true,
-        channel_id: "teflook_admin",
+        channel_id: profile.androidChannel,
       },
     };
     const recipientAccess = new Map<string, Promise<boolean>>();

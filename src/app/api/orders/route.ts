@@ -186,6 +186,7 @@ export async function POST(req: NextRequest) {
           email ? captureNewsletterSubscriber({ email: String(customFields[email]), source: "checkout" }) : undefined,
           sendAdminPushNotification({
             eventType: "orders_cod",
+            orderId: id,
             title: `??? Nouvelle commande #${id} ? ${new Intl.NumberFormat("fr-MA").format(total / 100)} DH`,
             body: `${name} ? ${city}`,
             icon: "https://teflook.com/logo-icon.png",

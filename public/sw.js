@@ -77,24 +77,51 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  event.waitUntil(
-    Promise.all([
+  event.waitUntil((async () => {
+    const data = payload.data;
+    const hasSound = data?.soundProfile === "default" ||
+      (data?.soundProfile === "order" && typeof data.orderId === "string" && data.orderId.trim());
+    const windows = hasSound ? await self.clients.matchAll({ type: "window" }).catch(() => []) : [];
+    const foreground = windows.find((client) => client.focused && isAdminPath(new URL(client.url).pathname));
+    const usesPageAudio = foreground ? await requestPageAudio(foreground, data) : false;
+
+    await Promise.all([
       self.registration.showNotification(payload.title, {
         body: payload.body,
         icon: payload.icon || "/logo-icon.png",
         badge: payload.badge || "/logo-icon.png",
         tag: payload.tag || "teflook-admin-alert",
         renotify: true,
-        vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [200, 100, 200],
+        ...(usesPageAudio
+          ? { silent: true }
+          : { vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [200, 100, 200] }),
         actions: Array.isArray(payload.actions)
           ? payload.actions
           : [{ action: "view", title: "Voir la commande" }],
         data: { ...payload.data, url: payload.data?.url || payload.url || DEFAULT_URL.href },
       }),
       navigator.setAppBadge?.().catch(() => {}),
-    ])
-  );
+    ]);
+  })());
 });
+
+function requestPageAudio(client, notification) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const finish = (handled) => {
+      clearTimeout(timeout);
+      channel.port1.close();
+      resolve(handled);
+    };
+    const timeout = setTimeout(() => finish(false), 200);
+    channel.port1.onmessage = (event) => finish(event.data === true);
+    try {
+      client.postMessage({ type: "teflook-admin-push-sound", notification }, [channel.port2]);
+    } catch {
+      finish(false);
+    }
+  });
+}
 
 function notificationTarget(rawUrl) {
   if (typeof rawUrl !== "string" || !rawUrl) return DEFAULT_URL;

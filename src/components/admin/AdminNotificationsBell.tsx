@@ -13,11 +13,14 @@ import {
   mapReviewToNotification,
   markAllNotificationsRead,
   markNotificationRead,
-  playNotificationChime,
-  unlockNotificationAudio,
   type AdminNotificationItem,
   type AdminNotificationSummary,
 } from "@/lib/admin-notifications";
+import {
+  listenForNotificationAudioUnlock,
+  playNotificationSound,
+  playPushNotificationSound,
+} from "@/lib/notification-sound";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +50,15 @@ function rememberIds(knownIds: Set<string>, items: AdminNotificationItem[]) {
   }
 }
 
+function playItemSound(item: AdminNotificationItem) {
+  if (!document.hasFocus()) return;
+  if (item.type === "order") {
+    playNotificationSound({ soundProfile: "order", orderId: item.id.slice("order:".length) });
+  } else {
+    playNotificationSound({ soundProfile: "default", notificationId: item.id });
+  }
+}
+
 export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrdersChange: (count: number) => void }) {
   const router = useRouter();
   const { permissions, isSuperAdmin } = useAdminPermissions();
@@ -71,7 +83,7 @@ export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrd
 
   const showLiveAlert = useCallback((item: AdminNotificationItem) => {
     setLiveToast(item);
-    playNotificationChime();
+    playItemSound(item);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       setLiveToast(null);
@@ -119,9 +131,10 @@ export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrd
         ...whatsapp.items,
       ]
         .sort((a, b) => Number(a.isRead) - Number(b.isRead) || newestFirst(a, b));
-      const firstNewUnread = isInitializedRef.current
-        ? latest.find((item) => !knownIdsRef.current.has(item.id) && !item.isRead)
-        : undefined;
+      const newUnread = isInitializedRef.current
+        ? latest.filter((item) => !knownIdsRef.current.has(item.id) && !item.isRead)
+        : [];
+      const firstNewUnread = newUnread[0];
 
       rememberIds(knownIdsRef.current, latest);
       isInitializedRef.current = true;
@@ -134,6 +147,8 @@ export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrd
 
       if (firstNewUnread) {
         showLiveAlert(firstNewUnread);
+        const otherProfile = newUnread.find((item) => (item.type === "order") !== (firstNewUnread.type === "order"));
+        if (otherProfile) playItemSound(otherProfile);
       }
     } catch (error) {
       if (!signal.aborted) setIsStale(true);
@@ -150,7 +165,6 @@ export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrd
       initialOfflineRead: true,
     });
     refreshNotifications.current = poll.refresh;
-    if (!navigator.onLine) setIsStale(true);
 
     // Keep relative timestamps fresh every minute while mounted
     const tickInterval = setInterval(() => {
@@ -178,12 +192,17 @@ export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrd
       }
     };
 
-    const handleFirstInteraction = () => {
-      unlockNotificationAudio();
-      window.removeEventListener("pointerdown", handleFirstInteraction);
+    const stopListeningForAudioUnlock = listenForNotificationAudioUnlock();
+    const handlePushSound = (event: MessageEvent) => {
+      if (event.source !== navigator.serviceWorker?.controller ||
+          event.data?.type !== "teflook-admin-push-sound") return;
+      const data = event.data.notification;
+      if (data?.soundProfile === "order" && !canReadOrders) return;
+      playPushNotificationSound(data);
+      event.ports[0]?.postMessage(true);
     };
 
-    window.addEventListener("pointerdown", handleFirstInteraction, { once: true });
+    navigator.serviceWorker?.addEventListener("message", handlePushSound);
     window.addEventListener("teflook:cod-order-created", handleCustomOrder);
     window.addEventListener("teflook:notifications-read-updated", syncReadFromStorage);
     window.addEventListener("storage", syncReadFromStorage);
@@ -240,7 +259,8 @@ export function AdminNotificationsBell({ onPendingOrdersChange }: { onPendingOrd
       refreshNotifications.current = null;
       clearInterval(tickInterval);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      window.removeEventListener("pointerdown", handleFirstInteraction);
+      stopListeningForAudioUnlock();
+      navigator.serviceWorker?.removeEventListener("message", handlePushSound);
       window.removeEventListener("teflook:cod-order-created", handleCustomOrder);
       window.removeEventListener(
         "teflook:notifications-read-updated",

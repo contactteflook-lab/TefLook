@@ -163,6 +163,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/|images/|uploads/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$).*)",
+    "/((?!_next/|images/|uploads/|sounds/(?:order-cha-ching|notification-soft)\\.wav$|robots\\.txt$|sitemap\\.xml$|llms\\.txt$).*)",
   ],
 };
