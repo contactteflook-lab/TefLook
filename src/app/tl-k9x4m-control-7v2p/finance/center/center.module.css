@@ -52,7 +52,7 @@
 .footnotes { padding-inline-start: 1.25rem; list-style: disc; }
 .footnotes li + li { margin-block-start: .3rem; }
 
-.language, .control, .primary, .danger, .tabs button, .icon {
+.control, .primary, .danger, .tabs button, .icon {
   display: inline-flex;
   gap: .4rem;
   align-items: center;
@@ -70,8 +70,6 @@
   outline-offset: 2px;
 }
 .center button:disabled { opacity: .5; cursor: default; }
-.language { border-color: #ffffff80; }
-.language:hover { background: #ffffff26; }
 .control:hover:not(:disabled), .icon:hover { background: var(--muted); }
 .control[aria-pressed="true"] { border-color: var(--finance-teal); background: #4c8f8b25; }
 .primary { background: var(--finance-primary); color: white; }

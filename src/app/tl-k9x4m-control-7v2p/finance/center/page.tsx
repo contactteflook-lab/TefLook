@@ -13,7 +13,7 @@ import styles from "./center.module.css";
 type State = { key: string; data: FinanceCenterReport } | { key: string; error: string };
 
 export default function FinanceCenterPage() {
-  const { locale, direction, setLocale } = useTefLookLanguage();
+  const { locale, direction } = useTefLookLanguage();
   const ar = locale === "ar";
   const t = (fr: string, arabic: string) => ar ? arabic : fr;
   const { permissions, isSuperAdmin } = useAdminPermissions();
@@ -83,9 +83,6 @@ export default function FinanceCenterPage() {
           <h1>{t("Finance Center", "المركز المالي")}</h1>
           <p>{t("Revenus des commandes, charges et rentabilité en MAD", "إيرادات الطلبات والمصاريف والربحية بالدرهم المغربي")}</p>
         </div>
-        <button type="button" className={styles.language} lang={ar ? "fr" : "ar"} onClick={() => setLocale(ar ? "fr" : "ar")}>
-          {ar ? "Français" : "العربية"}
-        </button>
       </header>
 
       <section aria-labelledby="finance-period" className={styles.panel}>
