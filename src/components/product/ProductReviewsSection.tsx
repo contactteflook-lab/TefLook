@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { compressReviewImage } from "@/lib/compress-image";
 import {
+  MAX_REVIEW_IMAGES,
   ProductReview,
   ProductRatingSummary,
   type StoredReviewOwnership,
@@ -36,8 +37,10 @@ import { useTefLookLanguage } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
 import { ProductReviewsHeading } from "./ProductReviewsHeading";
 
-const MAX_REVIEW_IMAGES = 3;
 const REVIEW_PAGE_SIZE = 8;
+const modalFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6F65] focus-visible:ring-offset-2";
+const modalField = "w-full rounded-xl border border-[#2E6F65]/25 bg-[#FBF9F5] px-3.5 text-start text-sm text-[#1A2D2A] focus:border-[#2E6F65] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2E6F65]/35";
+const modalLabel = "mb-1.5 block text-sm font-semibold text-[#1A2D2A]";
 const REVIEW_SORT_OPTIONS = ["featured", "newest", "highest", "lowest"] as const;
 type ReviewSort = (typeof REVIEW_SORT_OPTIONS)[number];
 
@@ -48,6 +51,8 @@ const reviewListLabels = {
     newest: "Newest",
     highest: "Highest Ratings",
     lowest: "Lowest Ratings",
+    allRatings: "All reviews",
+    emptyRating: "No reviews with this rating.",
     more: "Read more",
     remaining: (count: string) => `${count} remaining`,
   },
@@ -57,6 +62,8 @@ const reviewListLabels = {
     newest: "Plus récents",
     highest: "Meilleures notes",
     lowest: "Notes les plus basses",
+    allRatings: "Tous les avis",
+    emptyRating: "Aucun avis pour cette note.",
     more: "Voir plus",
     remaining: (count: string) => `${count} à afficher`,
   },
@@ -66,6 +73,8 @@ const reviewListLabels = {
     newest: "الأحدث",
     highest: "الأعلى تقييماً",
     lowest: "الأقل تقييماً",
+    allRatings: "جميع التقييمات",
+    emptyRating: "لا توجد آراء بهذه الدرجة.",
     more: "عرض المزيد",
     remaining: (count: string) => `متبقي ${count}`,
   },
@@ -109,9 +118,11 @@ export function ProductReviewsSection({
 }: ProductReviewsSectionProps) {
   const { locale, direction, t } = useTefLookLanguage();
   const reviewListId = useId();
+  const formId = useId();
   const labels = reviewListLabels[locale] ?? reviewListLabels.en;
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [reviewSort, setReviewSort] = useState<ReviewSort>("featured");
+  const [ratingFilter, setRatingFilter] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(REVIEW_PAGE_SIZE);
   const [isLoading, setIsLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -205,6 +216,7 @@ export function ProductReviewsSection({
       const data = await fetchReviewsByProduct(productId, productHandle);
       if (isMounted) {
         setReviews(data);
+        setRatingFilter(null);
         setVisibleCount(REVIEW_PAGE_SIZE);
         setOwnedTokens(getStoredReviewTokens());
         setNowMs(Date.now());
@@ -218,8 +230,17 @@ export function ProductReviewsSection({
   }, [productId, productHandle]);
 
   const summary = calculateRatingSummary(reviews);
-  const sortedReviews = useMemo(() => sortReviews(reviews, reviewSort), [reviews, reviewSort]);
+  const sortedReviews = useMemo(() => {
+    const matchingReviews = ratingFilter === null ? reviews : reviews.filter((review) => review.rating === ratingFilter);
+    return sortReviews(matchingReviews, reviewSort);
+  }, [reviews, reviewSort, ratingFilter]);
   const remainingReviews = Math.max(0, sortedReviews.length - visibleCount);
+
+  function changeRatingFilter(nextRating: number | null) {
+    if (nextRating === ratingFilter) return;
+    setRatingFilter(nextRating);
+    setVisibleCount(REVIEW_PAGE_SIZE);
+  }
 
   const onSummaryCalculatedRef = useRef(onSummaryCalculated);
   useEffect(() => {
@@ -588,41 +609,43 @@ export function ProductReviewsSection({
 
           {/* Modal Card */}
           <div
-            className="relative z-10 w-full max-w-lg rounded-2xl sm:rounded-3xl border border-border bg-white p-5 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#2E6F65]/25 bg-white p-5 text-start shadow-2xl shadow-[#102D28]/25 animate-in fade-in zoom-in-95 duration-200 sm:rounded-3xl sm:p-7"
             role="dialog"
             aria-modal="true"
+            aria-labelledby={`${formId}-title`}
           >
-            <div className="flex items-start justify-between gap-3 pb-4 border-b border-border/70">
+            <div className="flex items-start justify-between gap-3 border-b border-[#2E6F65]/15 pb-4">
               <div>
-                <h3 className="font-display text-lg sm:text-xl font-bold text-[#1A2D2A]">
+                <h3 id={`${formId}-title`} className="text-xl font-bold leading-snug text-[#1A2D2A] sm:text-2xl">
                   {t("reviews.modalTitle")}
                 </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
                   {t("reviews.modalSubtitle")} : <strong className="text-foreground">{productTitle}</strong>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsFormOpen(false)}
-                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                aria-label={t("reviews.cancel")}
+                className={cn("grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-[#2E6F65]/20 text-[#2E6F65] hover:bg-[#2E6F65]/10", modalFocus)}
               >
                 <X size={16} />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitReview} className="mt-5 space-y-4">
+            <form onSubmit={handleSubmitReview} className="mt-5 space-y-5">
               {formError && (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs font-semibold text-rose-700">
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
                   {formError}
                 </div>
               )}
 
               {/* Interactive 5-Star Rating Selector */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                <span id={`${formId}-rating`} className={modalLabel}>
                   {t("reviews.ratingLabel")} *
-                </label>
-                <div className="flex items-center gap-1.5 sm:gap-2">
+                </span>
+                <div role="group" aria-labelledby={`${formId}-rating`} className="flex flex-wrap items-center gap-1 rounded-xl border border-[#2E6F65]/15 bg-[#FBF9F5] p-2">
                   {[1, 2, 3, 4, 5].map((starValue) => {
                     const isActive = (hoverRating || rating) >= starValue;
                     return (
@@ -632,20 +655,21 @@ export function ProductReviewsSection({
                         onMouseEnter={() => setHoverRating(starValue)}
                         onMouseLeave={() => setHoverRating(0)}
                         onClick={() => setRating(starValue)}
-                        aria-label={`${starValue} étoiles`}
-                        className="p-1 rounded-lg hover:scale-110 transition-transform cursor-pointer"
+                        aria-label={`${starValue} ${t(starValue === 1 ? "reviews.star" : "reviews.stars")}`}
+                        aria-pressed={rating === starValue}
+                        className={cn("grid size-9 cursor-pointer place-items-center rounded-lg transition-transform hover:scale-110", modalFocus)}
                       >
                         <Star
                           size={28}
                           className={cn(
                             "transition-colors",
-                            isActive ? "text-[#E7B84B] fill-[#E7B84B]" : "text-border fill-transparent"
+                            isActive ? "fill-current text-[#F5C242]" : "fill-transparent text-slate-400"
                           )}
                         />
                       </button>
                     );
                   })}
-                  <span className="ms-2 text-xs font-bold text-brand-teal">
+                  <span className="ms-2 text-xs font-semibold text-[#2E6F65]">
                     {ratingDescriptions[hoverRating || rating]?.[locale] || ""}
                   </span>
                 </div>
@@ -654,54 +678,57 @@ export function ProductReviewsSection({
               {/* Name & Role Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  <label htmlFor={`${formId}-name`} className={modalLabel}>
                     {t("reviews.nameLabel")} *
                   </label>
                   <input
+                    id={`${formId}-name`}
                     type="text"
                     required
                     placeholder={locale === "ar" ? "مثال: مريم العلمي" : "Ex: Meriem Benani"}
                     value={authorName}
                     onChange={(e) => setAuthorName(e.target.value)}
-                    className="w-full h-10 px-3.5 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4b9797]/40"
+                    className={cn(modalField, "h-11")}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  <label htmlFor={`${formId}-role`} className={modalLabel}>
                     {t("reviews.roleLabel")}
                   </label>
                   <input
+                    id={`${formId}-role`}
                     type="text"
                     placeholder={locale === "ar" ? "مثال: أم لطفلين (5 و 8 سنوات)" : "Ex: Maman de 2 enfants (5 et 8 ans)"}
                     value={authorRole}
                     onChange={(e) => setAuthorRole(e.target.value)}
-                    className="w-full h-10 px-3.5 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4b9797]/40"
+                    className={cn(modalField, "h-11")}
                   />
                 </div>
               </div>
 
               {/* Detailed Comment */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                <label htmlFor={`${formId}-comment`} className={modalLabel}>
                   {t("reviews.commentLabel")} *
                 </label>
                 <textarea
+                  id={`${formId}-comment`}
                   required
                   rows={4}
                   placeholder={t("reviews.commentPlaceholder")}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  className="w-full p-3.5 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4b9797]/40 resize-y"
+                  className={cn(modalField, "block resize-y py-3 leading-relaxed")}
                 />
               </div>
 
               {/* Optional Multi-Photo Upload (Max 3) with Client-Side WebP Compression */}
               <div className="space-y-2.5">
-                <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <span className={modalLabel}>
                   {locale === "ar"
-                    ? `أضف صور (${attachedPhotos.length}/3)`
-                    : `Ajouter des photos (${attachedPhotos.length}/3)`}
+                    ? `الصور (${attachedPhotos.length}/3)`
+                    : `Photos (${attachedPhotos.length}/3)`}
                 </span>
 
                 <input
@@ -710,7 +737,7 @@ export function ProductReviewsSection({
                   multiple
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => void handleImagesSelect(e)}
-                  className="sr-only"
+                  hidden
                 />
 
                 {attachedPhotos.length > 0 && (
@@ -724,7 +751,7 @@ export function ProductReviewsSection({
                               ? `معاينة الصورة ${idx + 1}`
                               : `Aperçu photo ${idx + 1}`
                           }
-                          className="w-20 h-20 rounded-xl object-cover border border-slate-200 shadow-2xs"
+                          className="size-20 rounded-xl border border-[#2E6F65]/20 object-cover"
                         />
                         <span className="absolute bottom-1 start-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
                           {Math.max(1, Math.round(photo.file.size / 1024))}{" "}
@@ -734,7 +761,7 @@ export function ProductReviewsSection({
                           type="button"
                           onClick={() => handleRemovePhoto(photo.id)}
                           aria-label={locale === "ar" ? "إزالة الصورة" : "Supprimer la photo"}
-                          className="absolute -top-2 -end-2 grid size-6 place-items-center rounded-full bg-white border border-slate-200 text-slate-600 hover:text-rose-600 hover:border-rose-200 shadow-sm transition-colors cursor-pointer"
+                          className={cn("absolute -top-2 -end-2 grid size-7 cursor-pointer place-items-center rounded-full border border-[#2E6F65]/25 bg-white text-[#2E6F65] shadow-sm hover:text-rose-700", modalFocus)}
                         >
                           <X size={13} />
                         </button>
@@ -744,8 +771,8 @@ export function ProductReviewsSection({
                 )}
 
                 {isCompressingImages && (
-                  <div className="flex items-center justify-center gap-2.5 rounded-xl border border-[#4b9797]/40 bg-[#4b9797]/5 px-4 py-3 text-xs sm:text-sm font-semibold text-[#1A3C34]">
-                    <LoaderCircle size={17} className="animate-spin text-[#4b9797]" />
+                  <div role="status" className="flex items-center justify-center gap-2.5 rounded-xl border border-[#2E6F65]/25 bg-[#2E6F65]/5 px-4 py-3 text-sm font-semibold text-[#2E6F65]">
+                    <LoaderCircle size={17} className="animate-spin" />
                     <span>
                       {locale === "ar"
                         ? "جاري تحسين الصور..."
@@ -758,41 +785,41 @@ export function ProductReviewsSection({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#4b9797]/45 bg-[#FBF9F5] hover:border-[#4b9797] hover:bg-[#4b9797]/5 px-4 py-3.5 text-xs sm:text-sm font-semibold text-[#1A3C34] transition-colors cursor-pointer"
+                    className={cn("flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#2E6F65]/45 bg-[#FBF9F5] px-4 py-3 text-sm font-semibold text-[#2E6F65] transition-colors hover:border-[#2E6F65] hover:bg-[#2E6F65]/5", modalFocus)}
                   >
-                    <ImagePlus size={18} className="text-[#4b9797] shrink-0" />
+                    <ImagePlus size={18} className="shrink-0" />
                     <span>
                       {locale === "ar"
-                        ? `إضافة صور (${attachedPhotos.length}/3)`
-                        : `Ajouter des photos (${attachedPhotos.length}/3)`}
+                        ? "إضافة صور"
+                        : "Ajouter des photos"}
                     </span>
                   </button>
                 )}
 
                 {photoNotice && (
-                  <p className="text-xs font-semibold text-[#ff3500]">
+                  <p role="status" className="text-xs font-semibold text-rose-700">
                     {photoNotice}
                   </p>
                 )}
               </div>
 
               {/* Submit & Cancel Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-border/70">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#2E6F65]/15 pt-4">
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-muted-foreground hover:bg-secondary cursor-pointer"
+                  className={cn("min-h-11 cursor-pointer rounded-xl border border-[#2E6F65]/35 bg-white px-4 py-2 text-sm font-semibold text-[#2E6F65] hover:bg-[#2E6F65]/5", modalFocus)}
                 >
                   {t("reviews.cancel")}
                 </button>
                 <Button
                   type="submit"
                   disabled={isLoading || isSubmitting || isCompressingImages}
-                  className="px-5 py-2.5 rounded-xl bg-[#2E6F65] hover:bg-[#245951] text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow-md cursor-pointer disabled:opacity-50"
+                  className={cn("h-auto min-h-11 gap-2 bg-[#2E6F65] px-5 py-2.5 text-sm font-semibold text-white shadow-none hover:bg-[#245951]", modalFocus)}
                 >
                   {isSubmitting ? (
                     <>
-                      <LoaderCircle size={15} className="animate-spin me-2" />
+                      <LoaderCircle size={15} className="animate-spin" />
                       <span>{t("reviews.submitting")}</span>
                     </>
                   ) : (
@@ -818,14 +845,14 @@ export function ProductReviewsSection({
             </div>
 
             {/* Stars */}
-            <div className="mt-2.5 flex items-center gap-1 text-[#E7B84B]">
+            <div className="mt-2.5 flex items-center gap-1">
               {[1, 2, 3, 4, 5].map((i) => (
                 <Star
                   key={i}
                   size={20}
                   className={cn(
                     i <= Math.round(summary.averageRating)
-                      ? "fill-[#E7B84B] text-[#E7B84B]"
+                      ? "fill-current text-[#F5C242]"
                       : "fill-slate-100 text-slate-200"
                   )}
                 />
@@ -854,32 +881,56 @@ export function ProductReviewsSection({
           </div>
 
           {/* Right Column (End in RTL/LTR): 5-to-1 Star Progress Bars */}
-          <div className="lg:col-span-7 flex flex-col gap-3">
+          <div className="lg:col-span-7 flex flex-col gap-1">
             {([5, 4, 3, 2, 1] as const).map((starNum) => {
               const count = summary.starCounts[starNum];
               const pct = summary.starPercentages[starNum];
 
               return (
-                <div key={starNum} className="flex items-center gap-3 text-xs">
-                  <div className="flex items-center justify-end gap-1 w-10 shrink-0 font-bold text-slate-700 tabular-nums">
-                    <span>{starNum}</span>
-                    <Star size={13} fill="currentColor" className="text-[#E7B84B] shrink-0" />
-                  </div>
+                <button
+                  key={starNum}
+                  type="button"
+                  aria-pressed={ratingFilter === starNum}
+                  aria-controls={reviewListId}
+                  onClick={() => changeRatingFilter(starNum)}
+                  className={cn(
+                    "flex min-h-9 w-full cursor-pointer items-center gap-3 rounded-lg border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]",
+                    ratingFilter === starNum
+                      ? "border-[#2E6F65]/50 bg-[#2E6F65]/10"
+                      : "border-transparent hover:border-[#2E6F65]/20 hover:bg-[#2E6F65]/5"
+                  )}
+                >
+                  <span className="flex w-8 shrink-0 items-center justify-end gap-1 font-bold text-slate-700 tabular-nums">
+                    <span>{starNum}<span className="sr-only"> {t(starNum === 1 ? "reviews.star" : "reviews.stars")}</span></span>
+                    <Star aria-hidden="true" size={13} fill="currentColor" className="shrink-0 text-[#F5C242]" />
+                  </span>
 
                   {/* Progress Bar Track */}
-                  <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#E7B84B] rounded-full transition-all duration-500"
+                  <span aria-hidden="true" className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+                    <span
+                      className="block h-full rounded-full bg-[#F5C242] transition-[width] duration-500"
                       style={{ width: `${pct}%` }}
                     />
-                  </div>
-
-                  <span className="w-10 text-end text-xs font-semibold text-slate-400 tabular-nums shrink-0">
-                    {count}
                   </span>
-                </div>
+
+                  <span className="w-8 shrink-0 text-end text-xs font-semibold text-slate-600 tabular-nums">
+                    {count}<span className="sr-only"> {t(count === 1 ? "reviews.review" : "reviews.reviews")}</span>
+                  </span>
+                </button>
               );
             })}
+            <button
+              type="button"
+              aria-pressed={ratingFilter === null}
+              aria-controls={reviewListId}
+              onClick={() => changeRatingFilter(null)}
+              className={cn(
+                "mt-1 inline-flex min-h-9 cursor-pointer items-center self-start rounded-full border border-[#2E6F65]/35 px-3 text-xs font-semibold text-[#2E6F65] hover:border-[#2E6F65] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F65]",
+                ratingFilter === null ? "bg-[#2E6F65]/10" : "bg-white"
+              )}
+            >
+              {labels.allRatings}
+            </button>
           </div>
         </div>
       </div>
@@ -911,7 +962,7 @@ export function ProductReviewsSection({
       )}
 
       {isLoading ? (
-        <div className="py-12 grid place-items-center">
+        <div id={reviewListId} className="py-12 grid place-items-center">
           <div className="flex flex-col items-center gap-2">
             <LoaderCircle size={24} className="animate-spin text-[#4b9797]" />
             <p className="text-xs text-slate-500">
@@ -919,9 +970,13 @@ export function ProductReviewsSection({
             </p>
           </div>
         </div>
+      ) : ratingFilter !== null && sortedReviews.length === 0 ? (
+        <p id={reviewListId} role="status" className="rounded-2xl border border-[#2E6F65]/20 bg-white px-6 py-8 text-center text-sm text-slate-600">
+          {labels.emptyRating}
+        </p>
       ) : reviews.length === 0 ? (
         /* Empty State */
-        <div className="border border-dashed border-slate-200 rounded-2xl p-8 sm:p-12 text-center bg-white shadow-sm">
+        <div id={reviewListId} className="border border-dashed border-slate-200 rounded-2xl p-8 sm:p-12 text-center bg-white shadow-sm">
           <div className="grid size-12 place-items-center rounded-2xl bg-[#4b9797]/10 mx-auto text-[#4b9797] mb-3">
             <MessageSquare size={22} />
           </div>
@@ -1020,7 +1075,7 @@ export function ProductReviewsSection({
                                 className={cn(
                                   "transition-colors",
                                   isActive
-                                    ? "text-[#E7B84B] fill-[#E7B84B]"
+                                    ? "fill-current text-[#F5C242]"
                                     : "text-slate-300 fill-transparent"
                                 )}
                               />
@@ -1203,7 +1258,7 @@ export function ProductReviewsSection({
                           className={cn(
                             "size-3.5 shrink-0 sm:size-4",
                             i < rev.rating
-                              ? "fill-[#E7B84B] text-[#E7B84B]"
+                              ? "fill-current text-[#F5C242]"
                               : "fill-slate-200/70 text-slate-200"
                           )}
                         />

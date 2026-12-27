@@ -3,7 +3,8 @@
 import { fetchListPages } from "@/lib/list-pagination";
 
 import { adminFetch } from "@/lib/admin-offline";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   BadgeCheck,
@@ -13,6 +14,7 @@ import {
   Eye,
   EyeOff,
   FileUp,
+  ImagePlus,
   LoaderCircle,
   MessageSquare,
   Plus,
@@ -23,7 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getReviewImages, type ProductReview } from "@/lib/reviews-service";
+import { getReviewImages, MAX_REVIEW_IMAGE_BYTES, MAX_REVIEW_IMAGES, REVIEW_IMAGE_TYPES, type ProductReview } from "@/lib/reviews-service";
 import type { AdminProduct } from "@/lib/cod-service";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
@@ -55,6 +57,10 @@ export default function AdminReviewsPage() {
     index: number;
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const photoUrls = useRef(new Set<string>());
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(
     null
   );
@@ -75,13 +81,11 @@ export default function AdminReviewsPage() {
   };
 
   // Load reviews (including hidden for admin) & products
-  const loadData = useCallback(async () => {
-    try {
-      const [reviewsPage, productsRes] = await Promise.all([
-        fetchListPages<ProductReview>("/api/reviews?includeInactive=true", (data) => Array.isArray(data) ? data : [], { cache: "no-store" }),
-        fetch("/api/products?includeInactive=true", { cache: "no-store" }),
-      ]);
-
+  const loadData = useCallback(() => Promise.all([
+    fetchListPages<ProductReview>("/api/reviews?includeInactive=true", (data) => Array.isArray(data) ? data : [], { cache: "no-store" }),
+    fetch("/api/products?includeInactive=true", { cache: "no-store" }),
+  ])
+    .then(async ([reviewsPage, productsRes]) => {
       setReviews(reviewsPage.rows);
 
       if (productsRes.ok) {
@@ -93,16 +97,21 @@ export default function AdminReviewsPage() {
           }
         }
       }
-    } catch (e) {
-      console.error("loadData error:", e);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    })
+    .catch((error) => console.error("loadData error:", error))
+    .finally(() => setIsLoading(false)), []);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const urls = photoUrls.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
 
   function handleExportReviewsCsv() {
     if (filtered.length === 0) {
@@ -149,6 +158,49 @@ export default function AdminReviewsPage() {
       isActive: true,
     });
     setModalOpen(true);
+  }
+
+  function closeReviewModal() {
+    photoUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    photoUrls.current.clear();
+    setPhotos([]);
+    setPhotoError(null);
+    setSaveError(null);
+    setModalOpen(false);
+  }
+
+  function handleSelectPhotos(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    setPhotoError(null);
+    if (!files.length || isSubmitting) return;
+    if (photos.length + files.length > MAX_REVIEW_IMAGES) {
+      setPhotoError(`Vous pouvez ajouter jusqu’à ${MAX_REVIEW_IMAGES} photos.`);
+      return;
+    }
+    const invalidFile = files.find((file) => !REVIEW_IMAGE_TYPES.includes(file.type) || file.size === 0);
+    if (invalidFile) {
+      setPhotoError(`« ${invalidFile.name} » doit être une image JPG, PNG ou WebP non vide.`);
+      return;
+    }
+    const largeFile = files.find((file) => file.size > MAX_REVIEW_IMAGE_BYTES);
+    if (largeFile) {
+      setPhotoError(`« ${largeFile.name} » dépasse la limite de 5 Mo.`);
+      return;
+    }
+    const selectedPhotos = files.map((file) => {
+      const url = URL.createObjectURL(file);
+      photoUrls.current.add(url);
+      return { file, url };
+    });
+    setPhotos((current) => [...current, ...selectedPhotos]);
+  }
+
+  function handleRemovePhoto(url: string) {
+    URL.revokeObjectURL(url);
+    photoUrls.current.delete(url);
+    setPhotos((current) => current.filter((photo) => photo.url !== url));
+    setPhotoError(null);
   }
 
   function openEditModal(rev: ProductReview) {
@@ -267,73 +319,76 @@ export default function AdminReviewsPage() {
 
   async function handleSaveReview(e: React.FormEvent) {
     e.preventDefault();
+    if (isSubmitting || !canEditReviews) return;
     if (!formData.productId || !formData.authorName.trim() || !formData.comment.trim()) {
-      showToast("Veuillez renseigner tous les champs obligatoires.", "error");
+      setSaveError("Veuillez renseigner tous les champs obligatoires.");
       return;
     }
 
+    setSaveError(null);
     setIsSubmitting(true);
     try {
       const selectedProd = products.find((p) => p.id === formData.productId);
+      const payload = {
+        ...formData,
+        productHandle: selectedProd?.handle || editingReview?.product_handle || formData.productId,
+        authorName: formData.authorName.trim(),
+        authorRole: formData.authorRole.trim() || "Parent",
+        comment: formData.comment.trim(),
+      };
 
       if (editingReview) {
         const res = await adminFetch("/api/reviews", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            ...payload,
             id: editingReview.id,
-            productId: formData.productId,
-            productHandle: selectedProd?.handle || editingReview.product_handle || formData.productId,
-            authorName: formData.authorName.trim(),
-            authorRole: formData.authorRole.trim() || "Parent",
-            rating: Number(formData.rating),
-            comment: formData.comment.trim(),
-            isVerified: formData.isVerified,
-            isActive: formData.isActive,
           }),
         });
 
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data?.error || !data?.review) {
-          showToast(data?.error || "Erreur lors de la mise à jour de l'avis.", "error");
+          setSaveError(data?.error || "Erreur lors de la mise à jour de l'avis.");
           return;
         }
 
         setReviews((prev) =>
           prev.map((r) => (r.id === editingReview.id ? data.review : r))
         );
-        setModalOpen(false);
+        closeReviewModal();
         setEditingReview(null);
         showToast("Avis mis à jour avec succès !");
         router.refresh();
       } else {
-        const res = await adminFetch("/api/reviews", {
-          method: "POST",
+        const request: RequestInit = {
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            productId: formData.productId,
-            productHandle: selectedProd?.handle || formData.productId,
-            authorName: formData.authorName.trim(),
-            authorRole: formData.authorRole.trim() || "Parent",
-            rating: Number(formData.rating),
-            comment: formData.comment.trim(),
-            isVerified: formData.isVerified,
-            isActive: formData.isActive,
-          }),
+          body: JSON.stringify(payload),
+        };
+        if (photos.length > 0) {
+          const body = new FormData();
+          for (const [key, value] of Object.entries(payload)) body.append(key, String(value));
+          for (const { file } of photos) body.append("images", file);
+          request.headers = undefined;
+          request.body = body;
+        }
+        const res = await adminFetch("/api/reviews?admin=true", {
+          ...request,
+          method: "POST",
         });
 
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.success && data.review) {
           setReviews((prev) => [data.review, ...prev]);
-          setModalOpen(false);
+          closeReviewModal();
           showToast("Nouvel avis enregistré avec succès !");
           router.refresh();
         } else {
-          showToast(data.error || "Erreur lors de l'enregistrement de l'avis.", "error");
+          setSaveError(data.error || "Erreur lors de l'enregistrement de l'avis.");
         }
       }
     } catch {
-      showToast("Erreur réseau lors de l'enregistrement.", "error");
+      setSaveError("Erreur réseau lors de l'enregistrement.");
     } finally {
       setIsSubmitting(false);
     }
@@ -450,7 +505,7 @@ export default function AdminReviewsPage() {
               {averageRating}
             </span>
             <span className="text-sm font-semibold text-muted-foreground">/ 5</span>
-            <div className="flex items-center text-[#ffbf00] ml-2">
+            <div className="ms-2 flex items-center text-[#F5C242]">
               <Star size={16} fill="currentColor" />
             </div>
           </div>
@@ -641,7 +696,7 @@ export default function AdminReviewsPage() {
 
                       {/* Stars & Product Title */}
                       <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        <div className="flex items-center text-[#ffbf00]">
+                        <div className="flex items-center text-[#F5C242]">
                           {[...Array(5)].map((_, i) => (
                             <Star
                               key={i}
@@ -849,14 +904,16 @@ export default function AdminReviewsPage() {
       {/* ADD / EDIT REVIEW MODAL */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-border max-h-[92vh] overflow-y-auto">
+          <div role="dialog" aria-modal="true" aria-labelledby="admin-review-title" className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-border max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-border">
-              <h3 className="font-display text-lg font-bold text-foreground">
+              <h3 id="admin-review-title" className="font-display text-lg font-bold text-foreground">
                 {editingReview ? "Modifier l'avis parent" : "Ajouter un avis parent"}
               </h3>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeReviewModal}
+                disabled={isSubmitting}
+                aria-label="Fermer"
                 className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
               >
                 <X size={16} />
@@ -927,7 +984,7 @@ export default function AdminReviewsPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, rating: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:outline-none font-bold text-[#ffbf00]"
+                  className="w-full h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-[#FBF9F5] focus:outline-none font-bold text-foreground"
                 >
                   <option value={5}>5 étoiles (Excellent)</option>
                   <option value={4}>4 étoiles (Très bien)</option>
@@ -1010,12 +1067,62 @@ export default function AdminReviewsPage() {
                 />
               </div>
 
+              {!editingReview && (
+                <div className="space-y-2 rounded-xl border border-[#2E6F65]/20 bg-[#FBF9F5] p-3">
+                  <p className="text-sm font-semibold text-[#1A2D2A]">
+                    Photos ({photos.length}/{MAX_REVIEW_IMAGES})
+                  </p>
+                  <p id="admin-review-photo-formats" className="text-xs text-slate-600">JPG, PNG ou WebP. 5 Mo maximum par photo.</p>
+                  {photos.length < MAX_REVIEW_IMAGES && (
+                    <div className="relative inline-flex rounded-lg focus-within:ring-2 focus-within:ring-[#2E6F65] focus-within:ring-offset-2">
+                      <input
+                        id="admin-review-photos"
+                        type="file"
+                        multiple
+                        accept={REVIEW_IMAGE_TYPES.join(",")}
+                        aria-describedby="admin-review-photo-formats"
+                        aria-label="Ajouter des photos"
+                        disabled={isSubmitting}
+                        onChange={handleSelectPhotos}
+                        className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                      />
+                      <span aria-hidden="true" className="inline-flex items-center gap-2 rounded-lg border border-[#2E6F65]/35 bg-white px-3 py-2 text-sm font-semibold text-[#2E6F65]">
+                        <ImagePlus size={16} />
+                        Ajouter des photos
+                      </span>
+                    </div>
+                  )}
+                  {photos.length > 0 && (
+                    <ul className="flex flex-wrap gap-3 pt-1">
+                      {photos.map(({ file, url }) => (
+                        <li key={url} className="relative">
+                          <Image unoptimized src={url} alt={file.name} width={80} height={80} className="size-20 rounded-lg border border-[#2E6F65]/20 object-cover" />
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => handleRemovePhoto(url)}
+                            aria-label={`Supprimer la photo ${file.name}`}
+                            className="absolute end-1 top-1 grid size-7 cursor-pointer place-items-center rounded-full border border-[#2E6F65]/25 bg-white text-[#2E6F65] hover:text-rose-700 focus-visible:ring-2 focus-visible:ring-[#2E6F65] disabled:opacity-50"
+                          >
+                            <X size={14} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {photoError && <p role="alert" className="text-sm text-rose-700">{photoError}</p>}
+                </div>
+              )}
+
+              {saveError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{saveError}</p>}
+
               {/* Submit Buttons */}
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeReviewModal}
+                  disabled={isSubmitting}
                   className="rounded-xl cursor-pointer"
                 >
                   Annuler

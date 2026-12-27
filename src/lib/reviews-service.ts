@@ -1,5 +1,9 @@
 import { fetchListPages } from "@/lib/list-pagination";
 
+export const MAX_REVIEW_IMAGES = 3;
+export const REVIEW_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const MAX_REVIEW_IMAGE_BYTES = 5 * 1024 * 1024;
+
 export interface ProductReview {
   id: string;
   product_id: string;
@@ -135,7 +139,7 @@ export function getReviewImages(
   ) {
     collected.push(review.image_url.trim());
   }
-  return collected.slice(0, 3);
+  return collected.slice(0, MAX_REVIEW_IMAGES);
 }
 
 export interface ProductRatingSummary {
@@ -238,7 +242,7 @@ export async function submitProductReview(payload: {
     let res: Response;
     const filesToSend =
       payload.imageFiles && payload.imageFiles.length > 0
-        ? payload.imageFiles.slice(0, 3)
+        ? payload.imageFiles.slice(0, MAX_REVIEW_IMAGES)
         : payload.imageFile
         ? [payload.imageFile]
         : [];
@@ -306,8 +310,8 @@ export async function updateProductReview(payload: {
   error?: string;
 }> {
   try {
-    const newFiles = (payload.newImageFiles || []).slice(0, 3);
-    const existingUrls = (payload.existingImageUrls || []).slice(0, 3);
+    const newFiles = (payload.newImageFiles || []).slice(0, MAX_REVIEW_IMAGES);
+    const existingUrls = (payload.existingImageUrls || []).slice(0, MAX_REVIEW_IMAGES);
     const endpoint = `/api/reviews/${encodeURIComponent(payload.id)}`;
 
     let res: Response;

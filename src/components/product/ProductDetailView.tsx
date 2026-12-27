@@ -478,14 +478,14 @@ function ProductPageBody({ product, relatedProducts, layout, preview }: ProductD
               onClick={() => setShowReviews(true)}
               className="inline-flex items-center gap-2 font-sans text-xs font-medium text-[#1A3C34]/80 hover:text-[#4B9393] transition-colors"
             >
-              <div className="flex items-center gap-0.5 text-[#FCC846]">
+              <div className="flex items-center gap-0.5">
                 {[...Array(5)].map((_, i) => (
                   <Star
                     key={i}
                     size={15}
                     className={cn(
                       i < Math.round(liveRatingSummary.rating)
-                        ? "fill-[#FCC846] text-[#FCC846]"
+                        ? "fill-current text-[#F5C242]"
                         : "text-[#1A3C34]/20 fill-none"
                     )}
                   />

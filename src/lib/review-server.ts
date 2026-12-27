@@ -1,13 +1,13 @@
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
-import { IMAGE_UPLOAD_LIMIT, InvalidImageError, extensionFromMime, validateImageForStorage } from "@/lib/image-compress";
+import { InvalidImageError, extensionFromMime, validateImageForStorage } from "@/lib/image-compress";
 import { PublicRequestError } from "@/lib/public-request";
 import { deleteFromR2, r2Configured, uploadToR2 } from "@/lib/r2";
+import { MAX_REVIEW_IMAGE_BYTES, MAX_REVIEW_IMAGES, REVIEW_IMAGE_TYPES } from "@/lib/reviews-service";
 
+export { MAX_REVIEW_IMAGES };
 export const REVIEW_IMAGES_BUCKET = "review-images";
-export const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-export const MAX_UPLOAD_SIZE_BYTES = IMAGE_UPLOAD_LIMIT;
-export const MAX_REVIEW_IMAGES = 3;
+export const MAX_UPLOAD_SIZE_BYTES = MAX_REVIEW_IMAGE_BYTES;
 
 const reviewColumns = [
   "id", "product_id", "product_handle", "author_name", "author_role", "rating", "comment", "comment_ar",
@@ -135,7 +135,7 @@ async function validateReviewImage(file: File) {
   if (file.size > MAX_UPLOAD_SIZE_BYTES) {
     throw new PublicRequestError(413, "Une photo dépasse la limite de 5 Mo.", "إحدى الصور تتجاوز الحد الأقصى البالغ 5 ميغابايت.");
   }
-  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+  if (!REVIEW_IMAGE_TYPES.includes(file.type)) {
     throw new PublicRequestError(415, "Format de photo non pris en charge (JPG, PNG ou WebP).", "صيغة الصورة غير مدعومة (JPG أو PNG أو WebP).");
   }
 

@@ -180,10 +180,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const elevated = (requestedVerified != null || requestedActive != null) &&
-      req.headers.get("sec-fetch-site") !== "cross-site"
+    const adminSubmission = req.nextUrl.searchParams.get("admin") === "true";
+    const crossSite = req.headers.get("sec-fetch-site") === "cross-site";
+    const elevated = (adminSubmission || requestedVerified != null || requestedActive != null) && !crossSite
       ? await requireAdminApiAuth(req) : null;
     const canModerate = elevated?.authorized && (elevated.isSuperAdmin || elevated.permissions.reviews.edit);
+    if (adminSubmission && !canModerate) {
+      if (elevated && !elevated.authorized) return elevated.response;
+      return NextResponse.json({ error: "Permissions insuffisantes pour ajouter un avis." }, { status: 403 });
+    }
     const isVerified = Boolean(canModerate && (requestedVerified === true || requestedVerified === "true"));
     const isActive = !(canModerate && (requestedActive === false || requestedActive === "false"));
     const { data: product, error: productError } = await supabase.from("products")
