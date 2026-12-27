@@ -1,6 +1,6 @@
 import type { ProductReview } from "@/lib/reviews-service";
 import { listPage, listPagination, quotePostgrest } from "@/lib/list-pagination";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createServiceRoleSupabaseClient, requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { limitPublicRequests, publicBody, publicError, PublicRequestError, requestLocale } from "@/lib/public-request";
@@ -23,7 +23,6 @@ import {
 import { ADMIN_PRODUCTS_PATH, ADMIN_REVIEWS_PATH } from "@/lib/admin-config";
 import {
   CACHE_TAGS,
-  PUBLIC_CACHE_HEADERS,
   revalidateAllCatalogPaths,
   revalidateStorefrontTag,
 } from "@/lib/storefront-cache";
@@ -85,7 +84,7 @@ export async function GET(req: NextRequest) {
       let query = supabase.from("product_reviews").select(columns)
         .order("created_at", { ascending: false }).order("id", { ascending: false })
         .range(pagination.from, pagination.to);
-      if (!allowInactive && hasVisibility) query = query.neq("is_active", false);
+      if (!allowInactive && hasVisibility) query = query.eq("is_active", true);
       if (productId && handle) {
         query = query.or(`product_id.eq.${quotePostgrest(productId)},product_handle.eq.${quotePostgrest(handle)}`);
       } else if (productId) {
@@ -100,7 +99,7 @@ export async function GET(req: NextRequest) {
       console.warn("GET /api/reviews Supabase error:", error.message);
       return NextResponse.json([], { headers: NO_STORE_HEADERS });
     }
-    const { rows, headers } = listPage(data ?? [], pagination, allowInactive ? NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS);
+    const { rows, headers } = listPage(data ?? [], pagination, NO_STORE_HEADERS);
     return NextResponse.json(rows.map((row) => ({
       ...row,
       is_active: row.is_active !== false,
@@ -186,7 +185,7 @@ export async function POST(req: NextRequest) {
       ? await requireAdminApiAuth(req) : null;
     const canModerate = elevated?.authorized && (elevated.isSuperAdmin || elevated.permissions.reviews.edit);
     const isVerified = Boolean(canModerate && (requestedVerified === true || requestedVerified === "true"));
-    const isActive = Boolean(canModerate && (requestedActive === true || requestedActive === "true"));
+    const isActive = !(canModerate && (requestedActive === false || requestedActive === "false"));
     const { data: product, error: productError } = await supabase.from("products")
       .select("id, handle, slug, is_active").eq("id", productId).maybeSingle();
     if (productError) throw productError;
@@ -234,7 +233,7 @@ export async function POST(req: NextRequest) {
       .select("id,created_at")
       .single();
 
-    // Without a visibility column, only an explicitly visible review can be saved.
+    // The legacy schema can only save published reviews.
     if (isActive && missingReviewColumn(error) === "is_active") {
       const retry = await supabase
         .from("product_reviews")
@@ -263,7 +262,7 @@ export async function POST(req: NextRequest) {
     revalidateReviewPaths(productHandle);
 
     const reviewExcerpt = String(basePayload.comment || "").trim().slice(0, 100);
-    await sendAdminPushNotification({
+    after(() => sendAdminPushNotification({
       eventType: "reviews",
       title: `Nouveau commentaire • ${basePayload.author_name || "Client"}`,
       body: `${basePayload.rating}/5 ★ — ${reviewExcerpt || "Nouvel avis produit"}`,
@@ -273,7 +272,7 @@ export async function POST(req: NextRequest) {
       tag: `review-${data.id}`,
       vibrate: [200, 100, 200],
       actions: [{ action: "view", title: "Voir l'avis" }],
-    }).catch((err) => console.error("Review push notification error:", err));
+    }).catch((err) => console.error("Review push notification error:", err)));
 
     return NextResponse.json({
       success: true,

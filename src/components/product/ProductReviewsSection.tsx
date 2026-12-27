@@ -434,7 +434,7 @@ export function ProductReviewsSection({
 
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
-    if (isCompressingImages || isSubmitting) return;
+    if (isLoading || isCompressingImages || isSubmitting) return;
     if (!authorName.trim() || !comment.trim()) {
       setFormError(locale === "ar" ? "يرجى ملء جميع الحقول المطلوبة." : "Veuillez remplir votre nom et votre avis.");
       return;
@@ -733,7 +733,7 @@ export function ProductReviewsSection({
                 </button>
                 <Button
                   type="submit"
-                  disabled={isSubmitting || isCompressingImages}
+                  disabled={isLoading || isSubmitting || isCompressingImages}
                   className="px-5 py-2.5 rounded-xl bg-[#F67D56] hover:bg-[#E06740] text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow-md cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (

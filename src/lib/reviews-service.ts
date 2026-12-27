@@ -205,7 +205,11 @@ export async function fetchReviewsByProduct(
     if (productId) params.set("productId", productId);
     if (handle) params.set("handle", handle);
 
-    const { rows } = await fetchListPages<ProductReview>(`/api/reviews?${params}`, (data) => Array.isArray(data) ? data : []);
+    const { rows } = await fetchListPages<ProductReview>(
+      `/api/reviews?${params}`,
+      (data) => Array.isArray(data) ? data : [],
+      { cache: "no-store" },
+    );
     return rows;
   } catch (error) {
     console.warn("fetchReviewsByProduct error:", error);
