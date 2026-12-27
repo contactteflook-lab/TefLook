@@ -27,7 +27,9 @@ const sectionSchema = z.object({
   }),
 }).refine(({ type, media }) =>
   !media || Boolean((type === "video" && youtubeVideoId(media)) || layoutMediaUrl(media)),
-  "Lien média invalide.");
+  "Lien média invalide.").transform((section) => section.type === "trust"
+    ? { ...section, body: { fr: "", ar: "" } }
+    : section);
 
 export const productLayoutSchema = z.object({
   version: z.literal(1),

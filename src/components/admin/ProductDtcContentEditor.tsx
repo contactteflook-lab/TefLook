@@ -549,12 +549,12 @@ export function ProductDtcContentEditor({
             </div>
           </div>
 
-          {/* 6. Garanties (4 items) */}
+          {/* 6. Garanties */}
           <div className="space-y-3 border-t border-border pt-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <ShieldCheck size={14} className="text-[#4B9393]" />
-                <span>Garanties (4 éléments)</span>
+                <span>Garanties</span>
               </div>
               {!disabled && (
                 <button
@@ -594,7 +594,6 @@ export function ProductDtcContentEditor({
                   >
                     <option value="truck">Livraison</option>
                     <option value="shield">Paiement sûr</option>
-                    <option value="sparkles">Sans écran</option>
                     <option value="rotate">Échange</option>
                     <option value="heart">Famille</option>
                     <option value="check">Validé</option>

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { defaultTrustBadges, layoutMediaUrl, layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
+import { layoutMediaUrl, layoutText, type LayoutLocale, type ProductLayout, type Section } from "@/lib/product-layout";
 import { youtubeVideoId } from "@/lib/product-content";
 import { ProductTrustBar } from "./ProductTrustBar";
 import styles from "./product-layout.module.css";
@@ -36,11 +36,8 @@ function SectionContent({ section, locale, fallback }: {
       return <>{section.type === "gallery" && heading}{fallback}{section.type === "gallery" && paragraph}</>;
     case "imageText":
       return <div className={styles.split}>{image}<div>{heading}{paragraph}</div></div>;
-    case "trust": {
-      const usesDefaultLabels = !lines.length || Object.values(defaultTrustBadges)
-        .some((badges) => badges.join("\n") === lines.join("\n"));
-      return <>{heading}<ProductTrustBar locale={locale} labels={usesDefaultLabels ? undefined : lines} /></>;
-    }
+    case "trust":
+      return <>{heading}<ProductTrustBar locale={locale} /></>;
     case "benefits":
       return <>{heading}{lines.length ? (
         <ul className={styles.tiles}>{lines.map((line, index) => (

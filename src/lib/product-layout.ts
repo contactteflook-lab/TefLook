@@ -17,10 +17,11 @@ export const sectionLabels = {
 export type SectionType = keyof typeof sectionLabels;
 export type LayoutLocale = "fr" | "ar";
 export type LocalizedText = Record<LayoutLocale, string>;
-export const defaultTrustBadges = {
-  fr: ["Sans écran", "Livraison rapide", "Paiement à la livraison", "Qualité & retour garantis"],
-  ar: ["بدون شاشة", "توصيل سريع", "الدفع عند الاستلام", "ضمان الجودة والاسترجاع"],
-} as const;
+export const productTrustBadges = [
+  { icon: "truck", fr: "Livraison rapide", ar: "توصيل سريع" },
+  { icon: "shield", fr: "Paiement à la livraison", ar: "الدفع عند الاستلام" },
+  { icon: "rotate", fr: "Qualité & retour garantis", ar: "ضمان الجودة والاسترجاع" },
+] as const;
 
 export type Section = {
   id: string;

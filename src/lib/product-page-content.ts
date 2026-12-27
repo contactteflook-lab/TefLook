@@ -1,3 +1,5 @@
+import { productTrustBadges } from "@/lib/product-layout";
+
 export interface ProductPackOffer {
   id: string;
   label: string;
@@ -9,7 +11,7 @@ export interface ProductPackOffer {
 }
 
 export interface ProductGuaranteeItem {
-  icon: "truck" | "shield" | "sparkles" | "rotate" | "heart" | "check";
+  icon: "truck" | "shield" | "rotate" | "heart" | "check";
   label: string;
 }
 
@@ -40,17 +42,12 @@ export const TEFLOOK_DEFAULT_MARQUEE: string[] = [
   "PAIEMENT À LA LIVRAISON",
 ];
 
-export const TEFLOOK_DEFAULT_GUARANTEES: ProductGuaranteeItem[] = [
-  { icon: "truck", label: "Livraison Express 24–48h partout au Maroc" },
-  { icon: "shield", label: "Paiement en espèces à la livraison (COD)" },
-  { icon: "sparkles", label: "100% sans écran • Outils pour les 3–14 ans" },
-  { icon: "rotate", label: "Échange & support WhatsApp 7j/7" },
-];
+export const TEFLOOK_DEFAULT_GUARANTEES: ProductGuaranteeItem[] =
+  productTrustBadges.map(({ icon, fr }) => ({ icon, label: fr }));
 
 const VALID_GUARANTEE_ICONS = new Set<ProductGuaranteeItem["icon"]>([
   "truck",
   "shield",
-  "sparkles",
   "rotate",
   "heart",
   "check",
@@ -149,17 +146,15 @@ export function normalizeProductPageContent(raw: unknown): ProductPageContent {
       if (!g || typeof g !== "object") return null;
       const rec = g as Record<string, unknown>;
       const label = cleanStr(rec.label, 140);
-      if (!label) return null;
+      if (!label || /sans\s+[ée]cran|بدون\s+شاشة/iu.test(label)) return null;
       const iconRaw = String(rec.icon || "check") as ProductGuaranteeItem["icon"];
       return {
         icon: VALID_GUARANTEE_ICONS.has(iconRaw) ? iconRaw : "check",
-        label: /^100% sans écran • Matériaux sûrs 5\s*[-–]\s*15 ans$/i.test(label)
-          ? "100% sans écran • Outils pour les 3–14 ans"
-          : label,
+        label,
       };
     })
     .filter((g): g is ProductGuaranteeItem => Boolean(g))
-    .slice(0, 4);
+    .slice(0, productTrustBadges.length);
 
   return {
     packs: packs.slice(0, 6),

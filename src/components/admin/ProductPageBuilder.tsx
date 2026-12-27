@@ -64,7 +64,6 @@ const bodyLabels: Partial<Record<SectionType, string>> = {
   faq: "Une ligne par question · Question | Réponse",
   comparison: "Une ligne par rangée · Cellules séparées par |",
   benefits: "Un bénéfice par ligne",
-  trust: "Un gage par ligne",
   rich: "Contenu HTML",
 };
 
@@ -102,7 +101,7 @@ function Inspector({ section, locale, update }: {
           onChange={(event) => update({ title: { ...section.title, [locale]: event.target.value } })} />
       </Field>
     )}
-    {section.type !== "sticky" && (
+    {section.type !== "sticky" && section.type !== "trust" && (
       <Field label={(bodyLabels[section.type] || "Texte") + " " + locale.toUpperCase()}>
         <textarea className={inputClass} dir={section.type === "rich" ? "ltr" : locale === "ar" ? "rtl" : "ltr"}
           rows={4} maxLength={20000} value={section.body[locale]}
