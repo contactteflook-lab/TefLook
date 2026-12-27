@@ -106,6 +106,7 @@ export function cleanGuideBody(source: string) {
 
 export function guideReadingMinutes(source: string) {
   const text = guideBodyText(source).replace(/\s+/gu, " ").trim();
-  const charactersPerMinute = 100;
+  // 1,728 visible characters in the French screen-time guide set the pace at 13.89 s per 100 characters.
+  const charactersPerMinute = 1728 / 4;
   return Math.max(1, Math.ceil(Array.from(text).length / charactersPerMinute));
 }

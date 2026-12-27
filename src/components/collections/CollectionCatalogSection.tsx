@@ -2,8 +2,9 @@
 
 import { TEFLOOK_AGE_STAGES } from "@/lib/teflook-age-matrix";
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, ShoppingBag } from "lucide-react";
+import { ChevronRight, ShoppingBag } from "lucide-react";
 import { TEFLOOK_COLLECTION_CARDS } from "@/components/collections/CollectionCardsGrid";
 import { ProductCard } from "@/components/product/ProductCard";
 import {
@@ -36,27 +37,29 @@ import {
 } from "@/lib/teflook-categories";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
+import { canOptimizeStorefrontImage } from "@/lib/storefront-image";
 
 export interface CollectionCatalogSectionProps {
   category: ChildStoreCategory;
+  collectionSlug?: string;
   initialProducts?: ShopifyProduct[];
+  initialCategories?: AdminCategory[];
   onAddedToCart?: () => void;
   onNotice?: (message: string) => void;
-  useQueryLinks?: boolean;
-  productsOnly?: boolean;
 }
 
 export function CollectionCatalogSection({
   category,
+  collectionSlug,
   initialProducts,
+  initialCategories,
   onAddedToCart,
   onNotice,
-  useQueryLinks = false,
-  productsOnly = false,
 }: CollectionCatalogSectionProps) {
   const { locale: currentLocale, direction: currentDirection, t } = useTefLookLanguage();
   const [products, setProducts] = useState<ShopifyProduct[]>(initialProducts ?? []);
-  const [categories, setCategories] = useState<AdminCategory[]>(DEFAULT_PILLAR_CATEGORIES);
+  const [categories, setCategories] = useState<AdminCategory[]>(initialCategories ?? DEFAULT_PILLAR_CATEGORIES);
+  const [failedCover, setFailedCover] = useState("");
   const [isLoading, setIsLoading] = useState(!initialProducts);
   const [filterCategory, setFilterCategory] = useState(category);
   const [activeAge, setActiveAge] = useState<string>("all");
@@ -74,9 +77,7 @@ export function CollectionCatalogSection({
         ]);
         if (!isCancelled) {
           setProducts(fetchedProducts);
-          if (fetchedCategories.length > 0) {
-            setCategories(fetchedCategories);
-          }
+          setCategories(fetchedCategories);
         }
       } finally {
         if (!isCancelled) {
@@ -130,7 +131,7 @@ export function CollectionCatalogSection({
   const isAr = currentLocale === "ar";
 
   const categoryConfig = getChildStoreCategoryConfig(category);
-  const liveCategory = categories.find(
+  const liveCategory = categories.find((entry) => entry.slug === collectionSlug) ?? categories.find(
     (c) =>
       resolveChildStoreCategory(c.pillarKey || c.slug || c.name) === category
   );
@@ -164,12 +165,20 @@ export function CollectionCatalogSection({
     ? liveCategory?.nameAr || categoryConfig.titleAr
     : liveCategory?.name || categoryConfig.titleFr;
   const description = isAr
-    ? categoryConfig.descAr
+    ? liveCategory?.descriptionAr || categoryConfig.descAr
     : liveCategory?.description || categoryConfig.descFr;
+  const cover = liveCategory?.imageUrl;
+  const showCover = cover && failedCover !== cover;
 
-  function buildCollectionHref(cat: ChildStoreCategory, customSlug?: string): string {
-    const slug = customSlug || getCollectionSlug(cat);
-    return useQueryLinks ? `/collections?category=${slug}` : `/collections/${slug}`;
+  if (!liveCategory) {
+    return (
+      <section dir={currentDirection} className="store-shell space-y-3 py-12">
+        <h1 className="font-display text-2xl font-bold">{isAr ? "المجموعة غير متاحة" : "Collection indisponible"}</h1>
+        <Link href="/collections" className="font-semibold text-[#2E6F65] underline">
+          {isAr ? "جميع المجموعات" : "Toutes les collections"}
+        </Link>
+      </section>
+    );
   }
 
   const gridClassName =
@@ -177,139 +186,121 @@ export function CollectionCatalogSection({
 
   return (
     <div dir={currentDirection} className="w-full">
-      {!productsOnly && (
-        <nav
-          aria-label={isAr ? "مسار التنقل" : "Fil d'Ariane"}
-          className="border-b border-[#4B9393]/15 bg-white/70 py-2.5"
-        >
-          <div className="store-shell flex items-center gap-2 text-xs text-slate-500 truncate">
-            <Link href="/" className="hover:text-[#4B9393] transition-colors">
-              {isAr ? "الرئيسية" : "Accueil"}
-            </Link>
-            <ChevronRight
-              size={12}
-              className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
-            />
-            <Link href="/collections" className="hover:text-[#4B9393] transition-colors">
-              {isAr ? "المجموعات" : "Collections"}
-            </Link>
-            <ChevronRight
-              size={12}
-              className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
-            />
-            <span className="truncate font-semibold text-[#1A3C34]">{title}</span>
-          </div>
-        </nav>
-      )}
+      <nav
+        aria-label={isAr ? "مسار التنقل" : "Fil d'Ariane"}
+        className="border-b border-[#4B9393]/15 bg-white/70 py-2.5"
+      >
+        <div className="store-shell flex items-center gap-2 text-xs text-slate-500 truncate">
+          <Link href="/" className="hover:text-[#4B9393] transition-colors">
+            {isAr ? "الرئيسية" : "Accueil"}
+          </Link>
+          <ChevronRight
+            size={12}
+            className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
+          />
+          <Link href="/collections" className="hover:text-[#4B9393] transition-colors">
+            {isAr ? "المجموعات" : "Collections"}
+          </Link>
+          <ChevronRight
+            size={12}
+            className={cn("shrink-0 text-slate-400", isAr && "rotate-180")}
+          />
+          <span className="truncate font-semibold text-[#1A3C34]">{title}</span>
+        </div>
+      </nav>
 
       <section
         className="store-shell py-8 sm:py-12"
-        aria-label={productsOnly ? title : undefined}
+        aria-labelledby="collection-title"
       >
-        {!productsOnly && (
-          <>
-            {/* Back Link + Collection Header Card */}
-            <div className="mb-8">
-              <Link
-                href="/collections"
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#4B9393] hover:text-[#F67D56] transition-colors mb-5"
-              >
-                <ArrowLeft
-                  size={15}
-                  className={cn("shrink-0", isAr && "rotate-180")}
-                  aria-hidden="true"
-                />
-                <span>{isAr ? "جميع المجموعات" : "Toutes les collections"}</span>
-              </Link>
-
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 shadow-[0_2px_12px_-4px_rgba(26,60,52,0.05)]">
-                <div
-                  className="w-full h-8 rounded-full flex items-center justify-center mb-5"
-                  style={{ backgroundColor: dynamicTheme.stripBgStyle }}
-                  aria-hidden="true"
-                >
-                  <PillarIconGraphic
-                    iconName={liveCategory?.iconName || cardTheme.icon.displayName}
-                    iconUrl={liveCategory?.iconUrl}
-                    colorHex={liveCategory?.badgeColor || dynamicTheme.hex}
-                    className="size-[18px]"
-                  />
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                  <div>
-                    <h1
-                      className={cn(
-                        "font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1A3C34] leading-tight",
-                        isAr && "font-sans"
-                      )}
-                    >
-                      {title}
-                    </h1>
-                    <p
-                      className={cn(
-                        "mt-2 text-sm sm:text-base text-slate-500 max-w-2xl leading-relaxed",
-                        isAr && "font-sans leading-loose"
-                      )}
-                    >
-                      {description}
-                    </p>
-                  </div>
-
-                  <span className="self-start sm:self-auto shrink-0 inline-flex items-center rounded-full bg-[#4B9393]/10 px-3.5 py-1.5 text-xs font-bold text-[#4B9393] tabular-nums">
-                    {isLoading && categoryProducts.length === 0
-                      ? isAr
-                        ? "جاري التحميل..."
-                        : "Chargement..."
-                      : `${filteredProducts.length} ${
-                          filteredProducts.length > 1
-                            ? t("shop.products")
-                            : t("shop.product")
-                        }`}
-                  </span>
-                </div>
+        <div className="mb-8">
+          <div className="grid gap-5 rounded-2xl border border-[#4C8F8B]/25 bg-white p-5 sm:flex sm:items-center sm:p-6">
+            {showCover ? (
+              <div className="relative aspect-square w-32 shrink-0 overflow-hidden rounded-xl bg-[#FCFAF6] sm:w-40">
+                <Image src={cover} alt="" fill sizes="(min-width: 640px) 160px, 128px"
+                  unoptimized={!canOptimizeStorefrontImage(cover)} className="object-contain"
+                  onError={() => setFailedCover(cover)} />
               </div>
-            </div>
+            ) : <div
+              className="grid size-14 shrink-0 place-items-center rounded-xl"
+              style={{ backgroundColor: dynamicTheme.stripBgStyle }}
+              aria-hidden="true">
+              <PillarIconGraphic
+                iconName={liveCategory?.iconName || cardTheme.icon.displayName}
+                iconUrl={liveCategory?.iconUrl}
+                colorHex={liveCategory?.badgeColor || dynamicTheme.hex}
+                className="size-[18px]"
+              />
+            </div>}
 
-            {/* Collection Switcher Pills */}
-            <div
-              className="mb-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
-              aria-label={isAr ? "تبديل المجموعة" : "Changer de collection"}
-            >
-              {categories.map((col) => {
-                const resolvedCol =
-                  resolveChildStoreCategory(col.pillarKey || col.slug || col.name) ||
-                  "discipline";
-                const isCurrent = resolvedCol === category;
-                const colTitle = isAr && col.nameAr ? col.nameAr : col.name;
-                return (
-                  <Link
-                    key={col.id || col.slug}
-                    href={buildCollectionHref(resolvedCol, col.slug)}
-                    aria-current={isCurrent ? "page" : undefined}
-                    className={cn(
-                      "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border",
-                      isCurrent
-                        ? "bg-[#4B9393] text-white border-[#4B9393] shadow-xs"
-                        : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]"
-                    )}
-                  >
-                    {colTitle}
-                  </Link>
-                );
-              })}
+            <div className="flex min-w-0 flex-1 flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
+              <div>
+                <h1
+                  id="collection-title"
+                  className={cn(
+                    "font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1A3C34] leading-tight",
+                    isAr && "font-sans"
+                  )}
+                >
+                  {title}
+                </h1>
+                <p
+                  className={cn(
+                    "mt-2 text-sm sm:text-base text-slate-500 max-w-2xl leading-relaxed",
+                    isAr && "font-sans leading-loose"
+                  )}
+                >
+                  {description}
+                </p>
+              </div>
+
+              <span className="self-start sm:self-auto shrink-0 inline-flex items-center rounded-full bg-[#4B9393]/10 px-3.5 py-1.5 text-xs font-bold text-[#4B9393] tabular-nums">
+                {isLoading && categoryProducts.length === 0
+                  ? isAr
+                    ? "جاري التحميل..."
+                    : "Chargement..."
+                  : `${filteredProducts.length} ${
+                      filteredProducts.length > 1
+                        ? t("shop.products")
+                        : t("shop.product")
+                    }`}
+              </span>
             </div>
-          </>
-        )}
+          </div>
+        </div>
+
+        {/* Collection Switcher Pills */}
+        <div
+          className="mb-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
+          aria-label={isAr ? "تبديل المجموعة" : "Changer de collection"}
+        >
+          {categories.map((col) => {
+            const resolvedCol =
+              resolveChildStoreCategory(col.pillarKey || col.slug || col.name) ||
+              "discipline";
+            const isCurrent = col.id === liveCategory.id;
+            const colTitle = isAr && col.nameAr ? col.nameAr : col.name;
+            return (
+              <Link
+                key={col.id || col.slug}
+                href={`/collections/${col.slug || getCollectionSlug(resolvedCol)}`}
+                aria-current={isCurrent ? "page" : undefined}
+                className={cn(
+                  "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border",
+                  isCurrent
+                    ? "bg-[#4B9393] text-white border-[#4B9393] shadow-xs"
+                    : "bg-white text-[#1A3C34] border-slate-200/90 hover:border-[#4B9393] hover:text-[#4B9393]"
+                )}
+              >
+                {colTitle}
+              </Link>
+            );
+          })}
+        </div>
 
         {/* Age Bracket Filter Pills */}
         <div
-          className={cn(
-            "mb-3 flex items-center gap-2 pb-1",
-            productsOnly
-              ? "flex-wrap justify-center"
-              : "overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
-          )}
+          className="mb-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap"
           role="group"
           aria-label={isAr ? "تصفية حسب الفئة العمرية" : "Filtrer par tranche d'âge"}
         >

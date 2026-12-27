@@ -11,6 +11,7 @@ create table if not exists public.categories (
   name text not null,
   name_ar text,
   description text not null,
+  description_ar text,
   image_url text not null,
   item_count int default 0,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null

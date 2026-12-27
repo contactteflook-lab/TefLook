@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CollectionsPageView } from "@/components/collections/CollectionsPageView";
+import { getCachedPublicCategoriesData } from "@/lib/storefront-cache";
 import { STOREFRONT_SHARE_IMAGE } from "@/lib/storefront-seo";
 
 export const revalidate = 300;
@@ -17,6 +18,6 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title, description, images },
 };
 
-export default function CollectionsPage() {
-  return <CollectionsPageView />;
+export default async function CollectionsPage() {
+  return <CollectionsPageView initialCategories={await getCachedPublicCategoriesData()} />;
 }

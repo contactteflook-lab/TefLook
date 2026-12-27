@@ -77,7 +77,7 @@ export default function FinanceCenterPage() {
   }
 
   return (
-    <main lang={locale} dir={direction} className={styles.center}>
+    <div lang={locale} dir={direction} className={styles.center}>
       <header className={styles.hero}>
         <div>
           <h1>{t("Finance Center", "المركز المالي")}</h1>
@@ -88,8 +88,12 @@ export default function FinanceCenterPage() {
         </button>
       </header>
 
-      <section aria-label={t("Période", "الفترة")} className={styles.panel}>
-        <div className={styles.toolbar}>
+      <section aria-labelledby="finance-period" className={styles.panel}>
+        <div className={styles.periodHeading}>
+          <h2 id="finance-period">{t("Période", "الفترة")}</h2>
+          <p className={styles.subtle}>{formatDate(range.date_from)} {t("au", "إلى")} {formatDate(range.date_to)}</p>
+        </div>
+        <div className={styles.periodFilters}>
           <div role="group" aria-label={t("Filtres de date", "تصفية حسب التاريخ")} className={styles.controls}>
             {CENTER_PERIODS.map(([value, fr, arabic]) => (
               <button type="button" key={value} aria-pressed={period === value} className={styles.control}
@@ -97,7 +101,6 @@ export default function FinanceCenterPage() {
                 onClick={() => changePeriod(value)}>{t(fr, arabic)}</button>
             ))}
           </div>
-          <p className={styles.subtle}>{formatDate(range.date_from)} {t("au", "إلى")} {formatDate(range.date_to)}</p>
         </div>
         {period === "custom" && (
           <form className={styles.custom} onSubmit={applyCustom}>
@@ -111,7 +114,7 @@ export default function FinanceCenterPage() {
         )}
       </section>
 
-      <div className={styles.toolbar}>
+      <div className={styles.viewBar}>
         <nav className={styles.tabs} aria-label={t("Vues financières", "العروض المالية")}>
           <button type="button" aria-pressed={tab === "overview"} onClick={() => setTab("overview")}>{t("Aperçu", "نظرة عامة")}</button>
           <button type="button" aria-pressed={tab === "transactions"} onClick={() => setTab("transactions")}>{t("Transactions", "المعاملات")}</button>
@@ -151,7 +154,7 @@ export default function FinanceCenterPage() {
               <div key={label} className={styles.metric}>
                 <dt><Icon size={17} aria-hidden="true" /> {label}</dt>
                 <dd><bdi>{value}</bdi></dd>
-                <p>{detail}</p>
+                <dd className={styles.metricDetail}>{detail}</dd>
               </div>
             ))}
           </dl>
@@ -176,7 +179,7 @@ export default function FinanceCenterPage() {
           setNotice(message);
           setRevision((value) => value + 1);
         }} />}
-    </main>
+    </div>
   );
 }
 

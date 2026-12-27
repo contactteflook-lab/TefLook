@@ -193,7 +193,8 @@ async function fetchSortedCategories(
     .from("categories")
     .select("*")
     .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("slug", { ascending: true });
 
   if (!ordered.error) {
     return { rows: (ordered.data || []) as Record<string, unknown>[], error: null };
@@ -234,20 +235,18 @@ function buildSeedRowsForDefaults() {
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
   const adminRead = params.has("syncDefaults") || params.has("fresh");
+  let canSeed = false;
   if (adminRead) {
     const auth = await requireAdminApiAuth(req);
     if (!auth.authorized) return auth.response;
+    canSeed = auth.isSuperAdmin || auth.permissions.categories.edit;
   }
 
   try {
     const liveRead = [params.get("fresh"), params.get("syncDefaults")].some((value) => value === "true" || value === "1");
     if (!liveRead) {
       const cached = await getCachedPublicCategoriesData();
-      return NextResponse.json(cached, {
-        headers: adminRead ? NO_STORE_HEADERS : {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
-        },
-      });
+      return NextResponse.json(cached, { headers: NO_STORE_HEADERS });
     }
 
     const client = getCategoriesReadClient();
@@ -267,7 +266,7 @@ export async function GET(req: NextRequest) {
 
     if (rows.length === 0) {
       // Auto-seed the 6 official pillars if table is currently empty
-      if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      if (canSeed && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
         const seeded = await client
           .from("categories")
           .upsert(buildSeedRowsForDefaults(), { onConflict: "slug", ignoreDuplicates: true })
@@ -279,13 +278,12 @@ export async function GET(req: NextRequest) {
             { status: 503, headers: NO_STORE_HEADERS },
           );
         }
-        if (seeded.data.length > 0) {
-          revalidateStorefrontCategoryPaths();
-          const mappedSeeded = (seeded.data as Record<string, unknown>[])
-            .map((r) => mapDbRowToAdminCategory(r, countsMap))
-            .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
-          return NextResponse.json(mappedSeeded, { status: 200, headers: NO_STORE_HEADERS });
+        if (seeded.data.length > 0) revalidateStorefrontCategoryPaths();
+        const refreshed = await fetchSortedCategories(client);
+        if (refreshed.error) {
+          return NextResponse.json({ error: "Impossible de charger les collections." }, { status: 503, headers: NO_STORE_HEADERS });
         }
+        return NextResponse.json(refreshed.rows.map((row) => mapDbRowToAdminCategory(row, countsMap)), { headers: NO_STORE_HEADERS });
       }
 
       const defaults = DEFAULT_PILLAR_CATEGORIES.map((c) =>
@@ -295,7 +293,6 @@ export async function GET(req: NextRequest) {
     }
 
     const mapped = rows
-      .filter((r) => r.is_active !== false)
       .map((r) => mapDbRowToAdminCategory(r, countsMap))
       .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
 
@@ -349,24 +346,31 @@ async function handleUpsertCategory(req: NextRequest) {
       body = await req.json();
     }
 
-    // Support one-click sync/reset to the 6 official pillars from Admin UI
+    // Restore missing pillars while preserving existing edits and unpublished rows.
     if (!cover && body?.action === "sync_official_pillars") {
       const writeClient = getCategoriesWriteClient(req);
-      const { data, error } = await writeClient
-        .from("categories")
-        .upsert(buildSeedRowsForDefaults(), { onConflict: "slug" })
-        .select("*");
-
-      if (error) {
-        return NextResponse.json(
-          { error: `Erreur Supabase : ${error.message}` },
-          { status: 500 }
-        );
+      const initial = await fetchSortedCategories(writeClient);
+      if (initial.error) {
+        return NextResponse.json({ error: initial.error.message }, { status: 500 });
+      }
+      const existingKeys = new Set(initial.rows.map((row) => {
+        const key = String(row.pillar_key || row.slug);
+        return resolveChildStoreCategory(key) || key;
+      }));
+      const missing = buildSeedRowsForDefaults().filter((row) => !existingKeys.has(row.pillar_key));
+      if (missing.length > 0) {
+        const { error } = await writeClient.from("categories")
+          .upsert(missing, { onConflict: "slug", ignoreDuplicates: true });
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        revalidateStorefrontCategoryPaths();
       }
 
-      revalidateStorefrontCategoryPaths();
-      const countsMap = await computeProductCountsByPillar(writeClient);
-      const mapped = ((data || []) as Record<string, unknown>[])
+      const [{ rows, error }, countsMap] = await Promise.all([
+        fetchSortedCategories(writeClient),
+        computeProductCountsByPillar(writeClient),
+      ]);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      const mapped = rows
         .map((r) => mapDbRowToAdminCategory(r, countsMap))
         .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
       return NextResponse.json({ success: true, categories: mapped }, { headers: NO_STORE_HEADERS });
@@ -439,6 +443,7 @@ async function handleUpsertCategory(req: NextRequest) {
       name,
       ...(typeof body?.nameAr === "string" ? { name_ar: body.nameAr.trim() || null } : {}),
       description: String(body?.description || "").trim(),
+      ...(typeof body?.descriptionAr === "string" ? { description_ar: body.descriptionAr.trim() || null } : {}),
       icon_name: String(body?.iconName || "Target").trim(),
       icon_url: safeIconRes.url,
       badge_color: String(body?.badgeColor || "#4B9393").trim(),

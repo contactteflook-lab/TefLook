@@ -26,17 +26,17 @@ import {
 import {
   PILLAR_COLOR_PRESETS,
   PILLAR_ICON_OPTIONS,
-  PillarIconGraphic,
-  resolvePillarColorTheme,
 } from "@/lib/pillar-icons";
 import { compressImage } from "@/utils/compressImage";
 import { COLLECTION_COVER_ACCEPT, compressCollectionCover } from "@/lib/compress-image";
 import { cn } from "@/lib/utils";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { AdminReadOnlyBanner } from "@/components/admin/AdminReadOnlyBanner";
-import { useResetConfirm } from "@/components/admin/ResetConfirmBanner";
+import { CollectionCardContent, collectionCardClassName } from "@/components/collections/CollectionCardContent";
+import { useTefLookLanguage } from "@/lib/teflook-language";
 import {
   ArabicFieldInput,
+  ArabicFieldTextarea,
   useArabicKeyboard,
 } from "@/components/admin/ArabicVirtualKeyboard";
 
@@ -53,7 +53,9 @@ function slugifyText(value: string): string {
 export default function AdminCategoriesPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
-  const { requestReset } = useResetConfirm();
+  const { locale, direction, setLocale } = useTefLookLanguage();
+  const ar = locale === "ar";
+  const t = (fr: string, arabic: string) => ar ? arabic : fr;
   const arabicKbd = useArabicKeyboard();
   const canEditCategories = isSuperAdmin || permissions.categories.edit;
   const canDeleteCategories = isSuperAdmin || permissions.categories.delete;
@@ -64,8 +66,10 @@ export default function AdminCategoriesPage() {
   const [isSyncingDefaults, setIsSyncingDefaults] = useState(false);
   const [isUploadingIcon, setIsUploadingIcon] = useState(false);
   const [isPreparingCover, setIsPreparingCover] = useState(false);
-  const [coverFile, setCoverFile] = useState<Blob | null>(null);
-  const [coverPreview, setCoverPreview] = useState("");
+  const [pendingCover, setPendingCover] = useState<{ file: Blob; url: string } | null>(null);
+  const coverFile = pendingCover?.file;
+  const coverPreview = pendingCover?.url;
+  const [previewLocale, setPreviewLocale] = useState(locale);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<AdminCategory | null>(null);
@@ -83,12 +87,14 @@ export default function AdminCategoriesPage() {
     nameAr: "",
     slug: "",
     description: "",
+    descriptionAr: "",
     iconName: "Target",
     iconUrl: "",
     badgeColor: "#4B9393",
     imageUrl: "",
     itemCount: 4,
     sortOrder: 1,
+    isActive: true,
   });
 
   const showToast = useCallback(
@@ -101,46 +107,43 @@ export default function AdminCategoriesPage() {
     []
   );
 
-  const persistAndBroadcast = useCallback((next: AdminCategory[]) => {
-    setCategories(next);
+  function publishChanges(next: AdminCategory[]) {
+    setCategories([...next].sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99)));
     try {
-      localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event("teflook:categories-updated"));
+      localStorage.removeItem(CATEGORIES_STORAGE_KEY);
     } catch {}
-  }, []);
-
-  const loadCategories = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const response = await adminFetch("/api/categories?fresh=true", { cache: "no-store" });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        showToast(body?.error || "Impossible de charger les collections.", "error");
-        return;
-      }
-      const latest: AdminCategory[] = await response.json();
-      persistAndBroadcast(latest);
-    } catch {
-      showToast("Impossible de charger les collections.", "error");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [persistAndBroadcast, showToast]);
+    window.dispatchEvent(new Event("teflook:categories-updated"));
+    router.refresh();
+  }
 
   useEffect(() => {
-    void loadCategories();
-  }, [loadCategories]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    void adminFetch("/api/categories?fresh=true", { cache: "no-store", signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok || !Array.isArray(data)) {
+          throw new Error(data?.error || "Impossible de charger les collections.");
+        }
+        if (!signal.aborted) setCategories(data);
+      })
+      .catch((error) => {
+        if (!signal.aborted) {
+          showToast(error instanceof Error ? error.message : "Impossible de charger les collections.", "error");
+        }
+      })
+      .finally(() => {
+        if (!signal.aborted) setIsLoading(false);
+      });
+    return () => controller.abort();
+  }, [showToast]);
 
   useEffect(() => {
-    if (!coverFile) return;
-    const url = URL.createObjectURL(coverFile);
-    setCoverPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [coverFile]);
+    if (coverPreview) return () => URL.revokeObjectURL(coverPreview);
+  }, [coverPreview]);
 
   function clearPendingCover() {
-    setCoverFile(null);
-    setCoverPreview("");
+    setPendingCover(null);
   }
 
   function closeModal() {
@@ -154,17 +157,20 @@ export default function AdminCategoriesPage() {
     setEditingCategory(null);
     setModalError(null);
     setIconMode("preset");
+    setPreviewLocale(locale);
     setFormData({
       name: "",
       nameAr: "",
       slug: "",
       description: "",
+      descriptionAr: "",
       iconName: "Target",
       iconUrl: "",
       badgeColor: "#4B9393",
       imageUrl: "",
       itemCount: 0,
-      sortOrder: categories.length + 1,
+      sortOrder: Math.max(0, ...categories.map((cat) => cat.sortOrder ?? 0)) + 1,
+      isActive: true,
     });
     setModalOpen(true);
   }
@@ -172,6 +178,7 @@ export default function AdminCategoriesPage() {
   function openEditModal(cat: AdminCategory) {
     clearPendingCover();
     setEditingCategory(cat);
+    setPreviewLocale(locale);
     setModalError(null);
     const hasCustomIcon = Boolean(cat.iconUrl && cat.iconUrl.trim().length > 0);
     setIconMode(hasCustomIcon ? "custom" : "preset");
@@ -180,12 +187,14 @@ export default function AdminCategoriesPage() {
       nameAr: cat.nameAr || "",
       slug: cat.slug || "",
       description: cat.description || "",
+      descriptionAr: cat.descriptionAr || "",
       iconName: cat.iconName || "Target",
       iconUrl: cat.iconUrl || "",
       badgeColor: cat.badgeColor || "#4B9393",
       imageUrl: cat.imageUrl || "",
       itemCount: cat.itemCount || 0,
       sortOrder: cat.sortOrder || 1,
+      isActive: cat.isActive !== false,
     });
     setModalOpen(true);
   }
@@ -198,7 +207,8 @@ export default function AdminCategoriesPage() {
     setIsPreparingCover(true);
     setModalError(null);
     try {
-      setCoverFile(await compressCollectionCover(file));
+      const compressed = await compressCollectionCover(file);
+      setPendingCover({ file: compressed, url: URL.createObjectURL(compressed) });
       setFormData((previous) => ({ ...previous, imageUrl: "" }));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Impossible de préparer l’image de couverture.";
@@ -274,12 +284,16 @@ export default function AdminCategoriesPage() {
       nameAr: formData.nameAr.trim(),
       slug: cleanSlug,
       description: formData.description.trim(),
+      ...(formData.descriptionAr.trim() !== (editingCategory?.descriptionAr ?? "").trim()
+        ? { descriptionAr: formData.descriptionAr.trim() }
+        : {}),
       iconName: formData.iconName || "Target",
       iconUrl: iconMode === "custom" ? formData.iconUrl.trim() : "",
       badgeColor: formData.badgeColor || "#4B9393",
       ...(!coverFile && coverUrlChanged ? { imageUrl: parsedCoverUrl ?? "" } : {}),
       itemCount: formData.itemCount,
       sortOrder: formData.sortOrder,
+      isActive: formData.isActive,
     };
 
     try {
@@ -313,16 +327,14 @@ export default function AdminCategoriesPage() {
           )
         : [...categories, savedCat];
 
-      persistAndBroadcast(next);
+      publishChanges(next);
       clearPendingCover();
       setModalOpen(false);
       showToast(
         editingCategory
-          ? `Pilier « ${savedCat.name} » mis à jour sur le site.`
-          : `Nouveau pilier « ${savedCat.name} » ajouté.`
+          ? t(`Collection « ${savedCat.name} » enregistrée.`, `تم حفظ مجموعة «${savedCat.name}».`)
+          : t(`Collection « ${savedCat.name} » ajoutée.`, `تمت إضافة مجموعة «${savedCat.name}».`)
       );
-      await loadCategories();
-      router.refresh();
     } catch (err) {
       const msg =
         err instanceof Error
@@ -336,7 +348,7 @@ export default function AdminCategoriesPage() {
   }
 
   async function handleDelete(cat: AdminCategory) {
-    if (!window.confirm(`Supprimer le pilier « ${cat.name} » ?`)) return;
+    if (!window.confirm(t(`Supprimer le pilier « ${cat.name} » ?`, `هل تريد حذف مجموعة «${cat.nameAr || cat.name}»؟`))) return;
 
     try {
       const res = await adminFetch(
@@ -350,96 +362,86 @@ export default function AdminCategoriesPage() {
       }
 
       const next = categories.filter((c) => c.id !== cat.id && c.slug !== cat.slug);
-      persistAndBroadcast(next);
-      showToast(`Pilier « ${cat.name} » supprimé.`);
-      router.refresh();
+      publishChanges(next);
+      showToast(t(`Pilier « ${cat.name} » supprimé.`, `تم حذف مجموعة «${cat.nameAr || cat.name}».`));
     } catch {
       showToast("Erreur réseau lors de la suppression.", "error");
     }
   }
 
-  function handleSyncOfficialPillars() {
-    requestReset({
-      message:
-        "Voulez-vous vraiment restaurer les 6 piliers TefLook par défaut ?",
-      confirmLabel: "Oui, réinitialiser",
-      successMessage: "Paramètres réinitialisés par défaut",
-      onConfirm: async () => {
-        setIsSyncingDefaults(true);
-        try {
-          const res = await adminFetch("/api/categories", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "sync_official_pillars" }),
-          });
-          const json = await res.json().catch(() => ({}));
-          if (!res.ok || json?.error) {
-            throw new Error(
-              json?.error || "Impossible de synchroniser les piliers."
-            );
-          }
-
-          if (Array.isArray(json?.categories)) {
-            persistAndBroadcast(json.categories);
-          } else {
-            await loadCategories();
-          }
-          router.refresh();
-        } finally {
-          setIsSyncingDefaults(false);
-        }
-      },
-    });
+  async function handleSyncOfficialPillars() {
+    setIsSyncingDefaults(true);
+    try {
+      const res = await adminFetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync_official_pillars" }),
+      });
+      const result = await res.json();
+      if (!res.ok || !Array.isArray(result.categories)) {
+        throw new Error(result.error || t("Synchronisation impossible.", "تعذّرت المزامنة."));
+      }
+      publishChanges(result.categories);
+      showToast(t("Piliers officiels synchronisés.", "تمت مزامنة المجموعات الرسمية."));
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : t("Synchronisation impossible.", "تعذّرت المزامنة."), "error");
+    } finally {
+      setIsSyncingDefaults(false);
+    }
   }
 
-  const previewTheme = resolvePillarColorTheme(formData.badgeColor);
   const parsedCoverUrl = parseCategoryCoverUrl(formData.imageUrl);
   const coverUrlChanged = formData.imageUrl.trim() !== (editingCategory?.imageUrl ?? "").trim();
   const coverUrlInvalid = coverUrlChanged && Boolean(formData.imageUrl.trim()) && !parsedCoverUrl;
-  const coverSrc = coverPreview || parsedCoverUrl;
+  const coverSrc = coverPreview || (coverUrlChanged ? parsedCoverUrl : formData.imageUrl) || "";
   const modalBusy = isSaving || isPreparingCover || isUploadingIcon;
 
   return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+    <div lang={locale} dir={direction} className="space-y-5 md:space-y-7">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#4C8F8B]/30 border-s-4 border-s-[#E7B84B] bg-card p-4 sm:p-6">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground">
-            Catégories ({categories.length})
+            {t("Collections et piliers", "المجموعات والمحاور")}
           </h1>
         </div>
 
-        {canEditCategories && (
-          <div className="admin-page-actions flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" lang={ar ? "fr" : "ar"} onClick={() => setLocale(ar ? "fr" : "ar")}>
+            {ar ? "Français" : "العربية"}
+          </Button>
+          {canEditCategories && <>
             <Button
               type="button"
               variant="outline"
               onClick={handleSyncOfficialPillars}
-              disabled={isSyncingDefaults}
+              disabled={isLoading || isSyncingDefaults}
               className="gap-2 rounded-xl text-xs font-bold cursor-pointer"
             >
               <RefreshCw
                 size={14}
                 className={isSyncingDefaults ? "animate-spin" : ""}
               />
-              Synchroniser piliers
+              {t("Compléter les piliers", "إكمال المجموعات الرسمية")}
             </Button>
             <Button
               type="button"
               onClick={openCreateModal}
+              disabled={isLoading || isSyncingDefaults}
               className="gap-2 rounded-xl bg-brand-teal text-white hover:bg-brand-teal/90 text-xs sm:text-sm font-bold shadow-md shadow-brand-teal/20 cursor-pointer"
             >
               <Plus size={16} />
-              Ajouter un pilier
+              {t("Ajouter un pilier", "إضافة مجموعة")}
             </Button>
-          </div>
-        )}
+          </>}
+        </div>
       </div>
 
       {!canEditCategories && <AdminReadOnlyBanner />}
 
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold shadow-xl border ${
+          role={toast.type === "error" ? "alert" : "status"}
+          className={`fixed bottom-5 end-5 z-50 flex items-center gap-2.5 rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold shadow-xl border ${
             toast.type === "error"
               ? "bg-red-50 text-red-700 border-red-200"
               : "bg-emerald-50 text-emerald-800 border-emerald-200"
@@ -453,53 +455,49 @@ export default function AdminCategoriesPage() {
       {isLoading && categories.length === 0 ? (
         <div className="py-12 flex items-center justify-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle size={18} className="animate-spin text-brand-teal" />
-          Chargement des piliers…
+          {t("Chargement des piliers…", "جارٍ تحميل المجموعات…")}
         </div>
+      ) : categories.length === 0 ? (
+        <p className="rounded-xl border border-border bg-card p-5 text-muted-foreground">
+          {t("Aucune collection à afficher.", "لا توجد مجموعات لعرضها.")}
+        </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
           {categories.map((cat) => {
-            const theme = resolvePillarColorTheme(cat.badgeColor);
+            const published = cat.isActive !== false;
             return (
-              <div
-                key={cat.id || cat.slug}
-                className="group rounded-2xl border border-border bg-white overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-              >
-                <div className="space-y-3.5 p-3.5 md:p-5">
-                  {/* Pastel Pill Strip mirroring teflook.com CollectionCardsGrid */}
-                  <div
-                    className="w-full h-8 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.01]"
-                    style={{ backgroundColor: theme.stripBgStyle }}
-                  >
-                    <PillarIconGraphic
-                      iconName={cat.iconName}
-                      iconUrl={cat.iconUrl}
-                      colorHex={cat.badgeColor}
-                      className="size-[18px]"
-                    />
+              <article key={cat.id || cat.slug} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 text-xs font-semibold">
+                  <span className={published ? "rounded-full bg-[#4C8F8B]/15 px-2.5 py-1 text-foreground" : "rounded-full bg-[#E7B84B]/25 px-2.5 py-1 text-foreground"}>
+                    {published ? t("Publié", "منشور") : t("Masqué", "مخفي")}
+                  </span>
+                  <span>{t("Ordre", "الترتيب")} {cat.sortOrder ?? 99}</span>
+                </div>
+                <div className="flex flex-1 flex-col gap-3 p-4">
+                  <div className={cn(collectionCardClassName(), "grow justify-start p-3 sm:p-4")}>
+                    <CollectionCardContent category={cat} isAr={ar} />
                   </div>
-
-                  <div className="text-center px-1">
-                    <h3 className="font-display text-base font-bold text-[#1A3C34] leading-snug mt-0.5">
-                      {cat.name}
-                    </h3>
-                    <p className="text-[11px] font-mono text-muted-foreground mt-1 truncate">
-                      /collections/{cat.slug}
-                    </p>
-                  </div>
+                  <p className="line-clamp-2 min-h-8 text-sm text-muted-foreground" dir="auto">
+                    {(ar ? cat.descriptionAr : cat.description) || t("Aucune description personnalisée", "لا يوجد وصف مخصص")}
+                  </p>
+                  <p className="truncate text-xs font-mono text-muted-foreground" dir="ltr">
+                    /collections/{cat.slug}
+                  </p>
                 </div>
 
-                <div className="border-t border-border/60 bg-[#F9F8F6] px-5 py-3 flex items-center justify-between text-xs">
+                <div className="border-t border-border/60 bg-muted px-4 py-3 flex items-center justify-between gap-2 text-xs">
                   <span className="text-muted-foreground font-medium">
-                    {cat.itemCount || 0} produit{(cat.itemCount || 0) > 1 ? "s" : ""} assigné
-                    {(cat.itemCount || 0) > 1 ? "s" : ""}
+                    {cat.itemCount || 0} {t("produits associés", "منتجات مرتبطة")}
                   </span>
                   <div className="flex items-center gap-1.5">
                     {canEditCategories && (
                       <button
                         type="button"
                         onClick={() => openEditModal(cat)}
+                        disabled={isSyncingDefaults}
                         className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-brand-teal hover:bg-brand-mist/50 transition-colors cursor-pointer"
-                        title="Modifier"
+                        title={t("Modifier", "تعديل")}
+                        aria-label={t("Modifier", "تعديل")}
                       >
                         <Edit2 size={14} />
                       </button>
@@ -508,15 +506,17 @@ export default function AdminCategoriesPage() {
                       <button
                         type="button"
                         onClick={() => handleDelete(cat)}
+                        disabled={isSyncingDefaults}
                         className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                        title="Supprimer"
+                        title={t("Supprimer", "حذف")}
+                        aria-label={t("Supprimer", "حذف")}
                       >
                         <Trash2 size={14} />
                       </button>
                     )}
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -534,16 +534,16 @@ export default function AdminCategoriesPage() {
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={closeModal}
           />
-          <div className="relative z-10 w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div role="dialog" aria-modal="true" aria-labelledby="pillar-dialog-title" className="relative z-10 w-full max-w-5xl max-h-[92dvh] flex flex-col rounded-2xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-border px-5 py-4 bg-[#F9F8F6] shrink-0">
-              <h3 className="font-display text-lg font-bold text-foreground">
-                {editingCategory ? "Modifier la catégorie" : "Ajouter un pilier"}
-              </h3>
+              <h2 id="pillar-dialog-title" className="font-display text-lg font-bold text-foreground">
+                {editingCategory ? t("Modifier la collection", "تعديل المجموعة") : t("Ajouter un pilier", "إضافة مجموعة")}
+              </h2>
               <button
                 type="button"
                 onClick={closeModal}
                 disabled={modalBusy}
-                aria-label="Fermer"
+                aria-label={t("Fermer", "إغلاق")}
                 className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
               >
                 <X size={18} />
@@ -561,282 +561,304 @@ export default function AdminCategoriesPage() {
               onSubmit={handleSave}
               className="p-5 space-y-4 text-xs overflow-y-auto flex-1"
             >
-              {/* Live Storefront Card Preview */}
-              <div className="rounded-xl border border-slate-200/80 bg-[#F7FAFA] p-3.5">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2 text-center">
-                  Aperçu sur teflook.com
-                </span>
-                <div className="mx-auto max-w-[260px] rounded-2xl bg-white border border-slate-200/80 p-5 flex flex-col items-center text-center shadow-xs">
-                  {coverSrc ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- Includes local blob previews.
-                    <img src={coverSrc} alt="Couverture de la collection" decoding="async" referrerPolicy="no-referrer" className="mb-3 aspect-square w-full rounded-lg object-contain" />
-                  ) : (
-                    <div
-                      className="w-full h-7 rounded-full flex items-center justify-center mb-3"
-                      style={{ backgroundColor: previewTheme.stripBgStyle }}
-                    >
-                      <PillarIconGraphic
-                        iconName={formData.iconName}
-                        iconUrl={iconMode === "custom" ? formData.iconUrl : ""}
-                        colorHex={formData.badgeColor}
-                        className="size-4"
-                      />
+              <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)]">
+                <aside className="min-w-0 space-y-4 rounded-xl bg-[#4C8F8B]/10 p-4 lg:self-start">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold">{t("Aperçu boutique", "معاينة المتجر")}</h3>
+                    <div role="group" aria-label={t("Langue de l’aperçu", "لغة المعاينة")} className="flex gap-1">
+                      {(["fr", "ar"] as const).map((language) => (
+                        <Button key={language} type="button" size="sm" variant="outline"
+                          aria-pressed={previewLocale === language} onClick={() => setPreviewLocale(language)}
+                          className="aria-pressed:border-[#2E6F65] aria-pressed:bg-[#2E6F65] aria-pressed:text-white">
+                          {language.toUpperCase()}
+                        </Button>
+                      ))}
                     </div>
-                  )}
-                  <span className="font-display text-sm font-bold text-[#1A3C34] leading-snug mt-0.5">
-                    {formData.name.trim() || "Nom du pilier"}
-                  </span>
-                </div>
-              </div>
-
-              <fieldset disabled={modalBusy} className="space-y-2">
-                <legend className="font-bold text-foreground">Image de couverture</legend>
-                <input
-                  ref={coverFileInputRef}
-                  type="file"
-                  accept={COLLECTION_COVER_ACCEPT}
-                  onChange={handleCoverUpload}
-                  className="hidden"
-                />
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" onClick={() => coverFileInputRef.current?.click()} className="gap-2">
-                    {isPreparingCover ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
-                    {isPreparingCover ? "Optimisation de l’image…" : coverSrc ? "Remplacer l’image" : "Téléverser une image"}
-                  </Button>
-                  {(coverFile || formData.imageUrl) && (
-                    <Button type="button" variant="outline" onClick={() => {
-                      clearPendingCover();
-                      setFormData((previous) => ({ ...previous, imageUrl: "" }));
-                      setModalError(null);
-                    }} className="gap-2">
-                      <Trash2 size={15} /> Retirer l’image
-                    </Button>
-                  )}
-                </div>
-                <p className="text-muted-foreground">JPG, PNG ou WebP, 10 Mo maximum. L’image est envoyée à l’enregistrement.</p>
-                <label htmlFor="collection-cover-url" className="block pt-1 font-bold text-foreground">
-                  URL d'une image existante
-                </label>
-                <input
-                  id="collection-cover-url"
-                  type="text"
-                  inputMode="url"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="https://..."
-                  value={formData.imageUrl}
-                  aria-invalid={coverUrlInvalid}
-                  aria-describedby={coverUrlInvalid ? "collection-cover-url-error" : undefined}
-                  onChange={(event) => {
-                    clearPendingCover();
-                    setFormData((previous) => ({ ...previous, imageUrl: event.target.value }));
-                    setModalError(null);
-                  }}
-                  className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-brand-teal aria-invalid:border-red-400"
-                />
-                {coverUrlInvalid && (
-                  <p id="collection-cover-url-error" className="text-red-700">{CATEGORY_COVER_URL_ERROR}</p>
-                )}
-              </fieldset>
-
-              <div>
-                <label htmlFor="collection-title-fr" className="block font-bold text-foreground mb-1">
-                  Titre de la collection (FR) *
-                </label>
-                <input
-                  id="collection-title-fr"
-                  type="text"
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Ex: Discipline & gestion de soi"
-                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="collection-title-ar" className="block font-bold text-foreground mb-1">
-                  Titre de la collection (AR)
-                </label>
-                <ArabicFieldInput
-                  id="collection-title-ar"
-                  value={formData.nameAr}
-                  onChange={(nextVal) =>
-                    setFormData({ ...formData, nameAr: nextVal })
-                  }
-                  placeholder="مثال: الانضباط وإدارة الذات"
-                  className="w-full h-10 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-foreground mb-1">
-                  Identifiant d&apos;URL (Slug)
-                </label>
-                <input
-                  type="text"
-                  value={formData.slug}
-                  onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                  placeholder="discipline-gestion-de-soi"
-                  className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal font-mono"
-                />
-              </div>
-
-              {/* Pastel Pill Theme Color Selector */}
-              <div>
-                <label className="block font-bold text-foreground mb-1.5">
-                  Couleur de la pastille
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  {PILLAR_COLOR_PRESETS.map((preset) => {
-                    const active =
-                      formData.badgeColor.toUpperCase() === preset.hex.toUpperCase();
-                    return (
-                      <button
-                        key={preset.hex}
-                        type="button"
-                        onClick={() =>
-                          setFormData((prev) => ({ ...prev, badgeColor: preset.hex }))
-                        }
-                        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                          active
-                            ? "border-[#1A3C34] bg-[#F4F9F9] text-[#1A3C34] ring-1 ring-[#1A3C34]/20"
-                            : "border-border bg-background text-muted-foreground hover:border-slate-300"
-                        }`}
-                      >
-                        <span
-                          className="size-3.5 rounded-full border border-black/10"
-                          style={{ backgroundColor: preset.hex }}
-                        />
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Icône / Illustration Picker */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="font-bold text-foreground">
-                    Icône / Illustration
-                  </label>
-                  <div className="inline-flex rounded-lg border border-border bg-background p-0.5 text-[11px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setIconMode("preset")}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                        iconMode === "preset"
-                          ? "bg-brand-teal text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <Sparkles size={12} />
-                      Icône pilier
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIconMode("custom")}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                        iconMode === "custom"
-                          ? "bg-brand-teal text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <Upload size={12} />
-                      Image / SVG perso
-                    </button>
                   </div>
-                </div>
-
-                {iconMode === "preset" ? (
-                  <div className="grid grid-cols-5 md:grid-cols-7 gap-2">
-                    {PILLAR_ICON_OPTIONS.map(({ name, label, Icon }) => {
-                      const selected = formData.iconName === name;
-                      return (
-                        <button
-                          key={name}
-                          type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              iconName: name,
-                              iconUrl: "",
-                            }))
-                          }
-                          title={label}
-                          className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border transition-all cursor-pointer ${
-                            selected
-                              ? "border-brand-teal bg-brand-teal/10 text-brand-teal ring-1 ring-brand-teal/30"
-                              : "border-border bg-background text-muted-foreground hover:border-brand-teal/50"
-                          }`}
-                        >
-                          <Icon size={17} />
-                          <span className="text-[9px] font-medium truncate max-w-full">
-                            {label}
-                          </span>
-                        </button>
-                      );
-                    })}
+                  <div dir={previewLocale === "ar" ? "rtl" : "ltr"} lang={previewLocale} className={cn(collectionCardClassName(), "mx-auto max-w-72 p-4")}>
+                    <CollectionCardContent category={{ ...formData, name: formData.name.trim() || "Nom du pilier",
+                      nameAr: formData.nameAr.trim() || (!formData.name.trim() ? "اسم المجموعة" : ""),
+                      imageUrl: coverSrc, iconUrl: iconMode === "custom" ? formData.iconUrl : "" }} isAr={previewLocale === "ar"} />
                   </div>
-                ) : (
-                  <div className="space-y-2">
+                  <fieldset disabled={modalBusy} className="min-w-0 space-y-2">
+                    <legend className="font-bold text-foreground">{t("Image de couverture", "صورة الغلاف")}</legend>
                     <input
-                      ref={iconFileInputRef}
+                      ref={coverFileInputRef}
                       type="file"
-                      accept="image/*,.svg"
-                      onChange={handleCustomIconUpload}
-                      disabled={isUploadingIcon}
+                      accept={COLLECTION_COVER_ACCEPT}
+                      onChange={handleCoverUpload}
                       className="hidden"
                     />
-                    <button
-                      type="button"
-                      onClick={() => iconFileInputRef.current?.click()}
-                      disabled={isUploadingIcon}
-                      className="w-full border-2 border-dashed border-border hover:border-brand-teal rounded-xl p-3 text-center cursor-pointer transition-colors bg-background"
-                    >
-                      {isUploadingIcon ? (
-                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-teal">
-                          <LoaderCircle size={15} className="animate-spin" />
-                          Optimisation et envoi de l&apos;icône...
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
-                          <Upload size={15} className="text-brand-teal" />
-                          Téléverser un SVG, PNG ou WebP personnalisé
-                        </span>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" onClick={() => coverFileInputRef.current?.click()} className="gap-2">
+                        {isPreparingCover ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
+                        {isPreparingCover ? t("Optimisation de l’image…", "جارٍ تحسين الصورة…") : coverSrc ? t("Remplacer l’image", "استبدال الصورة") : t("Téléverser une image", "رفع صورة")}
+                      </Button>
+                      {(coverFile || formData.imageUrl) && (
+                        <Button type="button" variant="outline" onClick={() => {
+                          clearPendingCover();
+                          setFormData((previous) => ({ ...previous, imageUrl: "" }));
+                          setModalError(null);
+                        }} className="gap-2">
+                          <Trash2 size={15} /> {t("Retirer l’image", "إزالة الصورة")}
+                        </Button>
                       )}
-                    </button>
+                    </div>
+                    <p className="text-muted-foreground">{t("JPG, PNG ou WebP, 10 Mo maximum. L’image est envoyée à l’enregistrement.", "JPG أو PNG أو WebP بحجم أقصاه 10 ميغابايت. تُرفع الصورة عند الحفظ.")}</p>
+                    <label htmlFor="collection-cover-url" className="block pt-1 font-bold text-foreground">
+                      {t("URL d’une image existante", "رابط صورة موجودة")}
+                    </label>
+                    <input
+                      id="collection-cover-url"
+                      type="text"
+                      inputMode="url" dir="ltr"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="https://..."
+                      value={formData.imageUrl}
+                      aria-invalid={coverUrlInvalid}
+                      aria-describedby={coverUrlInvalid ? "collection-cover-url-error" : undefined}
+                      onChange={(event) => {
+                        clearPendingCover();
+                        setFormData((previous) => ({ ...previous, imageUrl: event.target.value }));
+                        setModalError(null);
+                      }}
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-brand-teal aria-invalid:border-red-400"
+                    />
+                    {coverUrlInvalid && (
+                      <p id="collection-cover-url-error" className="text-red-700">{CATEGORY_COVER_URL_ERROR}</p>
+                    )}
+                  </fieldset>
+                </aside>
+                <div className="min-w-0 space-y-4">
 
-                    <div className="flex items-center gap-2">
-                      <LinkIcon size={14} className="text-muted-foreground shrink-0" />
-                      <input
-                        type="url"
-                        value={formData.iconUrl}
-                        onChange={(e) =>
-                          setFormData({ ...formData, iconUrl: e.target.value })
-                        }
-                        placeholder="https://... (URL de l’icône personnalisée)"
-                        className="flex-1 h-9 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal"
-                      />
+
+                  <div>
+                    <label htmlFor="collection-title-fr" className="block font-bold text-foreground mb-1">
+                      {t("Titre de la collection (FR) *", "عنوان المجموعة بالفرنسية *")}
+                    </label>
+                    <input
+                      id="collection-title-fr" lang="fr" dir="ltr"
+                      type="text"
+                      required
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="Ex: Discipline & gestion de soi"
+                      className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="collection-title-ar" className="block font-bold text-foreground mb-1">
+                      {t("Titre de la collection (AR)", "عنوان المجموعة بالعربية")}
+                    </label>
+                    <ArabicFieldInput
+                      id="collection-title-ar"
+                      value={formData.nameAr}
+                      onChange={(nextVal) =>
+                        setFormData({ ...formData, nameAr: nextVal })
+                      }
+                      placeholder="مثال: الانضباط وإدارة الذات"
+                      className="w-full h-10 rounded-xl border border-border bg-background text-sm outline-none focus:border-brand-teal"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-foreground mb-1">
+                      {t("Identifiant d'URL (Slug)", "معرّف الرابط")}
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.slug}
+                      onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                      placeholder="discipline-gestion-de-soi"
+                      className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal font-mono"
+                    />
+                  </div>
+
+                  {/* Pastel Pill Theme Color Selector */}
+                  <div>
+                    <label className="block font-bold text-foreground mb-1.5">
+                      {t("Couleur de la pastille", "لون الشارة")}
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {PILLAR_COLOR_PRESETS.map((preset) => {
+                        const active =
+                          formData.badgeColor.toUpperCase() === preset.hex.toUpperCase();
+                        return (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({ ...prev, badgeColor: preset.hex }))
+                            }
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                              active
+                                ? "border-[#1A3C34] bg-[#F4F9F9] text-[#1A3C34] ring-1 ring-[#1A3C34]/20"
+                                : "border-border bg-background text-muted-foreground hover:border-slate-300"
+                            }`}
+                          >
+                            <span
+                              className="size-3.5 rounded-full border border-black/10"
+                              style={{ backgroundColor: preset.hex }}
+                            />
+                            {preset.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                )}
-              </div>
 
-              <div>
-                <label className="block font-bold text-foreground mb-1">
-                  Description de la collection (optionnel)
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.description}
-                  onChange={(e) =>
-                    setFormData({ ...formData, description: e.target.value })
-                  }
-                  placeholder="Courte description affichée en haut de la page collection..."
-                  className="w-full p-2.5 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-none"
-                />
+                  {/* {t("Icône / Illustration", "الأيقونة أو الرسم")} Picker */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-bold text-foreground">
+                        Icône / Illustration
+                      </label>
+                      <div className="inline-flex rounded-lg border border-border bg-background p-0.5 text-[11px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setIconMode("preset")}
+                          className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                            iconMode === "preset"
+                              ? "bg-brand-teal text-white shadow-xs"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Sparkles size={12} />
+                          {t("Icône pilier", "أيقونة جاهزة")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIconMode("custom")}
+                          className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                            iconMode === "custom"
+                              ? "bg-brand-teal text-white shadow-xs"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Upload size={12} />
+                          {t("Image / SVG perso", "صورة أو SVG مخصص")}
+                        </button>
+                      </div>
+                    </div>
+
+                    {iconMode === "preset" ? (
+                      <div className="grid grid-cols-5 md:grid-cols-7 gap-2">
+                        {PILLAR_ICON_OPTIONS.map(({ name, label, Icon }) => {
+                          const selected = formData.iconName === name;
+                          return (
+                            <button
+                              key={name}
+                              type="button"
+                              onClick={() =>
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  iconName: name,
+                                  iconUrl: "",
+                                }))
+                              }
+                              title={label}
+                              className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border transition-all cursor-pointer ${
+                                selected
+                                  ? "border-brand-teal bg-brand-teal/10 text-brand-teal ring-1 ring-brand-teal/30"
+                                  : "border-border bg-background text-muted-foreground hover:border-brand-teal/50"
+                              }`}
+                            >
+                              <Icon size={17} />
+                              <span className="text-[9px] font-medium truncate max-w-full">
+                                {label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <input
+                          ref={iconFileInputRef}
+                          type="file"
+                          accept="image/*,.svg"
+                          onChange={handleCustomIconUpload}
+                          disabled={isUploadingIcon}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => iconFileInputRef.current?.click()}
+                          disabled={isUploadingIcon}
+                          className="w-full border-2 border-dashed border-border hover:border-brand-teal rounded-xl p-3 text-center cursor-pointer transition-colors bg-background"
+                        >
+                          {isUploadingIcon ? (
+                            <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-teal">
+                              <LoaderCircle size={15} className="animate-spin" />
+                              {t("Optimisation et envoi de l'icône...", "جارٍ تحسين الأيقونة ورفعها…")}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
+                              <Upload size={15} className="text-brand-teal" />
+                              {t("Téléverser un SVG, PNG ou WebP personnalisé", "رفع ملف SVG أو PNG أو WebP مخصص")}
+                            </span>
+                          )}
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          <LinkIcon size={14} className="text-muted-foreground shrink-0" />
+                          <input
+                            type="url"
+                            value={formData.iconUrl}
+                            onChange={(e) =>
+                              setFormData({ ...formData, iconUrl: e.target.value })
+                            }
+                            placeholder="https://... (URL de l’icône personnalisée)"
+                            className="flex-1 h-9 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-foreground mb-1">
+                      {t("Description de la collection (optionnel)", "الوصف بالفرنسية (اختياري)")}
+                    </label>
+                    <textarea
+                      rows={3} lang="fr" dir="ltr"
+                      value={formData.description}
+                      onChange={(e) =>
+                        setFormData({ ...formData, description: e.target.value })
+                      }
+                      placeholder="Courte description affichée en haut de la page collection..."
+                      className="w-full p-2.5 rounded-xl border border-border bg-background text-xs outline-none focus:border-brand-teal resize-none"
+                    />
+                  </div>
+
+                  <label htmlFor="collection-description-ar" className="block font-bold">
+                    {t("Description (AR)", "الوصف بالعربية")}
+                  </label>
+                  <ArabicFieldTextarea id="collection-description-ar" rows={3}
+                    value={formData.descriptionAr}
+                    onChange={(descriptionAr) => setFormData({ ...formData, descriptionAr })}
+                    className="w-full rounded-xl border border-border bg-background p-2.5 text-sm" />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="grid gap-1 font-bold">
+                      {t("Visibilité", "الظهور")}
+                      <select value={formData.isActive ? "active" : "hidden"}
+                        onChange={(event) => setFormData({ ...formData, isActive: event.target.value === "active" })}
+                        className="h-10 min-w-0 rounded-xl border border-border bg-background px-2 text-sm">
+                        <option value="active">{t("Publié", "منشور")}</option>
+                        <option value="hidden">{t("Masqué", "مخفي")}</option>
+                      </select>
+                    </label>
+                    <label className="grid gap-1 font-bold">
+                      {t("Ordre d’affichage", "ترتيب العرض")}
+                      <input type="number" min={1} max={2147483647} step={1} required value={formData.sortOrder || ""}
+                        onChange={(event) => setFormData({ ...formData, sortOrder: Number(event.target.value) })}
+                        className="h-10 min-w-0 rounded-xl border border-border bg-background px-2 text-sm" />
+                    </label>
+                  </div>
+                </div>
               </div>
 
               <div className="pt-3 border-t border-border flex justify-end gap-2">
@@ -847,7 +869,7 @@ export default function AdminCategoriesPage() {
                   disabled={modalBusy}
                   className="cursor-pointer"
                 >
-                  Annuler
+                  {t("Annuler", "إلغاء")}
                 </Button>
                 <Button
                   type="submit"
@@ -855,7 +877,7 @@ export default function AdminCategoriesPage() {
                   className="bg-brand-teal text-white hover:bg-brand-teal/90 font-bold gap-2 cursor-pointer"
                 >
                   {isSaving && <LoaderCircle size={14} className="animate-spin" />}
-                  {isSaving ? (coverFile ? "Envoi et enregistrement…" : "Enregistrement…") : "Enregistrer"}
+                  {isSaving ? t("Enregistrement…", "جارٍ الحفظ…") : t("Enregistrer", "حفظ")}
                 </Button>
               </div>
             </form>

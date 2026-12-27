@@ -388,12 +388,14 @@ export interface AdminCategory {
   name: string;
   nameAr?: string;
   description?: string;
+  descriptionAr?: string;
   iconName?: string;
   iconUrl?: string;
   badgeColor?: string;
   imageUrl: string;
   itemCount: number;
   sortOrder?: number;
+  isActive?: boolean;
 }
 
 export interface AdminReview {

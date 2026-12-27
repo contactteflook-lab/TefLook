@@ -13,6 +13,7 @@ import {
   type ChildStoreCategory,
 } from "@/lib/teflook-categories";
 import { collectionPath, serializeJsonLd, storefrontBreadcrumbs } from "@/lib/storefront-seo";
+import type { AdminCategory } from "@/lib/cod-service";
 
 export const revalidate = 300;
 
@@ -22,6 +23,7 @@ async function resolveSlugFromDatabase(slug: string): Promise<{
   description?: string;
   slug?: string;
   imageUrl?: string;
+  categories?: AdminCategory[];
 }> {
   const staticResolved = resolveChildStoreCategory(slug);
   try {
@@ -32,8 +34,8 @@ async function resolveSlugFromDatabase(slug: string): Promise<{
       ));
     if (matched) {
       const cat =
-        staticResolved ||
         resolveChildStoreCategory(String(matched.pillarKey || matched.name || slug)) ||
+        staticResolved ||
         "discipline";
       return {
         category: cat,
@@ -41,8 +43,10 @@ async function resolveSlugFromDatabase(slug: string): Promise<{
         description: matched.description,
         slug: matched.slug,
         imageUrl: matched.imageUrl,
+        categories,
       };
     }
+    return { category: null };
   } catch {
     // ignore cached lookup errors
   }
@@ -106,7 +110,9 @@ export default async function CollectionSlugPage({
       }} />
       <CollectionDetailPageView
         category={resolved.category}
+        collectionSlug={resolved.slug}
         initialProducts={products}
+        initialCategories={resolved.categories ?? []}
       />
     </>
   );

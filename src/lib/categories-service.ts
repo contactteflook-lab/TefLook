@@ -78,6 +78,10 @@ export function mapDbRowToAdminCategory(
       typeof row.description === "string"
         ? row.description
         : fallback?.description || "",
+    descriptionAr:
+      typeof row.description_ar === "string"
+        ? row.description_ar
+        : typeof row.descriptionAr === "string" ? row.descriptionAr : undefined,
     iconName:
       typeof row.icon_name === "string" && row.icon_name.trim()
         ? row.icon_name
@@ -116,6 +120,7 @@ export function mapDbRowToAdminCategory(
         : typeof row.sortOrder === "number"
         ? row.sortOrder
         : fallback?.sortOrder || 99,
+    isActive: (row.is_active ?? row.isActive) !== false,
   };
 }
 
@@ -131,13 +136,15 @@ export async function fetchStorefrontCategories(
   }
   try {
     const url = options?.fresh ? "/api/categories?fresh=true" : "/api/categories";
-    const res = await fetch(url, options?.fresh ? { cache: "no-store" } : undefined);
+    const res = await fetch(url, { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        try {
-          localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(data));
-        } catch {}
+      if (Array.isArray(data)) {
+        if (!options?.fresh) {
+          try {
+            localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(data));
+          } catch {}
+        }
         return data;
       }
     }
@@ -149,8 +156,8 @@ export async function fetchStorefrontCategories(
     const cached = localStorage.getItem(CATEGORIES_STORAGE_KEY);
     if (cached) {
       const parsed = JSON.parse(cached);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((category: AdminCategory) => category.isActive !== false);
       }
     }
   } catch {

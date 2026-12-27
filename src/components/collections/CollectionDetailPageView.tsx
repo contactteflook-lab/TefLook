@@ -10,16 +10,21 @@ import { CollectionCatalogSection } from "@/components/collections/CollectionCat
 import { useCartStore } from "@/lib/shopify-cart";
 import type { ShopifyProduct } from "@/lib/shopify-storefront";
 import type { ChildStoreCategory } from "@/lib/teflook-categories";
+import type { AdminCategory } from "@/lib/cod-service";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 
 export interface CollectionDetailPageViewProps {
   category: ChildStoreCategory;
+  collectionSlug?: string;
   initialProducts: ShopifyProduct[];
+  initialCategories: AdminCategory[];
 }
 
 export function CollectionDetailPageView({
   category,
+  collectionSlug,
   initialProducts,
+  initialCategories,
 }: CollectionDetailPageViewProps) {
   const { locale, direction, t } = useTefLookLanguage();
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -53,7 +58,8 @@ export function CollectionDetailPageView({
       <main className="flex-1 bg-[#F7FAFA]">
         <CollectionCatalogSection
           category={category}
-          productsOnly
+          collectionSlug={collectionSlug}
+          initialCategories={initialCategories}
           initialProducts={initialProducts}
           onAddedToCart={() => setIsCartOpen(true)}
           onNotice={showNotice}

@@ -10,6 +10,8 @@ import { CartNoticeToast } from "@/components/cart/CartNoticeToast";
 import { CollectionCardsGrid } from "@/components/collections/CollectionCardsGrid";
 import { CollectionCatalogSection } from "@/components/collections/CollectionCatalogSection";
 import { useCartStore } from "@/lib/shopify-cart";
+import type { AdminCategory } from "@/lib/cod-service";
+import { findCategoryBySlugOrKey } from "@/lib/categories-service";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import { useTefLookLanguage } from "@/lib/teflook-language";
 import { cn } from "@/lib/utils";
@@ -17,25 +19,31 @@ import { cn } from "@/lib/utils";
 function CollectionsContent({
   currentLocale,
   isAr,
+  initialCategories,
   onAddedToCart,
   onNotice,
 }: {
   currentLocale: "fr" | "ar";
   isAr: boolean;
+  initialCategories: AdminCategory[];
   onAddedToCart: () => void;
   onNotice: (message: string) => void;
 }) {
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get("category");
-  const selectedCategory = resolveChildStoreCategory(categoryParam);
+  const collection = categoryParam
+    ? findCategoryBySlugOrKey(initialCategories, categoryParam)
+    : undefined;
+  const selectedCategory = resolveChildStoreCategory(collection?.pillarKey || collection?.slug || categoryParam);
 
   if (selectedCategory) {
     return (
       <CollectionCatalogSection
         category={selectedCategory}
+        collectionSlug={collection?.slug}
+        initialCategories={initialCategories}
         onAddedToCart={onAddedToCart}
         onNotice={onNotice}
-        useQueryLinks
       />
     );
   }
@@ -71,15 +79,15 @@ function CollectionsContent({
       {/* 6-Category Clean Card Grid — Pill Icon Strip + Centered Editorial Card */}
       <CollectionCardsGrid
         locale={currentLocale}
+        initialCategories={initialCategories}
         className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6"
       />
     </section>
   );
 }
 
-export function CollectionsPageView() {
-  const { locale, direction, t } = useTefLookLanguage();
-  const [isMounted, setIsMounted] = useState(false);
+export function CollectionsPageView({ initialCategories }: { initialCategories: AdminCategory[] }) {
+  const { locale: currentLocale, direction: currentDirection, t } = useTefLookLanguage();
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCODModalOpen, setIsCODModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
@@ -97,12 +105,9 @@ export function CollectionsPageView() {
   }, []);
 
   useEffect(() => {
-    setIsMounted(true);
     void useCartStore.persist.rehydrate();
   }, []);
 
-  const currentLocale = isMounted ? locale : "fr";
-  const currentDirection = isMounted ? direction : "ltr";
   const isAr = currentLocale === "ar";
 
   return (
@@ -133,6 +138,7 @@ export function CollectionsPageView() {
               </div>
               <CollectionCardsGrid
                 locale={currentLocale}
+                initialCategories={initialCategories}
                 className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6"
               />
             </section>
@@ -141,6 +147,7 @@ export function CollectionsPageView() {
           <CollectionsContent
             currentLocale={currentLocale}
             isAr={isAr}
+            initialCategories={initialCategories}
             onAddedToCart={() => setIsCartOpen(true)}
             onNotice={showNotice}
           />

@@ -1,4 +1,5 @@
 import { CHARGE_GROUPS, type FinanceCenterReport } from "./model";
+import type { ReactNode } from "react";
 import styles from "./center.module.css";
 
 export function CenterCharts({ report, locale, formatMoney }: {
@@ -15,9 +16,16 @@ export function CenterCharts({ report, locale, formatMoney }: {
   const revenue = ar ? "الإيرادات" : "Revenus";
   const charges = ar ? "المصاريف" : "Charges";
   const net = ar ? "صافي الربح" : "Bénéfice net";
+  const count = report.series.length;
+  if (count === 0) return null;
   const scale = Math.max(1, ...report.series.flatMap((point) => [point.revenue, point.charges]));
   const netScale = Math.max(1, ...report.series.map((point) => Math.abs(point.net)));
-  const labelsEvery = Math.ceil(report.series.length / 6);
+  const labelsEvery = Math.ceil(count / 5);
+  const columnGap = Math.max(22, Math.ceil(64 / labelsEvery));
+  const axisNumber = new Intl.NumberFormat(ar ? "ar-MA" : "fr-MA", {
+    notation: "compact", maximumFractionDigits: 1,
+  });
+  const unit = ar ? "درهم" : "MAD";
   const first = report.series[0];
   const last = report.series[report.series.length - 1];
 
@@ -29,23 +37,21 @@ export function CenterCharts({ report, locale, formatMoney }: {
           <li><i className={styles.revenue} /> {revenue}</li>
           <li><i className={styles.charges} /> {charges}</li>
         </ul>
-        <div className={styles.chartScroll}>
-          <div className={styles.plot} style={{ minWidth: report.series.length * 23 }}>
-            {report.series.map((point, index) => {
-              const text = rangeLabel(point.from, point.to) + " · " + revenue + " " + formatMoney(point.revenue)
-                + " · " + charges + " " + formatMoney(point.charges);
-              return (
-                <div key={point.from} className={styles.chartColumn} tabIndex={0} title={text} aria-label={text}>
-                  <div className={styles.barPair} aria-hidden="true">
-                    <i className={styles.revenue} style={{ height: (point.revenue / scale * 100) + "%" }} />
-                    <i className={styles.charges} style={{ height: (point.charges / scale * 100) + "%" }} />
-                  </div>
-                  <small aria-hidden="true">{index % labelsEvery === 0 ? label(point.from) : ""}</small>
+        <ChartPlot ticks={[scale, scale / 2, 0]} width={Math.max(180, count * columnGap + 36)} formatTick={axisNumber.format} unit={unit}>
+          {report.series.map((point, index) => {
+            const text = rangeLabel(point.from, point.to) + " · " + revenue + " " + formatMoney(point.revenue)
+              + " · " + charges + " " + formatMoney(point.charges);
+            return (
+              <div key={point.from} className={styles.chartColumn} tabIndex={0} title={text} aria-label={text}>
+                <div className={styles.barPair} aria-hidden="true">
+                  <i className={styles.revenue} style={{ height: (point.revenue / scale * 100) + "%" }} />
+                  <i className={styles.charges} style={{ height: (point.charges / scale * 100) + "%" }} />
                 </div>
-              );
-            })}
-          </div>
-        </div>
+                <small aria-hidden="true">{index % labelsEvery === 0 ? label(point.from) : ""}</small>
+              </div>
+            );
+          })}
+        </ChartPlot>
       </section>
 
       <section className={styles.panel} aria-labelledby="finance-breakdown-title">
@@ -67,23 +73,40 @@ export function CenterCharts({ report, locale, formatMoney }: {
           <h2 id="finance-trend-title">{ar ? "تطور صافي الربح" : "Évolution du bénéfice net"}</h2>
           <p className={styles.subtle}>{rangeLabel(first.from, last.to)}</p>
         </div>
-        <div className={styles.chartScroll}>
-          <div className={styles.plot} style={{ minWidth: report.series.length * 23 }}>
-            {report.series.map((point, index) => {
-              const text = rangeLabel(point.from, point.to) + " · " + net + " " + formatMoney(point.net);
-              return (
-                <div key={point.from} className={styles.chartColumn} tabIndex={0} title={text} aria-label={text}>
-                  <div className={styles.netPlot} aria-hidden="true">
-                    <i className={point.net < 0 ? styles.negative : styles.positive}
-                      style={{ height: (Math.abs(point.net) / netScale * 50) + "%" }} />
-                  </div>
-                  <small aria-hidden="true">{index % labelsEvery === 0 ? label(point.from) : ""}</small>
+        <ChartPlot ticks={[netScale, 0, -netScale]} width={Math.max(180, count * columnGap + 36)} formatTick={axisNumber.format} unit={unit}>
+          {report.series.map((point, index) => {
+            const text = rangeLabel(point.from, point.to) + " · " + net + " " + formatMoney(point.net);
+            return (
+              <div key={point.from} className={styles.chartColumn} tabIndex={0} title={text} aria-label={text}>
+                <div className={styles.netPlot} aria-hidden="true">
+                  <i className={point.net < 0 ? styles.negative : styles.positive}
+                    style={{ height: (Math.abs(point.net) / netScale * 50) + "%" }} />
                 </div>
-              );
-            })}
-          </div>
-        </div>
+                <small aria-hidden="true">{index % labelsEvery === 0 ? label(point.from) : ""}</small>
+              </div>
+            );
+          })}
+        </ChartPlot>
       </section>
+    </div>
+  );
+}
+
+function ChartPlot({ ticks, width, formatTick, unit, children }: {
+  ticks: number[];
+  width: number;
+  formatTick: (value: number) => string;
+  unit: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.chartFrame}>
+      <div className={styles.chartAxis} aria-hidden="true">
+        {ticks.map((tick) => <bdi key={tick}>{formatTick(tick)} {unit}</bdi>)}
+      </div>
+      <div className={styles.chartScroll}>
+        <div className={styles.plot} style={{ minInlineSize: width }}>{children}</div>
+      </div>
     </div>
   );
 }

@@ -269,10 +269,11 @@ export const getCachedPublicCategoriesData = unstable_cache(
     let catRes = await client
       .from("categories")
       .select(
-        "id, pillar_key, slug, name, name_ar, description, icon_name, icon_url, badge_color, image_url, item_count, sort_order, is_active, created_at"
+        "id, pillar_key, slug, name, name_ar, description, description_ar, icon_name, icon_url, badge_color, image_url, item_count, sort_order, is_active, created_at"
       )
       .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true });
+      .order("created_at", { ascending: true })
+      .order("slug", { ascending: true });
 
     if (catRes.error && (catRes.error.code === "42703" || catRes.error.code === "PGRST204")) {
       catRes = (await client
@@ -343,9 +344,9 @@ export const getCachedPublicCategoriesData = unstable_cache(
       result.push(mapped);
     }
 
-    return result;
+    return result.sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
   },
-  ["public-categories-v4"],
+  ["public-categories-v5"],
   {
     revalidate: STOREFRONT_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.categories, CACHE_TAGS.products],
