@@ -91,16 +91,14 @@ export default function FinanceCenterPage() {
       <section aria-labelledby="finance-period" className={styles.panel}>
         <div className={styles.periodHeading}>
           <h2 id="finance-period">{t("Période", "الفترة")}</h2>
-          <p className={styles.subtle}>{formatDate(range.date_from)} {t("au", "إلى")} {formatDate(range.date_to)}</p>
+          <p className={styles.subtle}><bdi>{formatDate(range.date_from)}</bdi> {t("au", "إلى")} <bdi>{formatDate(range.date_to)}</bdi></p>
         </div>
-        <div className={styles.periodFilters}>
-          <div role="group" aria-label={t("Filtres de date", "تصفية حسب التاريخ")} className={styles.controls}>
-            {CENTER_PERIODS.map(([value, fr, arabic]) => (
-              <button type="button" key={value} aria-pressed={period === value} className={styles.control}
-                title={value === "season" ? t("Trimestre civil en cours", "الربع الميلادي الحالي") : undefined}
-                onClick={() => changePeriod(value)}>{t(fr, arabic)}</button>
-            ))}
-          </div>
+        <div role="group" aria-label={t("Filtres de date", "تصفية حسب التاريخ")} className={styles.controls}>
+          {CENTER_PERIODS.map(([value, fr, arabic]) => (
+            <button type="button" key={value} aria-pressed={period === value} className={styles.control}
+              title={value === "season" ? t("Trimestre civil en cours", "الربع الميلادي الحالي") : undefined}
+              onClick={() => changePeriod(value)}>{t(fr, arabic)}</button>
+          ))}
         </div>
         {period === "custom" && (
           <form className={styles.custom} onSubmit={applyCustom}>

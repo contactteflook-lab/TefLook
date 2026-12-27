@@ -53,7 +53,7 @@ function slugifyText(value: string): string {
 export default function AdminCategoriesPage() {
   const router = useRouter();
   const { isSuperAdmin, permissions } = useAdminPermissions();
-  const { locale, direction, setLocale } = useTefLookLanguage();
+  const { locale, direction } = useTefLookLanguage();
   const ar = locale === "ar";
   const t = (fr: string, arabic: string) => ar ? arabic : fr;
   const arabicKbd = useArabicKeyboard();
@@ -405,11 +405,8 @@ export default function AdminCategoriesPage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" lang={ar ? "fr" : "ar"} onClick={() => setLocale(ar ? "fr" : "ar")}>
-            {ar ? "Français" : "العربية"}
-          </Button>
-          {canEditCategories && <>
+        {canEditCategories && (
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -432,8 +429,8 @@ export default function AdminCategoriesPage() {
               <Plus size={16} />
               {t("Ajouter un pilier", "إضافة مجموعة")}
             </Button>
-          </>}
-        </div>
+          </div>
+        )}
       </div>
 
       {!canEditCategories && <AdminReadOnlyBanner />}

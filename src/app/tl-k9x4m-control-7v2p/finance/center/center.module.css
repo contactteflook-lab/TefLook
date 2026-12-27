@@ -3,6 +3,7 @@
   --finance-gold: #e7b84b;
   --finance-teal: #4c8f8b;
   --finance-gap: clamp(.875rem, 2vw, 1.5rem);
+  --finance-plot-height: 11rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--finance-gap);
@@ -10,6 +11,7 @@
   max-width: 90rem;
   margin-inline: auto;
   padding-block: .25rem 2rem;
+  line-height: 1.5;
 }
 
 .hero, .toolbar, .periodHeading, .controls, .viewBar, .tabs, .custom, .pagination {
@@ -28,7 +30,12 @@
   padding: clamp(1rem, 4vw, 2rem);
   border-inline-start: .25rem solid var(--finance-gold);
 }
-.center header.hero h1 { color: white; font-size: clamp(1.65rem, 4cqi, 2.5rem); font-weight: 750; }
+.center header.hero h1 {
+  color: white;
+  font-size: clamp(1.65rem, 4cqi, 2.5rem);
+  font-weight: 750;
+  line-height: 1.2;
+}
 .hero p { color: #e0efe8; margin-block-start: .4rem; }
 
 .panel, .metric {
@@ -41,8 +48,6 @@
 }
 .panel h2, .dialog h2 { font-size: clamp(1rem, 2.2cqi, 1.2rem); font-weight: 700; }
 .periodHeading { margin-block-end: .85rem; }
-.periodFilters .controls { gap: .55rem; }
-.periodFilters .control { flex: 0 1 auto; }
 .subtle, .footnotes { color: var(--muted-foreground); font-size: .82rem; }
 .footnotes { padding-inline-start: 1.25rem; list-style: disc; }
 .footnotes li + li { margin-block-start: .3rem; }
@@ -77,6 +82,7 @@
   padding-block-end: .75rem;
 }
 .tabs {
+  max-inline-size: 100%;
   border: 1px solid var(--border);
   border-radius: .8rem;
   background: var(--muted);
@@ -119,11 +125,11 @@
 .metric:nth-child(3) { border-block-start-color: var(--finance-primary); }
 .metric dt { display: flex; align-items: center; gap: .5rem; font-size: .85rem; font-weight: 650; }
 .metric dt svg { flex: none; color: var(--finance-teal); }
-.metric dd { font-size: clamp(1.15rem, 2.55cqi, 1.85rem); font-weight: 750; margin-block: .45rem; font-variant-numeric: tabular-nums; }
+.metric dd { font-size: clamp(1.15rem, 2.55cqi, 1.85rem); font-weight: 750; margin-block: .45rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metric .metricDetail { color: var(--muted-foreground); font-size: .8rem; font-weight: 400; margin: 0; }
 
 .chartScroll, .tableScroll { min-inline-size: 0; overflow-x: auto; padding-block-end: .35rem; }
-.legend { display: flex; flex-wrap: wrap; gap: .8rem; margin-block: .5rem; font-size: .8rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .8rem; margin-block: .5rem; padding: 0; list-style: none; font-size: .8rem; }
 .legend li { display: flex; align-items: center; gap: .35rem; }
 .legend i { inline-size: .7rem; block-size: .7rem; border-radius: .2rem; }
 .revenue { background: var(--finance-primary); }
@@ -133,7 +139,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  block-size: 11rem;
+  block-size: var(--finance-plot-height);
   padding-inline-end: .55rem;
   text-align: end;
   color: var(--muted-foreground);
@@ -143,9 +149,9 @@
 .plot {
   display: flex;
   gap: 2px;
-  background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 25%) 0 0 / 100% 11rem no-repeat;
+  background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 50%) 0 0 / 100% var(--finance-plot-height) no-repeat;
 }
-.chartColumn { display: grid; grid-template-rows: 11rem 1.8rem; flex: 1; min-width: 0; text-align: center; }
+.chartColumn { display: grid; grid-template-rows: var(--finance-plot-height) 1.8rem; flex: 1; min-width: 0; text-align: center; }
 .chartColumn small { padding-block-start: .35rem; white-space: nowrap; font-size: .68rem; justify-self: center; color: var(--muted-foreground); }
 .chartColumn:first-child:not(:only-child) small { justify-self: start; }
 .chartColumn:is(:hover, :focus-visible) { background: #4c8f8b16; }
@@ -153,12 +159,11 @@
 .barPair { border-block-end: 1px solid var(--border); }
 .barPair i { width: 37%; max-width: 1.75rem; border-radius: .15rem .15rem 0 0; }
 .netPlot { position: relative; }
-.netPlot::before { content: ""; position: absolute; inset: 50% 0 auto; border-block-start: 1px solid var(--border); }
 .netPlot i { position: absolute; width: 65%; max-width: 1.75rem; }
 .positive { bottom: 50%; background: var(--finance-teal); border-radius: .15rem .15rem 0 0; }
 .negative { top: 50%; background: var(--finance-gold); border-radius: 0 0 .15rem .15rem; }
-.breakdown { display: grid; gap: 1rem; padding-block-start: 1rem; font-size: .85rem; }
-.breakdown li > div:first-child { display: flex; justify-content: space-between; gap: .5rem; }
+.breakdown { display: grid; gap: 1rem; padding: 1rem 0 0; list-style: none; font-size: .85rem; }
+.breakdown li > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .5rem; }
 .track { height: .55rem; margin-block-start: .35rem; border-radius: 1rem; background: var(--muted); overflow: hidden; }
 .track i { display: block; height: 100%; }
 

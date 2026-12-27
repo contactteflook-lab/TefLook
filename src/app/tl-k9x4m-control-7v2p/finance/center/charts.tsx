@@ -21,7 +21,7 @@ export function CenterCharts({ report, locale, formatMoney }: {
   const scale = Math.max(1, ...report.series.flatMap((point) => [point.revenue, point.charges]));
   const netScale = Math.max(1, ...report.series.map((point) => Math.abs(point.net)));
   const labelsEvery = Math.ceil(count / 5);
-  const columnGap = Math.max(22, Math.ceil(64 / labelsEvery));
+  const plotWidth = Math.max(180, count * Math.max(12, Math.ceil(68 / labelsEvery)) + 36);
   const axisNumber = new Intl.NumberFormat(ar ? "ar-MA" : "fr-MA", {
     notation: "compact", maximumFractionDigits: 1,
   });
@@ -37,7 +37,7 @@ export function CenterCharts({ report, locale, formatMoney }: {
           <li><i className={styles.revenue} /> {revenue}</li>
           <li><i className={styles.charges} /> {charges}</li>
         </ul>
-        <ChartPlot ticks={[scale, scale / 2, 0]} width={Math.max(180, count * columnGap + 36)} formatTick={axisNumber.format} unit={unit}>
+        <ChartPlot ticks={[scale, scale / 2, 0]} width={plotWidth} formatTick={axisNumber.format} unit={unit}>
           {report.series.map((point, index) => {
             const text = rangeLabel(point.from, point.to) + " · " + revenue + " " + formatMoney(point.revenue)
               + " · " + charges + " " + formatMoney(point.charges);
@@ -73,7 +73,7 @@ export function CenterCharts({ report, locale, formatMoney }: {
           <h2 id="finance-trend-title">{ar ? "تطور صافي الربح" : "Évolution du bénéfice net"}</h2>
           <p className={styles.subtle}>{rangeLabel(first.from, last.to)}</p>
         </div>
-        <ChartPlot ticks={[netScale, 0, -netScale]} width={Math.max(180, count * columnGap + 36)} formatTick={axisNumber.format} unit={unit}>
+        <ChartPlot ticks={[netScale, 0, -netScale]} width={plotWidth} formatTick={axisNumber.format} unit={unit}>
           {report.series.map((point, index) => {
             const text = rangeLabel(point.from, point.to) + " · " + net + " " + formatMoney(point.net);
             return (

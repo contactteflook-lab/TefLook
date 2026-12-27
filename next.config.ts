@@ -66,8 +66,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
-        // Let Next emit the scoped class maps for these modules.
-        condition: { not: { path: /(?:^|\/)(?:kpis|market-lab|product-layout|product-trust-bar)\.module\.css$/ } },
+        // Let Next process CSS Modules and emit their scoped class maps.
+        condition: { not: { path: /\.module\.css$/ } },
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
