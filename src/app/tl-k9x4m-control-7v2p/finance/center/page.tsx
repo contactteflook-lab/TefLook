@@ -153,7 +153,7 @@ export default function FinanceCenterPage() {
               </div>
             ))}
           </dl>
-          <CenterCharts report={report} locale={locale} formatMoney={formatMoney} />
+          <CenterCharts key={locale} report={report} locale={locale} />
           <ul className={styles.footnotes}>
             <li>{t("Les revenus sont rattachés à la date de commande au Maroc. Les statuts en préparation et expédié sont comptés parmi les commandes confirmées.",
               "تُحتسب الإيرادات حسب تاريخ الطلب في المغرب. تُدرج الطلبات قيد التحضير والمشحونة ضمن الطلبات المؤكدة.")}</li>
