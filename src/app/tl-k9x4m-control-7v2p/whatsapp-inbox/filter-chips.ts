@@ -1,13 +1,14 @@
-export const inboxChipKeys = ["all", "unread", "to_confirm", "confirmed"] as const;
+export const inboxChipKeys = ["all", "unread", "to_confirm", "confirmed", "reacted"] as const;
 export type InboxChip = (typeof inboxChipKeys)[number];
 export type InboxChipColors = Partial<Record<InboxChip, string>>;
 
 export const inboxChips = {
-  all: { label: "Toutes", color: "#4B9393" },
-  unread: { label: "Non lues", color: "#F67D56" },
-  to_confirm: { label: "À confirmer", color: "#D99B00" },
-  confirmed: { label: "Confirmées", color: "#16A34A" },
-} satisfies Record<InboxChip, { label: string; color: string }>;
+  all: { label: "Toutes", ar: "الكل", color: "#2E6F65" },
+  unread: { label: "Non lues", ar: "غير مقروءة", color: "#F67D56" },
+  to_confirm: { label: "À confirmer", ar: "بانتظار التأكيد", color: "#E7B84B" },
+  confirmed: { label: "Confirmées", ar: "المؤكدة", color: "#4C8F8B" },
+  reacted: { label: "A réagi", ar: "تفاعلات", color: "#E7B84B" },
+} satisfies Record<InboxChip, { label: string; ar: string; color: string }>;
 
 export function contrastText(color: string) {
   const [red, green, blue] = [1, 3, 5].map((start) => {

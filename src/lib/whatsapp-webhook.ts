@@ -67,17 +67,34 @@ async function handOff(db: WhatsAppDb, conversation: WhatsAppConversation) {
 }
 
 export async function handleDeliveryStatus(db: WhatsAppDb, event: MetaStatus) {
-  if (event.status !== "failed" || !event.id) return;
+  if (!event.id || (event.status !== "failed" && event.status !== "sent")) return;
+  const operationId = event.biz_opaque_callback_data;
+  const phone = normalizeMoroccanPhone(event.recipient_id ?? "");
+  if (!phone) return;
+  const errors = event.errors?.map((error) => [error.code, metaErrorDetails(error)].filter(Boolean).join(" · ")).filter(Boolean);
+  const failure = event.status === "failed" ? `Meta WhatsApp · ${errors?.join(" / ") || "Envoi refusé."}` : null;
+  const finishReaction = (operation: string | null) => db.rpc("teflook_whatsapp_finish_admin_reaction", {
+    operation_id: operation, provider_id: event.id, failure, recipient_phone: phone,
+  });
+  if (operationId?.startsWith("reaction:") && UUID.test(operationId.slice("reaction:".length))) {
+    checkDb((await finishReaction(operationId)).error);
+    return;
+  }
+  if (event.status !== "failed") return;
   const lookup = db.from("whatsapp_messages")
     .select("id,event_key,conversation_id,meta_message_id,whatsapp_conversations(phone)");
   const { data: message, error } = await (event.biz_opaque_callback_data && UUID.test(event.biz_opaque_callback_data)
     ? lookup.eq("id", event.biz_opaque_callback_data)
     : lookup.eq("meta_message_id", event.id)).maybeSingle();
   checkDb(error);
-  if (!message || (message.meta_message_id && message.meta_message_id !== event.id)) return;
+  if (!message) {
+    const { error } = await finishReaction(null);
+    if (error?.code !== "PGRST202") checkDb(error);
+    return;
+  }
+  if (message.meta_message_id && message.meta_message_id !== event.id) return;
   const thread = message.whatsapp_conversations as unknown as { phone: string } | null;
-  const phone = normalizeMoroccanPhone(event.recipient_id ?? "");
-  if (!phone || thread?.phone !== phone) return;
+  if (thread?.phone !== phone) return;
 
   const template = /^(confirmation|reminder|shipped:\d+):(.+)$/.exec(message.event_key ?? "");
   const shipment = template?.[1].startsWith("shipped:");
@@ -89,7 +106,6 @@ export async function handleDeliveryStatus(db: WhatsAppDb, event: MetaStatus) {
       message: `La notification WhatsApp pour #${template[2]} n’a pas été distribuée.`,
     }, { onConflict: "id", ignoreDuplicates: true })).error);
   }
-  const errors = event.errors?.map((error) => [error.code, metaErrorDetails(error)].filter(Boolean).join(" · ")).filter(Boolean);
   checkDb((await db.from("whatsapp_messages").update({
     delivery_state: "failed", meta_message_id: event.id,
     ...(errors?.length ? { delivery_error: `Meta WhatsApp · ${errors.join(" / ")}` } : {}),

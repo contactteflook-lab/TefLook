@@ -55,13 +55,17 @@ export type WhatsAppMessageReaction = {
   emoji: string;
   reactor_phone: string;
   reacted_at: string;
+  actor?: "contact" | "admin";
 };
+
+export const WHATSAPP_QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 export type WhatsAppCustomList = {
   id: string;
   name: string;
   color: string;
   created_at?: string;
+  count?: number;
 };
 
 export type WhatsAppReplyReference = {
@@ -73,6 +77,8 @@ export type WhatsAppReplyReference = {
 export type WhatsAppMessage = WhatsAppReplyReference & {
   id: string;
   direction: "inbound" | "outbound";
+  meta_message_id?: string | null;
+  reaction_error?: string | null;
   sender_type: "customer" | "bot" | "admin" | "template";
   body: string;
   created_at: string;

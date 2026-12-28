@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
 import { mapRowToCODOrder } from "@/lib/cod-service";
 import { analyzeWhatsAppConversation } from "@/lib/whatsapp-inbox-analysis";
+import { sendWhatsAppReaction, WhatsAppDeliveryError } from "@/lib/whatsapp-cloud";
 import { AUDIO_PREVIEW, isWhatsAppAudioMessage, type WhatsAppAudioFields } from "../../../tl-k9x4m-control-7v2p/whatsapp-inbox/audio-message";
 import { inboxChipKeys, type InboxChipColors } from "../../../tl-k9x4m-control-7v2p/whatsapp-inbox/filter-chips";
 import {
@@ -10,8 +11,8 @@ import {
   sendInboxOrderTemplate, whatsappDb, whatsappReplyReference,
 } from "@/lib/whatsapp-server";
 import {
-  isLegacyWhatsAppReaction, normalizeMoroccanPhone, ORDER_TEMPLATES, WHATSAPP_FUNNEL_STAGES, WHATSAPP_SITUATIONS,
-  whatsAppReactionPreview, whatsAppReplyPreview, type WhatsAppConversation, type WhatsAppMessage, type WhatsAppMessageReaction,
+  isLegacyWhatsAppReaction, normalizeMoroccanPhone, ORDER_TEMPLATES, WHATSAPP_FUNNEL_STAGES, WHATSAPP_QUICK_REACTIONS, WHATSAPP_SITUATIONS,
+  whatsAppReactionPreview, whatsAppReplyPreview, type WhatsAppConversation, type WhatsAppCustomList, type WhatsAppMessage, type WhatsAppMessageReaction,
 } from "@/lib/whatsapp-types";
 
 export const maxDuration = 60;
@@ -19,6 +20,7 @@ export const maxDuration = 60;
 const idSchema = z.string().uuid();
 const hexColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/);
 const inboxChipSchema = z.enum(inboxChipKeys);
+const pageSize = 100;
 const filtersSchema = z.object({
   situation: z.enum(WHATSAPP_SITUATIONS).optional(),
   funnel_stage: z.enum(WHATSAPP_FUNNEL_STAGES).optional(),
@@ -38,6 +40,8 @@ const mutationSchema = z.discriminatedUnion("action", [
     kind: z.enum(ORDER_TEMPLATES), locale: z.enum(["fr", "ar"]),
   }),
   z.object({ action: z.literal("reanalyze"), id: idSchema }),
+  z.object({ action: z.literal("react"), id: idSchema, messageId: idSchema,
+    emoji: z.union([z.enum(WHATSAPP_QUICK_REACTIONS), z.literal("")]) }),
   z.object({ action: z.literal("contact_name"), id: idSchema, name: z.string().trim()
     .min(1).max(120).refine((name) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)).nullable() }),
   z.object({
@@ -100,12 +104,17 @@ function formatThreadPreview(thread: WhatsAppConversation, latestMsg?: PreviewMe
 const forbidden = () => NextResponse.json({ error: "Permission insuffisante." }, { status: 403 });
 const failed = () => NextResponse.json({ error: "Le service WhatsApp est indisponible." }, { status: 502 });
 
-async function readReactions(db: ReturnType<typeof whatsappDb>, id: string, messageIds: string[]) {
+type ReactionRow = { message_id: string; reactions: WhatsAppMessageReaction[]; reaction_error?: string | null };
+
+async function readReactions(db: ReturnType<typeof whatsappDb>, id: string, messageIds: string[]): Promise<ReactionRow[]> {
   if (messageIds.length === 0) return [];
-  const { data, error } = await db.rpc("teflook_whatsapp_message_reactions", { thread_id: id, message_ids: messageIds });
+  const args = { thread_id: id, message_ids: messageIds };
+  const current = await db.rpc("teflook_whatsapp_message_reactions_v2", args);
+  const { data, error } = isMissingColumnOrTable(current.error)
+    ? await db.rpc("teflook_whatsapp_message_reactions", args) : current;
   if (isMissingColumnOrTable(error)) return [];
   checkDb(error);
-  return (data ?? []) as { message_id: string; reactions: WhatsAppMessageReaction[] }[];
+  return data ?? [];
 }
 
 async function readMemberships(db: ReturnType<typeof whatsappDb>, ids: string[], hasLists: boolean) {
@@ -122,6 +131,30 @@ async function readMemberships(db: ReturnType<typeof whatsappDb>, ids: string[],
     checkDb(error);
     for (const { conversation_id, list_id } of data ?? []) memberships[conversation_id].push(list_id);
     if (!data || data.length < pageSize) return memberships;
+  }
+}
+
+async function readCustomLists(db: ReturnType<typeof whatsappDb>) {
+  const lists: WhatsAppCustomList[] = [];
+  const batchSize = 250;
+  for (let offset = 0; ; offset += batchSize) {
+    const columns = "id,name,color,created_at";
+    const counted = await db.from("whatsapp_custom_lists").select(`${columns},whatsapp_conversation_lists(count)`)
+      .order("created_at").order("id").range(offset, offset + batchSize - 1);
+    if (!counted.error) {
+      lists.push(...(counted.data ?? []).map(({ whatsapp_conversation_lists, ...list }) => ({
+        ...list, count: whatsapp_conversation_lists?.[0]?.count ?? 0,
+      })));
+      if ((counted.data?.length ?? 0) < batchSize) return { lists, local: false };
+      continue;
+    }
+    if (!isMissingColumnOrTable(counted.error) && counted.error.code !== "PGRST200") checkDb(counted.error);
+    const plain = await db.from("whatsapp_custom_lists").select(columns)
+      .order("created_at").order("id").range(offset, offset + batchSize - 1);
+    if (offset === 0 && isMissingColumnOrTable(plain.error)) return { lists, local: true };
+    checkDb(plain.error);
+    lists.push(...plain.data ?? []);
+    if ((plain.data?.length ?? 0) < batchSize) return { lists, local: false };
   }
 }
 
@@ -149,6 +182,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ reactions: await readReactions(db, id, parsed.data) });
     }
     if (!id) {
+      const assignmentId = params.get("assignmentId");
+      if (assignmentId && !idSchema.safeParse(assignmentId).success) {
+        return NextResponse.json({ error: "Conversation invalide." }, { status: 400 });
+      }
       const filters = filtersSchema.safeParse({
         situation: params.get("situation") ?? undefined,
         funnel_stage: params.get("funnel_stage") ?? undefined,
@@ -158,14 +195,17 @@ export async function GET(req: NextRequest) {
       });
       if (!filters.success) return NextResponse.json({ error: "Filtres invalides." }, { status: 400 });
 
+      const page = z.coerce.number().int().min(0).max(1_000_000).safeParse(params.get("page") ?? 0);
+      if (!page.success) return NextResponse.json({ error: "Page invalide." }, { status: 400 });
       const listId = filters.data.listId;
-      const buildThreadsQuery = (withReactionCols: boolean) => {
+      const buildThreadsQuery = (withReactionCols: boolean, activeListId = listId, withReactionFilter = true) => {
+        const offset = page.data * pageSize;
         const msgCols = withReactionCols ? "body,created_at,persona_source,reaction_emoji" : "body,created_at,persona_source";
-        const listsJoin = listId ? ",matching_list:whatsapp_conversation_lists!inner()" : "";
+        const listsJoin = activeListId ? ",matching_list:whatsapp_conversation_lists!inner()" : "";
         let q = db.from("whatsapp_conversations")
-          .select(`*,latest_message:whatsapp_messages(${msgCols})${listsJoin}`)
-          .order("last_message_at", { ascending: false })
-          .limit(100)
+          .select(`*,latest_message:whatsapp_messages(${msgCols})${listsJoin}`, { count: "exact" })
+          .order("last_message_at", { ascending: false }).order("id", { ascending: false })
+          .range(offset, offset + pageSize - 1)
           .order("created_at", { ascending: false, referencedTable: "latest_message" })
           .order("id", { ascending: false, referencedTable: "latest_message" })
           .limit(1, { referencedTable: "latest_message" });
@@ -188,22 +228,27 @@ export async function GET(req: NextRequest) {
         } else if (filters.data.chip === "confirmed") {
           q = q.or('situation.eq.Confirmé,funnel_stage.in.("Commande Confirmée","Expédiée / Livrée")');
         }
-        if (listId) q = q.eq("matching_list.list_id", listId);
+        if (activeListId) q = q.eq("matching_list.list_id", activeListId);
+        if (filters.data.chip === "reacted" && withReactionFilter) q = q.not("last_reaction_at", "is", null);
         return q.overrideTypes<(WhatsAppConversation & { latest_message: PreviewMessage[] })[], { merge: false }>();
       };
 
-      const [threadsRes, personaTypes, customListsRes, chipColorsRes] = await Promise.all([
+      const [threadsRes, personaTypes, catalog, chipColorsRes, reactedCountRes] = await Promise.all([
         buildThreadsQuery(true),
         db.rpc("teflook_whatsapp_persona_types"),
-        db.from("whatsapp_custom_lists").select("*").order("created_at", { ascending: true }),
+        readCustomLists(db),
         db.from("whatsapp_inbox_filter_colors").select("chip_key,color"),
+        db.from("whatsapp_conversations").select("id", { count: "exact", head: true }).not("last_reaction_at", "is", null),
       ]);
-      const threads = isMissingColumnOrTable(threadsRes.error) ? await buildThreadsQuery(false) : threadsRes;
+      const { lists: customLists, local: localLists } = catalog;
+      if (!isMissingColumnOrTable(reactedCountRes.error)) checkDb(reactedCountRes.error);
+      const reactionsAvailable = !isMissingColumnOrTable(reactedCountRes.error);
+      const usableListId = localLists ? "" : listId;
+      const initialThreads = localLists && listId ? await buildThreadsQuery(true, usableListId, reactionsAvailable) : threadsRes;
+      const threads = isMissingColumnOrTable(initialThreads.error)
+        ? await buildThreadsQuery(false, usableListId, reactionsAvailable) : initialThreads;
       checkDb(threads.error);
       checkDb(personaTypes.error);
-      const customLists = isMissingColumnOrTable(customListsRes.error)
-        ? []
-        : (checkDb(customListsRes.error), customListsRes.data ?? []);
       const chipColors: InboxChipColors = {};
       if (!isMissingColumnOrTable(chipColorsRes.error)) {
         checkDb(chipColorsRes.error);
@@ -212,8 +257,9 @@ export async function GET(req: NextRequest) {
           if (key.success) chipColors[key.data] = color;
         }
       }
-      const rows = threads.data ?? [];
-      const memberships = await readMemberships(db, rows.map(({ id }) => id), customLists.length > 0)
+      const rows = filters.data.chip === "reacted" && !reactionsAvailable ? [] : threads.data ?? [];
+      const membershipIds = [...new Set([...rows.map(({ id }) => id), ...(assignmentId ? [assignmentId] : [])])];
+      const memberships = await readMemberships(db, membershipIds, customLists.length > 0)
         .catch((error) => {
           console.error("WhatsApp inbox list memberships read failed", error);
           return null;
@@ -225,13 +271,16 @@ export async function GET(req: NextRequest) {
         })),
         personaTypes: personaTypes.data,
         customLists,
+        localLists,
+        total: filters.data.chip === "reacted" && !reactionsAvailable ? 0 : threads.count ?? 0,
+        reactedCount: reactedCountRes.count ?? 0,
         chipColors,
         memberships,
       }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
     const buildMessagesQuery = (withReactions: boolean, withAudioMetadata = true) => {
-      const columns = "id,direction,sender_type,body,created_at,delivery_state,delivery_error,reply_to_message_id,reply_to_wamid,reply_to_preview,persona_source";
+      const columns = "id,direction,sender_type,body,meta_message_id,created_at,delivery_state,delivery_error,reply_to_message_id,reply_to_wamid,reply_to_preview,persona_source";
       const cols = columns + (withAudioMetadata ? ",audio_metadata" : "") +
         (withReactions ? ",reactions,reaction_emoji,reaction_target_wamid" : "");
       const base = db.from("whatsapp_messages")
@@ -272,11 +321,12 @@ export async function GET(req: NextRequest) {
       readReactions(db, id, messages.map((message) => message.id)),
       before ? [] : listInboxOrders(db, thread.data.phone),
     ]);
-    const reactionsByMessage = new Map(reactions.map((row) => [row.message_id, row.reactions]));
+    const reactionsByMessage = new Map(reactions.map((row) => [row.message_id, row]));
     return NextResponse.json({
       thread: { ...thread.data, list_ids: listIds },
       messages: messages.map((message) => ({
-        ...message, reactions: reactionsByMessage.get(message.id) ?? message.reactions ?? [],
+        ...message, reactions: reactionsByMessage.get(message.id)?.reactions ?? message.reactions ?? [],
+        reaction_error: reactionsByMessage.get(message.id)?.reaction_error,
       })),
       hasOlder: page.length > 50,
       orders,
@@ -369,6 +419,51 @@ export async function PATCH(req: NextRequest) {
       checkDb(error);
       const conversation = data as WhatsAppConversation | null;
       if (!conversation) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
+      if (body.action === "react") {
+        const { data: target, error } = await db.from("whatsapp_messages").select("meta_message_id,body,created_at,direction")
+          .eq("conversation_id", conversation.id).eq("id", body.messageId).maybeSingle();
+        checkDb(error);
+        if (!target?.meta_message_id || target.direction !== "inbound" || isLegacyWhatsAppReaction(target.body)) {
+          return NextResponse.json({ error: "Ce message ne permet pas les réactions WhatsApp." }, { status: 422 });
+        }
+        if (Date.now() - Date.parse(target.created_at) >= 30 * 24 * 60 * 60_000) {
+          return NextResponse.json({ error: "Ce message date de plus de 30 jours." }, { status: 409 });
+        }
+        const operationId = `reaction:${crypto.randomUUID()}`;
+        const { data: started, error: pendingError } = await db.rpc("teflook_whatsapp_begin_admin_reaction", {
+          thread_id: conversation.id, operation_id: operationId, message_wamid: target.meta_message_id, reaction_emoji: body.emoji,
+        });
+        if (isMissingColumnOrTable(pendingError)) {
+          return NextResponse.json({ error: "Les réactions sortantes sont indisponibles tant que le schéma Supabase n’est pas à jour." }, { status: 503 });
+        }
+        checkDb(pendingError);
+        if (!started) return NextResponse.json({ error: "Une réaction est déjà en cours d’envoi pour ce message." }, { status: 409 });
+        const recipient = conversation.phone;
+        async function finish(providerId: string | null, failure: string | null) {
+          const args = {
+            operation_id: operationId, provider_id: providerId, failure, recipient_phone: recipient,
+          };
+          let result = await db.rpc("teflook_whatsapp_finish_admin_reaction", args);
+          if (result.error) result = await db.rpc("teflook_whatsapp_finish_admin_reaction", args);
+          checkDb(result.error);
+          return result.data;
+        }
+        let providerId: string;
+        try {
+          providerId = await sendWhatsAppReaction(conversation.phone, target.meta_message_id, body.emoji, operationId);
+        } catch (error) {
+          const detail = error instanceof WhatsAppDeliveryError ? error.message : "Envoi de la réaction WhatsApp indisponible.";
+          if (error instanceof WhatsAppDeliveryError && error.httpStatus >= 400 && error.httpStatus < 500) {
+            await finish(null, detail);
+          }
+          return NextResponse.json({ error: detail }, { status: 502 });
+        }
+        if (await finish(providerId, null) !== "accepted") {
+          return NextResponse.json({ error: "WhatsApp n’a pas accepté la réaction." }, { status: 502 });
+        }
+        const [reaction] = await readReactions(db, conversation.id, [body.messageId]);
+        return NextResponse.json({ success: true, reaction });
+      }
       if (body.action === "send_template") {
         const row = await findWhatsAppOrder(db, body.orderId);
         if (row?.payment_method?.toUpperCase() !== "COD"

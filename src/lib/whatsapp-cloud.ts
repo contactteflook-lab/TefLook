@@ -117,6 +117,14 @@ export function sendWhatsAppText(phone: string, text: string, quotedWamid?: stri
   });
 }
 
+export function sendWhatsAppReaction(phone: string, messageId: string, emoji: string, operationId: string) {
+  return sendCloudMessage(phone, {
+    type: "reaction",
+    reaction: { message_id: messageId, emoji },
+    biz_opaque_callback_data: operationId,
+  });
+}
+
 export function sendReconfirmation(phone: string, order: CODOrder, locale: WhatsAppLocale, includeRecap: boolean) {
   const labels = locale === "ar" ? ["✅ تأكيد", "✏️ تعديل مرة أخرى"] : ["✅ Confirmer", "✏️ Modifier encore"];
   const heading = locale === "ar" ? "ملخص الطلب بعد التعديل" : "Récapitulatif mis à jour";

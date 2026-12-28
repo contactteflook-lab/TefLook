@@ -4,6 +4,7 @@ import { ChevronDown, Mic, Pencil, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ADMIN_WHATSAPP_INBOX_PATH } from "@/lib/admin-config";
+import { useTefLookLanguage } from "@/lib/teflook-language";
 import type { WhatsAppConversation, WhatsAppCustomList } from "@/lib/whatsapp-types";
 
 export type ThreadSummary = WhatsAppConversation & { preview: string | null; previewIsAudio?: boolean };
@@ -38,6 +39,8 @@ export function ConversationRow({ thread, selected, lists, editable, expanded, o
   const suppressClick = useRef(false);
   const lastPointerType = useRef("");
   const name = thread.manual_contact_name ?? thread.ai_contact_name;
+  const { locale } = useTefLookLanguage();
+  const t = (fr: string, ar: string) => locale === "ar" ? ar : fr;
   const label = name || `+${thread.phone}`;
   const unread = thread.unread_count > 0;
   const extraLists = lists.length - 3;
@@ -101,14 +104,19 @@ export function ConversationRow({ thread, selected, lists, editable, expanded, o
             {listTimeLabel(thread.last_message_at)}
           </time>
         </span>
-        {name && <span className="block text-xs tabular-nums text-muted-foreground">+{thread.phone}</span>}
+        {name && <span className="block text-xs tabular-nums text-muted-foreground"><bdi dir="ltr">+{thread.phone}</bdi></span>}
         <span className="mt-1 flex items-center justify-between gap-2">
           <span dir="auto" className={`line-clamp-2 min-w-0 text-xs ${unread ? "font-semibold" : "text-muted-foreground"}`}>
             {thread.previewIsAudio && <Mic size={12} aria-hidden="true" className="me-1 inline-block align-text-bottom text-muted-foreground" />}
-            {thread.preview || "Aucun message"}
+            {thread.preview?.replace(/^A réagi(?= |$)/, t("A réagi", "تفاعل")) || t("Aucun message", "لا توجد رسائل")}
           </span>
-          {(lists.length > 0 || unread) && (
+          {(lists.length > 0 || unread || thread.last_reaction_at) && (
             <span className="flex shrink-0 items-center gap-2">
+              {thread.last_reaction_at && (
+                <span className="rounded-full border border-[#E7B84B] bg-[#E7B84B]/15 px-1.5 py-0.5 text-[10px] font-medium">
+                  {t("A réagi", "تفاعل")}
+                </span>
+              )}
               {lists.length > 0 && (
                 <span className="flex items-center gap-1" title={lists.map((list) => list.name).join(", ")}>
                   <span className="sr-only">Listes {lists.map((list) => list.name).join(", ")}</span>
@@ -124,7 +132,7 @@ export function ConversationRow({ thread, selected, lists, editable, expanded, o
         </span>
       </Link>
       {editable && (
-        <button ref={trigger} type="button" aria-label={`Assigner ${label} à une liste`} aria-haspopup="dialog" aria-expanded={expanded}
+        <button ref={trigger} type="button" aria-label={t(`Assigner ${label} à une liste`, `إسناد ${label} إلى قائمة`)} aria-haspopup="dialog" aria-expanded={expanded}
           onClick={(event) => onAssignment({ id: thread.id, name: label, anchor: event.currentTarget, presentation: "popover" }, true)}
           className={`absolute end-2 top-1 hidden size-8 place-items-center rounded-md bg-secondary text-muted-foreground hover:text-foreground md:grid ${expanded ? "" : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100"}`}>
           <ChevronDown size={17} aria-hidden="true" />
@@ -134,9 +142,11 @@ export function ConversationRow({ thread, selected, lists, editable, expanded, o
   );
 }
 
-export function QuickListAssignment({ target, lists, assignedIds, pending, loadError, error, onToggle, onRetry, onEdit, onClose }: {
+export function QuickListAssignment({ target, lists, listsReady, listError, assignedIds, pending, loadError, error, onToggle, onRetry, onEdit, onClose }: {
   target: QuickListTarget;
   lists: WhatsAppCustomList[];
+  listsReady: boolean;
+  listError: string;
   assignedIds: string[] | undefined;
   pending: (id: string) => boolean;
   loadError: string;
@@ -146,6 +156,10 @@ export function QuickListAssignment({ target, lists, assignedIds, pending, loadE
   onEdit: (list: WhatsAppCustomList | null) => void;
   onClose: () => void;
 }) {
+  const { locale, direction } = useTefLookLanguage();
+  const t = (fr: string, ar: string) => locale === "ar" ? ar : fr;
+  const assign = t("Assigner à une liste", "الإسناد إلى قائمة");
+  const manage = t("Gérer les listes", "إدارة القوائم");
   const sheet = target.presentation === "sheet";
   const dialog = useRef<HTMLDialogElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -172,7 +186,8 @@ export function QuickListAssignment({ target, lists, assignedIds, pending, loadE
       const { clientWidth, clientHeight } = document.documentElement;
       const gap = 8;
       const top = anchor.bottom + 4 + panel.offsetHeight <= clientHeight - gap ? anchor.bottom + 4 : anchor.top - panel.offsetHeight - 4;
-      panel.style.left = `${Math.max(gap, Math.min(anchor.right - panel.offsetWidth, clientWidth - panel.offsetWidth - gap))}px`;
+      const left = direction === "rtl" ? anchor.left : anchor.right - panel.offsetWidth;
+      panel.style.left = `${Math.max(gap, Math.min(left, clientWidth - panel.offsetWidth - gap))}px`;
       panel.style.top = `${Math.max(gap, Math.min(top, clientHeight - panel.offsetHeight - gap))}px`;
     };
     position();
@@ -202,31 +217,40 @@ export function QuickListAssignment({ target, lists, assignedIds, pending, loadE
       window.removeEventListener("scroll", scroll, true);
       window.removeEventListener("resize", onClose);
     };
-  }, [dismiss, onClose, target.anchor]);
+  }, [direction, dismiss, onClose, target.anchor]);
 
   const content = (
     <>
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-3">
         <div className="min-w-0">
           <h2 id="whatsapp-quick-list-title" dir="auto" className="break-words text-sm font-semibold">
-            {sheet ? target.name : "Assigner à une liste"}
+            {sheet ? target.name : assign}
           </h2>
-          {sheet && <p className="text-xs text-muted-foreground">{managing ? "Gérer les listes" : "Assigner à une liste"}</p>}
+          {sheet && <p className="text-xs text-muted-foreground">{managing ? manage : assign}</p>}
         </div>
-        <button type="button" aria-label="Fermer" className="grid size-9 shrink-0 place-items-center rounded-md hover:bg-secondary" onClick={sheet ? onClose : dismiss}>
+        <button type="button" aria-label={t("Fermer", "إغلاق")} className="grid size-9 shrink-0 place-items-center rounded-md hover:bg-secondary" onClick={sheet ? onClose : dismiss}>
           <X size={17} aria-hidden="true" />
         </button>
       </header>
       <div className="min-h-0 overflow-y-auto overscroll-contain p-1.5">
-        {lists.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">Aucune liste personnalisée.</p>}
+        {lists.length === 0 && (
+          <div className="px-2 py-3 text-sm text-muted-foreground" role="status">
+            {listError ? t("Impossible de charger les listes.", "تعذر تحميل القوائم.")
+              : listsReady ? t("Aucune liste personnalisée.", "لا توجد قوائم مخصصة.") : t("Chargement des listes…", "جارٍ تحميل القوائم…")}
+            {listError && <button type="button" onClick={onRetry} className="ms-2 font-medium underline">{t("Réessayer", "إعادة المحاولة")}</button>}
+            {listsReady && !listError && !managing && <button type="button" onClick={() => onEdit(null)} className="ms-2 font-medium underline">
+              {t("Nouvelle liste", "قائمة جديدة")}
+            </button>}
+          </div>
+        )}
         {!managing && !assignedIds && lists.length > 0 && (
           <div className="px-2 py-2 text-xs text-muted-foreground" role="status">
-            {loadError || "Chargement des assignations…"}
-            {loadError && <button type="button" onClick={onRetry} className="ms-2 font-medium underline">Réessayer</button>}
+            {loadError ? t(loadError, "تعذر تحميل الإسنادات.") : t("Chargement des assignations…", "جارٍ تحميل الإسنادات…")}
+            {loadError && <button type="button" onClick={onRetry} className="ms-2 font-medium underline">{t("Réessayer", "إعادة المحاولة")}</button>}
           </div>
         )}
         {lists.map((list) => managing ? (
-          <button key={list.id} type="button" onClick={() => onEdit(list)} aria-label={`Modifier la liste ${list.name}`}
+          <button key={list.id} type="button" onClick={() => onEdit(list)} aria-label={t(`Modifier la liste ${list.name}`, `تعديل قائمة ${list.name}`)}
             className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-secondary">
             <ListColor color={list.color} />
             <span dir="auto" className="min-w-0 flex-1 break-words">{list.name}</span>
@@ -235,7 +259,7 @@ export function QuickListAssignment({ target, lists, assignedIds, pending, loadE
         ) : (
           <label key={list.id} className={`flex items-center gap-2 rounded-md px-2 py-1 text-sm has-[:enabled]:cursor-pointer has-[:enabled]:hover:bg-secondary ${sheet ? "min-h-11" : "min-h-8"}`}>
             <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={assignedIds?.includes(list.id) ?? false}
-              disabled={!assignedIds} aria-disabled={pending(list.id) || undefined} onChange={(event) => onToggle(list.id, event.target.checked)} />
+              disabled={!assignedIds || pending(list.id)} onChange={(event) => onToggle(list.id, event.target.checked)} />
             <ListColor color={list.color} />
             <span dir="auto" className="min-w-0 break-words">{list.name}</span>
           </label>
@@ -245,11 +269,11 @@ export function QuickListAssignment({ target, lists, assignedIds, pending, loadE
       {sheet && (
         <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <button type="button" className="min-h-11 rounded-md px-2 text-sm font-medium hover:bg-secondary" onClick={() => setManaging(!managing)}>
-            {managing ? "Retour aux assignations" : "Gérer les listes"}
+            {managing ? t("Retour aux assignations", "العودة إلى الإسنادات") : manage}
           </button>
           {managing && (
             <button type="button" onClick={() => onEdit(null)} className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium hover:bg-secondary">
-              <Plus size={16} aria-hidden="true" /> Nouvelle liste
+              <Plus size={16} aria-hidden="true" /> {t("Nouvelle liste", "قائمة جديدة")}
             </button>
           )}
         </footer>
