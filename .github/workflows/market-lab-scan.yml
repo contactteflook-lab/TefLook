@@ -1,0 +1,25 @@
+name: Market Lab scheduled scans
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      MARKET_LAB_CRON_URL: ${{ vars.MARKET_LAB_CRON_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Run configured Research jobs
+        shell: bash
+        run: |
+          if [[ -z "$MARKET_LAB_CRON_URL" || -z "$CRON_SECRET" ]]; then
+            echo "Market Lab schedule is not configured."
+            exit 0
+          fi
+          curl --silent --show-error --fail-with-body --max-time 65 --proto '=https' \
+            -H "Authorization: Bearer $CRON_SECRET" --url "$MARKET_LAB_CRON_URL"

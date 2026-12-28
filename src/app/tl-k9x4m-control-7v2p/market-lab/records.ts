@@ -27,14 +27,14 @@ export function normalizeRecord(section: SectionId, input: unknown): MarketResea
   }
 
   const { source, confidence, fetchedAt, rawRef } = input as Partial<MarketResearchRecord>;
-  if (typeof source !== "string" || !source.trim()) throw new Error("La source est requise.");
+  if (typeof source !== "string" || !source.trim() || source.length > 160) throw new Error("Source requise (160 caractères maximum).");
   if (confidence != null && (!Number.isFinite(confidence) || confidence < 0 || confidence > 100)) {
     throw new Error("La confiance doit être comprise entre 0 et 100.");
   }
   if (fetchedAt != null && (typeof fetchedAt !== "string" || !Number.isFinite(Date.parse(fetchedAt)))) {
     throw new Error("La date de collecte doit être valide.");
   }
-  if (rawRef != null && typeof rawRef !== "string") throw new Error("La référence doit être textuelle.");
+  if (rawRef != null && (typeof rawRef !== "string" || rawRef.length > 2048)) throw new Error("Référence textuelle limitée à 2 048 caractères.");
 
   const signals: MarketResearchRecord["signals"] = {};
   const values = input.signals as Record<string, unknown>;
@@ -59,7 +59,7 @@ export function normalizeRecord(section: SectionId, input: unknown): MarketResea
       continue;
     }
 
-    if (typeof trimmed !== "string" || (field.options && !field.options.includes(trimmed)) ||
+    if (typeof trimmed !== "string" || trimmed.length > 4000 || (field.options && !field.options.includes(trimmed)) ||
         (field.kind === "url" && !isHttpUrl(trimmed))) {
       throw new Error(`Valeur invalide pour « ${field.label} ».`);
     }

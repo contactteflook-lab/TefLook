@@ -38,6 +38,7 @@ export async function importRecords(section: SectionId, file: File) {
   }
 
   if (!rows.length) throw new Error("Le fichier ne contient aucun relevé.");
+  if (rows.length > 2000) throw new Error("Divisez le fichier en lots de 2 000 relevés maximum.");
   return rows.map((row, index) => {
     try {
       return normalizeRecord(section, row);

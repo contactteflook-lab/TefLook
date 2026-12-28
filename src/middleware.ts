@@ -39,7 +39,8 @@ export async function middleware(req: NextRequest) {
 
   // These handlers validate their own credentials.
   if (pathname === "/api/ai-bridge/snapshot" || pathname === "/api/admin/hunter/extension-import" ||
-    pathname === "/api/admin/hunter/extension-queue") {
+    pathname === "/api/admin/hunter/extension-queue" || pathname === "/api/market-lab/instagram" ||
+    pathname === "/api/market-lab/cron") {
     return NextResponse.next();
   }
 

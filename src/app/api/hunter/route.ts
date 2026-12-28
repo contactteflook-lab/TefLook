@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApiAuth } from "@/lib/admin-auth-server";
+import { researchDb as marketLabDb, tables as marketLabTables } from "@/lib/market-lab/server";
+import { isHttpUrl } from "@/app/tl-k9x4m-control-7v2p/market-lab/records";
+import type { Row as MarketLabRow } from "@/lib/market-lab/contracts";
+import { z } from "zod";
 import {
   buildAlibabaSearchUrl,
   buildFbAdLibraryUrl,
@@ -358,6 +362,30 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => null);
+    if (body?.action === "import_market_lab") {
+      const parsed = z.string().uuid().safeParse(body.id);
+      if (!parsed.success) return NextResponse.json({ error: "Identifiant de relevé invalide." }, { status: 400 });
+      const research = marketLabDb();
+      const { data, error } = await research.from(marketLabTables.records).select("id,record,analysis,updated_at")
+        .eq("id", parsed.data).maybeSingle<MarketLabRow>();
+      if (error) throw error;
+      if (!data) return NextResponse.json({ error: "Relevé introuvable." }, { status: 404 });
+      const { record, analysis } = data;
+      const { signals } = record;
+      const plain = (value: unknown) => asStr(value).replace(/[<>]/g, "");
+      const fields = Object.entries(signals).map(([key, value]) => `${key}: ${plain(value)}`);
+      const saved = await research.from("hunter_filtrage_system").upsert({
+        id: data.id,
+        product_name: plain(signals.subject ?? signals.url ?? record.source),
+        market_analysis: [plain(record.source), plain(analysis?.fr.summary), plain(analysis?.fr.persona), ...fields]
+          .filter(Boolean).join("\n").slice(0, 8000),
+        test_case_notes: [plain(analysis?.fr.experiment), plain(analysis?.fr.missingEvidence)].filter(Boolean).join("\n"),
+        competitors_links: record.rawRef && isHttpUrl(record.rawRef) ? record.rawRef : "",
+        ...(typeof signals.price === "number" && signals.price < 100_000_000 ? { product_cost_estimation: signals.price } : {}),
+      }, { onConflict: "id", ignoreDuplicates: true }).select("id").maybeSingle();
+      if (saved.error) throw saved.error;
+      return NextResponse.json({ success: true, duplicate: !saved.data });
+    }
     const db = getSupabaseResearchClient();
 
     // 1. Promote an approved Stage 8 row to Project 2 Business & Market Research

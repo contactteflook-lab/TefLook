@@ -1,8 +1,12 @@
 /* Keep module layout rules above the unlayered admin console defaults. */
 .lab {
+  --lab-primary: #2e6f65;
+  --lab-accent: #e7b84b;
+  --lab-secondary: #4c8f8b;
   min-width: 0;
   max-width: 100%;
   color: var(--foreground);
+  overflow-wrap: anywhere;
 
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -42,6 +46,10 @@
   }
 
   .tabs > button[role="tab"] {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
     min-width: 0;
     max-width: 100%;
     min-height: 44px;
@@ -60,7 +68,7 @@
   }
 
   .tabs > button[role="tab"][aria-selected="true"] {
-    border-color: var(--admin-accent);
+    border-color: var(--lab-secondary);
     background: var(--admin-accent-soft);
     color: var(--admin-accent);
   }
@@ -94,8 +102,8 @@
     display: inline-block;
     padding: 0.25rem 0.6rem;
     border-radius: 999px;
-    color: var(--admin-warning);
-    background: var(--admin-warning-soft);
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--lab-accent) 22%, var(--card));
     font-size: 0.75rem;
     font-weight: 700;
   }
@@ -153,12 +161,12 @@
 
   .primary {
     border-color: transparent;
-    background: var(--primary);
-    color: var(--primary-foreground);
+    background: var(--lab-primary);
+    color: white;
   }
 
   .primary:hover {
-    background: var(--primary-hover);
+    background: #255b53;
   }
 
   button,
@@ -302,7 +310,8 @@
   .sheet {
     container-type: inline-size;
     max-height: min(62dvh, 36rem);
-    overflow-y: auto;
+    max-width: 100%;
+    overflow: auto;
     border: 1px solid var(--border);
     border-radius: var(--admin-control-radius);
   }
@@ -312,13 +321,13 @@
     border-spacing: 0;
     border-collapse: separate;
     font-size: 0.8125rem;
-    text-align: left;
+    text-align: start;
   }
 
   .sheet .table :is(td, th) {
     min-width: 8rem;
     padding: 0.625rem 0.75rem;
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
 
@@ -328,7 +337,7 @@
     top: 0;
     background: var(--muted);
     font-weight: 700;
-    white-space: nowrap;
+    max-width: 18rem;
   }
 
   .sheet td {
@@ -344,7 +353,7 @@
   }
 
   .sheet .table :is(td, th):last-child {
-    border-right: 0;
+    border-inline-end: 0;
   }
 
   .sheet .table tbody tr:last-child td {
@@ -366,11 +375,15 @@
 
   .rowActions {
     display: flex;
-    gap: 0.625rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    min-width: 11rem;
   }
 
   .rowActions button {
-    min-height: 1.75rem;
+    min-height: 2rem;
+    text-align: start;
   }
 
   .sheet a,
@@ -378,6 +391,67 @@
     color: var(--admin-accent);
     text-decoration: underline;
     text-underline-offset: 0.15em;
+  }
+
+  .countries,
+  .destinations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  .countries label,
+  .rowActions label {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+  }
+
+  .countries legend,
+  .form summary {
+    font-weight: 600;
+  }
+
+  .form summary {
+    cursor: pointer;
+  }
+
+  .form > p,
+  .form > .actions,
+  .history,
+  .destinations {
+    margin-block-start: 0.6rem;
+  }
+
+  .history li {
+    margin-block-end: 0.3rem;
+  }
+
+  .history ul {
+    padding-inline-start: 1rem;
+  }
+
+  .comparison {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem 0.75rem;
+    margin-block-start: 0.5rem;
+  }
+
+  .comparison > div,
+  .fiche > div {
+    min-width: 0;
+    border-block-end: 1px solid var(--border);
+    padding-block: 0.45rem;
+  }
+
+  .fiche dt {
+    font-weight: 600;
+  }
+
+  .destinations a {
+    text-decoration: underline;
   }
 
   @media (width < 640px) {
@@ -421,6 +495,52 @@
 
     .notesField {
       grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .sheet {
+      max-height: none;
+      overflow: hidden;
+    }
+
+    .sheet .table,
+    .sheet .table tbody,
+    .sheet .table tr,
+    .sheet .table td {
+      display: block;
+    }
+
+    .sheet .table thead {
+      display: none;
+    }
+
+    .sheet .table tbody tr + tr {
+      border-block-start: 2px solid var(--border);
+    }
+
+    .sheet .table td {
+      min-width: 0;
+      max-width: 100%;
+      border-inline-end: 0;
+    }
+
+    .sheet .table td[data-empty="true"] {
+      display: none;
+    }
+
+    .sheet .table td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-weight: 650;
+      margin-block-end: 0.15rem;
+    }
+
+    .rowActions {
+      min-width: 0;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.75rem;
     }
   }
 }
