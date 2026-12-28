@@ -44,9 +44,12 @@ export default function MarketLab() {
 
   function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const last = sectionIds.length - 1;
+    const rtl = event.currentTarget.matches(":dir(rtl)");
+    const previous = index === 0 ? last : index - 1;
+    const nextIndex = index === last ? 0 : index + 1;
     const destination = {
-      ArrowLeft: index === 0 ? last : index - 1,
-      ArrowRight: index === last ? 0 : index + 1,
+      ArrowLeft: rtl ? nextIndex : previous,
+      ArrowRight: rtl ? previous : nextIndex,
       Home: 0,
       End: last,
     }[event.key];
@@ -247,7 +250,7 @@ function SectionWorkspace({ section, rows, onAppend, onReplace }: {
       <p className={styles.count} role="status">
         {filtered.length} / {rows.length} relevé(s){sourcing ? " · Tri par taux de marge décroissant" : ""}
       </p>
-      <div className={styles.sheet} role="region" aria-label={`Tableur — ${sectionInfo.title}`} tabIndex={0}>
+      <div className={styles.sheet + " admin-scroll-region"} role="region" aria-label={`Tableur — ${sectionInfo.title}`} tabIndex={0}>
         <table className={styles.table}>
           <thead>
             <tr>

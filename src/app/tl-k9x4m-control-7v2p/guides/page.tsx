@@ -417,7 +417,7 @@ export default function AdminGuidesPage() {
               <p className="font-bold">Aucun guide pour le moment.</p>
               {list.canEdit && <Button type="button" disabled={busy} onClick={createGuide}>Créer un guide</Button>}
             </div> : list && (
-              <div className="admin-panel overflow-x-auto border border-border bg-card shadow-xs">
+              <div className="admin-panel admin-scroll-region border border-border bg-card shadow-xs" role="region" aria-label="Tableau des guides" tabIndex={0}>
                 <table role="table" className="admin-responsive-table w-full border-collapse text-start text-sm">
                   <thead role="rowgroup">
                     <tr role="row" className="border-b border-border bg-muted/40 text-start text-xs text-muted-foreground">

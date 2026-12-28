@@ -102,7 +102,7 @@ function Ranking({ title, columns, rows }: {
     <section className={styles.panel}>
       <h3>{title}</h3>
       {rows.length ? (
-        <div className={styles.tableScroll} role="region" aria-label={title} tabIndex={0}>
+        <div className={styles.tableScroll + " admin-scroll-region"} role="region" aria-label={title} tabIndex={0}>
           <table>
             <thead><tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
             <tbody>{rows.map(({ key, label, values }) => (

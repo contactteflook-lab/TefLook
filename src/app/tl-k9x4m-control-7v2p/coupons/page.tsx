@@ -220,7 +220,7 @@ export default function AdminCouponsPage() {
           <p className="text-sm font-bold text-foreground">Aucun code promo créé.</p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-border bg-card overflow-x-auto shadow-xs">
+        <div className="admin-scroll-region rounded-2xl border border-border bg-card shadow-xs" role="region" aria-label="Tableau des coupons" tabIndex={0}>
           <table role="table" className="admin-responsive-table w-full text-left border-collapse md:min-w-[700px]">
             <thead role="rowgroup">
               <tr role="row" className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase text-muted-foreground">

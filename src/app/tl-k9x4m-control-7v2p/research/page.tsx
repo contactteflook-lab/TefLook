@@ -1021,7 +1021,7 @@ export default function AdminResearchPage() {
       ) : viewMode === "matrix" ? (
         /* ── VIEW 1: EXCEL-STYLE GRILLE MATRIX ── */
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="admin-scroll-region" role="region" aria-label="Tableau des ?tudes de march?" tabIndex={0}>
             <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
               <thead role="rowgroup" className="bg-muted/50 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
                 <tr role="row">
@@ -1369,7 +1369,7 @@ export default function AdminResearchPage() {
       {/* Create New Product Research Entry Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h2 className="font-display text-lg font-bold">
                 Nouvelle fiche
@@ -1571,7 +1571,7 @@ export default function AdminResearchPage() {
       {/* CSV Import Modal */}
       {importOpen && (
         <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h2 className="font-display text-lg font-bold">
                 Importer des fiches

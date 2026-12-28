@@ -79,7 +79,7 @@ function ThemedWorkspaceFrame({ url }: { url: string }) {
       onLoad={() => iframe.current?.contentWindow?.postMessage({ type: "teflook-theme", theme }, "*")}
       title="AI Experts Team workspace"
       referrerPolicy="no-referrer"
-      className="block h-full w-full rounded-none border-0"
+      className="admin-experts-frame block border-0"
     />
   );
 }

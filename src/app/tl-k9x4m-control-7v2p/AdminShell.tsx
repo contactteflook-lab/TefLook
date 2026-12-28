@@ -501,7 +501,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               />
             </dialog>
 
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="admin-shell-content">
               <header className="admin-topbar">
                 <div className="flex min-w-0 items-center gap-1 sm:gap-2">
                   <button type="button" className="admin-icon-button inline-flex lg:hidden"

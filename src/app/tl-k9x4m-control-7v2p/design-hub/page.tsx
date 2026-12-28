@@ -319,7 +319,7 @@ export default function AdminDesignHubPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="font-display text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2.5">
-              <Palette size={26} className="text-[#2A7B7B]" />
+              <Palette size={26} className="shrink-0 text-[#2A7B7B]" />
               <span>Design Hub</span>
             </h1>
           </div>
@@ -450,7 +450,7 @@ export default function AdminDesignHubPage() {
                   )}
 
                   <div className="space-y-2.5 p-3.5 md:p-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#2A7B7B]">
                         {asset.asset_type}
                       </span>
@@ -502,7 +502,7 @@ export default function AdminDesignHubPage() {
                   </div>
                 </div>
 
-                <div className="px-4 py-3 border-t border-border/70 bg-muted/15 flex items-center justify-between gap-2">
+                <div className="px-4 py-3 border-t border-border/70 bg-muted/15 flex flex-wrap items-center justify-between gap-2">
                   {asset.design_url ? (
                     <a
                       href={asset.design_url}
@@ -547,7 +547,7 @@ export default function AdminDesignHubPage() {
       {/* Create / Edit Asset Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h2 className="font-display text-lg font-bold">
                 {editingAsset ? "Modifier l'asset design" : "Nouvel Asset Design"}
@@ -688,7 +688,7 @@ export default function AdminDesignHubPage() {
                       }))
                     }
                     placeholder="Ou URL image..."
-                    className="flex-1 min-w-[160px] h-9 px-3 rounded-xl border border-border bg-background"
+                    className="min-w-0 basis-48 grow h-9 px-3 rounded-xl border border-border bg-background"
                   />
                 </div>
                 {form.preview_image_url && (
@@ -733,7 +733,7 @@ export default function AdminDesignHubPage() {
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <input
                     type="color"
                     value={customHexInput}
@@ -776,7 +776,7 @@ export default function AdminDesignHubPage() {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+              <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-border">
                 <Button
                   type="button"
                   variant="outline"

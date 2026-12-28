@@ -177,8 +177,10 @@ export default function CustomerPersonaPage() {
           onKeyDown={(event) => {
             if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
             event.preventDefault();
+            const rtl = event.currentTarget.matches(":dir(rtl)");
+            const forward = event.key === (rtl ? "ArrowLeft" : "ArrowRight");
             const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-              : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+              : (index + (forward ? 1 : -1) + tabs.length) % tabs.length;
             const next = tabs[nextIndex].key;
             setTab(next);
             setError("");

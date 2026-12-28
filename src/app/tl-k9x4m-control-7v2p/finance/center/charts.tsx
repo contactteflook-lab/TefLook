@@ -104,7 +104,7 @@ function ChartPlot({ ticks, width, formatTick, unit, children }: {
       <div className={styles.chartAxis} aria-hidden="true">
         {ticks.map((tick) => <bdi key={tick}>{formatTick(tick)} {unit}</bdi>)}
       </div>
-      <div className={styles.chartScroll}>
+      <div className={styles.chartScroll + " admin-scroll-region"} role="region" aria-label="Graphique financier" tabIndex={0}>
         <div className={styles.plot} style={{ minInlineSize: width }}>{children}</div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 /* Keep module layout rules above the unlayered admin console defaults. */
 .lab {
   min-width: 0;
+  max-width: 100%;
   color: var(--foreground);
 
   :focus-visible {
@@ -41,7 +42,8 @@
   }
 
   .tabs > button[role="tab"] {
-    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
     min-height: 44px;
     border: 1px solid var(--input);
     border-radius: var(--admin-control-radius);
@@ -50,7 +52,7 @@
     color: var(--muted-foreground);
     font-size: 0.8125rem;
     font-weight: 600;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .tabs > button[role="tab"]:hover {
@@ -205,6 +207,8 @@
   textarea {
     width: 100%;
     min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     min-height: 2.5rem;
     padding: 0.375rem 0.6rem;
     border: 1px solid var(--input);
@@ -297,9 +301,7 @@
 
   .sheet {
     container-type: inline-size;
-    max-width: 100%;
     max-height: min(62dvh, 36rem);
-    overflow-x: auto;
     overflow-y: auto;
     border: 1px solid var(--border);
     border-radius: var(--admin-control-radius);
@@ -414,7 +416,7 @@
     }
 
     .formGrid {
-      grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
     }
 
     .notesField {

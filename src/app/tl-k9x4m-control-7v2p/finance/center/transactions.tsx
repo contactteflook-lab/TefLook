@@ -85,7 +85,7 @@ export function Transactions({ report, locale, canEdit, formatMoney, formatDate,
     <section className={styles.panel} aria-label={ar ? "سجل المعاملات" : "Journal des transactions"}>
       {rows.length === 0 ? <p>{ar ? "لا توجد معاملات في هذه الفترة." : "Aucune transaction sur cette période."}</p> : (
         <>
-          <div className={styles.tableScroll}>
+          <div className={styles.tableScroll + " admin-scroll-region"} role="region" aria-label="Transactions" tabIndex={0}>
             <table className={styles.table}>
               <thead><tr>{labels.slice(0, canEdit ? labels.length : -1).map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
               <tbody>{rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((row) => (

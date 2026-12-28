@@ -1,17 +1,35 @@
+:root:has(.admin-console) {
+  --admin-page-background: #edf3f2;
+  background-color: var(--admin-page-background);
+  scrollbar-color: #4C8F8B var(--admin-page-background);
+}
+
+:root:has(.admin-console[data-admin-theme="light"]) {
+  --admin-page-background: #f6f6f7;
+}
+
+:root:has(.admin-console[data-admin-theme="dark"]) {
+  --admin-page-background: #0b0f10;
+}
+
+:root:has(.admin-console) body {
+  background-color: var(--admin-page-background);
+}
+
 .admin-console {
   color-scheme: light;
-  --background: #edf3f2;
+  --background: var(--admin-page-background, #edf3f2);
   --foreground: #182b2d;
   --card: #fcfefd;
   --muted: #e7efee;
   --muted-foreground: #4c6265;
   --border: #d5e1df;
   --input: #b9cdca;
-  --primary: #285e60;
-  --primary-hover: #204e50;
+  --primary: #2E6F65;
+  --primary-hover: #255D55;
   --primary-foreground: #fff;
   --admin-sidebar: #f3f8f7;
-  --admin-accent: #245c5e;
+  --admin-accent: #2E6F65;
   --admin-accent-soft: #dceceb;
   --destructive: #a53543;
   --admin-danger-soft: #fbecef;
@@ -36,6 +54,11 @@
   --admin-control-radius: 8px;
   --admin-panel-radius: 12px;
   --admin-topbar-height: calc(56px + env(safe-area-inset-top));
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  scrollbar-color: var(--admin-accent) var(--muted);
   background: var(--background);
   color: var(--foreground);
   --font-display: var(--font-dm-sans), var(--font-ibm-arabic), sans-serif;
@@ -44,7 +67,7 @@
 }
 
 .admin-console[data-admin-theme="light"] {
-  --background: #f6f6f7;
+  --background: var(--admin-page-background, #f6f6f7);
   --foreground: #1a1c1e;
   --card: #ffffff;
   --muted: #f1f2f3;
@@ -60,7 +83,7 @@
 
 .admin-console[data-admin-theme="dark"] {
   color-scheme: dark;
-  --background: #0b0f10;
+  --background: var(--admin-page-background, #0b0f10);
   --foreground: #edf2f3;
   --card: #13181a;
   --muted: #1a2225;
@@ -87,6 +110,14 @@
   min-height: 100dvh;
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overflow-x: clip;
+}
+
+.admin-shell-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .admin-console .admin-offline-status {
@@ -119,7 +150,7 @@
   top: 0;
   z-index: 30;
   height: 100dvh;
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
 }
 
 .admin-console .admin-sidebar {
@@ -162,7 +193,8 @@
 
 .admin-console .admin-drawer {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline: 0 auto;
   width: min(288px, 88vw);
   height: 100dvh;
   max-height: none;
@@ -171,7 +203,12 @@
   background: var(--admin-sidebar);
   color: var(--foreground);
   border: 0;
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
+}
+
+.admin-console .admin-drawer:dir(rtl) {
+  padding-left: 0;
+  padding-right: env(safe-area-inset-right);
 }
 
 .admin-console .admin-drawer::backdrop {
@@ -238,7 +275,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: 3px;
+  margin-inline-start: 3px;
   color: var(--muted-foreground);
   font-size: 12px;
   font-weight: 600;
@@ -299,7 +336,37 @@
   margin-inline: auto;
   padding: clamp(16px, 2.5vw, 32px);
   padding-bottom: 72px;
+  overflow-x: clip;
   overflow-wrap: anywhere;
+}
+
+@layer base {
+  .admin-main > *,
+  .admin-main :where(.flex, .inline-flex, .grid, .inline-grid) > *,
+  .admin-main :where(fieldset, input, select, textarea, button, [role="button"]) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+.admin-console .admin-scroll-region {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.admin-console .admin-scroll-region:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.admin-console .admin-research-editor pre {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .admin-console .admin-main h1 {
@@ -317,9 +384,19 @@
 }
 
 .admin-console.admin-shell-ai-experts .admin-main {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  max-width: none;
+  max-width: 100%;
   padding: 0;
+}
+
+.admin-console .admin-experts-frame {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  max-width: 100%;
+  background: var(--background);
 }
 
 .admin-shell-inbox .admin-main,
@@ -367,7 +444,8 @@
 
   .admin-console :is(.admin-workspace-menu, .admin-notification-panel) {
     position: absolute;
-    inset: calc(100% + 6px) 0 auto auto;
+    inset-block: calc(100% + 6px) auto;
+    inset-inline: auto 0;
   }
 
   .admin-console .admin-workspace-menu {
@@ -716,36 +794,12 @@
   }
 }
 
-@media (max-width: 767px) {
-  :is(.admin-console, .admin-login) *::-webkit-scrollbar:horizontal {
-    display: none;
-    height: 0;
-  }
-
-  :is(.admin-console, .admin-login) :is(.admin-page-actions, .overflow-x-auto, .overflow-x-scroll, .overflow-auto, .overflow-scroll, .persona-modal) {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-
-  :is(.admin-console, .admin-login) :is(.admin-page-actions, .overflow-x-auto, .overflow-x-scroll)::-webkit-scrollbar {
-    display: none;
-  }
-}
-
 @media (width < 48rem) {
   .admin-console {
     --admin-panel-radius: 1rem;
   }
 
-  .admin-shell {
-    overflow-x: hidden;
-  }
-
   .admin-console .admin-main {
-    padding: 0.75rem 1rem 6rem;
-  }
-
-  .admin-console.admin-shell-ai-experts .admin-main {
     padding: 0.75rem 1rem 6rem;
   }
 
@@ -765,26 +819,26 @@
 
   .admin-console .admin-main .admin-page-actions {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
     max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
     padding: 4px;
   }
 
   .admin-console .admin-main .admin-page-actions > * {
-    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .admin-console .admin-main .admin-page-actions > :is(button, a) {
     min-height: 44px;
+    height: auto;
     padding: 0.375rem 0.75rem;
     font-size: 0.75rem;
     line-height: 1rem;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .admin-console .admin-main .admin-page-actions > :is(button, a) svg {
@@ -868,7 +922,7 @@
   }
 
   .admin-shell-inbox {
-    overflow: hidden;
+    overflow: clip;
   }
 
   .admin-console.admin-shell-inbox .admin-main {

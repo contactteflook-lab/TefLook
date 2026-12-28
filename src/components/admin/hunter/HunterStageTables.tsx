@@ -92,7 +92,7 @@ export function HunterStageTables({
 }: HunterStageTablesProps) {
   if (activeTab === "trends") {
     return (
-      <div className="md:max-h-[68vh] md:overflow-auto">
+      <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
         <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
           <thead role="rowgroup" className={THEAD_CLASS}>
             <tr role="row">
@@ -211,7 +211,7 @@ export function HunterStageTables({
 
   if (activeTab === "cities") {
     return (
-      <div className="md:max-h-[68vh] md:overflow-auto">
+      <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
         <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
           <thead role="rowgroup" className={THEAD_CLASS}>
             <tr role="row">
@@ -361,7 +361,7 @@ export function HunterStageTables({
 
   if (activeTab === "semrush") {
     return (
-      <div className="md:max-h-[68vh] md:overflow-auto">
+      <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
         <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
           <thead role="rowgroup" className={THEAD_CLASS}>
             <tr role="row">
@@ -511,7 +511,7 @@ export function HunterStageTables({
 
   if (activeTab === "tiktok") {
     return (
-      <div className="md:max-h-[68vh] md:overflow-auto">
+      <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
         <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
           <thead role="rowgroup" className={THEAD_CLASS}>
             <tr role="row">
@@ -755,7 +755,7 @@ export function HunterStageTables({
 
   if (activeTab === "facebook") {
     return (
-      <div className="md:max-h-[68vh] md:overflow-auto">
+      <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
         <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
           <thead role="rowgroup" className={THEAD_CLASS}>
             <tr role="row">
@@ -927,7 +927,7 @@ export function HunterStageTables({
 
   if (activeTab === "competitors") {
     return (
-      <div className="md:max-h-[68vh] md:overflow-auto">
+      <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
         <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
           <thead role="rowgroup" className={THEAD_CLASS}>
             <tr role="row">
@@ -1263,7 +1263,7 @@ export function HunterStageTables({
 
   if (activeTab === "sourcing") {
     return (
-      <div className="md:max-h-[68vh] md:overflow-auto">
+      <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
         <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
           <thead role="rowgroup" className={THEAD_CLASS}>
             <tr role="row">
@@ -1532,7 +1532,7 @@ export function HunterStageTables({
 
   // Tab 8: Filtrage Système
   return (
-    <div className="md:max-h-[68vh] md:overflow-auto">
+    <div className="admin-scroll-region md:max-h-[68vh]" role="region" aria-label="Tableau Product Hunter" tabIndex={0}>
       <table role="table" className="admin-responsive-table admin-hunter-table w-full border-collapse text-xs">
         <thead role="rowgroup" className={THEAD_CLASS}>
           <tr role="row">

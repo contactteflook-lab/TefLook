@@ -48,7 +48,7 @@ export function MarketTable({ title, columns, empty, children }: {
   children: ReactNode;
 }) {
   const id = useId();
-  return <div className="market-research-scroll market-grid-scroll" role="region" aria-labelledby={id} tabIndex={0}>
+  return <div className="admin-scroll-region market-research-scroll market-grid-scroll" role="region" aria-labelledby={id} tabIndex={0}>
     <table className="market-research-table market-grid-table">
       <caption id={id} className="sr-only">{title}</caption>
       <thead><tr>{columns.map(({ label }) => <th key={label} scope="col">{label}</th>)}</tr></thead>

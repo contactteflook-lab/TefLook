@@ -460,7 +460,7 @@ export function DataImportPanel({
             )}
           </div>
 
-          <div className="overflow-x-auto max-h-64">
+          <div className="admin-scroll-region max-h-64" role="region" aria-label="Aperçu de l’import" tabIndex={0}>
             <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
               <thead role="rowgroup" className="bg-gray-50/90 sticky top-0 border-b border-gray-200">
                 <tr role="row">

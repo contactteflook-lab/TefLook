@@ -1425,7 +1425,7 @@ function LegacyHunter() {
                     : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 )}
               >
-                <span className="admin-kpi-label" title={tab.shortLabel}>{tab.shortLabel}</span>
+                <span className="min-w-0 text-start">{tab.shortLabel}</span>
                 <span
                   className={cn(
                     "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",

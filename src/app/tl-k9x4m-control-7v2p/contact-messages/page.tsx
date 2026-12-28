@@ -286,7 +286,7 @@ export default function AdminContactMessagesPage() {
 
       {/* Messages Table */}
       <div className="rounded-2xl border border-[#4B9393]/20 bg-white overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="admin-scroll-region" role="region" aria-label="Tableau des messages" tabIndex={0}>
           <table role="table" className="admin-responsive-table w-full text-left border-collapse text-xs">
             <thead role="rowgroup">
               <tr role="row" className="border-b border-[#4B9393]/15 bg-[#F3EFE6]/60 text-[11px] uppercase tracking-wider text-[#1A3C34]/70 font-bold">

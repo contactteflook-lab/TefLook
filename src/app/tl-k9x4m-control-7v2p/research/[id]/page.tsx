@@ -506,8 +506,8 @@ export default function AdminResearchDossierPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 items-center gap-2 md:flex md:flex-wrap">
-          <div className="relative">
+        <div className="relative grid grid-cols-2 items-center gap-2 md:flex md:flex-wrap">
+          <div>
             <Button
               type="button"
               variant="outline"
@@ -526,7 +526,7 @@ export default function AdminResearchDossierPage() {
             </Button>
 
             {exportMenuOpen && (
-              <div className="absolute left-0 top-full z-30 mt-1 w-56 md:left-auto md:right-0 rounded-2xl border border-border bg-card p-1.5 shadow-xl space-y-1 text-xs md:w-64">
+              <div className="absolute start-0 top-full z-30 mt-1 w-64 max-w-full rounded-2xl border border-border bg-card p-1.5 shadow-xl space-y-1 text-xs">
                 <button
                   type="button"
                   onClick={() => void handleExport("pdf")}

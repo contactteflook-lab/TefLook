@@ -163,7 +163,7 @@ export default function AiAccessPage() {
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {preview !== null && (
-        <pre tabIndex={0} aria-label="Aperçu des données partagées" className="max-h-96 overflow-auto rounded-2xl bg-slate-950 p-5 text-xs leading-relaxed text-slate-100">
+        <pre tabIndex={0} aria-label="Aperçu des données partagées" className="admin-scroll-region max-h-96 rounded-2xl bg-slate-950 p-5 text-xs leading-relaxed text-slate-100">
           {preview}
         </pre>
       )}

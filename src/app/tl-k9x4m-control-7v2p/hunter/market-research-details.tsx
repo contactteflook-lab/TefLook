@@ -331,7 +331,7 @@ function ResearchGrid({ section, details, revision, canSave, save }: DetailsProp
       })}
     </div>
     <p className="market-muted" role="status" id={filterId}>{visible.length} / {rows.length} lignes</p>
-    <div className="market-research-scroll" role="region" aria-label={"Tableau " + titles[section]} tabIndex={0}>
+    <div className="admin-scroll-region market-research-scroll" role="region" aria-label={"Tableau " + titles[section]} tabIndex={0}>
       <table className="market-research-table" aria-describedby={filterId}>
         <thead><tr>
           <th scope="col">Ligne</th>

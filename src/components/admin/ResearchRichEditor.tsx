@@ -992,7 +992,7 @@ export function ResearchRichEditor({
           onClick={handleEditorClick}
           data-placeholder="Commencez à rédiger votre analyse, collez une capture d'écran (Ctrl+V) ou insérez un lien (Ctrl+K)..."
           className={cn(
-            "min-h-[460px] outline-none leading-relaxed text-[15px]",
+            "admin-scroll-region admin-research-editor min-h-[460px] outline-none leading-relaxed text-[15px]",
             "[&_h1]:text-3xl [&_h1]:font-extrabold [&_h1]:text-[#1A3C34] [&_h1]:my-3",
             "[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-[#2A7B7B] [&_h2]:my-2.5",
             "[&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:my-2",
