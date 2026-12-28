@@ -136,6 +136,44 @@
 }
 .market-dialog::backdrop { background: rgb(0 0 0 / .55); }
 
+.market-research {
+  --market-green: #2E6F65;
+  --market-gold: #E7B84B;
+  --market-teal: #4C8F8B;
+}
+.market-research .market-action-primary {
+  background: var(--market-green);
+  border-color: var(--market-green);
+  color: white;
+}
+.market-research .market-action-primary:not(:disabled):hover {
+  background: #255D55;
+  border-color: #255D55;
+  color: white;
+}
+.market-library-record { border-inline-start: 3px solid var(--market-teal); }
+.market-controls.market-library-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.market-library-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--market-teal) 18%, transparent);
+  padding: .2rem .6rem;
+  font-size: .82rem;
+  font-weight: 600;
+}
+.market-library-status[data-archived="true"] {
+  background: color-mix(in srgb, var(--market-gold) 30%, transparent);
+}
+.market-library-record input[type="checkbox"] { accent-color: var(--market-green); }
+.market-library-folders {
+  display: grid;
+  gap: .5rem;
+  margin-block-start: .5rem;
+  padding-inline-start: 0;
+}
+
 .market-ad-fields:disabled { opacity: .7; }
 .market-link-status {
   border-radius: var(--admin-control-radius);

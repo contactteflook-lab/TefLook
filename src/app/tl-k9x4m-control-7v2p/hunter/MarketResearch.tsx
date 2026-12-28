@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Bot, ChartNoAxesCombined, Database, Filter, Library, ListTree, MapPin, Search, ShoppingBag, Sparkles } from "lucide-react";
 import { exportPayloadToJson } from "@/lib/data-transfer";
+import { useLanguageStore } from "@/lib/teflook-language";
 import { Action } from "./market-fields";
+import { MarketLibrary, type OpenResearch } from "./MarketLibrary";
 import { CitiesStep, FilterStep } from "./market-cities";
 import { MonthlyStep, TrendsStep } from "./market-keywords";
 import { SemrushStep } from "./market-semrush";
@@ -12,7 +14,7 @@ import { MarketResearchDetails } from "./market-research-details";
 import { ExtensionCompetitors, ExtensionSettings } from "./market-extension";
 import { adDiscoveryTimeoutMs } from "./market-ad-model";
 import type { AdTargetScope } from "./market-ad-targets";
-import { activeTrends, countries, keyOf, parseKeywordImport, researchSectionKeys, scopeKey, type AutoTrendsResult, type MarketScope } from "./market-model";
+import { activeTrends, countries, keyOf, parseKeywordImport, researchSectionKeys, scopeKey, type AutoTrendsResult, type MarketScope, type Snapshot } from "./market-model";
 import { mapResearchRows, researchContextKeywords, researchImportFile } from "./market-research-import";
 import { classifyKeywords, mergeIntake, requestWithBackoff, runResearchStep, type RequestAssistant, type ResearchStep } from "./market-pipeline";
 import { marketEndpoint, marketRequest, useMarketWorkspace } from "./use-market-workspace";
@@ -29,8 +31,26 @@ const steps = [...researchSteps, ["tiktok", "TikTok Top Ads", AudioLines], ["fac
 const navigation = [...steps, ["competitors", "Produits concurrents", ShoppingBag], ["details", "Détails de recherche", ListTree]] as const;
 type Step = typeof navigation[number][0];
 type Preferences = { scope: MarketScope; userId: string; canEdit: boolean };
+const arabicSteps = ["كلمات Google Trends", "كلمات الشهر", "كلمات Google Trends حسب المدينة", "التصفية",
+  "Semrush", "أفضل إعلانات TikTok", "مكتبة Facebook", "المنتجات المنافسة", "تفاصيل البحث"];
 
 export function MarketResearch() {
+  const ar = useLanguageStore((state) => state.locale) === "ar";
+  const [view, setView] = useState<OpenResearch | "legacy">();
+  const [step, setStep] = useState<Step>("trends");
+  const back = () => setView(undefined);
+  return <div className="market-research" lang={ar ? "ar" : "fr"} dir={ar ? "rtl" : "ltr"}>
+    <div hidden={Boolean(view)}>
+      <MarketLibrary ar={ar} visible={!view} onOpen={(research) => { setStep("trends"); setView(research); }}
+        onLegacy={() => setView("legacy")} />
+    </div>
+    {view === "legacy" ? <LegacyWorkspace ar={ar} back={back} /> : view && <Workspace
+      key={view.session.id} prefs={{ scope: view.session, userId: view.userId, canEdit: view.canEdit && !view.session.archived_at }}
+      named={view} step={step} setStep={setStep} ar={ar} back={back} />}
+  </div>;
+}
+
+function LegacyWorkspace({ ar, back }: { ar: boolean; back: () => void }) {
   const [prefs, setPrefs] = useState<Preferences>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -57,20 +77,25 @@ export function MarketResearch() {
     }
   }
 
-  return <div className="market-research">
+  return <>
+    {!prefs && <Action onClick={back}>{ar ? "العودة إلى المكتبة" : "Retour à la bibliothèque"}</Action>}
     {error && <div role="alert" className="market-alert">{error} {!prefs && <Action onClick={() => {
       setError(""); setAttempt((value) => value + 1);
     }}>Réessayer</Action>}</div>}
     {!prefs && !error && <p role="status">Chargement des réglages…</p>}
-    {prefs && <Workspace key={scopeKey(prefs.scope)} prefs={prefs} select={select} switching={switching} step={step} setStep={setStep} />}
-  </div>;
+    {prefs && <Workspace key={scopeKey(prefs.scope)} prefs={prefs} select={select} switching={switching} step={step} setStep={setStep} ar={ar} back={back} />}
+  </>;
 }
 
-function Workspace({ prefs, select, switching, step, setStep }: {
-  prefs: Preferences; select: (scope: MarketScope) => void; switching: boolean; step: Step; setStep: (step: Step) => void;
+function Workspace({ prefs, select, switching = false, step, setStep, named, ar, back }: {
+  prefs: Preferences; select?: (scope: MarketScope) => void; switching?: boolean; step: Step; setStep: (step: Step) => void;
+  named?: OpenResearch; ar: boolean; back: () => void;
 }) {
-  const { scope, userId, canEdit } = prefs;
-  const workspace = useMarketWorkspace(scope, userId, canEdit);
+  const { userId, canEdit } = prefs;
+  const { track, country, topic } = prefs.scope;
+  const scope: MarketScope = { track, country, topic };
+  const workspace = useMarketWorkspace(scope, userId, canEdit, named?.session.id, named?.local);
+  const t = (fr: string, arabic: string) => ar ? arabic : fr;
   const [notice, notify] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -189,7 +214,8 @@ function Workspace({ prefs, select, switching, step, setStep }: {
         setStep("details");
       }
       signal.throwIfAborted();
-      notify([complete ? "Recherche complète enregistrée dans Supabase." : "Étape enregistrée dans Supabase.", ...warnings].join(" "));
+      notify([complete ? t("Recherche complète enregistrée.", "تم حفظ البحث الكامل.")
+        : t("Étape enregistrée.", "تم حفظ المرحلة."), ...warnings].join(" "));
     });
   }
 
@@ -202,6 +228,25 @@ function Workspace({ prefs, select, switching, step, setStep }: {
 
   function filterKeywords() {
     classify("existing");
+  }
+
+  function importCompetitors() {
+    const market = workspace.market;
+    if (!market) return;
+    runJob(async (signal) => {
+      const { market: captured } = await marketRequest<Snapshot>(
+        `${marketEndpoint}?${new URLSearchParams(scope)}`, "GET", undefined, signal);
+      const incoming = captured.competitors ?? [];
+      if (!incoming.length) {
+        notify(t("Aucun produit capturé pour cette sélection.", "لا توجد منتجات ملتقطة لهذه الإعدادات."));
+        return;
+      }
+      const competitors = new Map((market.competitors ?? []).map((item) => [item.websiteUrl, item]));
+      for (const item of incoming) competitors.set(item.websiteUrl, item);
+      signal.throwIfAborted();
+      await workspace.saveCheckpoint({ ...market, competitors: [...competitors.values()] });
+      notify(t("Captures Chrome importées dans cette recherche.", "تم استيراد لقطات Chrome إلى هذا البحث."));
+    });
   }
 
   function classify(source: "existing" | "auto-trends" | "deep-trends" | { csv: string | File }) {
@@ -245,33 +290,42 @@ function Workspace({ prefs, select, switching, step, setStep }: {
 
   return <>
     <div className="market-panel">
+      <Action disabled={switching || refreshing || assistantBusy || workspace.saving
+        || Boolean(workspace.draft && (workspace.storageFailure || (!workspace.failure && !workspace.conflict)))}
+        onClick={back}>{t("Retour à la bibliothèque", "العودة إلى المكتبة")}</Action>
       <div className="market-heading">
-        <h2>Market Research · Phase 1</h2>
+        <h2>{named ? <bdi>{named.session.name}</bdi> : t("Market Research · Phase 1", "أبحاث السوق · المرحلة الأولى")}</h2>
         <p className="market-save" role="status"><Database size={15} aria-hidden /> {
-          switching ? "Changement de sélection…" : refreshing ? "Actualisation…" : workspace.conflict ? "Conflit de sauvegarde" :
-            workspace.failure ? "Sauvegarde indisponible" : workspace.draft ? "Enregistrement…" :
-              workspace.market ? "Synchronisé avec Supabase" : "Chargement…"
+          switching ? t("Changement de sélection…", "جارٍ تغيير الإعدادات…") :
+            refreshing ? t("Actualisation…", "جارٍ التحديث…") :
+            workspace.conflict ? t("Conflit de sauvegarde", "تعارض في الحفظ") :
+            workspace.failure ? t("Sauvegarde indisponible", "الحفظ غير متاح") :
+            workspace.draft ? t("Enregistrement…", "جارٍ الحفظ…") :
+            !workspace.market ? t("Chargement…", "جارٍ التحميل…") :
+            named?.local ? t("Enregistré sur cet appareil", "محفوظ على هذا الجهاز") :
+            t("Synchronisé avec Supabase", "تمت المزامنة مع Supabase")
         }</p>
       </div>
       <div className="market-controls">
         <label className="market-field">
-          <span>Track</span>
-          <select disabled={locked} value={scope.track} onChange={(event) => select({ ...scope, track: event.target.value as MarketScope["track"] })}>
-            <option value="24h">Track 24h (Dernières 24h)</option>
-            <option value="7j">Track 7j (7 derniers jours)</option>
+          <span>{t("Track", "المسار")}</span>
+          <select disabled={locked || !select} value={track} onChange={(event) => select?.({ ...scope, track: event.target.value as MarketScope["track"] })}>
+            <option value="24h">{t("Dernières 24 heures", "آخر 24 ساعة")}</option>
+            <option value="7j">{t("7 derniers jours", "آخر 7 أيام")}</option>
           </select>
         </label>
         <label className="market-field">
-          <span>Country</span>
-          <select disabled={locked} value={scope.country} onChange={(event) => select({ ...scope, country: event.target.value })}>
-            {countries.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
+          <span>{t("Pays", "البلد")}</span>
+          <select disabled={locked || !select} value={country} onChange={(event) => select?.({ ...scope, country: event.target.value })}>
+            {!countries.some(([code]) => code === country) && <option value={country}>{country}</option>}
+            {countries.map(([code, name]) => <option key={code} value={code}>{ar ? new Intl.DisplayNames(["ar"], { type: "region" }).of(code) : name} ({code})</option>)}
           </select>
         </label>
         <label className="market-field">
-          <span>Topic Mode</span>
-          <select disabled={locked} value={scope.topic} onChange={(event) => select({ ...scope, topic: event.target.value as MarketScope["topic"] })}>
+          <span>{t("Mode thématique", "وضع الموضوع")}</span>
+          <select disabled={locked || !select} value={topic} onChange={(event) => select?.({ ...scope, topic: event.target.value as MarketScope["topic"] })}>
             <option value="teflook">TefLook</option>
-            <option value="mixed">Mix E-commerce</option>
+            <option value="mixed">{t("Mix e-commerce", "تجارة إلكترونية متنوعة")}</option>
           </select>
         </label>
       </div>
@@ -283,38 +337,43 @@ function Workspace({ prefs, select, switching, step, setStep }: {
             .then(() => notify("Données Hunter actualisées."))
             .catch((error: Error) => notify(error.message))
             .finally(() => setRefreshing(false));
-        }}>Actualiser les données Hunter</Action>
+        }}>{t("Actualiser les données Hunter", "تحديث بيانات Hunter")}</Action>
         <Action className="market-action-primary" disabled={!canStart || !candidates.length} onClick={() => research(steps.map(([key]) => key))}>
-          <Sparkles size={15} aria-hidden /> Lancer Recherche Complète (Étapes 1 → 7)
+          <Sparkles size={15} aria-hidden /> {t("Lancer la recherche complète (étapes 1 à 7)", "تشغيل البحث الكامل (المراحل 1 إلى 7)")}
         </Action>
         <Action disabled={!canStart || !candidates.length} onClick={filterKeywords}>
-          <Bot size={15} aria-hidden /> Préfiltrer les mots-clés Trends avec Gemini
+          <Bot size={15} aria-hidden /> {t("Préfiltrer les mots-clés Trends avec Gemini", "تصفية كلمات Trends مبدئيًا باستخدام Gemini")}
         </Action>
       </div>
       {canEdit && <label className="market-field">
-        <span>Détails à ajouter après les étapes 1 à 7 (JSON facultatif)</span>
+        <span>{t("Détails à ajouter après les étapes 1 à 7 (JSON facultatif)", "تفاصيل تُضاف بعد المراحل 1 إلى 7 (ملف JSON اختياري)")}</span>
         <input ref={detailsInput} type="file" accept=".json,application/json" disabled={locked}
           onChange={(event) => setDetailsFile(event.target.files?.[0])} />
       </label>}
-      {!canEdit && <p className="market-muted">Accès en lecture seule.</p>}
+      {!canEdit && <p className="market-muted">{named?.session.archived_at
+        ? t("Recherche archivée. Restaurez-la dans la bibliothèque pour la modifier.", "البحث مؤرشف. استعده من المكتبة لتعديله.")
+        : t("Accès en lecture seule.", "الوصول للقراءة فقط.")}</p>}
     </div>
     {workspace.failure && <div className="market-alert" role="alert">
-      {workspace.failure} <Action onClick={workspace.retry}>Réessayer</Action>
+      {workspace.failure} <Action onClick={workspace.retry}>{t("Réessayer", "إعادة المحاولة")}</Action>
     </div>}
-    {workspace.storageFailure && <p className="market-alert" role="alert">Le brouillon local est indisponible. Attendez la confirmation Supabase avant de quitter.</p>}
+    {workspace.storageFailure && <p className="market-alert" role="alert">{t(
+      "Le brouillon local est indisponible. Attendez la confirmation de sauvegarde avant de quitter.",
+      "المسودة المحلية غير متاحة. انتظر تأكيد الحفظ قبل المغادرة.")}</p>}
     {workspace.conflict && <div className="market-alert" role="alert">
-      Une autre session a enregistré cette recherche. Téléchargez votre brouillon avant de reprendre la version Supabase.
+      {t("Un autre onglet ou utilisateur a enregistré cette recherche. Téléchargez votre brouillon avant de reprendre la version enregistrée.",
+        "حُفظ البحث من تبويب أو مستخدم آخر. نزّل مسودتك قبل استعادة النسخة المحفوظة.")}
       <div className="market-actions">
         <Action onClick={() => exportPayloadToJson(`hunter-${scopeKey(scope).replaceAll(":", "-")}-brouillon.json`,
-          workspace.draft?.research_details ? { research_details: workspace.draft.research_details } : workspace.draft?.market)}>Télécharger mon brouillon</Action>
+          workspace.draft?.research_details ? { research_details: workspace.draft.research_details } : workspace.draft?.market)}>{t("Télécharger mon brouillon", "تنزيل مسودتي")}</Action>
         <Action onClick={() => {
-          if (window.confirm("Remplacer le brouillon local par la version enregistrée dans Supabase ?")) workspace.useServerVersion();
-        }}>Reprendre la version Supabase</Action>
+          if (window.confirm(t("Remplacer le brouillon local par la version enregistrée ?", "استبدال المسودة المحلية بالنسخة المحفوظة؟"))) workspace.useServerVersion();
+        }}>{t("Reprendre la version enregistrée", "استعادة النسخة المحفوظة")}</Action>
       </div>
     </div>}
-    <nav aria-label="Étapes Market Research" className="market-nav">
+    <nav aria-label={t("Étapes Market Research", "مراحل أبحاث السوق")} className="market-nav">
       {navigation.map(([key, label, Icon], index) =>
-        <Action key={key} aria-pressed={key === step} onClick={() => { setStep(key); notify(""); }}><Icon size={16} aria-hidden /> {index + 1}. {label}</Action>
+        <Action key={key} aria-pressed={key === step} onClick={() => { setStep(key); notify(""); }}><Icon size={16} aria-hidden /> {index + 1}. {ar ? arabicSteps[index] : label}</Action>
       )}
     </nav>
     {(assistantBusy || notice) && <div className="market-actions">
@@ -334,7 +393,12 @@ function Workspace({ prefs, select, switching, step, setStep }: {
       {step === "cities" && <CitiesStep {...shared} />}
       {step === "filter" && <FilterStep {...shared} />}
       {step === "semrush" && <SemrushStep {...shared} {...ai} />}
-      {step === "competitors" && <ExtensionCompetitors competitors={shared.market.competitors ?? []} />}
+      {step === "competitors" && <>
+        {named && canEdit && <Action disabled={!canStart} onClick={importCompetitors}>
+          {t("Importer les captures Chrome de cette sélection", "استيراد لقطات Chrome لهذه الإعدادات")}
+        </Action>}
+        <ExtensionCompetitors competitors={shared.market.competitors ?? []} />
+      </>}
     </fieldset>)}
   </>;
 }

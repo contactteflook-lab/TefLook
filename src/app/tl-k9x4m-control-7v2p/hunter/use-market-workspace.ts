@@ -5,8 +5,11 @@ import { adminFetch } from "@/lib/admin-offline";
 import { marketSchema, mergeResearchSection, researchSectionSchema, scopeKey, type Market, type MarketScope,
   type ResearchRow, type ResearchSection, type ResearchSectionKey, type Snapshot } from "./market-model";
 import { appendResearchImport, normalizeResearchSection } from "./market-research-import";
+import { readLocalSession, writeLocalLibrary } from "./market-library-local";
+import type { SessionSave } from "./market-library-model";
 
 export const marketEndpoint = "/tl-k9x4m-control-7v2p/hunter/market-data";
+export const libraryEndpoint = `${marketEndpoint}/library`;
 
 export async function marketRequest<T>(url: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await adminFetch(url, {
@@ -27,9 +30,14 @@ export async function marketRequest<T>(url: string, method = "GET", body?: unkno
 type Draft = { revision: number; receipt: string; predecessor?: string } &
   ({ market: Market; research_details?: never } | { market?: never; research_details: ResearchSection });
 
-export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: boolean) {
-  const storageKey = `teflook:hunter:phase1:${userId}:${scopeKey(scope)}`;
+export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: boolean, id?: string, local = false) {
+  const storageKey = id ? `teflook:hunter:session:${userId}:${local ? "local" : "supabase"}:${id}`
+    : `teflook:hunter:phase1:${userId}:${scopeKey(scope)}`;
   const query = new URLSearchParams(scope).toString();
+  const loadSnapshot = useCallback(() => {
+    if (id && local) return readLocalSession(userId, id);
+    return marketRequest<Snapshot>(id ? `${libraryEndpoint}?id=${id}` : `${marketEndpoint}?${query}`);
+  }, [id, local, query, userId]);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [draft, setDraft] = useState<Draft>();
   const [failure, setFailure] = useState("");
@@ -55,7 +63,7 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
     let active = true;
     async function load() {
       try {
-        const remote = await marketRequest<Snapshot>(`${marketEndpoint}?${query}`);
+        const remote = await loadSnapshot();
         if (!active) return;
         session.current.snapshot = remote;
         setSnapshot(remote);
@@ -92,7 +100,7 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
     }
     void load();
     return () => { active = false; };
-  }, [canEdit, loadingAttempt, query, storageKey]);
+  }, [canEdit, loadingAttempt, loadSnapshot, storageKey]);
 
   const persist = useCallback(async (pending: Draft) => {
     const base = session.current.snapshot;
@@ -100,10 +108,14 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
     session.current.sending = pending;
     setSaving(true);
     try {
-      const receipt = await marketRequest<Pick<Snapshot, "revision" | "receipt">>(marketEndpoint, "PUT", {
-        action: pending.research_details ? "research-section" : "workspace",
-        scope: Object.fromEntries(new URLSearchParams(query)), ...pending,
-      });
+      const action = pending.research_details ? "research-section" : "workspace";
+      const receipt = id
+        ? await (local ? writeLocalLibrary(userId, { ...pending, action, id } as SessionSave)
+          : marketRequest<Pick<Snapshot, "revision" | "receipt">>(libraryEndpoint, "PUT", { ...pending, action, id }))
+        : await marketRequest<Pick<Snapshot, "revision" | "receipt">>(marketEndpoint, "PUT", {
+          action, scope: Object.fromEntries(new URLSearchParams(query)), ...pending,
+        });
+      if (!receipt) throw new Error("La sauvegarde n’a pas été confirmée.");
       const saved = pending.research_details
         ? { ...base, ...receipt, research_details: mergeResearchSection(base.research_details, pending.research_details) }
         : { ...base, ...receipt, market: pending.market };
@@ -131,7 +143,7 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
       session.current.sending = undefined;
       setSaving(false);
     }
-  }, [journal, query]);
+  }, [id, journal, local, query, userId]);
 
   useEffect(() => {
     if (!draft || !canEdit || saving || failure || conflict) return;
@@ -194,7 +206,7 @@ export function useMarketWorkspace(scope: MarketScope, userId: string, canEdit: 
     },
     async refresh() {
       const before = session.current.snapshot;
-      const remote = await marketRequest<Snapshot>(`${marketEndpoint}?${query}`);
+      const remote = await loadSnapshot();
       const current = session.current;
       if (current.draft || current.sending || current.snapshot !== before) return;
       current.snapshot = remote;

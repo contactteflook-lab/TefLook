@@ -234,6 +234,7 @@ const researchSectionsSchema = z.object({
   systemFiltering: z.union([researchRowSchemas.systemFiltering, legacy.systemFiltering.unwrap()]),
 }).partial().strict();
 export const researchSectionSchema = researchSectionsSchema.refine((details) => Object.keys(details).length === 1);
+export const researchDetailsSchema = researchSectionsSchema.extend({ legacy: legacyResearchSchema.optional() });
 export type ResearchSection = z.infer<typeof researchSectionSchema>;
 export type ResearchDetails = ResearchSection & { legacy?: z.infer<typeof legacyResearchSchema> };
 
