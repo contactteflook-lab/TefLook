@@ -1,108 +1,95 @@
-import { lookupUnitCost } from "@/lib/admin-order-cost";
-import { casablancaDay, DEFAULT_COURIER, nonNegative, type Expense } from "../model";
-import { offsetDay, type ChargeGroup, type DateRange, type FinanceCenterReport } from "./model";
+import { nonNegative, DEFAULT_COURIER } from "../model";
+import {
+  isDelivered, offsetDay, orderStatus, type CenterOrderEntry, type ChargeFilter, type DateRange,
+  type FinanceCenterData, type FinanceCenterReport, type Transaction,
+} from "./model";
 
-export const REVENUE_STATUSES = ["confirmed", "preparing", "shipped", "delivered"] as const;
-export const CENTER_ORDER_STATUSES = [...REVENUE_STATUSES, "returned"];
-
-export type CenterOrder = {
-  id: string;
-  created_at: string;
-  status: string;
-  total_amount?: unknown;
-  total_mad: unknown;
-  items: Record<string, unknown>[] | null;
-};
-
-const expenseGroup: Record<Expense["category"], ChargeGroup> = {
-  ads: "marketing", software: "platform", packaging: "product", shipping: "cod", other: "other",
-};
 const cents = (value: unknown) => Math.round(nonNegative(value) * 100);
 const dayMs = 86_400_000;
 
+export function automaticRevenue(order: CenterOrderEntry): Transaction {
+  return {
+    id: order.id, type: "revenue", day: order.day, title: "", category: "sales",
+    amount: order.amount, notes: "", charge_type: null, frequency: null, order_id: order.id,
+  };
+}
+
 export function buildFinanceCenter(
-  range: DateRange,
-  orders: CenterOrder[],
-  expenses: Expense[],
-  catalog: (Record<string, unknown> & { id: string })[],
+  range: DateRange, data: FinanceCenterData, chargeFilter: ChargeFilter,
 ): FinanceCenterReport {
-  const groups = { marketing: 0, platform: 0, product: 0, cod: 0, other: 0 };
-  const numDays = Math.round((Date.parse(range.date_to) - Date.parse(range.date_from)) / dayMs) + 1;
+  const inRange = (day: string) => day >= range.date_from && day <= range.date_to;
+  const start = Date.parse(range.date_from);
+  const numDays = Math.round((Date.parse(range.date_to) - start) / dayMs) + 1;
   const daysPerBucket = Math.max(1, Math.ceil(numDays / 28));
   const buckets = Array.from({ length: Math.ceil(numDays / daysPerBucket) }, (_, index) => {
-    const start = index * daysPerBucket;
+    const offset = index * daysPerBucket;
     return {
-      from: offsetDay(range.date_from, start),
-      to: offsetDay(range.date_from, Math.min(numDays, start + daysPerBucket) - 1),
+      from: offsetDay(range.date_from, offset),
+      to: offsetDay(range.date_from, Math.min(numDays, offset + daysPerBucket) - 1),
       revenue: 0, charges: 0,
     };
   });
-  const bucketFor = (day: string) =>
-    buckets[Math.floor((Date.parse(day) - Date.parse(range.date_from)) / dayMs / daysPerBucket)];
+  const bucketFor = (day: string) => buckets[Math.floor((Date.parse(day) - start) / dayMs / daysPerBucket)];
+  const transactions = data.transactions.filter((entry) => !entry.order_id && inRange(entry.day));
+  const overrides = new Map(data.transactions.filter((entry) => entry.order_id).map((entry) => [entry.order_id, entry]));
+  const recordedShipping = transactions.some((entry) => entry.type === "expense" && entry.category === "shipping");
+  const categoryTotals = new Map<string, number>();
+  const categoryById = new Map(data.categories.map((category) => [category.id, category]));
+  let missingCosts = 0;
+  let estimatedDelivery = false;
+  let orderRevenue = 0;
+  let deliveredCount = 0;
 
-  const costById = new Map<string, number>();
-  const costByTitle = new Map<string, number>();
-  for (const product of catalog) {
-    const cost = nonNegative(product.cost_price ?? product.cogs);
-    for (const id of [product.id, product.slug, product.handle]) {
-      if (id) costById.set(String(id), cost);
-    }
-    const title = String(product.title || product.name || "").trim().toLowerCase();
-    if (title) costByTitle.set(title, cost);
+  function addCharge(day: string, category: string, amount: number) {
+    bucketFor(day).charges += amount;
+    categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + amount);
   }
 
-  const missingCosts = new Set<string>();
-  const journal: FinanceCenterReport["orders"] = [];
-  const recordedShipping = expenses.some(({ category }) => category === "shipping");
-  let estimatedDelivery = false;
-
-  for (const order of orders) {
-    const day = casablancaDay(new Date(order.created_at));
-    if (day < range.date_from || day > range.date_to) continue;
-    const bucket = bucketFor(day);
-    const returned = order.status === "returned";
-    if (!returned) {
-      const amount = cents(order.total_amount ?? order.total_mad);
-      bucket.revenue += amount;
-      journal.push({ id: order.id, day, status: order.status, amount: amount / 100 });
-      const items = Array.isArray(order.items) ? order.items.filter((item) => item && typeof item === "object") : [];
-      if (!items.length) missingCosts.add(order.id);
-      for (const item of items) {
-        const { cost, found } = lookupUnitCost({ ...item, productId: item.productId || item.product_id }, costById, costByTitle);
-        if (!found) missingCosts.add(order.id);
-        const lineCost = cents(cost * Math.max(1, nonNegative(item.quantity)));
-        groups.product += lineCost;
-        bucket.charges += lineCost;
+  for (const order of data.orders) {
+    if (isDelivered(order.status)) {
+      const entry = overrides.get(order.id) ?? automaticRevenue(order);
+      if (inRange(entry.day)) {
+        transactions.push(entry);
+        orderRevenue += cents(entry.amount);
+        deliveredCount += 1;
       }
     }
-    if (!recordedShipping && (returned || order.status === "delivered")) {
-      const delivery = cents(returned ? DEFAULT_COURIER.returned : DEFAULT_COURIER.delivery);
+
+    if (chargeFilter === "fixed" || !inRange(order.day)) continue;
+    if (isDelivered(order.status)) {
+      if (order.missingCosts) missingCosts += 1;
+      if (order.productCost) addCharge(order.day, "product-cogs", cents(order.productCost));
+    }
+    if (!recordedShipping) {
+      const returned = orderStatus(order.status) === "returned";
+      addCharge(order.day, "shipping", cents(returned ? DEFAULT_COURIER.returned : DEFAULT_COURIER.delivery));
       estimatedDelivery = true;
-      groups.cod += delivery;
-      bucket.charges += delivery;
     }
   }
 
-  for (const expense of expenses) {
-    const amount = cents(expense.amount);
-    groups[expenseGroup[expense.category] ?? "other"] += amount;
-    bucketFor(expense.expense_date).charges += amount;
+  const visible = transactions.filter((entry) => entry.type === "revenue"
+    || chargeFilter === "both" || entry.charge_type === chargeFilter);
+  for (const entry of visible) {
+    const amount = cents(entry.amount);
+    if (entry.type === "revenue") bucketFor(entry.day).revenue += amount;
+    else addCharge(entry.day, entry.category, amount);
   }
 
   const revenue = buckets.reduce((sum, bucket) => sum + bucket.revenue, 0);
-  const charges = Object.values(groups).reduce((sum, amount) => sum + amount, 0);
+  const charges = buckets.reduce((sum, bucket) => sum + bucket.charges, 0);
   const net = revenue - charges;
   return {
     range, revenue: revenue / 100, charges: charges / 100, net: net / 100,
     margin: revenue ? net / revenue : null,
-    aov: journal.length ? revenue / journal.length / 100 : null,
-    breakdown: {
-      marketing: groups.marketing / 100, platform: groups.platform / 100, product: groups.product / 100,
-      cod: groups.cod / 100, other: groups.other / 100,
-    },
+    aov: deliveredCount ? orderRevenue / deliveredCount / 100 : null,
+    breakdown: [...categoryTotals].map(([id, amount]) => ({
+      id, amount: amount / 100,
+      name: categoryById.get(id)?.name ?? (id === "product-cogs" ? "Produits / COGS" : id),
+      name_ar: categoryById.get(id)?.name_ar ?? (id === "product-cogs" ? "المنتجات وتكلفتها" : null),
+    })).sort((a, b) => b.amount - a.amount),
     series: buckets.map(({ from, to, revenue, charges }) => ({
       from, to, revenue: revenue / 100, charges: charges / 100, net: (revenue - charges) / 100,
     })),
-    orders: journal, expenses, missingCosts: missingCosts.size, estimatedDelivery,
+    transactions: visible, categories: data.categories, missingCosts, estimatedDelivery,
   };
 }

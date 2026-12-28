@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import {
   createRouteSupabaseClient,
   createServiceRoleSupabaseClient,
@@ -6,8 +6,8 @@ import {
 } from "@/lib/admin-auth-server";
 import { lookupUnitCost } from "@/lib/admin-order-cost";
 import { normalizeProductCategoryIds, normalizeProductCategorySlugs } from "@/lib/cod-service";
-import { buildFinanceCenter, CENTER_ORDER_STATUSES } from "../center/report";
-import { validDay } from "../center/model";
+import { CENTER_ORDER_STATUSES, centerOrders } from "../center/orders";
+import { DEFAULT_CATEGORIES, validDay, type FinanceCategory, type Transaction, type FinanceCenterData } from "../center/model";
 import { resolveChildStoreCategory } from "@/lib/teflook-categories";
 import {
   casablancaDay, DEFAULT_COURIER, nonNegative, PERIODS, PILLARS,
@@ -16,6 +16,10 @@ import {
 
 const responseHeaders = { "Cache-Control": "private, no-store" };
 const pageSize = 500;
+
+function missingFinanceSchema(error: { code?: string } | null) {
+  return ["42P01", "42703", "PGRST204", "PGRST205"].includes(error?.code ?? "");
+}
 
 async function readRows<Row extends { id: string }>(
   getPage: (after: string | null) => PromiseLike<{
@@ -223,22 +227,72 @@ export async function GET(req: NextRequest) {
     // Fetch one extra UTC day on either side, then filter using Moroccan calendar days.
     const startUtc = startDay ? new Date(Date.parse(startDay) - 86_400_000).toISOString() : null;
     const endUtc = new Date(Date.parse(today) + 172_800_000).toISOString();
-    const readOrders = (includeTotal: boolean) => readRows<Order>((after) => {
+    const readOrders = (includeTotal: boolean, ids?: string[]) => readRows<Order>((after) => {
       let query = db.from("orders")
         .select(includeTotal ? "id,created_at,status,total_mad,total_amount,items" : "id,created_at,status,total_mad,items")
-        .order("id").limit(pageSize).lt("created_at", endUtc);
-      if (startUtc) query = query.gte("created_at", startUtc);
-      if (center) query = query.in("status", CENTER_ORDER_STATUSES);
+        .order("id").limit(pageSize);
+      if (ids) query = query.in("id", ids);
+      else {
+        query = query.lt("created_at", endUtc);
+        if (startUtc) query = query.gte("created_at", startUtc);
+      }
+      if (center) query = query.or(CENTER_ORDER_STATUSES.map((status) => "status.ilike." + status).join(","));
       if (after) query = query.gt("id", after);
       return query;
     });
+    const compatibleOrders = (ids?: string[]) => readOrders(true, ids).catch((error) => {
+      if (error?.code === "42703" || error?.code === "PGRST204") return readOrders(false, ids);
+      throw error;
+    });
+    if (center) {
+      const ledger = Promise.all([
+        readRows<FinanceCategory>((after) => {
+          const query = db.from("finance_center_categories").select("id,name,name_ar,archived").order("id").limit(pageSize);
+          return after ? query.gt("id", after) : query;
+        }),
+        readRows<Transaction>((after) => {
+          let query = db.from("finance_center_transactions").select("*")
+            .or("order_id.not.is.null,and(day.gte." + dateFrom + ",day.lte." + dateTo + ")")
+            .order("id").limit(pageSize);
+          if (after) query = query.gt("id", after);
+          return query;
+        }),
+      ]).then(([categories, transactions]) => ({
+        categories, transactions: transactions.map((entry) => ({ ...entry, amount: Number(entry.amount) })), localScope: null,
+      })).catch(async (error) => {
+        if (!missingFinanceSchema(error)) throw error;
+        const expenses = await readRows<Expense>((after) => {
+          const query = db.from("business_expenses").select("id,title,category,amount,expense_date,notes")
+            .gte("expense_date", dateFrom).lte("expense_date", dateTo).order("id").limit(pageSize);
+          return after ? query.gt("id", after) : query;
+        }).catch((legacyError) => {
+          if (!missingFinanceSchema(legacyError)) throw legacyError;
+          return [];
+        });
+        const transactions = expenses.map((expense): Transaction => ({
+          id: expense.id, title: expense.title, category: expense.category,
+          type: "expense", amount: Number(expense.amount), day: expense.expense_date, notes: expense.notes ?? "",
+          charge_type: "variable", frequency: null, order_id: null,
+        }));
+        return { categories: DEFAULT_CATEGORIES, transactions, localScope: auth.userId };
+      });
+      const [orders, catalog, entries] = await Promise.all([compatibleOrders(), readCatalog(), ledger]);
+      const ordersById = new Map(orders.map((order) => [order.id, order]));
+      const extraIds = entries.transactions.flatMap((entry) => entry.order_id && !ordersById.has(entry.order_id)
+        && entry.day >= dateFrom && entry.day <= dateTo ? [entry.order_id] : []);
+      for (let index = 0; index < extraIds.length; index += 50) {
+        for (const order of await compatibleOrders(extraIds.slice(index, index + 50))) ordersById.set(order.id, order);
+      }
+      const data: FinanceCenterData = {
+        orders: centerOrders([...ordersById.values()], catalog), ...entries,
+      };
+      return NextResponse.json(data, { headers: responseHeaders });
+    }
+
     const [orders, catalog, categories, expenseResult] = await Promise.all([
-      readOrders(true).catch((error) => {
-        if (error?.code === "42703" || error?.code === "PGRST204") return readOrders(false);
-        throw error;
-      }),
+      compatibleOrders(),
       readCatalog(),
-      center ? [] : readRows<CatalogRow>((after) => {
+      readRows<CatalogRow>((after) => {
         const query = db.from("categories").select("*").order("id").limit(pageSize);
         return after ? query.gt("id", after) : query;
       }),
@@ -260,17 +314,6 @@ export async function GET(req: NextRequest) {
       const day = casablancaDay(new Date(order.created_at));
       return (!startDay || day >= startDay) && day <= today;
     });
-    if (center) {
-      if (!expenseResult.available) {
-        return NextResponse.json({ error: "Appliquez la migration Supabase des charges." }, {
-          status: 503, headers: responseHeaders,
-        });
-      }
-      return NextResponse.json(buildFinanceCenter(
-        { date_from: dateFrom, date_to: dateTo }, inPeriod, expenseResult.rows, catalog,
-      ), { headers: responseHeaders });
-    }
-
     const report = aggregate(
       inPeriod, catalog, categories, expenseResult.rows, expenseResult.available,
       nonNegative(params.get("delivery") ?? DEFAULT_COURIER.delivery),

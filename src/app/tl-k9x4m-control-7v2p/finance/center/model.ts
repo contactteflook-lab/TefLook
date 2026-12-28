@@ -1,5 +1,5 @@
 import { ADMIN_FINANCE_PATH } from "@/lib/admin-config";
-import { casablancaDay, type Expense } from "../model";
+import { casablancaDay } from "../model";
 
 export const FINANCE_CENTER_PATH = ADMIN_FINANCE_PATH + "/center";
 export const CENTER_PERIODS = [
@@ -39,28 +39,79 @@ export function centerRange(period: Exclude<CenterPeriod, "custom">, day = casab
   return { date_from: start[period], date_to: day };
 }
 
-export const CHARGE_GROUPS = [
-  ["marketing", "Marketing", "التسويق", "#E7B84B"],
-  ["platform", "Plateforme / hébergement", "المنصة والاستضافة", "#4C8F8B"],
-  ["product", "Produits / COGS", "المنتجات وتكلفتها", "#2E6F65"],
-  ["cod", "Livraison COD", "التوصيل والدفع عند الاستلام", "#8C6E58"],
-  ["other", "Autres charges", "مصاريف أخرى", "#758581"],
+export const CHARGE_TYPES = [
+  ["both", "Toutes les charges", "كل المصاريف"],
+  ["fixed", "Charges fixes", "مصاريف ثابتة"],
+  ["variable", "Charges variables", "مصاريف متغيرة"],
 ] as const;
-export type ChargeGroup = (typeof CHARGE_GROUPS)[number][0];
+export type ChargeFilter = (typeof CHARGE_TYPES)[number][0];
+export type TransactionType = "revenue" | "expense";
+export type ChargeType = Exclude<ChargeFilter, "both">;
 
-export const EXPENSE_CATEGORIES = [
+export const FREQUENCY_UNITS = [
+  ["day", "Jour(s)", "يوم / أيام"],
+  ["week", "Semaine(s)", "أسبوع / أسابيع"],
+  ["month", "Mois", "شهر / أشهر"],
+  ["year", "An(s)", "سنة / سنوات"],
+  ["custom", "Autre période", "فترة أخرى"],
+] as const;
+export interface Frequency {
+  value: number;
+  unit: (typeof FREQUENCY_UNITS)[number][0];
+  description: string;
+}
+
+export interface FinanceCategory {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  archived: boolean;
+}
+
+export const DEFAULT_CATEGORIES: FinanceCategory[] = [
   ["ads", "Marketing", "التسويق"],
   ["software", "Plateforme / hébergement", "المنصة والاستضافة"],
   ["packaging", "Emballages", "التغليف"],
   ["shipping", "Livraison COD", "التوصيل والدفع عند الاستلام"],
   ["other", "Autres charges", "مصاريف أخرى"],
-] as const satisfies readonly (readonly [Expense["category"], string, string])[];
+  ["sales", "Ventes", "المبيعات"],
+  ["uncategorized", "Sans catégorie", "دون فئة"],
+].map(([id, name, name_ar]) => ({ id, name, name_ar, archived: false }));
 
-export interface OrderTransaction {
+export const CHART_METRICS = [
+  ["revenue", "Revenus", "الإيرادات", "#2E6F65"],
+  ["net", "Bénéfice net", "صافي الربح", "#4C8F8B"],
+  ["charges", "Charges", "المصاريف", "#E7B84B"],
+] as const;
+export type ChartMetric = (typeof CHART_METRICS)[number][0];
+
+export interface Transaction {
+  id: string;
+  type: TransactionType;
+  title: string;
+  category: string;
+  amount: number;
+  day: string;
+  notes: string;
+  charge_type: ChargeType | null;
+  frequency: Frequency | null;
+  order_id: string | null;
+}
+
+export interface CenterOrderEntry {
   id: string;
   day: string;
-  status: string;
+  status: "delivered" | "returned";
   amount: number;
+  productCost: number;
+  missingCosts: boolean;
+}
+
+export interface FinanceCenterData {
+  orders: CenterOrderEntry[];
+  transactions: Transaction[];
+  categories: FinanceCategory[];
+  localScope: string | null;
 }
 
 export interface FinanceCenterReport {
@@ -70,10 +121,22 @@ export interface FinanceCenterReport {
   net: number;
   margin: number | null;
   aov: number | null;
-  breakdown: Record<ChargeGroup, number>;
+  breakdown: { id: string; name: string; name_ar: string | null; amount: number }[];
   series: { from: string; to: string; revenue: number; charges: number; net: number }[];
-  orders: OrderTransaction[];
-  expenses: Expense[];
+  transactions: Transaction[];
+  categories: FinanceCategory[];
   missingCosts: number;
   estimatedDelivery: boolean;
+}
+
+export function categoryLabel(category: FinanceCategory | undefined, locale: "fr" | "ar") {
+  return (locale === "ar" ? category?.name_ar : null) || category?.name || "";
+}
+
+export function orderStatus(status: string) {
+  return status.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+export function isDelivered(status: string) {
+  return ["delivered", "livree", "livre"].includes(orderStatus(status));
 }

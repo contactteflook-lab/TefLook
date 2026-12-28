@@ -1,4 +1,4 @@
-﻿.center {
+.center {
   --finance-primary: #2e6f65;
   --finance-gold: #e7b84b;
   --finance-teal: #4c8f8b;
@@ -130,8 +130,6 @@
 .legend { display: flex; flex-wrap: wrap; gap: .8rem; margin-block: .5rem; padding: 0; list-style: none; font-size: .8rem; }
 .legend li { display: flex; align-items: center; gap: .35rem; }
 .legend i { inline-size: .7rem; block-size: .7rem; border-radius: .2rem; }
-.revenue { background: var(--finance-primary); }
-.charges { background: var(--finance-gold); }
 .chartFrame { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin-block-start: .9rem; }
 .chartAxis {
   display: flex;
@@ -146,7 +144,7 @@
 }
 .plot {
   display: flex;
-  gap: 2px;
+  position: relative;
   background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 50%) 0 0 / 100% var(--finance-plot-height) no-repeat;
 }
 .chartColumn { display: grid; grid-template-rows: var(--finance-plot-height) 1.8rem; flex: 1; min-width: 0; text-align: center; }
@@ -155,14 +153,26 @@
 .barTrigger { border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: .2rem; }
 .center .barTrigger:focus-visible { outline-offset: -2px; }
 .barTrigger[data-active] { background: #4c8f8b26; }
-.barPair { display: flex; border-block-end: 1px solid var(--border); }
-.pairedBar, .netPlot { display: flex; align-items: end; justify-content: center; }
-.pairedBar { flex: 1; min-inline-size: 0; }
-.pairedBar i { width: 74%; max-width: 1.75rem; border-radius: .15rem .15rem 0 0; }
-.netPlot { position: relative; align-self: stretch; }
-.netPlot i { position: absolute; width: 65%; max-width: 1.75rem; }
-.positive { bottom: 50%; background: var(--finance-teal); border-radius: .15rem .15rem 0 0; }
-.negative { top: 50%; background: var(--finance-gold); border-radius: 0 0 .15rem .15rem; }
+.linePlot {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: var(--finance-plot-height);
+  pointer-events: none;
+}
+.chartGrid[data-rtl] .linePlot { transform: scaleX(-1); }
+.linePoint { position: relative; min-inline-size: 0; }
+.linePoint i {
+  position: absolute;
+  inset-inline-start: 50%;
+  translate: -50% -50%;
+  inline-size: .4rem;
+  block-size: .4rem;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.chartGrid[data-rtl] .linePoint i { translate: 50% -50%; }
+.linePoint[data-active] i { box-shadow: 0 0 0 2px var(--card); }
 .breakdown { display: grid; gap: .5rem; padding: 1rem 0 0; list-style: none; font-size: .85rem; }
 .breakdown li > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .5rem; }
 .trackButton { display: flex; align-items: center; inline-size: 100%; min-block-size: 24px; }
@@ -229,6 +239,19 @@
 .dialog::backdrop { background: #101f1dcc; }
 .dialog form { display: grid; gap: .75rem; margin-block-start: .8rem; }
 .dialog form > .controls { justify-content: end; }
+.fields, .frequency, .overviewFilters fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fields, .frequency, .overviewFilters { display: grid; gap: .75rem; }
+.frequency { border: 1px solid var(--border); border-radius: .55rem; padding: .6rem; }
+.frequency legend, .overviewFilters legend { font-size: .82rem; font-weight: 700; }
+.overviewFilters legend { margin-block-end: .4rem; }
+.metricSwatch { inline-size: .65rem; block-size: .65rem; border-radius: 50%; }
+.categoryField { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: .35rem; align-items: end; }
+.categoryEditor { padding: .75rem; border: 1px solid var(--finance-teal); border-radius: .55rem; }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
 
 @container finance (min-width: 24rem) {

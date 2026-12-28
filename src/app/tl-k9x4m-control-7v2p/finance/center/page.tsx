@@ -4,13 +4,18 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, Download, Plus, Wallet } from "lucide-react";
 import { useAdminPermissions } from "@/components/admin/AdminPermissionsContext";
 import { useTefLookLanguage } from "@/lib/teflook-language";
-import { casablancaDay, FINANCE_DATA_PATH, type Expense } from "../model";
-import { CENTER_PERIODS, centerRange, validDay, type CenterPeriod, type DateRange, type FinanceCenterReport } from "./model";
-import { ExpenseDialog, Transactions, downloadCsv, type ExpenseAction } from "./transactions";
+import { casablancaDay } from "../model";
+import {
+  CENTER_PERIODS, CHARGE_TYPES, CHART_METRICS, centerRange, validDay,
+  type CenterPeriod, type ChargeFilter, type ChartMetric, type DateRange, type FinanceCenterData, type Transaction,
+} from "./model";
+import { TransactionDialog, Transactions, downloadCsv, type TransactionAction } from "./transactions";
+import { buildFinanceCenter } from "./report";
+import { loadLedger } from "./ledger";
 import { CenterCharts } from "./charts";
 import styles from "./center.module.css";
 
-type State = { key: string; data: FinanceCenterReport } | { key: string; error: string };
+type State = { key: string; data: FinanceCenterData } | { key: string; error: string };
 
 export default function FinanceCenterPage() {
   const { locale, direction } = useTefLookLanguage();
@@ -25,12 +30,14 @@ export default function FinanceCenterPage() {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<State | null>(null);
   const [dateError, setDateError] = useState(false);
-  const [action, setAction] = useState<ExpenseAction | null>(null);
+  const [action, setAction] = useState<{ transaction: TransactionAction; data: FinanceCenterData } | null>(null);
   const [notice, setNotice] = useState("");
-  const query = new URLSearchParams({ view: "center", ...range }).toString();
-  const key = query + "#" + revision;
+  const [chargeFilter, setChargeFilter] = useState<ChargeFilter>("both");
+  const [shown, setShown] = useState<ChartMetric[]>(() => CHART_METRICS.map(([metric]) => metric));
+  const key = range.date_from + "/" + range.date_to + "#" + revision;
   const current = state?.key === key ? state : null;
-  const report = current && "data" in current ? current.data : null;
+  const ledger = current && "data" in current ? current.data : null;
+  const report = ledger ? buildFinanceCenter(range, ledger, tab === "overview" ? chargeFilter : "both") : null;
   const money = new Intl.NumberFormat(ar ? "ar-MA" : "fr-MA", { style: "currency", currency: "MAD" });
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const formatMoney = (amount: number | null) => amount === null ? "—" : money.format(amount);
@@ -41,16 +48,14 @@ export default function FinanceCenterPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(FINANCE_DATA_PATH + "?" + query, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error);
-        if (!controller.signal.aborted) setState({ key, data: result });
+    loadLedger(range, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ key, data });
       }).catch((error) => {
         if (!controller.signal.aborted) setState({ key, error: error instanceof Error ? error.message : "" });
       });
     return () => controller.abort();
-  }, [key, query]);
+  }, [key, range]);
 
   function changePeriod(next: CenterPeriod) {
     setPeriod(next);
@@ -71,9 +76,10 @@ export default function FinanceCenterPage() {
     setRange(custom);
   }
 
-  function openExpense(kind: "edit" | "delete", expense: Expense) {
+  function openTransaction(kind: "edit" | "delete", entry: Transaction) {
+    if (!ledger) return;
     setNotice("");
-    setAction({ kind, expense });
+    setAction({ transaction: { kind, entry }, data: ledger });
   }
 
   return (
@@ -119,16 +125,18 @@ export default function FinanceCenterPage() {
             <button type="button" className={styles.control} onClick={() => downloadCsv(report, locale)}>
               <Download size={16} aria-hidden="true" /> {t("Exporter CSV", "تصدير CSV")}
             </button>
-            {canEdit && <button type="button" className={styles.primary} onClick={() => {
+            {canEdit && ledger && <button type="button" className={styles.primary} onClick={() => {
               setNotice("");
-              setAction({ kind: "add" });
+              setAction({ transaction: { kind: "add" }, data: ledger });
             }}>
-              <Plus size={16} aria-hidden="true" /> {t("Ajouter une charge", "إضافة مصروف")}
+              <Plus size={16} aria-hidden="true" /> {t("Ajouter une transaction", "إضافة معاملة")}
             </button>}
           </div>
         )}
       </div>
 
+      {ledger?.localScope && <p role="status" className={styles.panel}>{t("Mode local. Les modifications du Centre sont enregistrées dans ce navigateur pour votre compte.",
+        "الوضع المحلي. تُحفظ تغييرات المركز في هذا المتصفح لحسابك.")}</p>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {!current && <p role="status" className={styles.panel}>{t("Chargement de la période…", "جارٍ تحميل بيانات الفترة…")}</p>}
       {current && "error" in current && (
@@ -139,12 +147,39 @@ export default function FinanceCenterPage() {
       )}
       {report && tab === "overview" && (
         <>
+          <section className={styles.panel + " " + styles.overviewFilters} aria-label={t("Filtres de l’aperçu", "عوامل تصفية النظرة العامة")}>
+            <fieldset>
+              <legend>{t("Afficher", "عرض")}</legend>
+              <div className={styles.controls}>
+                <button type="button" className={styles.control}
+                  aria-pressed={shown.length === CHART_METRICS.length ? true : shown.length > 0 ? "mixed" : false}
+                  onClick={() => setShown(shown.length === CHART_METRICS.length ? [] : CHART_METRICS.map(([metric]) => metric))}>
+                  {t("Tout sélectionner", "تحديد الكل")}
+                </button>
+                {CHART_METRICS.map(([metric, fr, arabic, color]) => (
+                  <button type="button" key={metric} className={styles.control} aria-pressed={shown.includes(metric)}
+                    onClick={() => setShown((current) => current.includes(metric) ? current.filter((item) => item !== metric) : [...current, metric])}>
+                    <i className={styles.metricSwatch} style={{ backgroundColor: color }} aria-hidden="true" />{t(fr, arabic)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{t("Type de charges", "نوع المصاريف")}</legend>
+              <div className={styles.controls}>
+                {CHARGE_TYPES.map(([value, fr, arabic]) => (
+                  <button type="button" key={value} className={styles.control} aria-pressed={chargeFilter === value}
+                    onClick={() => setChargeFilter(value)}>{t(fr, arabic)}</button>
+                ))}
+              </div>
+            </fieldset>
+          </section>
           <dl className={styles.metrics}>
             {[
-              { label: t("Revenu total", "إجمالي الإيرادات"), value: formatMoney(report.revenue), detail: t("Commandes confirmées et livrées", "الطلبات المؤكدة والمسلّمة"), Icon: ArrowUpRight },
+              { label: t("Revenu total", "إجمالي الإيرادات"), value: formatMoney(report.revenue), detail: t("Commandes livrées et revenus manuels", "الطلبات المسلّمة والإيرادات اليدوية"), Icon: ArrowUpRight },
               { label: t("Charges totales", "إجمالي المصاريف"), value: formatMoney(report.charges), detail: t("Charges saisies et coûts opérationnels", "المصاريف المسجلة وتكاليف التشغيل"), Icon: ArrowDownLeft },
               { label: t("Bénéfice net", "صافي الربح"), value: formatMoney(report.net), detail: report.margin === null ? t("Marge nette · —", "صافي الهامش · —") : t("Marge nette · ", "صافي الهامش · ") + percent.format(report.margin), Icon: Wallet },
-              { label: t("Panier moyen", "متوسط قيمة الطلب"), value: formatMoney(report.aov), detail: t("Par commande comptabilisée", "لكل طلب محتسب"), Icon: ChartNoAxesCombined },
+              { label: t("Panier moyen", "متوسط قيمة الطلب"), value: formatMoney(report.aov), detail: t("Par commande livrée", "لكل طلب مسلّم"), Icon: ChartNoAxesCombined },
             ].map(({ Icon, label, value, detail }) => (
               <div key={label} className={styles.metric}>
                 <dt><Icon size={17} aria-hidden="true" /> {label}</dt>
@@ -153,10 +188,10 @@ export default function FinanceCenterPage() {
               </div>
             ))}
           </dl>
-          <CenterCharts key={locale} report={report} locale={locale} />
+          <CenterCharts key={locale + key + chargeFilter + shown.join()} report={report} locale={locale} shown={shown} />
           <ul className={styles.footnotes}>
-            <li>{t("Les revenus sont rattachés à la date de commande au Maroc. Les statuts en préparation et expédié sont comptés parmi les commandes confirmées.",
-              "تُحتسب الإيرادات حسب تاريخ الطلب في المغرب. تُدرج الطلبات قيد التحضير والمشحونة ضمن الطلبات المؤكدة.")}</li>
+            <li>{t("Les commandes livrées sont comptabilisées à la date de commande au Maroc, sauf date ajustée dans le journal.",
+              "تُحتسب الطلبات المسلّمة حسب تاريخ الطلب في المغرب، ويمكن تعديل التاريخ في السجل.")}</li>
             {report.estimatedDelivery && <li>{t("Livraison estimée à 35 MAD par colis livré et 15 MAD par retour en l’absence de charge de livraison saisie sur la période.",
               "قُدّرت تكلفة التوصيل بـ35 درهمًا لكل طرد مسلّم و15 درهمًا لكل طرد مرتجع عند غياب مصاريف توصيل مسجلة للفترة.")}</li>}
             {report.missingCosts > 0 && <li>{t(
@@ -167,8 +202,9 @@ export default function FinanceCenterPage() {
         </>
       )}
       {report && tab === "transactions" && <Transactions key={key} report={report} locale={locale} canEdit={canEdit}
-        formatMoney={formatMoney} formatDate={formatDate} onAction={openExpense} />}
-      {action && <ExpenseDialog action={action} locale={locale} date={defaultExpenseDay(range)}
+        formatMoney={formatMoney} formatDate={formatDate} onAction={openTransaction} />}
+      {action && canEdit && <TransactionDialog action={action.transaction} ledger={action.data} locale={locale} date={defaultTransactionDay(range)}
+        onCategoryChanged={() => setRevision((value) => value + 1)}
         onClose={() => setAction(null)} onSaved={(message) => {
           setAction(null);
           setNotice(message);
@@ -178,7 +214,7 @@ export default function FinanceCenterPage() {
   );
 }
 
-function defaultExpenseDay(range: DateRange) {
+function defaultTransactionDay(range: DateRange) {
   const today = casablancaDay();
   return today < range.date_from ? range.date_from : today > range.date_to ? range.date_to : today;
 }
