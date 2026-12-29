@@ -59,10 +59,16 @@ export const metadata: Metadata = {
     "Jeux famille",
     "Artisanat Marocain",
   ],
+  manifest: "/site.webmanifest?v=2",
   icons: {
-    icon: "/images/Untitled Design.png",
-    shortcut: "/images/Untitled Design.png",
-    apple: "/images/Untitled Design.png",
+    icon: [
+      { url: "/favicon.ico?v=2", sizes: "any" },
+      { url: "/favicon-16x16.png?v=2", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32x32.png?v=2", sizes: "32x32", type: "image/png" },
+      { url: "/android-chrome-192x192.png?v=2", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico?v=2",
+    apple: [{ url: "/apple-icon.png?v=2", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     title: "TefLook — Développement, Éveil & Protection de l'Enfant",
@@ -92,7 +98,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <link rel="icon" href="/images/Untitled Design.png" />
+        <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
         {customMetaTags.map((m, idx) =>
           m.name ? (
             <meta key={`pixel-meta-${idx}`} name={m.name} content={m.content} />

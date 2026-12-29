@@ -7,10 +7,10 @@ import "./admin-console.css";
 export const metadata: Metadata = {
   title: "TefLook Admin",
   description: "Console de gestion de la boutique TefLook.",
-  manifest: "/admin-manifest.json",
+  manifest: "/admin-manifest.json?v=2",
   icons: {
-    icon: { url: "/admin-icon-192.png", sizes: "192x192", type: "image/png" },
-    apple: { url: "/admin-icon-192.png", sizes: "192x192", type: "image/png" },
+    icon: { url: "/admin-icon-192.png?v=2", sizes: "192x192", type: "image/png" },
+    apple: { url: "/admin-icon-192.png?v=2", sizes: "192x192", type: "image/png" },
   },
   appleWebApp: {
     capable: true,

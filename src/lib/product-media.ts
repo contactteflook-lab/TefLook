@@ -1,7 +1,7 @@
 export const MAX_PRODUCT_MEDIA = 10;
 export const PRODUCT_VIDEO_MAX_BYTES = 20 * 1024 * 1024;
 export const PRODUCT_VIDEO_EXTENSIONS = { "video/mp4": "mp4", "video/webm": "webm" } as const;
-export const PRODUCT_IMAGE_PLACEHOLDER = "/images/Untitled Design.png";
+export const PRODUCT_IMAGE_PLACEHOLDER = "/images/teflook-logo.png";
 
 export type ProductMediaItem = { url: string; position: number } & (
   | { type: "image" }

@@ -1,7 +1,7 @@
 export const STOREFRONT_ORIGIN = "https://www.teflook.com";
 
 export const STOREFRONT_SHARE_IMAGE = {
-  url: "/images/teflook-social.jpg",
+  url: "/images/teflook-social.jpg?v=2",
   width: 1200,
   height: 630,
   alt: "TefLook – Développement et connexion de l’enfant",

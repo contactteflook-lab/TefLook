@@ -81,7 +81,7 @@ const organizationJsonLd = serializeJsonLd({
   "@id": `${STOREFRONT_ORIGIN}/#organization`,
   name: "TefLook",
   url: STOREFRONT_ORIGIN,
-  logo: `${STOREFRONT_ORIGIN}/images/teflook-logo.png`,
+  logo: `${STOREFRONT_ORIGIN}/images/teflook-logo.png?v=2`,
   areaServed: { "@type": "Country", name: "Morocco" },
   sameAs: [DEFAULT_INSTAGRAM_URL],
 });
